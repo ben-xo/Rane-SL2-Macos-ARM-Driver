@@ -90,6 +90,12 @@
 
 static const char *kDefaultDir ="/Library/Audio/Plug-Ins/HAL/SL2Device.firmware";
 
+/* The SL 2's IDs in a final image: the Rane header's bytes 0x20-0x25 (01, the VID and the PID, both
+   big-endian, then 01), and the EEPROM's identity header, which the box forces into bytes 0..4 whenever
+   block 0 is written, so the image must hold the same bytes or the read-back would never match. */
+static const uint8_t kHeaderIds[6]   = { 0x01, 0x1C, 0xC5, 0x00, 0x13, 0x01 };
+static const uint8_t kEepromIdent[5] = { HDR_NOBOOT, 0xC5, 0x1C, 0x13, 0x00 };
+
 /* Rane's known SL 2 builds, by the SHA-256 of the image file as tools/firmware/extract-sl2-firmware.py
    writes it (the extractor checks the same hashes): the final images of firmware 1.10 and 2.00, and the
    bootstrap, which is the same in every build. Anything else is written (or run) only with --force. */
@@ -160,10 +166,11 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
     }
     uint32_t crc = crc32_std(img + RANE_HDR, plen);
     if (crc != pcrc) { printf("%s: CRC %08x does not match its header (%08x)\n", name, crc, pcrc); return false; }
-    /* The box forces EEPROM bytes 0..4 to this identity header whenever block 0 is written, so
-       the image must hold the same bytes or the read-back would never match. */
-    static const uint8_t ident[5] = { HDR_NOBOOT, 0xC5, 0x1C, 0x13, 0x00 };
-    if (memcmp(img + RANE_HDR, ident, 5) != 0) { printf("%s: the payload does not start with the SL 2 identity header\n", name); return false; }
+    /* The SL 2's IDs in the header and the EEPROM identity (kHeaderIds, kEepromIdent). */
+    if (memcmp(img + 0x20, kHeaderIds, sizeof kHeaderIds) != 0 || memcmp(img + RANE_HDR, kEepromIdent, sizeof kEepromIdent) != 0) {
+        printf("%s: not an SL 2 image (VID/PID 1CC5/0013 in its header and its EEPROM identity)\n", name);
+        return false;
+    }
     /* Rane's known builds, by SHA-256 (kKnownFinalSHA256, kKnownBootstrapSHA256). */
     char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
     sha256_hex(img, final->data.length, hex);
