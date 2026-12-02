@@ -1,7 +1,9 @@
 // meters <device> [seconds]
-// Reads the SL 2 driver's level meters ('sl2m') ten times a second for the given time (default 1 s)
-// and prints the highest peak of each input and output channel, in dB (or "-inf" for silence). The
-// meters move only while an app is streaming through the SL 2.
+// Reads the SL driver's level meters ('sl2m', 'sl3m' or 'sl4m', whichever the device has) ten times a
+// second for the given time (default 1 s) and prints the highest peak of each input and output channel,
+// in dB (or "-inf" for silence). The meters move only while an app is streaming through the box. The
+// meter data is the inputs' peaks, then the outputs', as Float32: the channel count comes from its
+// length.
 #include <CoreAudio/CoreAudio.h>
 #include <math.h>
 #include <stdio.h>
@@ -9,34 +11,52 @@
 #include <unistd.h>
 #include "common.h"
 
+#define CH_MAX 32   // channels per direction, at most (more than any SL box has: 4, 6 or 10)
+
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: meters <device> [seconds]\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "no device matching \"%s\"\n", argv[1]); return 1; }
     double secs = argc > 2 ? atof(argv[2]) : 1.0;
 
+    // The meters property: the one of the SL drivers' codes that the device has.
+    const AudioObjectPropertySelector codes[] = { 'sl2m', 'sl3m', 'sl4m' };
+    AudioObjectPropertyAddress a = { 0, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    for (size_t i = 0; i < sizeof codes / sizeof codes[0] && !a.mSelector; i++) {
+        AudioObjectPropertyAddress t = { codes[i], kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        if (AudioObjectHasProperty(d, &t)) a.mSelector = codes[i];
+    }
+    if (!a.mSelector) { fprintf(stderr, "the driver has no level meters ('sl2m', 'sl3m' or 'sl4m')\n"); return 1; }
+
     // Read the meters every 100 ms, keeping each channel's highest peak.
-    AudioObjectPropertyAddress a = { 'sl2m', kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    float peak[8] = { 0 };
+    float peak[2 * CH_MAX] = { 0 };
+    int nch = 0;   // channels per direction, from the first reading
     for (int i = 0; i <= (int)(secs * 10); i++) {
         CFDataRef cf = NULL;
         UInt32 sz = sizeof(CFDataRef);   // the property's value is the CFDataRef itself
         if (AudioObjectGetPropertyData(d, &a, 0, NULL, &sz, &cf) || !cf) {
-            fprintf(stderr, "the driver has no level meters ('sl2m')\n");
+            fprintf(stderr, "could not read the level meters\n");
             return 1;
         }
-        if (CFDataGetLength(cf) == sizeof peak) {
-            const float *v = (const float *)CFDataGetBytePtr(cf);
-            for (int c = 0; c < 8; c++) if (v[c] > peak[c]) peak[c] = v[c];
+        // The data is inputs then outputs, the same count each: anything else is an error, not -inf.
+        CFIndex len = CFDataGetLength(cf);
+        int n = (int)(len / (CFIndex)sizeof(float) / 2);
+        if (len <= 0 || len % (2 * (CFIndex)sizeof(float)) || n > CH_MAX || (nch && n != nch)) {
+            fprintf(stderr, "the level meters' data is %ld bytes, not inputs and outputs of Float32\n", (long)len);
+            CFRelease(cf);
+            return 1;
         }
+        nch = n;
+        const float *v = (const float *)CFDataGetBytePtr(cf);
+        for (int c = 0; c < 2 * nch; c++) if (v[c] > peak[c]) peak[c] = v[c];
         CFRelease(cf);
         usleep(100000);
     }
 
-    // Print them in dB: inputs 1-4, then outputs 1-4.
+    // Print them in dB: the inputs, then the outputs.
     printf("in");
-    for (int c = 0; c < 8; c++) {
-        if (c == 4) printf(", out");
+    for (int c = 0; c < 2 * nch; c++) {
+        if (c == nch) printf(", out");
         if (peak[c] > 0) printf(" %.1f", 20 * log10f(peak[c]));
         else             printf(" -inf");
     }
