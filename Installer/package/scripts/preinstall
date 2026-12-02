@@ -1,7 +1,17 @@
 #!/bin/sh
-# Remove the previous driver (it is replaced whole) and Rane's "SL 2 Audio Control Panel" System
-# Settings pane, which earlier versions of this package installed; the SL 2 Control Panel app
-# replaces it.
+# Remove the previous driver (it is replaced whole), and Rane's own SL 2 driver if it is installed:
+# its kext (Serato DJ Pro 2.5.5 only checks the path, where this package puts an empty one; Rane's
+# would also claim the box on an Intel Mac), its "SL 2 Audio Control Panel" System Settings pane
+# (which an earlier version of this package also installed; the SL 2 Control Panel app replaces it),
+# and its settings daemon, SL2SettingsService, which would keep running against the replacement SL2Api.
+# Rane's kext is com.rane.driver.sl2 in its driver 2.0.x, com.rane.driver.sl2.10.6 in 1.0.x.
 rm -rf "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
+kmutil unload -b com.rane.driver.sl2 >/dev/null 2>&1 || kextunload -b com.rane.driver.sl2 >/dev/null 2>&1 || true
+kmutil unload -b com.rane.driver.sl2.10.6 >/dev/null 2>&1 || kextunload -b com.rane.driver.sl2.10.6 >/dev/null 2>&1 || true
+rm -rf "/Library/Extensions/SL2.10.9.kext"
 rm -rf "/Library/PreferencePanes/SL 2 Audio Control Panel.prefPane"
+launchctl bootout system/com.rane.sl2.daemon >/dev/null 2>&1 || launchctl unload /Library/LaunchDaemons/com.rane.sl2.daemon.plist >/dev/null 2>&1 || true
+rm -f "/Library/LaunchDaemons/com.rane.sl2.daemon.plist"
+rm -f "/Library/PrivilegedHelperTools/SL2SettingsService"
+rm -f "/var/root/Library/Preferences/SL2SettingsService.plist"
 exit 0
