@@ -2,6 +2,11 @@
 
 All notable changes to the Rane SL 2 macOS ARM Driver project are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- The installer removes Rane's own SL 2 driver if it is installed (its kext, System Settings pane, settings daemon and preferences), which kept its daemon running against this driver's SL2Api; and it sets the owner and mode of all three Terminal tools.
+
 ## [1.4.2] — 2026-11-17
 
 ### Changed
