@@ -1454,13 +1454,15 @@ out:
 }
 
 /* Whether a capture packet of this many bytes is live audio at the stream's rate: whole frames, and
-   within one frame of the rate's frames per microframe (5.5125 at 44.1 kHz, 6 at 48 kHz), where the
-   box's packet boundaries jitter against its clock: 5-6 frames at 44.1 kHz, 5-7 at 48 kHz. Anything
-   else is not: a packet of backed-up data at a stream's start (an odd length such as 26 bytes), or
-   none. Rane's kext keeps to the same window (docs/SL2-COMMANDS.md, "Audio streaming"). */
+   within one frame of the rate's frames per microframe (5.5125 at 44.1 kHz, so 5 or 6; 6 at 48 kHz,
+   so 5-7), where the box's packet boundaries jitter against its clock. Anything else is not: a packet
+   of backed-up data at a stream's start (an odd length such as 26 bytes), or none. (The stale packets
+   the box sends when capture starts are whole frames of the nominal size: only the discard in
+   cap_complete keeps them out.) Rane's kext takes the same frame counts as audio
+   (docs/SL2-COMMANDS.md, "Audio streaming"). */
 static bool cap_bytes_live(uint32_t bytes) {
     if (bytes % FRAME_BYTES) return false;
-    double n = (double)(bytes / FRAME_BYTES);
+    int n = (int)(bytes / FRAME_BYTES);
     return fabs(n - g_sr / 8000.0) <= 1.0;
 }
 
@@ -1499,9 +1501,9 @@ static void early_read_judge(void) {
 static void cap_submit(int idx, uint32_t gen);
 
 #if SL2_DEBUG
-/* Log a capture packet that is errored, or whose size is more than one frame from the rate's
-   frames per microframe (5.5125 or 6): where it came in the stream, its neighbours in its transfer,
-   and how many frames had been captured before it. At most 8 per stream. */
+/* Log a capture packet that is errored, or not live audio (cap_bytes_live): where it came in the
+   stream, its neighbours in its transfer, and how many frames had been captured before it. At most 8
+   per stream. */
 static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, uint64_t fc, uint64_t frames_before,
                             const char *what) {
     if (dbg_cap_odd_logged >= 8) return;
@@ -1981,7 +1983,7 @@ static bool usb_open_all(void) {
     atomic_store(&g_cap_prog_last_pos, 0);
     for (int i = 0; i < CAP_MAP_N; i++) atomic_store(&g_cap_idx_of[i], -1);
     g_cap_next_fc = 0;
-    g_cap_start_left = 1;   /* the first transfer: the FX2's stale packets (cap_complete) */
+    g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
     g_cap_fill_frac = 0;
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);
