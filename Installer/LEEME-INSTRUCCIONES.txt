@@ -16,7 +16,8 @@
     compatible con Rane SL2; versiones posteriores eliminaron el soporte de
     la SL2).
   * Incluye la app "SL 2 Control Panel" (en Aplicaciones; necesita macOS 13
-    Ventura o posterior) y la utilidad de Terminal sl2panel.
+    Ventura o posterior) y las utilidades de Terminal sl2panel, sl2dump y
+    sl2flash.
   * Funciona como tarjeta de sonido de 4 entradas y 4 salidas (24-bit,
     44.1 / 48 kHz) en Ableton Live, Traktor, Mixxx, Logic Pro, Rekordbox y
     el audio del sistema de macOS.
@@ -32,8 +33,8 @@
                                   y creditos de pepelee (@pepeleedj). Instala
                                   automaticamente el driver CoreAudio, la
                                   libreria SL2Api.framework para Serato DJ
-                                  Pro 2.5.5, la app SL 2 Control Panel y la
-                                  utilidad sl2panel.
+                                  Pro 2.5.5, la app SL 2 Control Panel y las
+                                  utilidades sl2panel, sl2dump y sl2flash.
 - Instalar-Rane-SL2.command    -> Instalador automatico en 1 clic (elimina
                                   la cuarentena de Gatekeeper e instala todo).
 - Panel-Control-SL2.command    -> Abre la app SL 2 Control Panel (o, si no
@@ -61,7 +62,7 @@ OPCION A (Recomendada y mas rapida):
    (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
 2. Escribe la contrasena de tu Mac cuando la pida en la ventana y pulsa ENTER.
 3. ¡Listo! El motor de audio se recargara solo y la Rane SL2 funcionara al
-   instante en Serato DJ Pro 2.5.5, en Ajustes del Sistema -> SL 2, y en
+   instante en Serato DJ Pro 2.5.5, en la app SL 2 Control Panel, y en
    cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
 
 OPCION B (Con el asistente grafico RaneSL2-macOS-Universal.pkg):
@@ -105,9 +106,14 @@ OPCION B (Con el asistente grafico RaneSL2-macOS-Universal.pkg):
       consulta el selector Phono / Line (es un interruptor fisico de la SL2,
       el mismo para los dos platos: la app lo muestra pero no puede
       cambiarlo); activa o desactiva Thru en cada plato y cambia la
-      frecuencia de muestreo (44100 Hz / 48000 Hz).
+      frecuencia de muestreo (44100 Hz / 48000 Hz), con medidores de nivel
+      de entrada y salida y el volumen de salida.
     * Sustituye al panel "SL 2" de Ajustes del Sistema de Rane: el
       instalador lo elimina si estaba instalado.
+- Volumen de salida: la SL2 no tiene control de volumen propio, asi que lo
+  aporta el driver (barra de menus, teclas de volumen y Configuracion de
+  Audio MIDI). Afecta a todo lo que suena por la SL2, incluidos los platos
+  de Serato: si suenan bajos, revisa el volumen de la SL2.
 
 ========================================================================
   Creditos: Idea original y proyecto por pepelee (PPLEE)
