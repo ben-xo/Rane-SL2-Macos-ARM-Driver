@@ -136,7 +136,7 @@ the design:
   hooks (`sl2dbg stall`, `sl2dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
   and `sl2panel`.
-- Client changes: Rane's SL 2 control panel, and Serato DJ Pro where possible. Serato DJ Pro 4.x uses the
-  driver directly; only 2.5.x loads `SL2Api`.
+- Client changes: Rane's SL 2 control panel, and Serato DJ Pro 2.5.5, which loads `SL2Api`, where
+  possible.
 - When testing with someone at the hardware, ask for each physical step explicitly (connect the
   loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.
