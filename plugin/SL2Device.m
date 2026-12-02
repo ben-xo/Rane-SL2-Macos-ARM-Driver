@@ -204,8 +204,10 @@ static bool stream_live(uint32_t gen) {
     return atomic_load(&g_io_running) && atomic_load(&g_stream_gen) == gen;
 }
 static _Atomic bool g_hw_connected = false;
-static _Atomic bool g_boot_mode = false;     /* a box in its bootloader, or running Rane's EEPROM writer:
-                                                no firmware, no audio */
+static _Atomic bool g_boot_mode = false;     /* a box needing its firmware is attached (one in its bootloader,
+                                                or the open box running Rane's bootstrap): for the status and
+                                                the device list; what the open box can do follows
+                                                g_bootstrap_open */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
 static _Atomic bool g_bootstrap_open = false;   /* the box the driver has open is running Rane's bootstrap */
 static uint32_t g_ref_count = 0;
@@ -1915,8 +1917,9 @@ static void usb_release_audio(void) {
    failure, everything opened so far is released again. */
 static bool usb_open_all(void) {
     if (!usb_ensure_hid()) return false;
-    /* Rane's bootstrap has no audio to stream. */
-    if (atomic_load(&g_boot_mode)) {
+    /* The open box running Rane's bootstrap has no audio to stream. (A box in its bootloader attached
+       alongside doesn't stop this one.) */
+    if (atomic_load(&g_bootstrap_open)) {
         LOG("Not streaming: the SL 2 is running Rane's firmware loader, not its firmware");
         return false;
     }
@@ -2162,7 +2165,7 @@ static void settle_check(const char *why) {
     bool idle = false;
     uint32_t seen = atomic_load(&g_thru_reports);
     uint8_t known0 = g_st.thru[0], known1 = g_st.thru[1];   /* the routing the driver last knew */
-    if (usb_ensure_hid() && !atomic_load(&g_boot_mode)) {
+    if (usb_ensure_hid() && !atomic_load(&g_bootstrap_open)) {   /* not on the open box running Rane's bootstrap */
         uint8_t r[HID_REPORT_LEN];
         if (hid_cmd(SL2_CMD_GET_RATE, NULL, 0, r, NULL)) {
             int sr = (r[5] << 8) | r[6];
@@ -2207,8 +2210,9 @@ static void connect_box(int attempt) {
     uint32_t window = 0;
     if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
         g_resume_pending = false;   /* back long after the unplug: not the same session */
-    /* (Not on Rane's bootstrap: it has no audio, and the firmware tools are using it.) */
-    if (ok && !atomic_load(&g_io_running) && !atomic_load(&g_boot_mode)) {
+    /* (Not when the open box runs Rane's bootstrap: it has no audio, and the firmware tools are using it.
+       A box in its bootloader attached alongside doesn't stop this one.) */
+    if (ok && !atomic_load(&g_io_running) && !atomic_load(&g_bootstrap_open)) {
         set_idle_routing();   /* thru, or as before the unplug if a client was streaming */
         resuming = g_resume_pending;
         /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
