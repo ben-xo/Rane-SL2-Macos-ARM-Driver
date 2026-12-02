@@ -6,7 +6,8 @@
  *     --firmware DIR  directory holding the firmware images (*.bin, recognised by content);
  *                     default: /Library/Audio/Plug-Ins/HAL/SL2Device.firmware
  *     --force         rewrite the EEPROM even if it already holds the image, or holds newer
- *                     firmware than the image
+ *                     firmware than the image; and write a final image, or load a bootstrap, that is
+ *                     not one of Rane's known builds (it must still pass every other check)
  *     --check         check the images and the box (and compare a running box's EEPROM with
  *                     the image) and say what would be done, without changing anything;
  *                     --dry-run is the same
@@ -60,6 +61,7 @@
 #import <IOKit/IOKitLib.h>
 #import <IOKit/usb/IOUSBLib.h>
 #import <IOUSBHost/IOUSBHost.h>
+#import <CommonCrypto/CommonDigest.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -88,6 +90,15 @@
 
 static const char *kDefaultDir ="/Library/Audio/Plug-Ins/HAL/SL2Device.firmware";
 
+/* Rane's known SL 2 builds, by the SHA-256 of the image file as tools/firmware/extract-sl2-firmware.py
+   writes it (the extractor checks the same hashes): the final images of firmware 1.10 and 2.00, and the
+   bootstrap, which is the same in every build. Anything else is written (or run) only with --force. */
+static const char *kKnownFinalSHA256[] = {
+    "48edbaafd2ff5166732ccf61c25d6208724077882602a506851dca2dcc9075e0",   /* 1.10 */
+    "c6d92094af190e26480f901633102221714347f1fccf12a8783dc406c5be26ea",   /* 2.00 */
+};
+static const char *kKnownBootstrapSHA256 = "2539364a5714a50a6e91389219199d2908c8977122d7d7139b343a54a8f1aaac";
+
 /* ---- firmware images ---- */
 
 /* The final image is a 0x40-byte Rane header — "Copyright 20?? Rane Corporation", the firmware
@@ -100,13 +111,20 @@ static bool is_bootstrap_image(NSData *d) { return d.length > 3 && d.length <= 0
 
 static uint32_t be32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
 
+/* The SHA-256 of n bytes, as lower-case hex. */
+static void sha256_hex(const void *p, size_t n, char out[2 * CC_SHA256_DIGEST_LENGTH + 1]) {
+    uint8_t d[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(p, (CC_LONG)n, d);
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
+}
+
 static uint32_t crc32_std(const uint8_t *p, size_t n) {
     uint32_t c = 0xFFFFFFFFu;
     for (size_t i = 0; i < n; i++) { c ^= p[i]; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
     return c ^ 0xFFFFFFFFu;
 }
 
-typedef struct { NSData *data; NSString *name; } image_t;
+typedef struct { NSData *data; NSString *name; bool known; } image_t;   /* known: one of Rane's builds */
 
 /* Keep the first candidate for a slot; a second one with different contents is ambiguous. */
 static bool take(image_t *slot, NSData *x, NSString *f, const char *kind) {
@@ -146,8 +164,19 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
        the image must hold the same bytes or the read-back would never match. */
     static const uint8_t ident[5] = { HDR_NOBOOT, 0xC5, 0x1C, 0x13, 0x00 };
     if (memcmp(img + RANE_HDR, ident, 5) != 0) { printf("%s: the payload does not start with the SL 2 identity header\n", name); return false; }
-    printf("final image %s: firmware %u.%02u, CRC %08x\n", name, img[0x27], img[0x28], pcrc);
-    if (boot->data) printf("bootstrap   %s: %lu bytes\n", boot->name.UTF8String, (unsigned long)boot->data.length);
+    /* Rane's known builds, by SHA-256 (kKnownFinalSHA256, kKnownBootstrapSHA256). */
+    char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
+    sha256_hex(img, final->data.length, hex);
+    for (size_t i = 0; i < sizeof kKnownFinalSHA256 / sizeof kKnownFinalSHA256[0]; i++)
+        if (!strcmp(hex, kKnownFinalSHA256[i])) final->known = true;
+    printf("final image %s: firmware %u.%02u, CRC %08x, %s\n", name, img[0x27], img[0x28], pcrc,
+           final->known ? "a known Rane build" : "NOT a known Rane build (it passes the checks above)");
+    if (boot->data) {
+        sha256_hex(boot->data.bytes, boot->data.length, hex);
+        boot->known = !strcmp(hex, kKnownBootstrapSHA256);
+        printf("bootstrap   %s: %lu bytes, %s\n", boot->name.UTF8String, (unsigned long)boot->data.length,
+               boot->known ? "Rane's known build" : "NOT Rane's known build");
+    }
     return true;
 }
 
@@ -379,6 +408,10 @@ int main(int argc, char **argv) {
     image_t final = {0}, boot = {0};
     if (!load_images(dir, &final, &boot) && !backup_only) return 1;
     const uint8_t *hdr = final.data.bytes, *pay = hdr + RANE_HDR;
+    if (final.data && !final.known && !force && !check && !backup_only) {
+        printf("not writing a final image that isn't one of Rane's known builds without --force\n");
+        return 1;
+    }
 
     /* Find the box: a running box answers 0x01 through the driver; a bootloader-mode box is loaded over
        EP0, but only once the driver is there to talk to the bootstrap afterwards. The driver lists its
@@ -421,6 +454,7 @@ int main(int argc, char **argv) {
         printf("SL 2 in its bootloader (%04x:%04x, bcdDevice 0x%04x)\n", b[0].vid, b[0].vid == SL2_VID ? SL2_PID : FX2_DEFAULT_PID, b[0].bcd);
         if (!boot.data) { printf("no bootstrap image in %s; it is needed for a box in this mode\n", dir); release_boxes(b, n); return 1; }
         if (check) { printf("check: would load the bootstrap, then program the EEPROM\n"); release_boxes(b, n); return EXIT_WOULD_WRITE; }
+        if (!boot.known && !force) { printf("not loading a bootstrap that isn't Rane's known build without --force\n"); release_boxes(b, n); return 1; }
         bool ok = stage1(b[0].svc, boot.data);
         release_boxes(b, n);
         if (!ok) return 1;
