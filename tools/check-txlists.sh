@@ -1,7 +1,7 @@
 #!/bin/sh
 # check-txlists.sh <driver binary>: the driver's isochronous transaction lists (g_dp_tx, g_cap_tx) must
-# be aligned to 256 bytes in every architecture slice, so that no list crosses a memory page (bug
-# catalogue, entry 82: a list that crosses a page can panic the Mac). The driver's _Static_asserts
+# be aligned to 256 bytes in every architecture slice, so that no list crosses a memory page (a list
+# that crosses a page can panic the Mac: the engine doc's bug catalogue). The driver's _Static_asserts
 # check that each list is one 256-byte block; this checks where the linker put them.
 # Exit 0 if both are aligned in every slice, 1 if not, 2 if the binary or a symbol is missing.
 
