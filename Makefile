@@ -13,6 +13,12 @@ all: plugin api panel dump flash controlpanel
 
 plugin:
 	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL2Device.m -o SL2Device
+	tools/check-txlists.sh SL2Device
+
+# the driver's isochronous transaction lists don't cross a memory page (docs/SL2-AUDIO-ENGINE.md, bug
+# catalogue entry 82); make plugin runs it too
+check-txlists:
+	tools/check-txlists.sh SL2Device
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
 # (tools/install-sl2.sh; asks for your password). The release package must be installed first.
@@ -63,4 +69,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin install api panel dump flash controlpanel package apitest latency hwtest clean
+.PHONY: all plugin check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean

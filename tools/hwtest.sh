@@ -123,6 +123,14 @@ echo "SL 2 hardware tests, $(date)"
 for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl2dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
+# The installed driver's transaction lists must not cross a memory page: one that does can panic the
+# Mac (docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts.
+DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device
+if ! "$ROOT/tools/check-txlists.sh" "$DRIVER_BIN"; then
+    echo "The installed driver's transaction lists can cross a memory page, which can panic the Mac:"
+    echo "install a driver built from this tree (make install). Not running the tests."
+    exit 2
+fi
 if ! connected; then
     echo "No SL 2 connected (or the driver isn't loaded): connect the box and run again."
     "$PANEL" status

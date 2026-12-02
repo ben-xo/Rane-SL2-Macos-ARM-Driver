@@ -369,12 +369,27 @@ static IOUSBHostDevice    *g_dev;
 static IOUSBHostInterface *g_play, *g_cap, *g_hid;
 static IOUSBHostPipe      *g_ppipe, *g_cpipe, *g_hpipe_in, *g_hpipe_out;
 
+/* Each isochronous transfer's transaction list sits in its own 256-byte block, aligned to 256 bytes,
+   so no list crosses a memory page (256 divides every page size). macOS's XHCI driver can panic the
+   Mac writing a completion into the part of a list that is on the next page
+   (AppleUSBXHCIIsochronousRequest::update, macOS 27.0.1): see the bug catalogue, entry 82.
+   tools/check-txlists.sh checks the built binary. */
+#define TX_LIST_BYTES 256
+typedef struct {
+    IOUSBHostIsochronousTransaction t[TX_LIST_BYTES / sizeof(IOUSBHostIsochronousTransaction)];
+} __attribute__((aligned(TX_LIST_BYTES))) TxList;
+_Static_assert(sizeof(TxList) == TX_LIST_BYTES, "a transaction list is one aligned block");
+_Static_assert(PLAY_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochronousTransaction) &&
+               CAP_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochronousTransaction),
+               "a transfer's transactions fit in one block");
+
 /* Isoch transfer pools */
 typedef struct {
     NSMutableData *buf;
-    IOUSBHostIsochronousTransaction *tx;
+    IOUSBHostIsochronousTransaction *tx;   /* g_cap_tx[i].t */
 } IsoXfer;
 static IsoXfer g_cap_xf[CAP_NXF];
+static TxList g_cap_tx[CAP_NXF];           /* the capture transfers' transaction lists */
 static uint64_t g_cap_xf_frame[CAP_NXF];   /* USB frame each capture transfer was scheduled for */
 static uint64_t g_cap_frame = 0;
 
@@ -841,7 +856,7 @@ static _Atomic uint64_t g_dp_x0, g_dp_F0;     /* current anchor: first position 
 static _Atomic uint64_t g_dp_newest;          /* newest published frame: where WriteMix starts looking */
 
 /* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
-static IOUSBHostIsochronousTransaction g_dp_tx[DP_SLOTS][PLAY_PKTS];
+static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
@@ -965,7 +980,7 @@ static void dp_submit(int slot, uint32_t gen) {
         for (int k = 0; k < PLAY_PKTS; k++) {
             int n = dp_packet_frames();
             e->off[k] = off;
-            g_dp_tx[slot][k] = (IOUSBHostIsochronousTransaction){
+            g_dp_tx[slot].t[k] = (IOUSBHostIsochronousTransaction){
                 .requestCount = (uint32_t)(n * FRAME_BYTES), .offset = (uint32_t)(k * PKT_MAX) };
             off += n;
         }
@@ -977,7 +992,7 @@ static void dp_submit(int slot, uint32_t gen) {
 
         /* Queue it for frame f; its completion queues this slot again at the far end. */
         NSError *err = nil;
-        BOOL ok = [g_ppipe enqueueIORequestWithData:g_dp_data[slot] transactionList:g_dp_tx[slot]
+        BOOL ok = [g_ppipe enqueueIORequestWithData:g_dp_data[slot] transactionList:g_dp_tx[slot].t
                                transactionListCount:PLAY_PKTS firstFrameNumber:f
                                             options:IOUSBHostIsochronousTransferOptionsNone error:&err
                                   completionHandler:^(IOReturn st, IOUSBHostIsochronousTransaction *done) {
@@ -1957,7 +1972,7 @@ static bool usb_open_all(void) {
     }
     for (int i = 0; i < CAP_NXF; i++) {
         if (!g_cap_xf[i].buf) g_cap_xf[i].buf = [NSMutableData dataWithLength:CAP_PKTS * PKT_MAX];
-        if (!g_cap_xf[i].tx)  g_cap_xf[i].tx  = calloc(CAP_PKTS, sizeof(IOUSBHostIsochronousTransaction));
+        g_cap_xf[i].tx = g_cap_tx[i].t;
         g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
         atomic_store(&g_cap_tag[i], 0);
     }
