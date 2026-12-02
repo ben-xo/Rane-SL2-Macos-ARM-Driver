@@ -2,6 +2,11 @@
 
 All notable changes to the Rane SL 2 macOS ARM Driver project are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- `sl2flash --wait` finds a box plugged in during the wait, and doesn't load the bootstrap into a box in its bootloader when the driver isn't there; a box left on Rane's bootstrap is restarted instead of left without audio; a backup that didn't reach the disk is reported as failed, and nothing is written to the box (`sl2dump` too).
+
 ## [1.4.2] — 2026-11-17
 
 ### Changed
