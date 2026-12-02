@@ -74,10 +74,8 @@
 #include <unistd.h>
 #import "SL2Passthrough.h"
 
-#define SL2_VID          0x1cc5
-#define SL2_PID          0x0013
-#define BCD_LOADER       0x0000
-#define BCD_RUNNING      0x0100
+/* ---- the FX2 and Rane's EEPROM protocol, the same in every FX2-based Rane box ---- */
+
 #define FX2_DEFAULT_VID  0x04b4
 #define FX2_DEFAULT_PID  0x8613
 
@@ -94,7 +92,16 @@
 
 #define EXIT_WOULD_WRITE 3
 
-static const char *kDefaultDir ="/Library/Audio/Plug-Ins/HAL/SL2Device.firmware";
+/* ---- the SL 2: everything in this file that is particular to the box ----
+   The EEPROM size and the passthrough's calls come from tools/SL2Passthrough.h. */
+
+#define SL2_VID          0x1cc5
+#define SL2_PID          0x0013
+#define BCD_LOADER       0x0000   /* bootloader mode */
+#define BCD_RUNNING      0x0100   /* running firmware, or the bootstrap */
+
+static const char *kDefaultDir = "/Library/Audio/Plug-Ins/HAL/SL2Device.firmware";
+#define BACKUP_NAME      "sl2-eeprom-backup-%Y%m%d-%H%M%S.bin"   /* strftime format */
 
 /* The SL 2's IDs in a final image: the Rane header's bytes 0x20-0x25 (01, the VID and the PID, both
    big-endian, then 01), and the EEPROM's identity header, which the box forces into bytes 0..4 whenever
@@ -114,6 +121,8 @@ static const struct { const char *image_sha256, *eeprom_sha256; uint8_t maj, min
       "86d0ac590ec682bc14103d8f77976baa30733ba6abd74582851c4e574a1d4225", 2, 0 },
 };
 static const char *kKnownBootstrapSHA256 = "2539364a5714a50a6e91389219199d2908c8977122d7d7139b343a54a8f1aaac";
+
+/* ---- end of the SL 2's values ---- */
 
 /* ---- firmware images ---- */
 
@@ -334,7 +343,7 @@ static bool read_eeprom(AudioObjectID hal, uint8_t *buf, const char *what) {
 static bool save_backup(const uint8_t *eeprom) {
     char name[64];
     time_t t = time(NULL);
-    strftime(name, sizeof name, "sl2-eeprom-backup-%Y%m%d-%H%M%S.bin", localtime(&t));
+    strftime(name, sizeof name, BACKUP_NAME, localtime(&t));
     /* Write it; fwrite may leave the last of it in stdio's buffer: write that out, have the system put
        the file on the disk, and close it, each checked, before the backup counts as saved. */
     int err = 0;
