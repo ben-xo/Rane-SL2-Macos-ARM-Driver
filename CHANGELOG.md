@@ -2,6 +2,11 @@
 
 All notable changes to the Rane SL 2 macOS ARM Driver project are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- The driver, SL2Api and the Terminal tools load on macOS 12 and later: in 1.4.0-1.4.2 they were built for the macOS they were built on and loaded only on macOS 27 (1.3.0: macOS 26). The installer refuses an older macOS, and its Welcome page says "macOS 12 Monterey or later".
+
 ## [1.4.2] — 2026-11-17
 
 ### Changed
