@@ -1959,7 +1959,7 @@ static void usb_stop_streaming(bool box_attached) {
             dbg_dp_enq_fail, dbg_dp_resync, g_dp_err, dbg_dp_err_max);
     {
         const uint32_t *c = dbg_capdelay_hist;
-        char hb[600]; int o = 0;
+        char hb[600] = ""; int o = 0;
         for (int i = 0; i < 24; i++)
             if (c[i]) o += snprintf(hb + o, sizeof hb - o, " %+.1f:%u", -2.0 + 0.5 * i, c[i]);
         DBG_LOG("DBG capture handler vs bus start of its frame (ms, bin start:count):%{public}s | "
@@ -1968,7 +1968,7 @@ static void usb_stop_streaming(bool box_attached) {
     }
     dbg_er_log("result");
     {
-        char pb[200]; int o = 0;
+        char pb[200] = ""; int o = 0;
         for (int i = 0; i <= PKT_MAX / FRAME_BYTES; i++)
             if (dbg_cap_pkt_frames[i]) o += snprintf(pb + o, sizeof pb - o, " %d:%u", i, dbg_cap_pkt_frames[i]);
         DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s", g_sr, pb);
