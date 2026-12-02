@@ -2,7 +2,7 @@
 /*
  * sl2flash — write the Rane SL 2's firmware into its boot EEPROM over USB.
  *
- *   sl2flash [--firmware DIR] [--force] [--check] [--backup-only] [--wait SECONDS] [--blank-fx2]
+ *   sl2flash [--firmware DIR] [--force] [--check] [--yes] [--backup-only] [--wait SECONDS] [--blank-fx2]
  *     --firmware DIR  directory holding the firmware images (*.bin, recognised by content);
  *                     default: /Library/Audio/Plug-Ins/HAL/SL2Device.firmware
  *     --force         rewrite the EEPROM even if it already holds the image, or holds newer
@@ -11,6 +11,8 @@
  *     --check         check the images and the box (and compare a running box's EEPROM with
  *                     the image) and say what would be done, without changing anything;
  *                     --dry-run is the same
+ *     --yes           don't ask before changing the box (without it, sl2flash asks for a typed "yes",
+ *                     and changes nothing when there is no terminal to ask on)
  *     --backup-only   save the EEPROM to sl2-eeprom-backup-<date>.bin and change nothing (a box in
  *                     its bootloader first has the bootstrap loaded into its RAM to read it, and
  *                     runs it until it is power-cycled); needs no final image; not with --check
@@ -45,7 +47,9 @@
  *
  * The EEPROM is read first. If it already holds the image, a running box is left alone and a
  * box running the bootstrap is only marked bootable again (0x16), unless --force is given. A box
- * running newer firmware than the image is left alone too, unless --force is given. Before
+ * running newer firmware than the image is left alone too, unless --force is given. Before it
+ * loads the bootstrap or changes the EEPROM, sl2flash says what it will do and asks for a typed
+ * "yes" (--yes skips the question; --backup-only on a running box doesn't ask). Before
  * anything is written, the whole EEPROM (64 KiB) is saved to sl2-eeprom-backup-<date>.bin in the
  * current directory; sl2flash stops if it can't save it.
  * Otherwise every block is written and read back, and then the whole EEPROM is read again and
@@ -392,21 +396,33 @@ static bool finalize(AudioObjectID hal, const uint8_t *final_hdr) {
     return true;
 }
 
+/* Ask before changing the box: a typed "yes", or --yes; never without a terminal to ask on. */
+static bool confirm(bool yes) {
+    if (yes) return true;
+    if (!isatty(STDIN_FILENO)) { printf("not asking without a terminal: run again with --yes to go ahead\n"); return false; }
+    printf("type yes to go ahead: ");
+    fflush(stdout);
+    char line[16] = {0};
+    if (!fgets(line, sizeof line, stdin)) return false;
+    return strncmp(line, "yes", 3) == 0;
+}
+
 /* ---- main ---- */
 
 int main(int argc, char **argv) {
   @autoreleasepool {
     const char *dir = kDefaultDir;
-    bool check = false, force = false, blank_ok = false, backup_only = false;
+    bool check = false, force = false, yes = false, blank_ok = false, backup_only = false;
     int waitsecs = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
         else if (!strcmp(argv[i], "--force")) force = true;
+        else if (!strcmp(argv[i], "--yes")) yes = true;
         else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) dir = argv[++i];
         else if (!strcmp(argv[i], "--wait") && i + 1 < argc) waitsecs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--blank-fx2")) blank_ok = true;
         else if (!strcmp(argv[i], "--backup-only")) backup_only = true;
-        else { fprintf(stderr, "usage: %s [--firmware DIR] [--force] [--check] [--backup-only] [--wait SECONDS] [--blank-fx2]\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--firmware DIR] [--force] [--check] [--yes] [--backup-only] [--wait SECONDS] [--blank-fx2]\n", argv[0]); return 2; }
     }
     /* A check changes nothing, and a backup of a box in its bootloader means loading the bootstrap. */
     if (check && backup_only) { fprintf(stderr, "--check and --backup-only can't be used together\n"); return 2; }
@@ -428,7 +444,7 @@ int main(int argc, char **argv) {
     box_t b[4];
     int n = 0;
     uint8_t maj = 0, min = 0;
-    bool running = false;
+    bool running = false, asked = false;
     for (int i = 0; ; i++) {
         n = find_boxes(b, 4);
         if (n > 1) { printf("%d SL 2s (or blank FX2s) are connected; connect only the one to flash\n", n); release_boxes(b, n); return 1; }
@@ -462,6 +478,13 @@ int main(int argc, char **argv) {
         if (!boot.data) { printf("no bootstrap image in %s; it is needed for a box in this mode\n", dir); release_boxes(b, n); return 1; }
         if (check) { printf("check: would load the bootstrap, then program the EEPROM\n"); release_boxes(b, n); return EXIT_WOULD_WRITE; }
         if (!boot.known && !force) { printf("not loading a bootstrap that isn't Rane's known build without --force\n"); release_boxes(b, n); return 1; }
+        /* Ask once, before the bootstrap goes into RAM; the answer covers the rest of the job. */
+        if (backup_only) printf("sl2flash will load Rane's bootstrap into the box's RAM to read the EEPROM; the box runs it until\n"
+                                "it is power-cycled, and its EEPROM is not changed\n");
+        else printf("sl2flash will load Rane's bootstrap into the box's RAM, save the EEPROM to a backup file here, and\n"
+                    "write firmware %u.%02u to it\n", hdr[0x27], hdr[0x28]);
+        if (!confirm(yes)) { printf("nothing changed\n"); release_boxes(b, n); return 1; }
+        asked = true;
         bool ok = stage1(b[0].svc, boot.data);
         release_boxes(b, n);
         if (!ok) return 1;
@@ -506,6 +529,14 @@ int main(int argc, char **argv) {
         printf("check: would %s\n", same && !force ? "mark the EEPROM bootable" : "program the EEPROM");
         free(cur);
         return EXIT_WOULD_WRITE;
+    }
+    /* Ask before the backup and the write, unless that was asked before the bootstrap went in. */
+    if (!asked) {
+        if (same && !force) printf("sl2flash will save the EEPROM to a backup file here, then mark it bootable (0x16); the box restarts\n");
+        else printf("sl2flash will save the EEPROM to a backup file here, then write firmware %u.%02u to it. From the first\n"
+                    "write until the end, the box starts in its bootloader if it is power-cycled; if anything fails, run\n"
+                    "sl2flash again\n", hdr[0x27], hdr[0x28]);
+        if (!confirm(yes)) { printf("nothing changed\n"); free(cur); return 1; }
     }
     bool saved = save_backup(cur);
     free(cur);

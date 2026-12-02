@@ -123,7 +123,7 @@ case $rc in
         echo "Stop any audio on the SL 2 and quit Serato and sl2panel before continuing. The SL 2"
         echo "Control Panel can stay open; change nothing in it until this has finished."
         read -r -p "Write the firmware to the SL 2 now? [y/N] " answer
-        if [[ "$answer" =~ ^[Yy] ]]; then "$FLASH"; else echo "Nothing written."; fi ;;
+        if [[ "$answer" =~ ^[Yy] ]]; then "$FLASH" --yes; else echo "Nothing written."; fi ;;
     *)  echo "sl2flash could not check the box (see above); connect it and run this again."; exit 1 ;;
 esac
 echo "Done."
