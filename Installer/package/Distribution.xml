@@ -5,6 +5,12 @@
     <organization>io.github.pepeleedj</organization>
     <domains enable_Anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
+    <!-- The driver, SL2Api and the Terminal tools are built for macOS 12 or later (the Makefile's
+         -mmacosx-version-min=12.0): on an older macOS the installer refuses, rather than removing Rane's
+         driver and installing one that can't load. -->
+    <allowed-os-versions>
+        <os-version min="12.0"/>
+    </allowed-os-versions>
     <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="tofit"/>
     <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="tofit"/>
     <welcome file="Welcome.html" mime-type="text/html"/>
