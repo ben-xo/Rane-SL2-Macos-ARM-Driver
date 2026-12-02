@@ -6,12 +6,19 @@
 # and its settings daemon, SL2SettingsService, which would keep running against the replacement SL2Api.
 # Rane's kext is com.rane.driver.sl2 in its driver 2.0.x, com.rane.driver.sl2.10.6 in 1.0.x.
 rm -rf "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
-kmutil unload -b com.rane.driver.sl2 >/dev/null 2>&1 || kextunload -b com.rane.driver.sl2 >/dev/null 2>&1 || true
-kmutil unload -b com.rane.driver.sl2.10.6 >/dev/null 2>&1 || kextunload -b com.rane.driver.sl2.10.6 >/dev/null 2>&1 || true
-rm -rf "/Library/Extensions/SL2.10.9.kext"
-rm -rf "/Library/PreferencePanes/SL 2 Audio Control Panel.prefPane"
+# The daemon first: it links Rane's SL2Api, which can keep the kext in use.
 launchctl bootout system/com.rane.sl2.daemon >/dev/null 2>&1 || launchctl unload /Library/LaunchDaemons/com.rane.sl2.daemon.plist >/dev/null 2>&1 || true
 rm -f "/Library/LaunchDaemons/com.rane.sl2.daemon.plist"
 rm -f "/Library/PrivilegedHelperTools/SL2SettingsService"
 rm -f "/var/root/Library/Preferences/SL2SettingsService.plist"
+# Then the kext, under either name; say so in the installer's log if it is still loaded (a restart
+# unloads it, as its file is removed below).
+for id in com.rane.driver.sl2 com.rane.driver.sl2.10.6; do
+    kmutil unload -b "$id" >/dev/null 2>&1 || kextunload -b "$id" >/dev/null 2>&1 || true
+    if kmutil showloaded --list-only -b "$id" 2>/dev/null | grep -q "$id"; then
+        echo "preinstall: Rane's kext $id is still loaded; restart the Mac to unload it"
+    fi
+done
+rm -rf "/Library/Extensions/SL2.10.9.kext"
+rm -rf "/Library/PreferencePanes/SL 2 Audio Control Panel.prefPane"
 exit 0
