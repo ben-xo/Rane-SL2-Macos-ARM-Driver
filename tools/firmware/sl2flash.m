@@ -47,7 +47,8 @@
  *
  * The EEPROM is read first. If it already holds the image, a running box is left alone and a
  * box running the bootstrap is only marked bootable again (0x16), unless --force is given. A box
- * running newer firmware than the image is left alone too, unless --force is given. Before it
+ * running newer firmware than the image, or running the bootstrap with a newer one of Rane's
+ * builds in its EEPROM, is left alone too, unless --force is given. Before it
  * loads the bootstrap or changes the EEPROM, sl2flash says what it will do and asks for a typed
  * "yes" (--yes skips the question; --backup-only on a running box doesn't ask). Before
  * anything is written, the whole EEPROM (64 KiB) is saved to sl2-eeprom-backup-<date>.bin in the
@@ -103,10 +104,14 @@ static const uint8_t kEepromIdent[5] = { HDR_NOBOOT, 0xC5, 0x1C, 0x13, 0x00 };
 
 /* Rane's known SL 2 builds, by the SHA-256 of the image file as tools/firmware/extract-sl2-firmware.py
    writes it (the extractor checks the same hashes): the final images of firmware 1.10 and 2.00, and the
-   bootstrap, which is the same in every build. Anything else is written (or run) only with --force. */
-static const char *kKnownFinalSHA256[] = {
-    "48edbaafd2ff5166732ccf61c25d6208724077882602a506851dca2dcc9075e0",   /* 1.10 */
-    "c6d92094af190e26480f901633102221714347f1fccf12a8783dc406c5be26ea",   /* 2.00 */
+   bootstrap, which is the same in every build. Anything else is written (or run) only with --force.
+   eeprom_sha256 is that of the image's EEPROM contents (the file after its 0x40-byte header, boot header
+   0xC0), which tells the firmware a box on the bootstrap has in its EEPROM. */
+static const struct { const char *image_sha256, *eeprom_sha256; uint8_t maj, min; } kKnownFinals[] = {
+    { "48edbaafd2ff5166732ccf61c25d6208724077882602a506851dca2dcc9075e0",
+      "a7921d564cc1fbc4ebfc87032dfb11e50bcc5316701c525cd8da4ca3e497969c", 1, 10 },
+    { "c6d92094af190e26480f901633102221714347f1fccf12a8783dc406c5be26ea",
+      "86d0ac590ec682bc14103d8f77976baa30733ba6abd74582851c4e574a1d4225", 2, 0 },
 };
 static const char *kKnownBootstrapSHA256 = "2539364a5714a50a6e91389219199d2908c8977122d7d7139b343a54a8f1aaac";
 
@@ -176,11 +181,11 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
         printf("%s: not an SL 2 image (VID/PID 1CC5/0013 in its header and its EEPROM identity)\n", name);
         return false;
     }
-    /* Rane's known builds, by SHA-256 (kKnownFinalSHA256, kKnownBootstrapSHA256). */
+    /* Rane's known builds, by SHA-256 (kKnownFinals, kKnownBootstrapSHA256). */
     char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
     sha256_hex(img, final->data.length, hex);
-    for (size_t i = 0; i < sizeof kKnownFinalSHA256 / sizeof kKnownFinalSHA256[0]; i++)
-        if (!strcmp(hex, kKnownFinalSHA256[i])) final->known = true;
+    for (size_t i = 0; i < sizeof kKnownFinals / sizeof kKnownFinals[0]; i++)
+        if (!strcmp(hex, kKnownFinals[i].image_sha256)) final->known = true;
     printf("final image %s: firmware %u.%02u, CRC %08x, %s\n", name, img[0x27], img[0x28], pcrc,
            final->known ? "a known Rane build" : "NOT a known Rane build (it passes the checks above)");
     if (boot->data) {
@@ -190,6 +195,21 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
                boot->known ? "Rane's known build" : "NOT Rane's known build");
     }
     return true;
+}
+
+/* The firmware version in an EEPROM that holds one of Rane's known builds, with either boot header
+   (0xC2 or 0xC0, the only byte that differs between a bootable box and one left in its bootloader);
+   false for anything else, a part-written EEPROM included. */
+static bool eeprom_version(const uint8_t *eeprom, uint8_t *maj, uint8_t *min) {
+    uint8_t *copy = malloc(SL2_EEPROM_SIZE);
+    memcpy(copy, eeprom, SL2_EEPROM_SIZE);
+    copy[0] = HDR_NOBOOT;
+    char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
+    sha256_hex(copy, SL2_EEPROM_SIZE, hex);
+    free(copy);
+    for (size_t i = 0; i < sizeof kKnownFinals / sizeof kKnownFinals[0]; i++)
+        if (!strcmp(hex, kKnownFinals[i].eeprom_sha256)) { *maj = kKnownFinals[i].maj; *min = kKnownFinals[i].min; return true; }
+    return false;
 }
 
 /* ---- the box on USB ---- */
@@ -521,13 +541,25 @@ int main(int argc, char **argv) {
     printf("EEPROM %s the image; boot header 0x%02x (%s)\n", same ? "matches" : "differs from", boot_hdr,
            boot_hdr == HDR_BOOT ? "bootable" : boot_hdr == HDR_NOBOOT ? "not bootable" : "invalid");
 
-    /* Not over newer firmware: a running box (not the bootstrap, 1.02) on a later version than the
-       image is left alone. */
-    if (running && !bootstrap && !same && !force && (hdr[0x27] << 8 | hdr[0x28]) < (maj << 8 | min)) {
-        printf("the box runs firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it anyway)\n",
-               maj, min, hdr[0x27], hdr[0x28]);
+    /* Not over newer firmware: the box's version is that of the firmware it runs or, for a box on the
+       bootstrap (which reports its own version, 1.02), that of the known build in its EEPROM. If it is
+       later than the image's, the EEPROM is left alone. */
+    uint8_t have_maj = maj, have_min = min;
+    bool have = running && !bootstrap;
+    if (!have) have = eeprom_version(cur, &have_maj, &have_min);
+    if (have && !same && !force && (hdr[0x27] << 8 | hdr[0x28]) < (have_maj << 8 | have_min)) {
+        if (!bootstrap) {
+            printf("the box runs firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it anyway)\n",
+                   have_maj, have_min, hdr[0x27], hdr[0x28]);
+            free(cur);
+            return 0;
+        }
+        printf("the EEPROM holds Rane's firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it\n"
+               "anyway). The box runs the bootstrap until it is power-cycled, then starts in its bootloader; sl2flash\n"
+               "with the %u.%02u images marks the EEPROM bootable again.\n",
+               have_maj, have_min, hdr[0x27], hdr[0x28], have_maj, have_min);
         free(cur);
-        return 0;
+        return 1;
     }
 
     /* Decide: nothing to do, a check's answer, or save the backup and write. A box running the
