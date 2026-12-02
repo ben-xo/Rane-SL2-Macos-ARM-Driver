@@ -374,13 +374,9 @@ int main(int argc, char **argv) {
     if (!load_images(dir, &final, &boot) && !backup_only) return 1;
     const uint8_t *hdr = final.data.bytes, *pay = hdr + RANE_HDR;
 
-    AudioObjectID hal = sl2h_find_device();
-    if (hal == kAudioObjectUnknown) {
-        printf("the SL 2 audio driver is not loaded; sl2flash sends its commands through it\n");
-        return 1;
-    }
-
-    /* Find the box: a bootloader-mode box shows up on USB only; a running box answers 0x01. */
+    /* Find the box: a bootloader-mode box shows up on USB only; a running box answers 0x01 through
+       the driver, which lists its device only while a box is attached, so it is looked up each time. */
+    AudioObjectID hal = kAudioObjectUnknown;
     box_t b[4];
     int n = 0;
     uint8_t maj = 0, min = 0;
@@ -395,9 +391,14 @@ int main(int argc, char **argv) {
             return 1;
         }
         if (n == 1 && is_loadable(&b[0])) break;
-        if (n == 1 && b[0].bcd == BCD_RUNNING && sl2h_version(hal, &maj, &min)) { running = true; break; }
+        hal = sl2h_find_device();
+        if (n == 1 && b[0].bcd == BCD_RUNNING && hal != kAudioObjectUnknown && sl2h_version(hal, &maj, &min)) { running = true; break; }
         release_boxes(b, n); n = 0;
-        if (i >= waitsecs * 4) { printf("no SL 2 found\n"); return 1; }
+        if (i >= waitsecs * 4) {
+            printf(hal == kAudioObjectUnknown ? "no SL 2 found (or the SL 2 audio driver, which sl2flash sends its commands through, is not loaded)\n"
+                                              : "no SL 2 found\n");
+            return 1;
+        }
         if (i == 0) printf("waiting up to %d s for an SL 2...\n", waitsecs);
         usleep(250000);
     }
@@ -412,7 +413,7 @@ int main(int argc, char **argv) {
         bool ok = stage1(b[0].svc, boot.data);
         release_boxes(b, n);
         if (!ok) return 1;
-        if (!wait_for_answer(&hal, 20, &maj, &min)) { printf("the bootstrap did not answer through the driver within 20 s\n"); return 1; }
+        if (!wait_for_answer(&hal, 20, &maj, &min)) { printf("the bootstrap did not answer through the driver within 20 s (is the SL 2 driver installed?)\n"); return 1; }
         printf("bootstrap running (reports %u.%02u)\n", maj, min);
     }
     if (sl2h_is_streaming(hal)) { printf("the SL 2 is in use for audio; stop playback (or quit the app using it) and try again\n"); return 1; }
