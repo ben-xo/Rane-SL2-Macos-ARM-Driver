@@ -40,7 +40,7 @@
 #include <math.h>
 
 #ifndef SL2_VERSION
-#define SL2_VERSION  "1.4.2"
+#define SL2_VERSION  "1.4.3"
 #endif
 #define VID          0x1cc5
 #define PID          0x0013
