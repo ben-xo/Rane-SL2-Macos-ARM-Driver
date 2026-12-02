@@ -38,7 +38,7 @@ for load in idle loaded; do
     # The driver's counters for that stream (debug build only).
     sleep 1
     counters=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-        | grep -E 'dp result|dp enqueue refused|capture handler vs bus' | sed -E 's/.*\] \[SL2\] //' | tail -4)
+        | grep -E 'dp result|dp enqueue refused|capture handler vs bus' | sed -E 's/.*\] \[SL[0-9]\] //' | tail -4)
     if [ -z "$counters" ]; then
         echo "FAIL: no driver counters in the log (is the driver a debug build? make plugin DEBUG=1)"
         fail=1
