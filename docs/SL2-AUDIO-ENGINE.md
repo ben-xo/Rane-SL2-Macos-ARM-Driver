@@ -836,6 +836,8 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
       stream start", and every stream's `DBG dp result` has sent − captured within 2 frames. With the fix:
       0 of 10 at each rate, sent − captured within 2 frames in 80 streams, the latency unchanged (123
       frames at 44.1 kHz).
+    - `c2bf773`, `c3e7d6d`.
+
 ## Testing
 
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and
