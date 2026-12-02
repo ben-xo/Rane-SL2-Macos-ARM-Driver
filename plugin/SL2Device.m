@@ -140,6 +140,8 @@ static uint32_t dbg_capdelay_hist[24];   /* capture handler time - bus start of 
 static double   dbg_capdelay_min, dbg_capdelay_max, dbg_capstamp_min, dbg_capstamp_max;
 static uint32_t dbg_cap_pkt_err;         /* capture packets dropped: error status or impossible length */
 static uint32_t dbg_cap_pkt_frames[PKT_MAX / FRAME_BYTES + 1];   /* good capture packets by frames carried */
+static uint64_t dbg_cap_fc0;             /* USB frame of the stream's first placed capture */
+static uint32_t dbg_cap_odd_logged;      /* odd capture packets logged this stream (dbg_cap_odd_log) */
 static _Atomic uint32_t dbg_dp_written, dbg_dp_late, dbg_dp_unscheduled;   /* WriteMix samples, IO thread */
 /* The HAL's WriteMix calling pattern (see SL2_DoIOOperation): thread switches, concurrent calls,
    and samples written to positions already written */
@@ -160,6 +162,7 @@ static void dbg_reset(void) {
     dbg_capdelay_min = dbg_capstamp_min = 1e9; dbg_capdelay_max = dbg_capstamp_max = -1e9;
     dbg_cap_pkt_err = 0;
     memset(dbg_cap_pkt_frames, 0, sizeof dbg_cap_pkt_frames);
+    dbg_cap_fc0 = 0; dbg_cap_odd_logged = 0;
     dbg_dp_written = dbg_dp_late = dbg_dp_unscheduled = 0;
     dbg_wm_thread_switches = dbg_wm_concurrent = dbg_wm_rewritten = 0;
     dbg_wm_last_thread = dbg_wm_high = 0;
@@ -1480,6 +1483,23 @@ static void early_read_judge(void) {
 
 static void cap_submit(int idx, uint32_t gen);
 
+#if SL2_DEBUG
+/* Log a capture packet that is errored, or whose size is more than one frame from the rate's
+   frames per microframe (5.5125 or 6): where it came in the stream, its neighbours in its transfer,
+   and how many frames had been captured before it. At most 8 per stream. */
+static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, uint64_t fc, uint64_t frames_before,
+                            const char *what) {
+    if (dbg_cap_odd_logged >= 8) return;
+    dbg_cap_odd_logged++;
+    int prev = k > 0 ? (int)(done[k - 1].completeCount / FRAME_BYTES) : -1;
+    int next = k + 1 < CAP_PKTS ? (int)(done[k + 1].completeCount / FRAME_BYTES) : -1;
+    double ms = dbg_cap_fc0 ? (double)(fc - dbg_cap_fc0) + k / 8.0 : -1;
+    DBG_LOG("DBG odd capture packet (%{public}s): %u bytes, status 0x%x, at %.3f ms into the stream (USB frame %llu "
+            "microframe %d of %d), neighbours %d / %d frames, %llu frames captured before it",
+            what, done[k].completeCount, done[k].status, ms, fc, k, CAP_PKTS, prev, next, frames_before);
+}
+#endif
+
 /* A capture transfer for USB frame fc completed: put its frames in the ring, keep the clock and the
    playback steering up to date, and queue the transfer again. */
 static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *done, uint32_t gen) {
@@ -1517,6 +1537,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         if (k == CAP_PKTS) { cap_submit(idx, gen); return; }
         clk_first_capture(usb_frame_time((double)fc + k / 8.0));
         g_cap_next_fc = fc;
+        DBG_DO(dbg_cap_fc0 = fc);
     }
     uint64_t ring_pos = g_cap_base + before;   /* timeline position of the next frame to write */
     uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);   /* placed early below it */
@@ -1551,6 +1572,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         if (!ts) ts = usb_frame_time((double)fc + k / 8.0);
         if (bad) {
             DBG_DO(dbg_cap_pkt_err++);
+            DBG_DO(dbg_cap_odd_log(done, k, fc, before + got, "errored"));
             uint64_t n = cap_frames_in(1);
             cap_fill_silence(ring_pos + got, n);
             got += n;
@@ -1559,6 +1581,9 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         /* A good packet: into the ring. */
         int n = done[k].completeCount / FRAME_BYTES;
         DBG_DO(dbg_cap_pkt_frames[n]++);
+#if SL2_DEBUG
+        if (fabs(n - g_sr / 8000.0) > 1.0) dbg_cap_odd_log(done, k, fc, before + got, "short or long");
+#endif
         const uint8_t *p = b + k * PKT_MAX;
         for (int s = 0; s < n; s++) {
             float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * NCH];
