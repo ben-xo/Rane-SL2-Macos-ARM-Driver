@@ -4,6 +4,12 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+### Fixed
+- `sl2flash` doesn't write older firmware over a newer build of Rane's still in the EEPROM of a box in its bootloader (it wrote 1.10 over 2.00 without `--force`); a backup or dump that fails is removed, and the message says why (`sl2dump` too).
+
+### Changed
+- `sl2flash` asks for a typed "yes" before it changes the box (`--yes` skips the question; Firmware-SL2.command asks its own), writes only Rane's known images and loads only Rane's bootstrap unless given `--force`, checks the SL 2's IDs in the image's header, says whether it is the box, the driver or the box's answer that is missing, and takes `--check` (`--dry-run` still works).
+
 ## [1.4.3] — 2026-12-02
 
 **On macOS 26 Tahoe or older?** The driver in 1.4.0, 1.4.1 and 1.4.2 only loaded on macOS 27 Golden Gate (and 1.3.0's only on macOS 26), so on an older macOS the SL 2 didn't appear at all. 1.4.3 works on macOS 12 Monterey and later.
