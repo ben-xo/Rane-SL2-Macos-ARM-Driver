@@ -54,7 +54,7 @@ every click found at every size):
 of 6 (5.512 on average, for 5.5125); at 48 kHz 23,723 of 6, with 78 of 5 and 63 of 7 (0.6%), where the
 box corrects its clock.
 
-**Stream start** (entry 72; firmware 2.00, one hub, debug build). With a stream's first capture transfer
+**Stream start** (entry 72; a Mac17,9 (Apple M5 Pro) on macOS 27.0.1, firmware 2.00, one hub, debug build). With a stream's first capture transfer
 discarded, `startcheck` found no audio from the earlier stream in 10 of 10 silent streams at each rate;
 the release 1.4.2 driver, which kept it, gave 12 frames of the earlier stream's tone in 19 of 20 (3 in
 one). In 40 two-second streams at each rate, sent − captured stayed within 2 frames, and one stream (at
@@ -843,10 +843,11 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and
 ends with a PASS / FAIL / SKIP summary (`ARGS="--loopback"` with the loopback cable in). It covers the
 status, SL2Api as Serato calls it, rate switching, the input safety offset setting, the early capture
-read working (no cable needed), restarts, glitches (idle and loaded), 48 kHz, IO buffer sizes from 32 to
-512 frames at both rates, the output volume and mute (and that they survive a replug), the level meters, the
-capture packet sizes, the early capture read, the fault hooks, the LINE/PHONO report, thru and the box's
-rate after the Mac sleeps, and unplug and replug while idle and mid-stream.
+read working (no cable needed), restarts, no stale audio at stream start (at both rates), glitches (idle
+and loaded), 48 kHz, IO buffer sizes from 32 to 512 frames at both rates, the output volume and mute (and
+that they survive a replug), the level meters, the capture packet sizes, the early capture read, the fault
+hooks, the LINE/PHONO report, thru and the box's rate after the Mac sleeps, and unplug and replug while
+idle and mid-stream.
 
 The tools are in `tools/latency/` (build them with `make latency`). Its README covers the loopback setup,
 what each tool does and the expected results. The main ones:

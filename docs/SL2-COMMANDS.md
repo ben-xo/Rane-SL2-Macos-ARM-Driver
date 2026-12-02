@@ -186,7 +186,7 @@ the firmware's 1 ms timer tick (Timer 0, mode 0, 48 MHz CPU clock / 12, reload `
 
 ## Audio streaming
 
-The 8051's SET_INTERFACE handler sets up the two audio interfaces (firmware 1.10 `0x18F8`, 2.00
+**[read]** The 8051's SET_INTERFACE handler sets up the two audio interfaces (firmware 1.10 `0x18F8`, 2.00
 `0x1966`: the same code, relocated):
 
 - **Interface 1, playback** (EP `0x06` OUT), alt 1: EP6 isochronous OUT, 1024-byte buffers, double-buffered
@@ -207,7 +207,7 @@ previous stream's audio (a stream after one that played a tone starts with 12 fr
 Rarely (one stream in 80), the first millisecond also brings a packet of an odd length (26 bytes, 1.6
 frames) with a success status, presumably the FPGA's data backed up while the endpoint wasn't polled.
 
-Rane's kext (`SL2.10.9.kext`, SL 2 driver 1.0.3f1, x86_64):
+**[read]** Rane's kext (`SL2.10.9.kext`, SL 2 driver 1.0.3f1, x86_64):
 
 - It selects alt 1 once, in `initHardware` (`InInitHardware`, `SetAlternateInterface` call at `0x3B90`), so it
   sees the two packets only when it loads. This project's driver selects alt 0 at stream stop and alt 1 at
