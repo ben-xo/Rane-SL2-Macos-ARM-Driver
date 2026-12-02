@@ -78,7 +78,8 @@ int main(int argc, const char *argv[]) {
         FILE *f = fopen(path, "wb");
         if (!f) { perror("fopen"); free(buf); return 1; }
         size_t w = fwrite(buf, 1, SL2_EEPROM_SIZE, f);
-        fclose(f);
+        /* The data reaches the disk at fclose, which can fail too (a full disk). */
+        if (fclose(f) != 0) w = 0;
         if (w != SL2_EEPROM_SIZE) { fprintf(stderr, "short write to %s\n", path); free(buf); return 1; }
         printf("wrote %s (%d bytes); boot header 0x%02x, %s\n", path, SL2_EEPROM_SIZE, buf[0], hdr);
         free(buf);

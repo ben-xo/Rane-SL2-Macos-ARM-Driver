@@ -274,12 +274,13 @@ static bool save_backup(const uint8_t *eeprom) {
     time_t t = time(NULL);
     strftime(name, sizeof name, "sl2-eeprom-backup-%Y%m%d-%H%M%S.bin", localtime(&t));
     FILE *f = fopen(name, "wb");
-    if (!f || fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) != SL2_EEPROM_SIZE) {
+    bool written = f && fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) == SL2_EEPROM_SIZE;
+    /* The data reaches the disk at fclose, which can fail too (a full disk). */
+    if (f && fclose(f) != 0) written = false;
+    if (!written) {
         printf("cannot write the EEPROM backup %s; nothing written to the box\n", name);
-        if (f) fclose(f);
         return false;
     }
-    fclose(f);
     printf("saved the EEPROM as it was to %s\n", name);
     return true;
 }
