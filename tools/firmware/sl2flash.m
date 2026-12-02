@@ -2,21 +2,22 @@
 /*
  * sl2flash — write the Rane SL 2's firmware into its boot EEPROM over USB.
  *
- *   sl2flash [--firmware DIR] [--force] [--dry-run] [--backup-only] [--wait SECONDS] [--blank-fx2]
+ *   sl2flash [--firmware DIR] [--force] [--check] [--backup-only] [--wait SECONDS] [--blank-fx2]
  *     --firmware DIR  directory holding the firmware images (*.bin, recognised by content);
  *                     default: /Library/Audio/Plug-Ins/HAL/SL2Device.firmware
  *     --force         rewrite the EEPROM even if it already holds the image, or holds newer
  *                     firmware than the image
- *     --dry-run       check the images and the box (and compare a running box's EEPROM with
- *                     the image) without changing anything
+ *     --check         check the images and the box (and compare a running box's EEPROM with
+ *                     the image) and say what would be done, without changing anything;
+ *                     --dry-run is the same
  *     --backup-only   save the EEPROM to sl2-eeprom-backup-<date>.bin and change nothing (a box in
  *                     its bootloader first has the bootstrap loaded into its RAM to read it, and
- *                     runs it until it is power-cycled); needs no final image; not with --dry-run
+ *                     runs it until it is power-cycled); needs no final image; not with --check
  *     --wait SECONDS  wait up to this long for a box to be connected
  *     --blank-fx2     also take a Cypress FX2 with a blank EEPROM (04b4:8613) as the SL 2: any
  *                     other device built on a blank FX2 (a logic analyser, say) shows up the same
  *
- *   Exit status: 0 done, or nothing to do; 1 failed; 2 bad arguments; 3 (--dry-run only) the
+ *   Exit status: 0 done, or nothing to do; 1 failed; 2 bad arguments; 3 (--check only) the
  *   box needs writing.
  *
  * The SL 2 is a Cypress EZ-USB FX2 (8051) whose firmware lives in a 64 KiB I2C EEPROM. Byte 0
@@ -360,19 +361,19 @@ static bool finalize(AudioObjectID hal, const uint8_t *final_hdr) {
 int main(int argc, char **argv) {
   @autoreleasepool {
     const char *dir = kDefaultDir;
-    bool dry = false, force = false, blank_ok = false, backup_only = false;
+    bool check = false, force = false, blank_ok = false, backup_only = false;
     int waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--dry-run")) dry = true;
+        if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
         else if (!strcmp(argv[i], "--force")) force = true;
         else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) dir = argv[++i];
         else if (!strcmp(argv[i], "--wait") && i + 1 < argc) waitsecs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--blank-fx2")) blank_ok = true;
         else if (!strcmp(argv[i], "--backup-only")) backup_only = true;
-        else { fprintf(stderr, "usage: %s [--firmware DIR] [--force] [--dry-run] [--backup-only] [--wait SECONDS] [--blank-fx2]\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--firmware DIR] [--force] [--check] [--backup-only] [--wait SECONDS] [--blank-fx2]\n", argv[0]); return 2; }
     }
-    /* A dry run changes nothing, and a backup of a box in its bootloader means loading the bootstrap. */
-    if (dry && backup_only) { fprintf(stderr, "--dry-run and --backup-only can't be used together\n"); return 2; }
+    /* A check changes nothing, and a backup of a box in its bootloader means loading the bootstrap. */
+    if (check && backup_only) { fprintf(stderr, "--check and --backup-only can't be used together\n"); return 2; }
 
     /* The images (a backup needs none, unless the bootstrap has to be loaded to read the EEPROM). */
     image_t final = {0}, boot = {0};
@@ -419,7 +420,7 @@ int main(int argc, char **argv) {
     } else {
         printf("SL 2 in its bootloader (%04x:%04x, bcdDevice 0x%04x)\n", b[0].vid, b[0].vid == SL2_VID ? SL2_PID : FX2_DEFAULT_PID, b[0].bcd);
         if (!boot.data) { printf("no bootstrap image in %s; it is needed for a box in this mode\n", dir); release_boxes(b, n); return 1; }
-        if (dry) { printf("dry run: would load the bootstrap, then program the EEPROM\n"); release_boxes(b, n); return EXIT_WOULD_WRITE; }
+        if (check) { printf("check: would load the bootstrap, then program the EEPROM\n"); release_boxes(b, n); return EXIT_WOULD_WRITE; }
         bool ok = stage1(b[0].svc, boot.data);
         release_boxes(b, n);
         if (!ok) return 1;
@@ -453,15 +454,15 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    /* Decide: nothing to do, a dry run's answer, or save the backup and write. A box running the
+    /* Decide: nothing to do, a check's answer, or save the backup and write. A box running the
        bootstrap is never "nothing to do": it stays on the bootstrap until 0x16 restarts it. */
     if (same && !force && running && boot_hdr == HDR_BOOT && !bootstrap) {
         printf("nothing to do (--force rewrites it anyway)\n");
         free(cur);
         return 0;
     }
-    if (dry) {
-        printf("dry run: would %s\n", same && !force ? "mark the EEPROM bootable" : "program the EEPROM");
+    if (check) {
+        printf("check: would %s\n", same && !force ? "mark the EEPROM bootable" : "program the EEPROM");
         free(cur);
         return EXIT_WOULD_WRITE;
     }

@@ -48,7 +48,7 @@ installs, or `./sl2flash` if built.
 
 ```
 make flash dump
-./sl2flash --dry-run                # check the images and the box; change nothing
+./sl2flash --check                  # check the images and the box; change nothing
 ./sl2flash --backup-only            # save the EEPROM to sl2-eeprom-backup-<date>.bin; change nothing
 ./sl2flash                          # write the firmware if the EEPROM doesn't already hold it
 ./sl2dump --verify eeprom-image-24lc512.bin   # independent check of a running box's EEPROM
