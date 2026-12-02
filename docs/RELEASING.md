@@ -15,25 +15,23 @@ an option, a status field), the major number for a change users must act on.
 
 ## 2. Bump it, and close the CHANGELOG section
 
-`VERSION` is the source: the Makefile, `Installer/build-pkg.sh` and `tools/controlpanel/build-app.sh` read
-it. These carry a copy and must match:
+`VERSION` is the one source of the version. The Makefile passes it to the driver and `sl2panel`
+(`-DSL2_VERSION`), and `Installer/build-pkg.sh` and `tools/controlpanel/build-app.sh` read it; all of
+them stop if it is missing. Two files still carry a copy, and must match:
 
-| File | What |
+| File | Why |
 |---|---|
-| `plugin/Device-Info.plist` | `CFBundleShortVersionString`, `CFBundleVersion` (the control panel shows these) |
-| `tools/controlpanel/Info.plist` | the same two keys |
-| `plugin/SL2Device.m`, `tools/sl2panel.m` | the fallback `SL2_VERSION` |
-| `Makefile`, `Installer/build-pkg.sh`, `tools/controlpanel/build-app.sh` | the fallback when `VERSION` can't be read |
+| `plugin/Device-Info.plist` | `CFBundleShortVersionString`, `CFBundleVersion`: `make install` (`tools/install-sl2.sh`) installs this file as it is. The package stamps the version itself. |
+| `tools/controlpanel/Info.plist` | The same two keys. `build-app.sh` stamps them from `VERSION`, so this copy is only kept in step. |
 
 ```
 echo X.Y.Z > VERSION
-sed -i '' 's/OLD/X.Y.Z/g' Installer/build-pkg.sh Makefile plugin/Device-Info.plist plugin/SL2Device.m \
-    tools/controlpanel/Info.plist tools/controlpanel/build-app.sh tools/sl2panel.m
+sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist tools/controlpanel/Info.plist
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
 
-In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — YYYY-MM-DD`. Commit this on its own
-("Version X.Y.Z").
+In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — YYYY-MM-DD`, and put a new, empty
+`## [Unreleased]` above it. Commit this on its own ("Version X.Y.Z").
 
 ## 3. Build and check the installers
 
