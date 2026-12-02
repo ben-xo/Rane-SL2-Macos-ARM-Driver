@@ -153,8 +153,8 @@ At a 64-frame IO buffer, the round trip breaks down as:
   follows within the same millisecond. The timeline is placed on the first live packet after that, by its
   bus time, so the latency is unchanged. Throughout a stream, a packet that isn't
   whole frames within one frame of the rate's frames per microframe (5–6 frames at 44.1 kHz, 5–7 at
-  48 kHz) is treated as errored and filled with silence (`cap_bytes_live`), the window Rane's kext keeps
-  to; the early reader leaves such a packet to the completion. Entry 72.
+  48 kHz) is treated as errored and filled with silence (`cap_bytes_live`); Rane's kext takes the same
+  frame counts as audio. The early reader leaves such a packet to the completion. Entry 72.
 - **Capture survives a long completion stall.** Each of the 64 capture transfers is re-queued from its own
   completion. After a stall longer than 64 ms, the next frame has passed: the request is re-anchored
   `DP_START_LEAD` frames ahead of the bus, and the frames skipped are filled when the next completion
