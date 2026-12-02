@@ -8,7 +8,7 @@
 #   2. with --loopback (a cable from Left Deck Out L to Left Deck In L, or the channel in SL_LOOP_CH;
 #      the tests play clicks and a
 #      loud tone into that output, so pass it only when the cable is in): restarts, no stale audio at
-#      stream start, a glitch test, 48 kHz, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
+#      stream start, a glitch test, the other sample rate, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
 #      make install DEBUG=1) the glitch test under load, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (flip the LINE/PHONO switch, sleep and
 #      wake the Mac, unplug and replug while idle and while a stream runs). The script prints what to do and waits until it
@@ -157,15 +157,15 @@ else
     record SKIP "SL2Api, x86_64 (Rosetta)" "Rosetta not installed"
 fi
 
-# Sample-rate switching: to 48 kHz and back, the driver's status following each time.
+# Sample-rate switching: to the other rate and back, the driver's status following each time.
 orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5}' | head -1); orig=${orig:-44100}
+other=$([ "$orig" = 48000 ] && echo 44100 || echo 48000)
 ok=1
-for r in 48000 44100; do
+for r in $other $orig; do
     "$B/setrate" "$DEV" "$r" >/dev/null
-    wait_until "the driver to report $r Hz" sh -c "'$PANEL' status | grep -q 'Sample Rate   : $r Hz'" || ok=0
+    wait_until "the driver to report $r Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $r Hz'" || ok=0
 done
-"$B/setrate" "$DEV" "$orig" >/dev/null
-[ $ok = 1 ] && record PASS "sample rate 44.1 -> 48 -> 44.1 kHz" || record FAIL "sample rate 44.1 -> 48 -> 44.1 kHz"
+[ $ok = 1 ] && record PASS "sample rate $orig -> $other -> $orig" || record FAIL "sample rate $orig -> $other -> $orig"
 
 # The input safety offset setting: set 2 ms with nothing streaming, and the driver must set the device
 # up again with it (the status reports what CoreAudio is using); then put the setting back.
@@ -201,7 +201,7 @@ echo
 
 echo "== 2. loopback cable"
 if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "48 kHz" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -256,16 +256,16 @@ else
         record SKIP "glitch test idle + loaded (dptest)" "release build (make install DEBUG=1)"
     fi
 
-    # 48 kHz: every click found, and a clean 10 s glitch test.
-    running "48 kHz (about 20 s)"
-    "$B/setrate" "$DEV" 48000 >/dev/null; sleep 1
+    # The other sample rate: every click found, and a clean 10 s glitch test.
+    running "the other sample rate (about 20 s)"
+    "$B/setrate" "$DEV" $other >/dev/null; sleep 1
     lat=$("$B/rtlat" "$DEV" $LOOP $LOOP 4 128 | grep -E 'mean|not found' | head -1)
     sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 128 | grep RESULT)
     "$B/setrate" "$DEV" "$orig" >/dev/null
     if echo "$lat" | grep -q '(4/4 clicks)' && echo "$sine" | grep -q 'RESULT: 0 glitches, 0 level drops'; then
-        record PASS "48 kHz" "$(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+ ms')"
+        record PASS "the other sample rate" "$other Hz: $(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+ ms')"
     else
-        record FAIL "48 kHz" "$lat / $sine"
+        record FAIL "the other sample rate" "$other Hz: $lat / $sine"
     fi
 
     # IO buffer sizes, at both rates: every click found at each, and the round trip measured (45 is
