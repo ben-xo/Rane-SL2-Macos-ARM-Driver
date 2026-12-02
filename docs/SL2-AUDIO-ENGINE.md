@@ -800,6 +800,30 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
 
 Entries 64-71 came from the code review of the SL 3 port, which shares this code; none was seen on the
 hardware. Test: `make hwtest` (every one is on the paths it runs).
+
+73. **`sl2flash --wait` gave up at once when no box was attached.**
+    - Cause: it looked the driver's device up once, before the wait, and the driver lists its device only
+      while a box is attached.
+    - Fix: the device is looked up on each pass of the wait. A box in its bootloader is loaded only once
+      the driver lists a device for it, so the bootstrap is never loaded with no driver to talk to it.
+    - Test: unplug the box, run `sl2flash --dry-run --wait 30`, plug it in: the dry run reports.
+      `ae8414f`, `f0190b7`.
+74. **A box left on Rane's bootstrap could get "nothing to do", and stay without audio.**
+    - Cause: the bootstrap answers `0x01` (1.02) and enumerates like the running firmware, so it took the
+      running path. With the image in the EEPROM already marked bootable (`0x16` written, but the box
+      didn't restart), that meant "nothing to do".
+    - Fix: whether the box runs the bootstrap is worked out once. It is never "nothing to do": `0x16`
+      restarts it. `--backup-only` and a failed write say the box stays on the bootstrap.
+    - Test: needs a box on the bootstrap with EEPROM byte 0 = `0xC2`; not run, since only `0x17` and a
+      power cycle put a box in its bootloader. `948dbb6`.
+75. **A backup that didn't reach the disk could be reported as saved.**
+    - Cause: `sl2flash` and `sl2dump` checked `fwrite`'s count, but not `fclose`'s, and nothing flushed or
+      synced the file.
+    - Fix: `fflush`, `fsync` and `fclose`, each checked; if any fails, nothing is written to the box.
+    - Test: on a volume with less than 64 KiB free, both report the failure. `620fbe0`, `dd0860b`.
+
+Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
+
 ## Testing
 
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and
