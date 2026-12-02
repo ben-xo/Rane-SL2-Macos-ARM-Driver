@@ -7,8 +7,8 @@
 #      sample-rate switching, the input safety offset setting, and the early capture read working;
 #   2. with --loopback (a cable from Left Deck Out L to Left Deck In L, or the channel in SL_LOOP_CH;
 #      the tests play clicks and a
-#      loud tone into that output, so pass it only when the cable is in): restarts, a glitch test,
-#      48 kHz, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
+#      loud tone into that output, so pass it only when the cable is in): restarts, no stale audio at
+#      stream start, a glitch test, 48 kHz, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
 #      make install DEBUG=1) the glitch test under load, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (flip the LINE/PHONO switch, sleep and
 #      wake the Mac, unplug and replug while idle and while a stream runs). The script prints what to do and waits until it
@@ -201,7 +201,7 @@ echo
 
 echo "== 2. loopback cable"
 if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "48 kHz" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "48 kHz" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -225,6 +225,13 @@ else
     running "restarts (about 15 s)"
     if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts"
     else record FAIL "restarts" "run tools/latency/restartcheck.sh"; fi
+
+    # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
+    # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
+    running "stale audio at stream start (about 10 s)"
+    out=$("$B/startcheck" "$DEV" $LOOP 10 | grep RESULT)
+    echo "$out" | grep -q 'RESULT: 0 of' && record PASS "no stale audio at stream start" \
+        || record FAIL "no stale audio at stream start" "${out#RESULT: }"
 
     # A 30 s glitch test with the Mac idle.
     running "glitch test (30 s)"
