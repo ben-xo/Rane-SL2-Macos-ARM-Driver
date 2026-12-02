@@ -639,7 +639,8 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - `014a0b2`.
 33. **`RH_get_all_controls` sent `0x42`, which the firmware doesn't implement.**
     - Fix: the state-dump SysEx, as Rane's does. `7c14d7a`.
-34. **SL2Api's firmware versions had the wrong layout, and asked with `0x10`, which no SL box implements.**
+34. **SL2Api's firmware versions had the wrong layout, and asked with `0x10`, which no SL box implements**
+    (**[read]** none of the three boxes' command tables has it: `docs/SL2-COMMANDS.md` and the SL 3's and SL 4's).
     - Fix: Rane's layouts (`{major, minor, 0, stamp}`, `{1, 10}`) and `0x01`. `7dd60cb`, `494af13`.
 35. **The SL 2 stayed in the system's device lists with no box attached.**
     - Fix: the device is listed only while a box is attached (a bootloader-mode box keeps it).
