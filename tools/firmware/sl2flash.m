@@ -66,6 +66,7 @@
 #import <IOKit/usb/IOUSBLib.h>
 #import <IOUSBHost/IOUSBHost.h>
 #import <CommonCrypto/CommonDigest.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -314,16 +315,20 @@ static bool save_backup(const uint8_t *eeprom) {
     char name[64];
     time_t t = time(NULL);
     strftime(name, sizeof name, "sl2-eeprom-backup-%Y%m%d-%H%M%S.bin", localtime(&t));
+    /* Write it; fwrite may leave the last of it in stdio's buffer: write that out, have the system put
+       the file on the disk, and close it, each checked, before the backup counts as saved. */
+    int err = 0;
     FILE *f = fopen(name, "wb");
-    bool written = f && fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) == SL2_EEPROM_SIZE;
-    /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
-       on the disk, and close it, each checked, before the backup counts as saved. */
-    if (f) {
-        if (fflush(f) != 0 || fsync(fileno(f)) != 0) written = false;
-        if (fclose(f) != 0) written = false;
+    if (!f) err = errno;
+    else {
+        if (fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) != SL2_EEPROM_SIZE || fflush(f) != 0 || fsync(fileno(f)) != 0)
+            err = errno ? errno : EIO;
+        if (fclose(f) != 0 && !err) err = errno ? errno : EIO;
     }
-    if (!written) {
-        printf("cannot write the EEPROM backup %s; nothing written to the box\n", name);
+    /* A failed backup is removed, so a short file is never taken for one. */
+    if (err) {
+        if (f) unlink(name);
+        printf("cannot write the EEPROM backup %s (%s); nothing written to the box\n", name, strerror(err));
         return false;
     }
     printf("saved the EEPROM as it was to %s\n", name);
