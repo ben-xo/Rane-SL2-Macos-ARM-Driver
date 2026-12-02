@@ -139,6 +139,7 @@ static os_log_t g_log;
 static uint32_t dbg_capdelay_hist[24];   /* capture handler time - bus start of its frame: 0.5 ms bins from -2 ms */
 static double   dbg_capdelay_min, dbg_capdelay_max, dbg_capstamp_min, dbg_capstamp_max;
 static uint32_t dbg_cap_pkt_err;         /* capture packets dropped: error status or impossible length */
+static uint32_t dbg_cap_pkt_odd;         /* of those, ones with a success status that aren't live audio (cap_bytes_live) */
 static uint32_t dbg_cap_pkt_frames[PKT_MAX / FRAME_BYTES + 1];   /* good capture packets by frames carried */
 static uint64_t dbg_cap_fc0;             /* USB frame of the stream's first completed capture transfer */
 static uint32_t dbg_cap_odd_logged;      /* odd capture packets logged this stream (dbg_cap_odd_log) */
@@ -160,7 +161,7 @@ static void dbg_reset(void) {
     dbg_er_reset();
     memset(dbg_capdelay_hist, 0, sizeof dbg_capdelay_hist);
     dbg_capdelay_min = dbg_capstamp_min = 1e9; dbg_capdelay_max = dbg_capstamp_max = -1e9;
-    dbg_cap_pkt_err = 0;
+    dbg_cap_pkt_err = 0; dbg_cap_pkt_odd = 0;
     memset(dbg_cap_pkt_frames, 0, sizeof dbg_cap_pkt_frames);
     dbg_cap_fc0 = 0; dbg_cap_odd_logged = 0;
     dbg_dp_written = dbg_dp_late = dbg_dp_unscheduled = 0;
@@ -1604,6 +1605,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         if (!ts) ts = usb_frame_time((double)fc + k / 8.0);
         if (bad) {
             DBG_DO(dbg_cap_pkt_err++);
+            DBG_DO(if (done[k].status == kIOReturnSuccess && !cap_bytes_live(done[k].completeCount)) dbg_cap_pkt_odd++);
             DBG_DO(dbg_cap_odd_log(done, k, fc, before + got, "errored or not live"));
             uint64_t n = cap_frames_in(1);
             cap_fill_silence(ring_pos + got, n);
@@ -2026,7 +2028,8 @@ static void usb_stop_streaming(bool box_attached) {
         char pb[200] = ""; int o = 0;
         for (int i = 0; i <= PKT_MAX / FRAME_BYTES; i++)
             if (dbg_cap_pkt_frames[i]) o += snprintf(pb + o, sizeof pb - o, " %d:%u", i, dbg_cap_pkt_frames[i]);
-        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s", g_sr, pb);
+        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u", g_sr, pb,
+                dbg_cap_pkt_odd);
     }
 #endif
     /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */

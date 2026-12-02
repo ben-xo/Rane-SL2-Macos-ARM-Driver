@@ -331,7 +331,9 @@ else
     # The box's capture packet sizes (debug build), at each rate: how many frames each microframe's
     # packet carries. The playback packet sizes are steered to match them (implicit feedback), so they
     # must be the ones expected: 5 and 6 at 44.1 kHz (5.5125 on average); 6 at 48 kHz, allowing the odd
-    # 5 or 7 where the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them.
+    # 5 or 7 where the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them. No packet
+    # may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first transfer isn't
+    # counted): the driver fills each with silence, an input dropout.
     if [ $BUILD = debug ]; then
         running "capture packet sizes at 2 rates (about 10 s)"
         ok=1; detail=""
@@ -339,8 +341,11 @@ else
             "$B/setrate" "$DEV" $r >/dev/null; sleep 1
             start=$(now)
             "$B/sinetest" "$DEV" $LOOP $LOOP 3 128 >/dev/null 2>&1
-            h=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1 | sed -E 's/.*\): *//')
-            detail="$detail $((r / 1000))k:${h:-none};"
+            line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
+            h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
+            odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
+            detail="$detail $((r / 1000))k:${h:-none}, not live ${odd:-?};"
+            [ "$odd" = 0 ] || ok=0
             if [ $r = 44100 ]; then
                 echo "$h" | grep -qE '^5:[0-9]+ 6:[0-9]+$' || ok=0
             else
