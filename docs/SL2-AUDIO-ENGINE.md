@@ -54,6 +54,14 @@ every click found at every size):
 of 6 (5.512 on average, for 5.5125); at 48 kHz 23,723 of 6, with 78 of 5 and 63 of 7 (0.6%), where the
 box corrects its clock.
 
+**Stream start** (entry 72; firmware 2.00, one hub, debug build). With a stream's first capture transfer
+discarded, `startcheck` found no audio from the earlier stream in 10 of 10 silent streams at each rate;
+the release 1.4.2 driver, which kept it, gave 12 frames of the earlier stream's tone in 19 of 20 (3 in
+one). In 40 two-second streams at each rate, sent − captured stayed within 2 frames, and one stream (at
+44.1 kHz) had an odd packet, 26 bytes, in the discarded transfer. The latency is unchanged: `rtlat` at
+64 frames found 123 frames unreported at 44.1 kHz and 129 at 48 kHz, and `make hwtest`'s round trips at
+32–512 frames were within 0.1 ms of the table above.
+
 **Across a Mac sleep** (at 44.1 kHz and at 48 kHz, with nothing streaming) the box kept both decks on thru
 and its rate: the settle check found nothing to correct.
 
@@ -138,6 +146,15 @@ At a 64-frame IO buffer, the round trip breaks down as:
   the host gets it. An errored packet, or USB frames with no capture request queued (see below), are filled
   with silence at the box's measured rate (carrying the fraction of a frame to the next fill) and counted as
   captured. The ring, the clock tracker and the playback steering then all count what the box clocked.
+- **A stream's first capture transfer (1 ms) is discarded.** When capture starts (alternate setting 1),
+  the box's FX2 sends two packets of its buffer's stale contents first (96 bytes, 6 frames, each;
+  `docs/SL2-COMMANDS.md`, "Audio streaming"): the end of the previous stream's audio, which clients heard
+  as 12 frames of it again at the start of the next stream. Rarely, a packet of an odd length (26 bytes)
+  follows within the same millisecond. The timeline is placed on the first live packet after that, by its
+  bus time, so the latency is unchanged. Throughout a stream, a packet that isn't
+  whole frames within one frame of the rate's frames per microframe (5–6 frames at 44.1 kHz, 5–7 at
+  48 kHz) is treated as errored and filled with silence (`cap_bytes_live`), the window Rane's kext keeps
+  to; the early reader leaves such a packet to the completion. Entry 72.
 - **Capture survives a long completion stall.** Each of the 64 capture transfers is re-queued from its own
   completion. After a stall longer than 64 ms, the next frame has passed: the request is re-anchored
   `DP_START_LEAD` frames ahead of the bus, and the frames skipped are filled when the next completion
@@ -446,7 +463,7 @@ Entries refer to the [bug catalogue](#bug-catalogue).
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`); 48 the link speed (`0x0a`); 32–34, 40–43 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures; the SL 3 uses `0x10` for its version) |
@@ -800,6 +817,25 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
 
 Entries 64-71 came from the code review of the SL 3 port, which shares this code; none was seen on the
 hardware. Test: `make hwtest` (every one is on the paths it runs).
+
+72. **Every stream began with the end of the previous stream's audio.**
+    - Cause: selecting capture's alternate setting 1 makes the box's FX2 reset its endpoint and commit two
+      IN packets of its buffer's stale contents (FX2 1.10 `0x19B3–0x19D0`, 2.00 `0x1A21–0x1A3E`), the
+      previous stream's last 12 frames. The driver selects it at every stream start, so every stream got
+      them; Rane's kext selects it once, when it loads. Rarely, a packet of backed-up data of an odd
+      length (26 bytes, 1.6 frames) follows in the same millisecond.
+    - Fix: the stream's first capture transfer is discarded, and the timeline placed on the next live
+      packet by its bus time. A packet that isn't whole frames within one frame of the rate's frames per
+      microframe is treated as errored, in the completion and in the early read (`cap_bytes_live`), as
+      Rane's kext resets streaming on a packet outside 5–6 frames at 44.1 kHz or 5–7 at 48 kHz.
+    - Found on the SL 4, which shares this code, and confirmed in the SL 2's firmware and Rane's SL 2 kext.
+      Measured on an SL 2 (firmware 2.00): 12 frames of the earlier stream's tone in 19 of 20 silent
+      streams (3 in one), at both rates.
+    - Test: `tools/latency/bin/startcheck "SL 2" 1 10` with the loopback cable (in `make hwtest
+      ARGS="--loopback"`): "0 of 10". *(debug)* The "odd capture packet" log lines say "discarded at
+      stream start", and every stream's `DBG dp result` has sent − captured within 2 frames. With the fix:
+      0 of 10 at each rate, sent − captured within 2 frames in 80 streams, the latency unchanged (123
+      frames at 44.1 kHz).
 ## Testing
 
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and

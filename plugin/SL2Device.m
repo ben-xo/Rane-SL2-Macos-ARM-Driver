@@ -140,7 +140,7 @@ static uint32_t dbg_capdelay_hist[24];   /* capture handler time - bus start of 
 static double   dbg_capdelay_min, dbg_capdelay_max, dbg_capstamp_min, dbg_capstamp_max;
 static uint32_t dbg_cap_pkt_err;         /* capture packets dropped: error status or impossible length */
 static uint32_t dbg_cap_pkt_frames[PKT_MAX / FRAME_BYTES + 1];   /* good capture packets by frames carried */
-static uint64_t dbg_cap_fc0;             /* USB frame of the stream's first placed capture */
+static uint64_t dbg_cap_fc0;             /* USB frame of the stream's first completed capture transfer */
 static uint32_t dbg_cap_odd_logged;      /* odd capture packets logged this stream (dbg_cap_odd_log) */
 static _Atomic uint32_t dbg_dp_written, dbg_dp_late, dbg_dp_unscheduled;   /* WriteMix samples, IO thread */
 /* The HAL's WriteMix calling pattern (see SL2_DoIOOperation): thread switches, concurrent calls,
@@ -1228,6 +1228,8 @@ static void meter_take(pid_t pid, Float32 out[2 * NCH]) {
  * what the box clocked, and the audio that follows lands at its own timeline position.
  * ============================================================================ */
 static uint64_t g_cap_next_fc;          /* USB frame the next capture completion should cover (g_q) */
+static int      g_cap_start_left;       /* capture transfers still to discard at stream start (g_q; see cap_complete) */
+static bool cap_bytes_live(uint32_t bytes);
 static double   g_cap_fill_frac;        /* fraction of a frame carried between silence fills (g_q) */
 static _Atomic uint64_t g_cap_head;     /* timeline position just past the last frame written to the ring */
 #define CAP_VALID_SPAN (RING_FRAMES / 2)   /* ReadInput trusts positions this far behind the head */
@@ -1422,6 +1424,8 @@ static void cap_read_early(void) {
         while (n < PKT_MAX / FRAME_BYTES && p[n * FRAME_BYTES] == 0x00 &&
                p[n * FRAME_BYTES + (NCH - 1) * 4] == 0x00) n++;
         if (n == 0) break;
+        /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
+        if (!cap_bytes_live((uint32_t)n * FRAME_BYTES)) break;
         if (cc && (int)(cc / FRAME_BYTES) != n) {   /* the kernel's count disagrees: let the completion decide */
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_cc_differs, 1, memory_order_relaxed));
             break;
@@ -1447,6 +1451,17 @@ static void cap_read_early(void) {
     atomic_store_explicit(&g_cap_early_head, g_er_pos, memory_order_release);
 out:
     atomic_store_explicit(&g_er_busy, false, memory_order_release);
+}
+
+/* Whether a capture packet of this many bytes is live audio at the stream's rate: whole frames, and
+   within one frame of the rate's frames per microframe (5.5125 at 44.1 kHz, 6 at 48 kHz), where the
+   box's packet boundaries jitter against its clock: 5-6 frames at 44.1 kHz, 5-7 at 48 kHz. Anything
+   else is not: a packet of backed-up data at a stream's start (an odd length such as 26 bytes), or
+   none. Rane's kext keeps to the same window (docs/SL2-COMMANDS.md, "Audio streaming"). */
+static bool cap_bytes_live(uint32_t bytes) {
+    if (bytes % FRAME_BYTES) return false;
+    double n = (double)(bytes / FRAME_BYTES);
+    return fabs(n - g_sr / 8000.0) <= 1.0;
 }
 
 /* Write n frames of silence into the ring from timeline position pos (at most the ring's size). */
@@ -1528,16 +1543,30 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 #endif
     uint64_t before = atomic_load_explicit(&g_total_cap_frames, memory_order_relaxed);   /* frames captured so far */
 
-    /* First capture of the stream: place this transfer's first good frame on the timeline (a
-       transfer with no good packet places nothing; the next one tries again). */
+    /* The stream's first capture transfer is discarded. When capture starts (alternate setting 1),
+       the box's FX2 sends two packets of its buffer's stale contents first, the end of the previous
+       stream's audio (docs/SL2-COMMANDS.md, "Audio streaming"); sometimes a packet of backed-up data
+       of an odd length follows within the same millisecond (c.f. the SL 4, where one can also be too
+       long for the transfer: kIOReturnOverrun). None of it is live audio. */
+    if (before == 0 && g_cap_start_left > 0) {
+        g_cap_start_left--;
+#if SL2_DEBUG
+        if (!dbg_cap_fc0) dbg_cap_fc0 = fc;
+        for (int k = 0; k < CAP_PKTS; k++)
+            if (done[k].status != kIOReturnSuccess || !cap_bytes_live(done[k].completeCount))
+                dbg_cap_odd_log(done, k, fc, 0, "discarded at stream start");
+#endif
+        cap_submit(idx, gen);
+        return;
+    }
+    /* First capture of the stream after that: place this transfer's first live packet on the
+       timeline (a transfer with none places nothing; the next one tries again). */
     if (before == 0) {
         int k = 0;
-        while (k < CAP_PKTS && !(done[k].status == kIOReturnSuccess && done[k].completeCount >= FRAME_BYTES &&
-                                 done[k].completeCount <= PKT_MAX)) k++;
+        while (k < CAP_PKTS && !(done[k].status == kIOReturnSuccess && cap_bytes_live(done[k].completeCount))) k++;
         if (k == CAP_PKTS) { cap_submit(idx, gen); return; }
         clk_first_capture(usb_frame_time((double)fc + k / 8.0));
         g_cap_next_fc = fc;
-        DBG_DO(dbg_cap_fc0 = fc);
     }
     uint64_t ring_pos = g_cap_base + before;   /* timeline position of the next frame to write */
     uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);   /* placed early below it */
@@ -1562,17 +1591,18 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     /* Each packet: convert its frames into the ring, or fill an errored one with silence. */
     const uint8_t *b = g_cap_xf[idx].buf.bytes;
     for (int k = 0; k < CAP_PKTS; k++) {
-        /* An errored packet, or an impossible length (a completion can report a completeCount far
-           above the packet size, e.g. 0xFFFFFE00): the frame loop must never run past the
-           112-byte packet, and the box clocked a packet's worth of frames regardless. */
-        bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > PKT_MAX;
+        /* An errored packet, or one that isn't live audio at this rate (cap_bytes_live; this also
+           keeps out an impossible completeCount such as 0xFFFFFE00, so the frame loop never runs past
+           the 112-byte packet): the box clocked a packet's worth of frames regardless. */
+        bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > PKT_MAX ||
+                   !cap_bytes_live(done[k].completeCount);
 #if SL2_DEBUG
         if (!bad && dbg_take_err_pkt()) bad = true;   /* test hook 0xF4 */
 #endif
         if (!ts) ts = usb_frame_time((double)fc + k / 8.0);
         if (bad) {
             DBG_DO(dbg_cap_pkt_err++);
-            DBG_DO(dbg_cap_odd_log(done, k, fc, before + got, "errored"));
+            DBG_DO(dbg_cap_odd_log(done, k, fc, before + got, "errored or not live"));
             uint64_t n = cap_frames_in(1);
             cap_fill_silence(ring_pos + got, n);
             got += n;
@@ -1581,9 +1611,6 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         /* A good packet: into the ring. */
         int n = done[k].completeCount / FRAME_BYTES;
         DBG_DO(dbg_cap_pkt_frames[n]++);
-#if SL2_DEBUG
-        if (fabs(n - g_sr / 8000.0) > 1.0) dbg_cap_odd_log(done, k, fc, before + got, "short or long");
-#endif
         const uint8_t *p = b + k * PKT_MAX;
         for (int s = 0; s < n; s++) {
             float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * NCH];
@@ -1954,6 +1981,7 @@ static bool usb_open_all(void) {
     atomic_store(&g_cap_prog_last_pos, 0);
     for (int i = 0; i < CAP_MAP_N; i++) atomic_store(&g_cap_idx_of[i], -1);
     g_cap_next_fc = 0;
+    g_cap_start_left = 1;   /* the first transfer: the FX2's stale packets (cap_complete) */
     g_cap_fill_frac = 0;
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);

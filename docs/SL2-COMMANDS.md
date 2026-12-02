@@ -183,3 +183,39 @@ At startup the running firmware loads the board's **Xilinx Spartan-3A XC3S50A FP
 `0x2A78–0xFFFF` of the 64 KiB image) before the audio interface works; see
 `tools/firmware/BOOTSTRAP-ANALYSIS.md` → "The 64 KiB EEPROM image". Timings above assume
 the firmware's 1 ms timer tick (Timer 0, mode 0, 48 MHz CPU clock / 12, reload `0x821F`).
+
+## Audio streaming
+
+The 8051's SET_INTERFACE handler sets up the two audio interfaces (firmware 1.10 `0x18F8`, 2.00
+`0x1966`: the same code, relocated):
+
+- **Interface 1, playback** (EP `0x06` OUT), alt 1: EP6 isochronous OUT, 1024-byte buffers, double-buffered
+  (`EP6CFG` `0x9A`); its FIFO is reset, both OUT buffers are skipped (`OUTPKTEND` `0x86` twice), then
+  auto-out (`EP6FIFOCFG` `0x15`). Alt 0 turns the endpoint off. The setting is kept in IRAM `0x1D`.
+- **Interface 2, capture** (EP `0x82` IN), alt 1, only when it isn't already selected (IRAM `0x1C`): EP2
+  isochronous IN, one packet per microframe (`EP2ISOINPKTS` 1), 1024-byte buffers, double-buffered
+  (`EP2CFG` `0xDA`); its FIFO is reset, then **the 8051 commits two 96-byte IN packets itself**
+  (`EP2BCH` 0, `EP2BCL` `0x60`, twice; 1.10 `0x19B3–0x19D0`, 2.00 `0x1A21–0x1A3E`): 6 frames each, of
+  whatever the endpoint's buffers hold. Alt 0 turns the endpoint off and clears `0x1C`, so the next
+  alt 1 sends the two packets again.
+
+After that, IN packets are committed by the FPGA as the FIFO's external master (`EP2FIFOCFG` `0x05`, no
+auto-in, set at 1.10 `0x1DCC`), which decides the 5/6 or 5/6/7-frame pattern **[inferred]**.
+
+**[measured]** On a box (firmware 2.00, both rates): the two committed packets hold the end of the
+previous stream's audio (a stream after one that played a tone starts with 12 frames of that tone).
+Rarely (one stream in 80), the first millisecond also brings a packet of an odd length (26 bytes, 1.6
+frames) with a success status, presumably the FPGA's data backed up while the endpoint wasn't polled.
+
+Rane's kext (`SL2.10.9.kext`, SL 2 driver 1.0.3f1, x86_64):
+
+- It selects alt 1 once, in `initHardware` (`InInitHardware`, `SetAlternateInterface` call at `0x3B90`), so it
+  sees the two packets only when it loads. This project's driver selects alt 0 at stream stop and alt 1 at
+  stream start, so every stream gets them; it discards a stream's first millisecond of capture
+  (`docs/SL2-AUDIO-ENGINE.md`, entry 72).
+- Its input copy (`DoInputCopy`, `0x3304`) decides by length alone: **5–6 frames at 44.1 kHz and 5–7 at
+  48 kHz are audio** (`frames = length >> 4`, then `OutPrepMicroframe(frames)` and
+  `InCopyInputToStreams`: the playback packet sizes follow capture, implicit feedback). Any other length
+  resets streaming (`ResetStreaming`, reason 8). The packet's status is read only to tell whether it has
+  arrived (`0xFFFFFFFF`, as queued, or `'llit'` `0x6C6C6974` stop the scan); an error status is not
+  checked.
