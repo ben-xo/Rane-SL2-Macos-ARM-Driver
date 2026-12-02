@@ -5,7 +5,8 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 OUT=${1:-$ROOT}
-VERSION=$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo "1.4.3")
+VERSION=$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)   # the one place it is kept
+[ -n "$VERSION" ] || { echo "build-app.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 APP="$OUT/SL 2 Control Panel.app"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

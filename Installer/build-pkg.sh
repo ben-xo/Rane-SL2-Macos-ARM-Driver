@@ -16,8 +16,10 @@
 # Rane's own SL 2 driver: its kext, System Settings pane and settings daemon).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-DEFAULT_VER=$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo "1.4.3")
+# The version: the argument, else VERSION (the one place it is kept).
+DEFAULT_VER=$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)
 VERSION=${1:-$DEFAULT_VER}
+[ -n "$VERSION" ] || { echo "build-pkg.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 PKGSRC="$ROOT/Installer/package"
 OUT="$ROOT/build"
 WORK=$(mktemp -d)
