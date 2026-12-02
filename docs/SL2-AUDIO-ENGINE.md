@@ -878,7 +878,7 @@ what each tool does and the expected results. The main ones:
 |---|---|
 | `rtlat` | Round-trip latency through a loopback cable: hidden latency and estimated DVS round trip |
 | `sinetest` | Plays a continuous 997 Hz sine through the loopback for N seconds. Flags any break in the sine recurrence (dropout, repeat, skip) and any drop in level |
-| `dptest.sh` | `sinetest` for N s idle, then with every core busy, with the driver's counters (debug build); PASS/FAIL |
+| `dptest.sh` | `sinetest` for N s idle, then under `memload` (one thread per core, copying over buffers far larger than the cache), with the driver's counters (debug build) and the load applied in GB/s; PASS/FAIL |
 | `restartcheck.sh` | Three streams in a row; each must start cleanly and find its clicks; PASS/FAIL |
 | `sl2dbg` | Debug build only: stall the USB queue, error capture packets |
 

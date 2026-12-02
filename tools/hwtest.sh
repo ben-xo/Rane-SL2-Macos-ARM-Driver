@@ -120,7 +120,7 @@ input_is() { field 'Deck 1 Input' | grep -q "^$1"; }
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "SL 2 hardware tests, $(date)"
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl2dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck"; do
+for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl2dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 if ! connected; then
@@ -246,9 +246,10 @@ else
     out=$("$B/sinetest" "$DEV" $LOOP $LOOP 30 128 | grep RESULT)
     echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s" || record FAIL "glitch test, 30 s" "$out"
 
-    # Idle and with every core loaded, with the driver's counters: a debug build only.
+    # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
+    # a debug build only.
     if [ $BUILD = debug ]; then
-        running "glitch test idle and with every core busy (about 70 s)"
+        running "glitch test idle and under memory load (about 75 s)"
         if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)"
         else record FAIL "glitch test idle + loaded (dptest)" "run tools/latency/dptest.sh 30"; fi
     else
