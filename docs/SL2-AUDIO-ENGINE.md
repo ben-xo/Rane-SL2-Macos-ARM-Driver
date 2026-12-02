@@ -409,8 +409,11 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   `SL2_set_hidimsg_callback`.
 - Reports are polled from `sl2q` every 15 ms and passed to the client's callbacks on SL2Api's own queue.
   SL2Api notices the box coming and going itself and calls the port-status callback with `{1, 0}` / `{0, 0}`.
-- Firmware update is deliberately not implemented (the functions are no-ops), and `SL2_is_C0_device` stays 0,
-  so the control panel never starts an automatic update. `tools/firmware/` does that with safeguards.
+- Firmware update and re-enumeration (`0x1a`) are deliberately not done: the update calls never send
+  anything and return 12, and `RH_`/`SL2_set_alt_product_id` return 4, so no caller takes the box as
+  updated (`RH_set_update_firmware_from_embedded` does nothing in Rane's either, and returns what Rane's
+  does). `SL2_is_C0_device` stays 0, so the control panel never starts an automatic update.
+  `tools/firmware/sl2flash` updates the firmware, with safeguards.
 - Every exported call is logged at debug level with its result, the challenge and answer, and the Hidi
   bytes sent and received: `log stream --level debug --predicate 'subsystem == "com.rane.sl2api"'`.
 - `sl2apitest` (`make apitest`) loads the framework from the path Serato 2.5.5 uses and checks the seven
@@ -466,7 +469,7 @@ Entries refer to the [bug catalogue](#bug-catalogue).
 | **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
-| **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`); 48 the link speed (`0x0a`); 32–34, 40–43 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
+| **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
 
 ## Bug catalogue
 
@@ -860,6 +863,19 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
     - Test: on a volume with less than 64 KiB free, both report the failure. `620fbe0`, `dd0860b`.
 
 Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
+
+81. **SL2Api reported a firmware update and an alternate product ID it never did as done.**
+    - Cause: `RH_`/`SL2_set_update_firmware`, `SL2_set_update_firmware_from_embedded` and
+      `RH_`/`SL2_set_alt_product_id` were no-ops returning 0. In Rane's SL2Api (1.0.1f4, 1.0.3f1) the
+      updates write the firmware and alt-PID sends `0x1a`; Rane's control panel, which calls
+      `SL2_set_update_firmware_from_embedded`, takes 0 as success.
+    - Fix: none of them sends anything. The updates return 12 (not connected) and log "use sl2flash", and
+      alt-PID returns 4 (not done) with a box attached, 12 without, as the SL 4's SL4Api does. Bad handles
+      still return 8. `RH_set_update_firmware_from_embedded`, a no-op in Rane's too (0 with a box, 12
+      without), now matches Rane's. Serato DJ Pro 2.5.5 looks none of these up.
+    - Test: a program that loads this SL2Api build (never Rane's, where these calls really update the box)
+      checks each call: 8 with a null handle; with a box, 12 for the updates, 4 for alt-PID, 0 for
+      `RH_set_update_firmware_from_embedded`.
 
 ## Testing
 

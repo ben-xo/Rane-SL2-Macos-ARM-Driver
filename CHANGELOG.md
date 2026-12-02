@@ -4,6 +4,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+### Fixed
+- SL2Api no longer reports a firmware update or an alternate product ID as done when it does neither: the updates return 12 (not connected) and the alternate product ID 4 (not done). `sl2flash` updates the firmware.
+
 ## [1.4.3] — 2026-12-02
 
 **On macOS 26 Tahoe or older?** The driver in 1.4.0, 1.4.1 and 1.4.2 only loaded on macOS 27 Golden Gate (and 1.3.0's only on macOS 26), so on an older macOS the SL 2 didn't appear at all. 1.4.3 works on macOS 12 Monterey and later.
