@@ -379,8 +379,10 @@ int main(int argc, char **argv) {
     if (!load_images(dir, &final, &boot) && !backup_only) return 1;
     const uint8_t *hdr = final.data.bytes, *pay = hdr + RANE_HDR;
 
-    /* Find the box: a bootloader-mode box shows up on USB only; a running box answers 0x01 through
-       the driver, which lists its device only while a box is attached, so it is looked up each time. */
+    /* Find the box: a running box answers 0x01 through the driver; a bootloader-mode box is loaded over
+       EP0, but only once the driver is there to talk to the bootstrap afterwards. The driver lists its
+       device only while a box is attached (an SL 2 in its bootloader included; a blank FX2 not), so it is
+       looked up each time. */
     AudioObjectID hal = kAudioObjectUnknown;
     box_t b[4];
     int n = 0;
@@ -395,12 +397,15 @@ int main(int argc, char **argv) {
             release_boxes(b, n);
             return 1;
         }
-        if (n == 1 && is_loadable(&b[0])) break;
         hal = sl2h_find_device();
+        if (n == 1 && is_loadable(&b[0]) && (b[0].vid != SL2_VID || hal != kAudioObjectUnknown)) break;
         if (n == 1 && b[0].bcd == BCD_RUNNING && hal != kAudioObjectUnknown && sl2h_version(hal, &maj, &min)) { running = true; break; }
+        bool loader_no_driver = n == 1 && is_loadable(&b[0]) && hal == kAudioObjectUnknown;
         release_boxes(b, n); n = 0;
         if (i >= waitsecs * 4) {
-            printf(hal == kAudioObjectUnknown ? "no SL 2 found (or the SL 2 audio driver, which sl2flash sends its commands through, is not loaded)\n"
+            printf(loader_no_driver ? "an SL 2 in its bootloader is connected, but the SL 2 audio driver, which sl2flash sends its commands\n"
+                                      "through, has no device for it (is it installed?); nothing was loaded into the box\n" :
+                   hal == kAudioObjectUnknown ? "no SL 2 found (or the SL 2 audio driver, which sl2flash sends its commands through, is not loaded)\n"
                                               : "no SL 2 found\n");
             return 1;
         }
