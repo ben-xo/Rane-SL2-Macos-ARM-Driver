@@ -52,6 +52,15 @@ field() {    # the value of an sl2panel status line, e.g. field 'Sample Rate'
     status | sed -nE "s/^  $1 *: *//p" | head -1
 }
 
+# The box in its bootloader (bcdDevice 0x0000) or running Rane's bootstrap (which answers 1.02): as the
+# driver reports it, or, for a box in its bootloader when the driver doesn't publish a device, as the USB
+# registry shows it (1CC5 = 7365, 0013 = 19, bcdDevice 0).
+boot_mode() {
+    status | grep -qE 'NOT LOADED|NOT RUNNING' && return 0
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk '/\+-o /{ v = 0; p = 0; b = -1 } /"idVendor" = /{ v = $NF }
+        /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } v == 7365 && p == 19 && b == 0 { f = 1 } END { exit !f }'
+}
+
 wait_until() {   # <description> <command...>: poll every half second, up to WAIT_S
     local what=$1; shift
     local t=0
@@ -123,6 +132,14 @@ echo "SL 2 hardware tests, $(date)"
 for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl2dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
+# A box in its bootloader, or running Rane's bootstrap, has no audio: nothing here can run until its
+# firmware is restored.
+if boot_mode; then
+    echo "The SL 2 is in its bootloader, or running Rane's firmware loader: it has no audio until its firmware"
+    echo "is restored (Installer/Firmware-SL2.command, or tools/firmware). Not running the tests."
+    "$PANEL" status
+    exit 2
+fi
 if ! connected; then
     echo "No SL 2 connected (or the driver isn't loaded): connect the box and run again."
     "$PANEL" status
