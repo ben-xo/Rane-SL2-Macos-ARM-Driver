@@ -7,8 +7,8 @@
 #      sample-rate switching, the input safety offset setting, and the early capture read working;
 #   2. with --loopback (a cable from Left Deck Out L to Left Deck In L, or the channel in SL_LOOP_CH;
 #      the tests play clicks and a
-#      loud tone into that output, so pass it only when the cable is in): restarts, a glitch test,
-#      48 kHz, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
+#      loud tone into that output, so pass it only when the cable is in): restarts, no stale audio at
+#      stream start, a glitch test, 48 kHz, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
 #      make install DEBUG=1) the glitch test under load, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (flip the LINE/PHONO switch, sleep and
 #      wake the Mac, unplug and replug while idle and while a stream runs). The script prints what to do and waits until it
@@ -120,7 +120,7 @@ input_is() { field 'Deck 1 Input' | grep -q "^$1"; }
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "SL 2 hardware tests, $(date)"
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl2dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/memload"; do
+for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl2dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 if ! connected; then
@@ -201,7 +201,7 @@ echo
 
 echo "== 2. loopback cable"
 if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "48 kHz" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "48 kHz" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -225,6 +225,21 @@ else
     running "restarts (about 15 s)"
     if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts"
     else record FAIL "restarts" "run tools/latency/restartcheck.sh"; fi
+
+    # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
+    # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
+    # At each rate, since the driver's packet-size window differs between them.
+    running "stale audio at stream start, at 2 rates (about 20 s)"
+    ok=1; detail=""
+    for r in 44100 48000; do
+        "$B/setrate" "$DEV" $r >/dev/null; sleep 1
+        out=$("$B/startcheck" "$DEV" $LOOP 10 | grep RESULT)
+        detail="$detail $((r / 1000))k: ${out#RESULT: };"
+        echo "$out" | grep -q 'RESULT: 0 of' || ok=0
+    done
+    "$B/setrate" "$DEV" "$orig" >/dev/null
+    [ $ok = 1 ] && record PASS "no stale audio at stream start" "$detail" \
+        || record FAIL "no stale audio at stream start" "$detail"
 
     # A 30 s glitch test with the Mac idle.
     running "glitch test (30 s)"
@@ -325,7 +340,9 @@ else
     # The box's capture packet sizes (debug build), at each rate: how many frames each microframe's
     # packet carries. The playback packet sizes are steered to match them (implicit feedback), so they
     # must be the ones expected: 5 and 6 at 44.1 kHz (5.5125 on average); 6 at 48 kHz, allowing the odd
-    # 5 or 7 where the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them.
+    # 5 or 7 where the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them. No packet
+    # may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first transfer isn't
+    # counted): the driver fills each with silence, an input dropout.
     if [ $BUILD = debug ]; then
         running "capture packet sizes at 2 rates (about 10 s)"
         ok=1; detail=""
@@ -333,8 +350,11 @@ else
             "$B/setrate" "$DEV" $r >/dev/null; sleep 1
             start=$(now)
             "$B/sinetest" "$DEV" $LOOP $LOOP 3 128 >/dev/null 2>&1
-            h=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1 | sed -E 's/.*\): *//')
-            detail="$detail $((r / 1000))k:${h:-none};"
+            line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
+            h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
+            odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
+            detail="$detail $((r / 1000))k:${h:-none}, not live ${odd:-?};"
+            [ "$odd" = 0 ] || ok=0
             if [ $r = 44100 ]; then
                 echo "$h" | grep -qE '^5:[0-9]+ 6:[0-9]+$' || ok=0
             else

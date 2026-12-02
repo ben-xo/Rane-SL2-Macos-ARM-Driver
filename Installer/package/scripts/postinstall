@@ -13,10 +13,12 @@ chmod -R 755 "/Applications/SL 2 Control Panel.app"
 chown -R root:wheel "/Library/Extensions/SL2.10.9.kext"
 chmod -R 755 "/Library/Extensions/SL2.10.9.kext"
 
-if [ -f "/usr/local/bin/sl2panel" ]; then
-    chown root:wheel "/usr/local/bin/sl2panel"
-    chmod 755 "/usr/local/bin/sl2panel"
-fi
+for tool in sl2panel sl2dump sl2flash; do
+    if [ -f "/usr/local/bin/$tool" ]; then
+        chown root:wheel "/usr/local/bin/$tool"
+        chmod 755 "/usr/local/bin/$tool"
+    fi
+done
 
 # Remove quarantine attributes if present
 xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/HAL/SL2Device.driver" 2>/dev/null || true
