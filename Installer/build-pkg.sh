@@ -8,10 +8,12 @@
 # The package installs, all ad-hoc signed:
 #   /Library/Audio/Plug-Ins/HAL/SL2Device.driver   the CoreAudio driver (plugin/)
 #   /Library/Frameworks/SL2Api.framework           the SL2Api replacement for Serato DJ Pro 2.5.5
-#   /Library/Extensions/SL2.10.9.kext              Info.plist only: no code, nothing loads
+#   /Library/Extensions/SL2.10.9.kext              Info.plist only: no code, nothing loads (Serato DJ Pro
+#                                                  2.5.5 looks for Rane's kext at this path)
 #   /Applications/SL 2 Control Panel.app           tools/controlpanel/
 #   /usr/local/bin/sl2panel, sl2dump, sl2flash
-# with Installer/package/scripts as its pre- and post-install scripts.
+# with Installer/package/scripts as its pre- and post-install scripts (the preinstall script removes
+# Rane's own SL 2 driver: its kext, System Settings pane and settings daemon).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DEFAULT_VER=$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo "1.4.2")
@@ -46,7 +48,7 @@ ln -s Versions/Current/SL2Api "$FW/SL2Api"
 ln -s Versions/Current/Resources "$FW/Resources"
 codesign --force --sign - "$FW"
 
-# The kext's Info.plist (clients look for an installed SL 2 kext; there is no code in it).
+# The kext's Info.plist (Serato DJ Pro 2.5.5 looks for an installed SL 2 kext; there is no code in it).
 mkdir -p "$STAGE/Library/Extensions/SL2.10.9.kext/Contents"
 cp -X "$PKGSRC/metadata/SL2-kext-Info.plist" "$STAGE/Library/Extensions/SL2.10.9.kext/Contents/Info.plist"
 
