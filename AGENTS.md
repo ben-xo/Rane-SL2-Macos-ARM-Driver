@@ -92,8 +92,8 @@ the design:
 
 **Comments**
 - Describe what the code does now and why. No code archaeology: not "the original code used…", "used to",
-  "an early version…". Where a contrast helps, use a neutral cross-reference ("c.f. the SL 3, which uses
-  `0x10`"). Commit messages are where the history goes.
+  "an early version…". Where a contrast helps, use a neutral cross-reference ("c.f. the SL 3, whose
+  samples are packed in 3 bytes"). Commit messages are where the history goes.
 - Write for a first-time reader who wasn't part of the debugging: no "your box", no references to our own
   failed experiments, standard terms ("bootloader mode", "EP1 interrupt").
 - In any function that reads as a procedure, put a one-line comment before each step saying what the next
@@ -136,7 +136,7 @@ the design:
   hooks (`sl2dbg stall`, `sl2dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
   and `sl2panel`.
-- Client changes: Rane's SL 2 control panel, and Serato DJ Pro where possible. Serato DJ Pro 4.x uses the
-  driver directly; only 2.5.x loads `SL2Api`.
+- Client changes: Rane's SL 2 control panel, and Serato DJ Pro 2.5.5, which loads `SL2Api`, where
+  possible.
 - When testing with someone at the hardware, ask for each physical step explicitly (connect the
   loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.

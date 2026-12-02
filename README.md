@@ -24,7 +24,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 
 **This project ports the proven Rane SL3 user-space architecture to the Rane SL 2 on Apple Silicon Macs (M1, M2, M3, M4 — Base, Pro, Max, Ultra) and modern macOS (Monterey, Ventura, Sonoma, Sequoia, and newer):**
 
-* ✅ **Ultra-Low-Latency DVS Engine (~9.3 ms round trip at 64 frames / 48 kHz):** Deep-scheduled late-write playback + early-read DMA capture (`docs/SL2-AUDIO-ENGINE.md`).
+* ✅ **Ultra-Low-Latency DVS Engine (~9.3 ms round trip at 64 frames / 44.1 kHz, 8.9 ms at 48 kHz):** Deep-scheduled late-write playback + early-read DMA capture (`docs/SL2-AUDIO-ENGINE.md`).
 * ✅ **Designed for Serato DJ Pro 2.5.5** (the last Serato version that supports Rane SL 2 hardware—unlocks DVS `ABS` / `REL` / `INT` modes and `THRU` control via `SL2Api.framework`).
 * ✅ **NO SIP Disable Required & NO Reboot Required:** Runs 100% in user space via Apple's modern `AudioServerPlugIn` (CoreAudio HAL) and `IOUSBHost` frameworks, plus a custom Universal `SL2Api.framework` user-space bridge.
 * ✅ **Includes the SL 2 Control Panel app** (in Applications, macOS 13+) and a terminal control utility (`sl2panel`) to show the status (including the box's **Phono / Line** switch), toggle **Thru**, and change sample rates (**44.1 kHz / 48 kHz**).

@@ -615,7 +615,7 @@ static void request_state(void) {
 static void refresh_hw_status(void) {
     /* Firmware version via HID command 0x01, as Rane's SL2Api reads it
        (SendHidRequest(dev, 0x01, ...) -> reply[5]=major, reply[6]=minor, 32-bit build stamp at
-       reply[7..10]); c.f. the SL3, which uses 0x10. bcdDevice is only a mode marker
+       reply[7..10]), as on the SL 3 and SL 4. bcdDevice is only a mode marker
        (0x0100 = running firmware, 0x0000 = bootloader), not the version. */
     uint8_t r[64];
     uint8_t maj = 0, min = 0;   /* 0.00, not the previous box's, if this one doesn't answer */
