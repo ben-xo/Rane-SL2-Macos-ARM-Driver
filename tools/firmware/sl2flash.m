@@ -405,7 +405,7 @@ int main(int argc, char **argv) {
 
     if (running) {
         release_boxes(b, n);
-        printf("SL 2 running firmware %u.%02u\n", maj, min);
+        printf("SL 2 running %s %u.%02u\n", sl2_is_bootstrap(maj, min) ? "Rane's firmware loader (the bootstrap)" : "firmware", maj, min);
     } else {
         printf("SL 2 in its bootloader (%04x:%04x, bcdDevice 0x%04x)\n", b[0].vid, b[0].vid == SL2_VID ? SL2_PID : FX2_DEFAULT_PID, b[0].bcd);
         if (!boot.data) { printf("no bootstrap image in %s; it is needed for a box in this mode\n", dir); release_boxes(b, n); return 1; }
@@ -416,6 +416,8 @@ int main(int argc, char **argv) {
         if (!wait_for_answer(&hal, 20, &maj, &min)) { printf("the bootstrap did not answer through the driver within 20 s (is the SL 2 driver installed?)\n"); return 1; }
         printf("bootstrap running (reports %u.%02u)\n", maj, min);
     }
+    /* From here the box runs its firmware or the bootstrap (just loaded, or left running earlier). */
+    bool bootstrap = sl2_is_bootstrap(maj, min);
     if (sl2h_is_streaming(hal)) { printf("the SL 2 is in use for audio; stop playback (or quit the app using it) and try again\n"); return 1; }
 
     /* Read the whole EEPROM: it decides what to do, and it is the backup. */
@@ -424,7 +426,7 @@ int main(int argc, char **argv) {
     if (backup_only) {
         bool saved = save_backup(cur);
         free(cur);
-        if (saved && !running) printf("the box runs the bootstrap until it is power-cycled; its EEPROM is unchanged\n");
+        if (saved && bootstrap) printf("the box runs the bootstrap until it is power-cycled; its EEPROM is unchanged\n");
         return saved ? 0 : 1;
     }
     bool same = memcmp(cur + 1, pay + 1, SL2_EEPROM_SIZE - 1) == 0;
@@ -434,7 +436,6 @@ int main(int argc, char **argv) {
 
     /* Not over newer firmware: a running box (not the bootstrap, 1.02) on a later version than the
        image is left alone. */
-    bool bootstrap = sl2_is_bootstrap(maj, min);
     if (running && !bootstrap && !same && !force && (hdr[0x27] << 8 | hdr[0x28]) < (maj << 8 | min)) {
         printf("the box runs firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it anyway)\n",
                maj, min, hdr[0x27], hdr[0x28]);
@@ -442,8 +443,9 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    /* Decide: nothing to do, a dry run's answer, or save the backup and write. */
-    if (same && !force && running && boot_hdr == HDR_BOOT) {
+    /* Decide: nothing to do, a dry run's answer, or save the backup and write. A box running the
+       bootstrap is never "nothing to do": it stays on the bootstrap until 0x16 restarts it. */
+    if (same && !force && running && boot_hdr == HDR_BOOT && !bootstrap) {
         printf("nothing to do (--force rewrites it anyway)\n");
         free(cur);
         return 0;
@@ -459,8 +461,8 @@ int main(int argc, char **argv) {
     if (same && !force) printf("the EEPROM already holds the image; only marking it bootable\n");
     else if (!program(hal, pay)) {
         printf("FAILED before the EEPROM was marked bootable. The box %s; run sl2flash again.\n",
-               running ? "keeps running until it is power-cycled, then starts in its bootloader"
-                       : "runs the bootstrap until it is power-cycled, then starts in its bootloader");
+               bootstrap ? "runs the bootstrap until it is power-cycled, then starts in its bootloader"
+                         : "keeps running until it is power-cycled, then starts in its bootloader");
         return 1;
     }
     if (!finalize(hal, hdr)) return 1;
