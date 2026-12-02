@@ -42,7 +42,7 @@
  * opens a box in that mode.
  *
  * The EEPROM is read first. If it already holds the image, a running box is left alone and a
- * box in its bootloader is only marked bootable again (0x16), unless --force is given. A box
+ * box running the bootstrap is only marked bootable again (0x16), unless --force is given. A box
  * running newer firmware than the image is left alone too, unless --force is given. Before
  * anything is written, the whole EEPROM (64 KiB) is saved to sl2-eeprom-backup-<date>.bin in the
  * current directory; sl2flash stops if it can't save it.
