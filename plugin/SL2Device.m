@@ -2161,7 +2161,8 @@ static void settle_check(const char *why) {
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
     uint32_t seen = atomic_load(&g_thru_reports);
-    uint8_t known0 = g_st.thru[0], known1 = g_st.thru[1];   /* the routing the driver last knew */
+    uint8_t known0, known1;   /* the routing the driver last knew */
+    ST_LOCK(); known0 = g_st.thru[0]; known1 = g_st.thru[1]; ST_UNLOCK();
     if (usb_ensure_hid() && !atomic_load(&g_boot_mode)) {
         uint8_t r[HID_REPORT_LEN];
         if (hid_cmd(SL2_CMD_GET_RATE, NULL, 0, r, NULL)) {
@@ -2181,7 +2182,9 @@ static void settle_check(const char *why) {
         if (!atomic_load(&g_box_present)) return;
         pthread_mutex_lock(&g_mutex);
         uint8_t known[2] = { known0, known1 };
+        ST_LOCK();
         bool lost = (g_st.thru[0] != 0) != (known[0] != 0) || (g_st.thru[1] != 0) != (known[1] != 0);
+        ST_UNLOCK();
         if (atomic_load(&g_thru_reports) - seen >= 2 && !atomic_load(&g_io_running) && lost) {
             LOG("%{public}s: the box had lost the decks' routing: put back (deck 1 %{public}s, deck 2 %{public}s)", why,
                 known[0] ? "thru" : "USB", known[1] ? "thru" : "USB");
@@ -2310,7 +2313,9 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         pthread_mutex_lock(&g_mutex);
         /* A client streaming: remember the decks' routing, to restore after a replug (g_resume_pending). */
         if (g_io_clients > 0 && atomic_load(&g_io_running)) {
+            ST_LOCK();
             for (int d = 0; d < 2; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
+            ST_UNLOCK();
             g_resume_pending = true;
             g_resume_since = mach_absolute_time();
         }

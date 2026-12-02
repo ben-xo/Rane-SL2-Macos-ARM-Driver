@@ -861,6 +861,12 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
 
 Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
 
+76. **The settle check and the unplug handler read the decks' routing without the status lock.**
+    - Cause: `g_st.thru` is written under `g_st_lock` (entry 68), but `settle_check` (twice) and
+      `on_usb_removed` read it under `g_mutex` only.
+    - Fix: those reads take `g_st_lock`, as the SL 4's do. Found in an alignment audit of the three drivers;
+      not seen on the hardware (single-byte reads). Test: `make hwtest` (the sleep and replug steps run both).
+
 ## Testing
 
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and
