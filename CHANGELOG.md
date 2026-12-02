@@ -4,11 +4,18 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+## [1.4.3] — 2026-12-02
+
+**On macOS 26 Tahoe or older?** The driver in 1.4.0, 1.4.1 and 1.4.2 only loaded on macOS 27 Golden Gate (and 1.3.0's only on macOS 26), so on an older macOS the SL 2 didn't appear at all. 1.4.3 works on macOS 12 Monterey and later.
+
 ### Fixed
-- The driver, SL2Api and the Terminal tools load on macOS 12 and later: in 1.4.0-1.4.2 they were built for the macOS they were built on and loaded only on macOS 27 (1.3.0: macOS 26). The installer refuses an older macOS, and its Welcome page says "macOS 12 Monterey or later".
+- The driver, SL2Api and the Terminal tools load on macOS 12 and later: in 1.4.0-1.4.2 they were built for the macOS they were built on and loaded only on macOS 27 (1.3.0: macOS 26). The installer refuses an older macOS, and its Welcome page names every supported version, Monterey (12) to Golden Gate (27).
 - The installer removes Rane's own SL 2 driver if it is installed (its kext, System Settings pane, settings daemon and preferences), which kept its daemon running against this driver's SL2Api; and it sets the owner and mode of all three Terminal tools.
 - `sl2flash --wait` finds a box plugged in during the wait, and doesn't load the bootstrap into a box in its bootloader when the driver isn't there; a box left on Rane's bootstrap is restarted instead of left without audio; a backup that didn't reach the disk is reported as failed, and nothing is written to the box (`sl2dump` too).
 - No stale audio at stream start: the box sends the end of the previous stream's audio again when capture restarts; the driver discards a stream's first millisecond of capture, and ignores packets that aren't whole frames of a size the box uses, as Rane's driver does.
+
+### Changed
+- `make hwtest` checks for stale audio at stream start at both rates (`startcheck`) and fails on a capture packet that isn't live audio; its load test now loads memory as well as the cores (`memload`, which reports the bandwidth it applied).
 
 ## [1.4.2] — 2026-11-17
 
