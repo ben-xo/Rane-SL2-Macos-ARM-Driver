@@ -42,7 +42,7 @@
  * opens a box in that mode.
  *
  * The EEPROM is read first. If it already holds the image, a running box is left alone and a
- * box in its bootloader is only marked bootable again (0x16), unless --force is given. A box
+ * box running the bootstrap is only marked bootable again (0x16), unless --force is given. A box
  * running newer firmware than the image is left alone too, unless --force is given. Before
  * anything is written, the whole EEPROM (64 KiB) is saved to sl2-eeprom-backup-<date>.bin in the
  * current directory; sl2flash stops if it can't save it.
@@ -274,12 +274,17 @@ static bool save_backup(const uint8_t *eeprom) {
     time_t t = time(NULL);
     strftime(name, sizeof name, "sl2-eeprom-backup-%Y%m%d-%H%M%S.bin", localtime(&t));
     FILE *f = fopen(name, "wb");
-    if (!f || fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) != SL2_EEPROM_SIZE) {
+    bool written = f && fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) == SL2_EEPROM_SIZE;
+    /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
+       on the disk, and close it, each checked, before the backup counts as saved. */
+    if (f) {
+        if (fflush(f) != 0 || fsync(fileno(f)) != 0) written = false;
+        if (fclose(f) != 0) written = false;
+    }
+    if (!written) {
         printf("cannot write the EEPROM backup %s; nothing written to the box\n", name);
-        if (f) fclose(f);
         return false;
     }
-    fclose(f);
     printf("saved the EEPROM as it was to %s\n", name);
     return true;
 }
@@ -374,13 +379,11 @@ int main(int argc, char **argv) {
     if (!load_images(dir, &final, &boot) && !backup_only) return 1;
     const uint8_t *hdr = final.data.bytes, *pay = hdr + RANE_HDR;
 
-    AudioObjectID hal = sl2h_find_device();
-    if (hal == kAudioObjectUnknown) {
-        printf("the SL 2 audio driver is not loaded; sl2flash sends its commands through it\n");
-        return 1;
-    }
-
-    /* Find the box: a bootloader-mode box shows up on USB only; a running box answers 0x01. */
+    /* Find the box: a running box answers 0x01 through the driver; a bootloader-mode box is loaded over
+       EP0, but only once the driver is there to talk to the bootstrap afterwards. The driver lists its
+       device only while a box is attached (an SL 2 in its bootloader included; a blank FX2 not), so it is
+       looked up each time. */
+    AudioObjectID hal = kAudioObjectUnknown;
     box_t b[4];
     int n = 0;
     uint8_t maj = 0, min = 0;
@@ -394,17 +397,25 @@ int main(int argc, char **argv) {
             release_boxes(b, n);
             return 1;
         }
-        if (n == 1 && is_loadable(&b[0])) break;
-        if (n == 1 && b[0].bcd == BCD_RUNNING && sl2h_version(hal, &maj, &min)) { running = true; break; }
+        hal = sl2h_find_device();
+        if (n == 1 && is_loadable(&b[0]) && (b[0].vid != SL2_VID || hal != kAudioObjectUnknown)) break;
+        if (n == 1 && b[0].bcd == BCD_RUNNING && hal != kAudioObjectUnknown && sl2h_version(hal, &maj, &min)) { running = true; break; }
+        bool loader_no_driver = n == 1 && is_loadable(&b[0]) && hal == kAudioObjectUnknown;
         release_boxes(b, n); n = 0;
-        if (i >= waitsecs * 4) { printf("no SL 2 found\n"); return 1; }
+        if (i >= waitsecs * 4) {
+            printf(loader_no_driver ? "an SL 2 in its bootloader is connected, but the SL 2 audio driver, which sl2flash sends its commands\n"
+                                      "through, has no device for it (is it installed?); nothing was loaded into the box\n" :
+                   hal == kAudioObjectUnknown ? "no SL 2 found (or the SL 2 audio driver, which sl2flash sends its commands through, is not loaded)\n"
+                                              : "no SL 2 found\n");
+            return 1;
+        }
         if (i == 0) printf("waiting up to %d s for an SL 2...\n", waitsecs);
         usleep(250000);
     }
 
     if (running) {
         release_boxes(b, n);
-        printf("SL 2 running firmware %u.%02u\n", maj, min);
+        printf("SL 2 running %s %u.%02u\n", sl2_is_bootstrap(maj, min) ? "Rane's firmware loader (the bootstrap)" : "firmware", maj, min);
     } else {
         printf("SL 2 in its bootloader (%04x:%04x, bcdDevice 0x%04x)\n", b[0].vid, b[0].vid == SL2_VID ? SL2_PID : FX2_DEFAULT_PID, b[0].bcd);
         if (!boot.data) { printf("no bootstrap image in %s; it is needed for a box in this mode\n", dir); release_boxes(b, n); return 1; }
@@ -412,9 +423,11 @@ int main(int argc, char **argv) {
         bool ok = stage1(b[0].svc, boot.data);
         release_boxes(b, n);
         if (!ok) return 1;
-        if (!wait_for_answer(&hal, 20, &maj, &min)) { printf("the bootstrap did not answer through the driver within 20 s\n"); return 1; }
+        if (!wait_for_answer(&hal, 20, &maj, &min)) { printf("the bootstrap did not answer through the driver within 20 s (is the SL 2 driver installed?)\n"); return 1; }
         printf("bootstrap running (reports %u.%02u)\n", maj, min);
     }
+    /* From here the box runs its firmware or the bootstrap (just loaded, or left running earlier). */
+    bool bootstrap = sl2_is_bootstrap(maj, min);
     if (sl2h_is_streaming(hal)) { printf("the SL 2 is in use for audio; stop playback (or quit the app using it) and try again\n"); return 1; }
 
     /* Read the whole EEPROM: it decides what to do, and it is the backup. */
@@ -423,7 +436,7 @@ int main(int argc, char **argv) {
     if (backup_only) {
         bool saved = save_backup(cur);
         free(cur);
-        if (saved && !running) printf("the box runs the bootstrap until it is power-cycled; its EEPROM is unchanged\n");
+        if (saved && bootstrap) printf("the box runs the bootstrap until it is power-cycled; its EEPROM is unchanged\n");
         return saved ? 0 : 1;
     }
     bool same = memcmp(cur + 1, pay + 1, SL2_EEPROM_SIZE - 1) == 0;
@@ -433,7 +446,6 @@ int main(int argc, char **argv) {
 
     /* Not over newer firmware: a running box (not the bootstrap, 1.02) on a later version than the
        image is left alone. */
-    bool bootstrap = sl2_is_bootstrap(maj, min);
     if (running && !bootstrap && !same && !force && (hdr[0x27] << 8 | hdr[0x28]) < (maj << 8 | min)) {
         printf("the box runs firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it anyway)\n",
                maj, min, hdr[0x27], hdr[0x28]);
@@ -441,8 +453,9 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    /* Decide: nothing to do, a dry run's answer, or save the backup and write. */
-    if (same && !force && running && boot_hdr == HDR_BOOT) {
+    /* Decide: nothing to do, a dry run's answer, or save the backup and write. A box running the
+       bootstrap is never "nothing to do": it stays on the bootstrap until 0x16 restarts it. */
+    if (same && !force && running && boot_hdr == HDR_BOOT && !bootstrap) {
         printf("nothing to do (--force rewrites it anyway)\n");
         free(cur);
         return 0;
@@ -458,8 +471,8 @@ int main(int argc, char **argv) {
     if (same && !force) printf("the EEPROM already holds the image; only marking it bootable\n");
     else if (!program(hal, pay)) {
         printf("FAILED before the EEPROM was marked bootable. The box %s; run sl2flash again.\n",
-               running ? "keeps running until it is power-cycled, then starts in its bootloader"
-                       : "runs the bootstrap until it is power-cycled, then starts in its bootloader");
+               bootstrap ? "runs the bootstrap until it is power-cycled, then starts in its bootloader"
+                         : "keeps running until it is power-cycled, then starts in its bootloader");
         return 1;
     }
     if (!finalize(hal, hdr)) return 1;

@@ -25,6 +25,9 @@
   IOUSBHost) + puente nativo SL2Api.framework. NO utiliza extensiones de
   kernel (.kext) activas, por lo que NO requiere desactivar la seguridad
   del Mac (SIP / Reduced Security) ni reiniciar el ordenador.
+- Si estaba instalado el driver original de Rane para la SL2 (su kext, el
+  panel "SL 2 Audio Control Panel" y el servicio SL2SettingsService), el
+  instalador lo elimina: este driver lo sustituye.
 
 
 2. CONTENIDO DE ESTA CARPETA

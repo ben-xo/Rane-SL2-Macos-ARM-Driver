@@ -78,7 +78,10 @@ int main(int argc, const char *argv[]) {
         FILE *f = fopen(path, "wb");
         if (!f) { perror("fopen"); free(buf); return 1; }
         size_t w = fwrite(buf, 1, SL2_EEPROM_SIZE, f);
-        fclose(f);
+        /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
+           on the disk, and close it, each checked, before the dump counts as written. */
+        if (fflush(f) != 0 || fsync(fileno(f)) != 0) w = 0;
+        if (fclose(f) != 0) w = 0;
         if (w != SL2_EEPROM_SIZE) { fprintf(stderr, "short write to %s\n", path); free(buf); return 1; }
         printf("wrote %s (%d bytes); boot header 0x%02x, %s\n", path, SL2_EEPROM_SIZE, buf[0], hdr);
         free(buf);
