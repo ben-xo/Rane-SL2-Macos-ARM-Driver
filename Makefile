@@ -33,7 +33,7 @@ dump:
 controlpanel:
 	tools/controlpanel/build-app.sh
 
-# the installer package and download zip, built into build/ (VERSION=x.y.z, default 1.4.3)
+# the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
 package:
 	Installer/build-pkg.sh $(VERSION)
 
