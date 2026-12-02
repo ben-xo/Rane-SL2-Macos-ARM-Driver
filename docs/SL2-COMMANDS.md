@@ -202,6 +202,19 @@ the firmware's 1 ms timer tick (Timer 0, mode 0, 48 MHz CPU clock / 12, reload `
 After that, IN packets are committed by the FPGA as the FIFO's external master (`EP2FIFOCFG` `0x05`, no
 auto-in, set at 1.10 `0x1DCC`), which decides the 5/6 or 5/6/7-frame pattern **[inferred]**.
 
+**[read]** The USB Audio Class sampling-frequency control works, and sets the box's rate as `0x31` does.
+Class requests (`bmRequestType & 0x60` = `0x20`) go to 1.10 `0x1D06` (2.00 `0x1D7E`), which takes only
+`bmRequestType` `0xA2` (GET) or `0x22` (SET), control `0x01` (sampling frequency, `wValue` high byte) and
+endpoint `0x82` or `0x06` (`wIndex`), and STALLs anything else; `bRequest` isn't checked.
+
+- **GET** returns the current rate as 3 bytes, little-endian.
+- **SET** of 44100 or 48000 (1.10 `0x074E`, 2.00 `0x074C`) is ACKed and applied: on a change of rate it
+  mutes PA0 for 500 ms and sets the flag the main loop acts on (`0x22.0`, then `0x1E35` switches the
+  clock), as `0x31` does. **Any other rate is STALLed.** (c.f. the SL 4, whose firmware STALLs a SET.)
+
+This project's driver sets the rate with `0x31`, as Rane's software does; the class request is a second
+way to the same switch.
+
 **[measured]** On a box (firmware 2.00, both rates): the two committed packets hold the end of the
 previous stream's audio (a stream after one that played a tone starts with 12 frames of that tone).
 Rarely (one stream in 80), the first millisecond also brings a packet of an odd length (26 bytes, 1.6
