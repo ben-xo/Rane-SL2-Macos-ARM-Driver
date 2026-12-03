@@ -4,7 +4,8 @@
 #
 # The tests run in the order that needs the fewest physical steps:
 #   1. with the box attached, nothing else: driver status, SL2Api as Serato calls it (both slices),
-#      sample-rate switching, the input safety offset setting, and the early capture read working;
+#      sample-rate switching, the decks held on USB audio across a stream stopped and restarted within
+#      the driver's wait, the input safety offset setting, and the early capture read working;
 #   2. with --loopback (a cable from Left Deck Out L to Left Deck In L, or the channel in SL_LOOP_CH;
 #      the tests play clicks and a
 #      loud tone into that output, so pass it only when the cable is in): restarts, no stale audio at
@@ -114,7 +115,8 @@ restore_volume() {
     return 1
 }
 
-both_thru() { [ "$(status | grep -c 'Mode: ANALOG THRU')" = 2 ]; }
+thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
+both_thru() { [ "$(thru_count)" = 2 ]; }
 input_is() { field 'Deck 1 Input' | grep -q "^$1"; }
 
 # ---------------------------------------------------------------------------- 0. preconditions
@@ -174,6 +176,32 @@ for r in 48000 44100; do
 done
 "$B/setrate" "$DEV" "$orig" >/dev/null
 [ $ok = 1 ] && record PASS "sample rate 44.1 -> 48 -> 44.1 kHz" || record FAIL "sample rate 44.1 -> 48 -> 44.1 kHz"
+
+# A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
+# 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
+# thru between the two streams, and go back on thru once the wait has passed with nothing streaming.
+# The routing is read back throughout the two streams (the driver's status, as fast as sl2panel
+# answers), and the driver's log must show the one thru restore only after the second stream.
+start=$(now)
+samples="${TMPDIR:-/tmp}/sl2-hwtest-routing.txt"; : > "$samples"
+"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1 &
+first=$!
+sleep 1.5   # the first stream running, its decks on USB audio
+( while :; do thru_count >> "$samples"; sleep 0.02; done ) &
+poll=$!
+wait $first
+"$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1
+kill $poll 2>/dev/null; wait $poll 2>/dev/null
+n=$(grep -c . "$samples"); on_thru=$(grep -vc '^0$' "$samples")
+WAIT_S=5 wait_until "both decks on thru after the wait" both_thru; back=$?
+restores=$(driver_log_since "$start" 'Streaming started|Streaming stopped|Analogue thru restored' | tail -n +1)
+nrest=$(echo "$restores" | grep -c 'Analogue thru restored')
+lastline=$(echo "$restores" | tail -1)
+if [ "$n" -gt 0 ] && [ "$on_thru" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ] && echo "$lastline" | grep -q 'Analogue thru restored'; then
+    record PASS "thru held across a stream restart" "$n routing reads during the two streams, none on thru; thru restored once, after the second"
+else
+    record FAIL "thru held across a stream restart" "$on_thru of $n routing reads on thru; thru restored $nrest time(s), last driver line: ${lastline:-none}; thru after the wait: $([ $back = 0 ] && echo yes || echo no)"
+fi
 
 # The input safety offset setting: set 2 ms with nothing streaming, and the driver must set the device
 # up again with it (the status reports what CoreAudio is using); then put the setting back.
