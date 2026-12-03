@@ -81,10 +81,12 @@ mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSL2-macOS-Universal.pkg"
 
-# The download zip: the Installer folder's user-facing files with the new package, and tools/firmware.
+# The download zip: the Installer folder's user-facing files (the commands, and the instructions in Spanish
+# and English, LEEME and README) with the new package, and tools/firmware.
 Z="$WORK/zip"
 mkdir -p "$Z/Installer" "$Z/tools"
-cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt "$OUT/RaneSL2-macOS-Universal.pkg" "$Z/Installer/"
+cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt \
+    "$OUT/RaneSL2-macOS-Universal.pkg" "$Z/Installer/"
 git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
 rm -f "$OUT/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip"
 (cd "$Z" && zip -qry "$OUT/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)
