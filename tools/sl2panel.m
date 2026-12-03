@@ -153,16 +153,16 @@ int main(int argc, const char *argv[]) {
             print_status(dev);
             return 0;
         }
-        /* "thru" / "usb": Note On / Note Off of notes 0x5C and 0x5D turns decks 1 and 2's thru
-           on or off. "sr": set the rate through CoreAudio, which changes the box's rate with it. */
+        /* "thru" / "usb": Note On / Note Off of notes 0x5C and 0x5D turns the Left and Right
+           Decks' thru on or off. "sr": set the rate through CoreAudio, which changes the box's rate with it. */
         if (strcmp(argv[1], "thru") == 0) {
             send_hidi(dev, 0x90, 0x5C, 0x00);
             send_hidi(dev, 0x90, 0x5D, 0x00);
-            printf("Enabled Analog Feed-Thru on Decks 1 & 2.\n");
+            printf("Analogue thru on, on both decks.\n");
         } else if (strcmp(argv[1], "usb") == 0) {
             send_hidi(dev, 0x80, 0x5C, 0x00);
             send_hidi(dev, 0x80, 0x5D, 0x00);
-            printf("Enabled USB Audio (Feed-Thru Off) on Decks 1 & 2.\n");
+            printf("USB audio (analogue thru off), on both decks.\n");
         } else if (strcmp(argv[1], "sr") == 0 && argc >= 3) {
             Float64 sr = atof(argv[2]);
             AudioObjectPropertyAddress a = {

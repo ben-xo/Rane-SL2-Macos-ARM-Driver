@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
 
     // The state dump: thru for both decks and the LINE/PHONO switch arrive through the callback.
     int t1 = dump_note(h, NOTE_THRU_1), t2 = dump_note(h, NOTE_THRU_2), lp = dump_note(h, NOTE_LINE_PHONO);
-    snprintf(what, sizeof what, "SL2_get_all_controls: callback reports deck 1 %04x, deck 2 %04x, LINE/PHONO %04x", t1, t2, lp);
+    snprintf(what, sizeof what, "SL2_get_all_controls: callback reports left deck %04x, right deck %04x, LINE/PHONO %04x", t1, t2, lp);
     check(t1 >= 0 && t2 >= 0 && lp >= 0, what);
 
     // The genuine-hardware check: the box's 8-byte answer is a function of the 8-byte challenge.

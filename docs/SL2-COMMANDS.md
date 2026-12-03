@@ -138,9 +138,9 @@ The bytes from `[6]` are MIDI-style messages, processed in order:
 
 | message | effect |
 |---------|--------|
-| Note Off `0x80`, note `0x5C` | deck 1 analogue thru **off** (USB audio) — output PE2 low |
-| Note On `0x90`, note `0x5C` | deck 1 analogue thru **on** — PE2 high |
-| Note Off / On, note `0x5D` | the same for deck 2 (PE1) |
+| Note Off `0x80`, note `0x5C` | Left Deck (the firmware's deck 1) analogue thru **off** (USB audio) — output PE2 low |
+| Note On `0x90`, note `0x5C` | Left Deck analogue thru **on** — PE2 high |
+| Note Off / On, note `0x5D` | the same for the Right Deck (the firmware's deck 2; PE1) |
 | SysEx `F0 17 04 F7` | report the current state of notes `0x5C`, `0x5D`, `0x61`, `0x60` as `0x40` messages |
 
 Each thru change is confirmed with an unsolicited `0x40` message (`0x81` / `0x91`, same note,
@@ -155,7 +155,7 @@ velocity `0x40`):
 
 | note | sent when | meaning |
 |------|-----------|---------|
-| `0x5C` / `0x5D` | a `0x41` message changes it, or on a state dump | deck 1 / deck 2 analogue thru (On = thru on) |
+| `0x5C` / `0x5D` | a `0x41` message changes it, or on a state dump | Left Deck / Right Deck analogue thru (On = thru on) |
 | `0x60` | input PC7 changes (debounced), or on a state dump | state of PC7 |
 | `0x61` | input PE0 changes, or on a state dump | the LINE/PHONO switch (one, for both decks): On = phono |
 
@@ -175,7 +175,7 @@ message. PE0 is the LINE/PHONO switch (verified on the hardware by flipping it);
 | PC6, PE4, PE5 | out | audio clock / power: PE4 = 44.1 kHz, PE5 = 48 kHz; all raised when powering down |
 | PC7 | in | unknown input (debounced, 6 ms); reported as note `0x60`; decides the thru default and whether the audio side is powered down on suspend |
 | PE0 | in | the LINE/PHONO switch; reported as note `0x61` (On = phono). Any change, in either direction, also sends the constant word `0x8000` to the FPGA: a change notification, without the switch position (also sent once when the FPGA has loaded) |
-| PE1, PE2 | out | deck 2 / deck 1 analogue thru |
+| PE1, PE2 | out | Right Deck / Left Deck analogue thru |
 | PE6 | out | select line for 16-bit writes to the FPGA over serial port 0 |
 | serial port 0 | out | FPGA configuration data and clock (LSB first), then 16-bit FPGA writes |
 
