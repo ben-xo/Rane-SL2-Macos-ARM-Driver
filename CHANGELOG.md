@@ -6,6 +6,10 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ### Changed
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
+- Every buffer the driver and `sl2flash` hand to USB comes from IOUSBHost's `ioDataWithCapacity:`, as
+  Apple recommends, instead of the heap: capture's per stream, the HID interface's for the connection.
+  `make check-kernel-buffers` (run by `make plugin`) checks for heap IO buffers, as well as the
+  transaction lists' alignment.
 
 ## [1.4.4] — 2026-12-03
 
