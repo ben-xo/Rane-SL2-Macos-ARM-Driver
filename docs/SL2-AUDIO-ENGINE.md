@@ -901,7 +901,8 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
         host routes it. The driver routed it only after all its status queries: on the SL 4, 72 ms after
         it appeared, or 272 ms when the first open was refused [measured].
     - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
-      unplug cancels it. At connect the routing goes as soon as the box's version is read, before the other
+      unplug cancels it. A start cancels it only once it routes the decks to USB, so a start that fails
+      still gets thru. At connect the routing goes as soon as the box's version is read, before the other
       status queries (`usb_open_hid`). The version read (`hw_read_version`) goes first because only it tells
       Rane's bootstrap from the firmware, and the bootstrap gets no routing (entry 46). The time before the
       box enumerates can't be shortened from the Mac.
@@ -909,7 +910,8 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
     - Test: `make hwtest`, "thru held across a stream restart" (two streams back to back: no thru read in
       between, and one restore logged, after the second). After a replug mid-stream, the driver logs how
       long the routing took ("routed N ms after the box appeared").
-    - Commits `c98febe` (the stop wait), `eebe7e5` (routing at connect), `2849c0b` (the test).
+    - Commits `c98febe` (the stop wait), `957e3b0` (cancelled only by a start that routes), `eebe7e5` (routing
+      at connect), `2849c0b` (the test).
 
 ## Testing
 
