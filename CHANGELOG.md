@@ -7,6 +7,18 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 ### Fixed
 - The driver reads the decks' routing under the status lock in the settle check and when a box is unplugged (it could read it while a report was updating it).
 
+### Changed
+- The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
+
+## [1.4.4] — 2026-12-03
+
+**A stream could crash macOS.** A few seconds into a stream, the Mac could restart with a kernel panic in Apple's USB driver. The cause was where one of the driver's USB transfer lists happened to sit in memory: across a page boundary. Each build places the lists differently. In 1.4.0–1.4.3, the Apple silicon part of the driver was on the safe side, but the Intel part had a list on the side that crashes. 1.4.4 places every list so that none can cross a page, and the build checks it. Nothing in the setup needs to change: install 1.4.4 over the earlier version.
+
+### Fixed
+- No isochronous transaction list crosses a memory page: one that did could panic macOS in Apple's XHCI
+  driver. Each list is a 256-byte block aligned to 256 bytes, which `make plugin` and `make hwtest` check
+  (`tools/check-txlists.sh`).
+
 ## [1.4.3] — 2026-12-02
 
 **On macOS 26 Tahoe or older?** The driver in 1.4.0, 1.4.1 and 1.4.2 only loaded on macOS 27 Golden Gate (and 1.3.0's only on macOS 26), so on an older macOS the SL 2 didn't appear at all. 1.4.3 works on macOS 12 Monterey and later.
