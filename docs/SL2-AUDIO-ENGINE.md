@@ -349,9 +349,11 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   interface (3) is HID-class and macOS's HID driver would otherwise take it whenever it got there first.
   If it is held anyway, the driver sets configuration 0 and then 1, again without matching, and opens the
   new interface. Both EP1 endpoints' halt is cleared at every open, which resets their data toggles.
-- **At connect, with nothing streaming,** the decks are put on analogue thru (the box powers up with thru on
-  or off depending on a board input), and the box is given the driver's sample rate (it powers up at
-  44.1 kHz). The link speed is checked (`0x0a`): the status carries it, and at full speed the log, `sl2panel`
+- **At connect, with nothing streaming,** the decks are put on analogue thru (or as before a replug
+  mid-stream) as soon as the box's version is read, before its other status queries: a box that has just
+  powered up passes thru or not depending on a board input until then. The version goes first because only
+  its `0x01` reply tells Rane's bootstrap from the firmware (entry 46), and the bootstrap gets no routing.
+  The box is then given the driver's sample rate (it powers up at 44.1 kHz). The link speed is checked (`0x0a`): the status carries it, and at full speed the log, `sl2panel`
   and the control panel say there is no audio.
 - **A settle check** runs 2 s after connecting and 4 s after the Mac wakes (`IORegisterForSystemPower`): the
   rate is sent again if `0x30` reports another, and with nothing streaming a state dump is requested and any
@@ -370,6 +372,8 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   Observed: the HAL does send a StopIO shortly after the device disappears; it is logged and ignored.
   If a client was streaming, each deck's thru state is remembered: a box back within 30 s gets that
   routing at connect and at the next stream start, and goes back on thru if no stream starts within 5 s.
+- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
+  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 84.
 - **StartIO fails** (`kAudioHardwareNotRunningError`) when the box can't be opened, rather than running a
   timeline with no box behind it.
 
@@ -463,7 +467,7 @@ Entries refer to the [bug catalogue](#bug-catalogue).
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`); 48 the link speed (`0x0a`); 32–34, 40–43 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
@@ -884,6 +888,28 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
     - Test: `make plugin` runs `tools/check-txlists.sh` (`nm`: `g_dp_tx` and `g_cap_tx` aligned to 256
       bytes in every slice), and `make hwtest` runs it on the installed driver before any stream.
       `2f12e85`.
+84. **After a replug mid-stream, or at a client's launch, the decks passed thru for a few hundred ms.**
+    - Symptom: an audible burst of the turntables' timecode at the mixer, with Serato DJ Pro 2.5.5: after a
+      replug mid-stream, and at every launch. Measured on the SL 4; the SL 2's stop and connect worked the
+      same way.
+    - Cause, two parts:
+      - Serato DJ Pro 2.5.5 stops and restarts its stream at launch and around a reconnect. The driver put
+        the decks on thru as soon as the last stream stopped, so each of those stops passed thru until the
+        restart: on the SL 4, 131 ms after a replug, 320 ms at a launch, 194 ms around a rate change
+        [measured: driver log, 2026-12-03].
+      - A box that has just powered up passes thru or not depending on a board input (entry 37) until the
+        host routes it. The driver routed it only after all its status queries: on the SL 4, 72 ms after
+        it appeared, or 272 ms when the first open was refused [measured].
+    - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
+      unplug cancels it. At connect the routing goes as soon as the box's version is read, before the other
+      status queries (`usb_open_hid`). The version read (`hw_read_version`) goes first because only it tells
+      Rane's bootstrap from the firmware, and the bootstrap gets no routing (entry 46). The time before the
+      box enumerates can't be shortened from the Mac.
+    - Found: a booth test of the SL 4 with Serato DJ Pro 2.5.5, and its driver log (the SL 4's entry 12).
+    - Test: `make hwtest`, "thru held across a stream restart" (two streams back to back: no thru read in
+      between, and one restore logged, after the second). After a replug mid-stream, the driver logs how
+      long the routing took ("routed N ms after the box appeared").
+    - Commits `c98febe` (the stop wait), `eebe7e5` (routing at connect), `2849c0b` (the test).
 
 ## Testing
 

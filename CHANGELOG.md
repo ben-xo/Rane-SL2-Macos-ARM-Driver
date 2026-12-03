@@ -4,6 +4,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+### Fixed
+- The decks no longer pass thru for a few hundred ms when a client stops and restarts its stream (Serato DJ Pro 2.5.5 does at launch and after a replug): thru at a stop waits 1 s, and a stream starting in that time cancels it. After a replug, the decks' routing goes to the box as soon as it is open and its version is read, before its other status.
+
 ### Changed
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
 - The installer's last page, `sl2panel thru` / `usb` and the driver's log name the decks by the box's labels, the Left Deck and the Right Deck, not "deck 1" and "deck 2", and say "analogue thru".
