@@ -36,8 +36,10 @@ diagnostics and debug commands.
   Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL2Api` binaries. They
   stay in git-ignored or local directories.
-- **Connect the box directly or through one hub.** Isochronous streaming through nested hubs has
-  kernel-panicked a Mac inside Apple's XHCI driver.
+- **A transaction list that crossed a memory page crashed macOS** inside Apple's XHCI driver (bug
+  catalogue entry 82). The driver aligns its lists so none can cross one, and `make check-txlists`
+  enforces it. Keep that check passing. Hub depth isn't a known cause: test results record it, nothing
+  more.
 
 ## Facts about the box that were learned the hard way
 
@@ -75,6 +77,14 @@ the design:
   `coreaudiod`.
 - After `killall coreaudiod`, Control Center, QuickLookUIService and AirPlayXPCHelper keep stale state;
   `tools/install-sl2.sh` restarts them. Judge a change only after that.
+- **Memory handed to the kernel must not cross a page boundary.** That covers isochronous transaction
+  lists, and anything the kernel wires or maps for a user client.
+  - A transaction list that crossed a page crashed macOS in Apple's XHCI driver: three kernel panics in
+    `AppleUSBXHCIIsochronousRequest::update`, bug catalogue entry 82.
+  - Where a static array or a heap block lands changes with every build, so this can't be left to luck.
+    The driver puts each list in a 256-byte block aligned to 256 (`TxList`), with `_Static_assert`s.
+  - `make check-txlists` (also run by `make plugin` and `make hwtest`) checks every architecture slice:
+    the x86_64 slice has 4 KiB pages, the arm64 slice 16 KiB.
 
 ## Coding standards
 
@@ -130,6 +140,11 @@ the design:
 
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Install with `tools/install-sl2.sh` (needs `sudo`).
+- **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
+  held in memory, and with it the last seconds before the panic. For example, in one terminal:
+  `script -q -F sl2.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl2"'`,
+  and in another, `while true; do sync; sleep 1; done`. After a panic, read the panic report's
+  process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
 - Audio changes: a loopback cable from Left Deck Out L to Left Deck In L, with the LINE/PHONO switch on
   LINE (PHONO's preamp clips the test tones). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug

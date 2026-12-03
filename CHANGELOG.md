@@ -8,7 +8,17 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `sl2flash` doesn't write older firmware over a newer build of Rane's still in the EEPROM of a box in its bootloader (it wrote 1.10 over 2.00 without `--force`); a backup or dump that fails is removed, and the message says why (`sl2dump` too).
 
 ### Changed
+- The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
 - `sl2flash` asks for a typed "yes" before it changes the box (`--yes` skips the question; Firmware-SL2.command asks its own), writes only Rane's known images and loads only Rane's bootstrap unless given `--force`, checks the SL 2's IDs in the image's header, says whether it is the box, the driver or the box's answer that is missing, and takes `--check` (`--dry-run` still works).
+
+## [1.4.4] — 2026-12-03
+
+**A stream could crash macOS.** A few seconds into a stream, the Mac could restart with a kernel panic in Apple's USB driver. The cause was where one of the driver's USB transfer lists happened to sit in memory: across a page boundary. Each build places the lists differently. In 1.4.0–1.4.3, the Apple silicon part of the driver was on the safe side, but the Intel part had a list on the side that crashes. 1.4.4 places every list so that none can cross a page, and the build checks it. Nothing in the setup needs to change: install 1.4.4 over the earlier version.
+
+### Fixed
+- No isochronous transaction list crosses a memory page: one that did could panic macOS in Apple's XHCI
+  driver. Each list is a 256-byte block aligned to 256 bytes, which `make plugin` and `make hwtest` check
+  (`tools/check-txlists.sh`).
 
 ## [1.4.3] — 2026-12-02
 
