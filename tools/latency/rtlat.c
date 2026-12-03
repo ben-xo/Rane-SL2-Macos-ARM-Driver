@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
     AudioDeviceDestroyIOProcID(d, id);
 
     /* noise floor from the stretch before the first click could have arrived, skipping the first
-       300 ms: the box needs ~100 ms to leave analog thru, and with a loopback cable whatever was
+       300 ms: the box needs ~100 ms to leave analogue thru, and with a loopback cable whatever was
        circulating through thru shows up there */
     float noise = 0;
     size_t quiet_end = (g_written > 0 && g_click_out[0] > g_in0) ? (size_t)(g_click_out[0] - g_in0) : 0;
