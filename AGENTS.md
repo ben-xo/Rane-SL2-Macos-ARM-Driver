@@ -141,6 +141,8 @@ the design:
 ## Testing
 
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
+- Flasher changes: `make flashargstest` checks `sl2flash`'s argument rules on a build that stops after
+  parsing them, so it reads no image and touches no device, and is safe with a box attached.
 - Install with `tools/install-sl2.sh` (needs `sudo`).
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
   held in memory, and with it the last seconds before the panic. For example, in one terminal:
