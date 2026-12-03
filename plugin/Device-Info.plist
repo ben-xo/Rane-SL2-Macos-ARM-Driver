@@ -14,10 +14,11 @@
 	<string>Rane SL 2 Audio Driver</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
+	<!-- The version comes from VERSION: Installer/build-pkg.sh and tools/install-sl2.sh stamp these two at build time. -->
 	<key>CFBundleShortVersionString</key>
-	<string>1.4.4</string>
+	<string>0.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>1.4.4</string>
+	<string>0.0.0</string>
 	<key>CFPlugInDynamicRegistration</key>
 	<string>NO</string>
 	<key>CFPlugInFactories</key>

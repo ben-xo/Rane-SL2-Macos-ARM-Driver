@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 ## [Unreleased]
 
 ### Changed
+- The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
 - The installer, its title, the Terminal commands (`Instalar-`, `Desinstalar-`, `Panel-Control-` and `Firmware-SL2.command`) and the instructions follow the Mac's language, in English or Spanish. `README-INSTRUCTIONS.txt` is the English instructions, beside `LEEME-INSTRUCCIONES.txt`; the file names stay as they are.
 
 ## [1.4.4] — 2026-12-03

@@ -15,18 +15,14 @@ an option, a status field), the major number for a change users must act on.
 
 ## 2. Bump it, and close the CHANGELOG section
 
-`VERSION` is the one source of the version. The Makefile passes it to the driver and `sl2panel`
-(`-DSL2_VERSION`), and `Installer/build-pkg.sh` and `tools/controlpanel/build-app.sh` read it; all of
-them stop if it is missing. Two files still carry a copy, and must match:
-
-| File | Why |
-|---|---|
-| `plugin/Device-Info.plist` | `CFBundleShortVersionString`, `CFBundleVersion`: `make install` (`tools/install-sl2.sh`) installs this file as it is. The package stamps the version itself. |
-| `tools/controlpanel/Info.plist` | The same two keys. `build-app.sh` stamps them from `VERSION`, so this copy is only kept in step. |
+`VERSION` is the one source of the version, and the only file a release changes besides the CHANGELOG.
+The Makefile passes it to the driver and `sl2panel` (`-DSL2_VERSION`). `Installer/build-pkg.sh`,
+`tools/install-sl2.sh` (`make install`) and `tools/controlpanel/build-app.sh` stamp it into the
+Info.plists they install or package; the repo copies (`plugin/Device-Info.plist`,
+`tools/controlpanel/Info.plist`) hold `0.0.0`. All of them stop if `VERSION` is missing.
 
 ```
 echo X.Y.Z > VERSION
-sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist tools/controlpanel/Info.plist
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
 
