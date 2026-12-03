@@ -515,8 +515,8 @@ EXPORT int RH_get_all_controls(void *h) {
     return RH_send_hidimsg(h, &m);
 }
 
-/* Rane's API: the SL 2 Audio Control Panel calls SL2_send_note_on(h, 0x5C, 0) for "deck 1 thru on"
-   and SL2_send_note_off(h, 0x5C) for off (0x5D = deck 2). LINE/PHONO (note 0x61) is a physical
+/* Rane's API: the SL 2 Audio Control Panel calls SL2_send_note_on(h, 0x5C, 0) to turn the Left
+   Deck's thru on and SL2_send_note_off(h, 0x5C) for off (0x5D = the Right Deck). LINE/PHONO (note 0x61) is a physical
    switch: the box reports it but ignores a note sent for it. */
 EXPORT int RH_send_note_on(void *h, uint8_t note, uint8_t vel) { return send_three(h, 0x90, note, vel); }
 EXPORT int RH_send_note_off(void *h, uint8_t note)             { return send_three(h, 0x80, note, 0x00); }

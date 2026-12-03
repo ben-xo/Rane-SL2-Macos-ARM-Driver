@@ -1,5 +1,5 @@
 #!/bin/bash
-# build-app.sh [output-dir] — build "SL 2 Control Panel.app" (universal: arm64 + x86_64, macOS 13+)
+# build-app.sh [output-dir] — build "SL 2 Control Panel.app" (universal: arm64 + x86_64, macOS 12+)
 # into output-dir (default: the repository root), ad-hoc signed. Run by `make controlpanel`.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # Compile each architecture, then join them.
 for arch in arm64 x86_64; do
-    swiftc -O -parse-as-library -target "$arch-apple-macos13.0" \
+    swiftc -O -parse-as-library -target "$arch-apple-macos12.0" \
         -import-objc-header "$HERE/../../plugin/SL2Status.h" \
         "$HERE/SL2ControlPanel.swift" -o "$TMP/SL2ControlPanel-$arch"
 done
