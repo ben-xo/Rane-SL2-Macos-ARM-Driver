@@ -385,7 +385,7 @@ _Static_assert(PLAY_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochrono
 
 /* Isoch transfer pools */
 typedef struct {
-    NSMutableData *buf;
+    NSMutableData *buf;                    /* from the capture interface's ioDataWithCapacity:, per stream (cap_alloc) */
     IOUSBHostIsochronousTransaction *tx;   /* g_cap_tx[i].t */
 } IsoXfer;
 static IsoXfer g_cap_xf[CAP_NXF];
@@ -1281,7 +1281,7 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 #define CAP_MARK       0xFF
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
 #define CAP_MAP_N      128         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
-static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread */
+static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
 /* The completions' progress (g_q writes, the IO thread reads; seqlock): the next USB frame to
@@ -1392,10 +1392,13 @@ static void cap_read_early(void) {
 #if SL2_DEBUG
     if (atomic_load_explicit(&dbg_no_early, memory_order_relaxed)) return;   /* test hook 0xF5 */
 #endif
-    if (atomic_exchange_explicit(&g_er_busy, true, memory_order_acquire)) return;   /* another IO thread is */
+    /* Busy, then check the stream is running, both seq_cst: usb_stop_streaming clears g_io_running
+       before cap_release waits for g_er_busy, so either cap_release waits for this read, or this read
+       sees the stream stopped and touches no capture buffer. */
+    if (atomic_exchange_explicit(&g_er_busy, true, memory_order_seq_cst)) return;   /* another IO thread is */
     uint32_t gen = atomic_load_explicit(&g_stream_gen, memory_order_acquire);
     uint64_t pfc, ppos;
-    if (!atomic_load_explicit(&g_io_running, memory_order_acquire) || !pfc_get(&pfc, &ppos)) goto out;
+    if (!atomic_load_explicit(&g_io_running, memory_order_seq_cst) || !pfc_get(&pfc, &ppos)) goto out;
 
     /* Carry on from where we got to, if that agrees with the completions; otherwise start again
        from them (a new stream, the completions overtook us, or they placed frames differently). */
@@ -1904,6 +1907,34 @@ static void dp_release(void) {
     atomic_store(&g_dp_newest, 0);
 }
 
+/* Allocate the capture transfers' buffers from the capture interface (ioDataWithCapacity:: kernel
+   memory the controller writes without bouncing; AGENTS.md, "Platform lessons"). Like the deep
+   schedule's, they hold the interface open, so cap_release frees them before the interface goes. */
+static bool cap_alloc(void) {
+    NSError *e = nil;
+    for (int i = 0; i < CAP_NXF; i++) {
+        g_cap_xf[i].buf = [g_cap ioDataWithCapacity:CAP_PKTS * PKT_MAX error:&e];
+        if (!g_cap_xf[i].buf) { LOG("Capture: buffer allocation failed: %{public}@", e); return false; }
+        g_cap_xf[i].tx = g_cap_tx[i].t;
+        g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
+        atomic_store(&g_cap_tag[i], 0);
+    }
+    return true;
+}
+
+/* Release the capture buffers, once the early reader (IO thread) can no longer be in them. The stream
+   is already stopped (usb_stop_streaming's seq_cst exchange of g_io_running; it is never set while
+   usb_open_all is still setting up), so a read that starts now touches no buffer (cap_read_early);
+   wait for one already under way. Call on g_q, after the pipes are aborted. */
+static void cap_release(void) {
+    while (atomic_load_explicit(&g_er_busy, memory_order_seq_cst)) usleep(50);
+    for (int i = 0; i < CAP_NXF; i++) {
+        atomic_store(&g_cap_tag[i], 0);
+        g_cap_bytes[i] = NULL;
+        g_cap_xf[i].buf = nil;
+    }
+}
+
 /* Undo whatever usb_open_all set up for the audio interfaces: abort the pipes, then release the
    buffers and pipes on g_q, so no completion handler is still using them (one that runs later
    sees the stream generation has moved on and does nothing), then put the interfaces back to
@@ -1918,6 +1949,7 @@ static void usb_release_audio(void) {
     if (g_q) dispatch_sync(g_q, ^{
         dp_stop();
         dp_release();
+        cap_release();
         g_cpipe = nil; g_ppipe = nil;
     });
     /* Put the interfaces back to alternate setting 0 and let them go for the next stream. */
@@ -1964,17 +1996,11 @@ static bool usb_open_all(void) {
         return false;
     }
 
-    /* Buffers: the playback schedule's (from the playback interface) and capture's. */
+    /* Buffers: the playback schedule's and capture's, each from its own interface. */
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
-    if (!dp_alloc()) {
+    if (!dp_alloc() || !cap_alloc()) {
         usb_release_audio();
         return false;
-    }
-    for (int i = 0; i < CAP_NXF; i++) {
-        if (!g_cap_xf[i].buf) g_cap_xf[i].buf = [NSMutableData dataWithLength:CAP_PKTS * PKT_MAX];
-        g_cap_xf[i].tx = g_cap_tx[i].t;
-        g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
-        atomic_store(&g_cap_tag[i], 0);
     }
 
     /* Decks to USB audio, or as they were if this is the stream restarting after a replug. */
