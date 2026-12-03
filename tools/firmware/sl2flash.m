@@ -2,26 +2,34 @@
 /*
  * sl2flash — write the Rane SL 2's firmware into its boot EEPROM over USB.
  *
- *   sl2flash [--firmware DIR] [--force] [--check] [--yes] [--backup-only] [--wait SECONDS] [--blank-fx2]
+ *   sl2flash --update | --check | --backup-only [--firmware DIR] [--force] [--yes] [--wait SECONDS] [--blank-fx2]
+ *
+ *   Exactly one action. With none, sl2flash prints its usage and does nothing: it never writes the box
+ *   unless asked to by name.
+ *     --update        write the firmware into the box's EEPROM if it doesn't already hold it
+ *     --check         check the images and the box (and compare a running box's EEPROM with
+ *                     the image) and say what --update would do, without changing anything;
+ *                     --dry-run is the same
+ *     --backup-only   save the EEPROM to sl2-eeprom-backup-<date>.bin. It never writes the EEPROM. A
+ *                     running box is only read; a box in its bootloader first has Rane's bootstrap
+ *                     loaded into its RAM, after a typed "yes", to read the EEPROM, and runs it until
+ *                     it is power-cycled. Needs no final image
+ *   Options, with any action:
  *     --firmware DIR  directory holding the firmware images (*.bin, recognised by content);
  *                     default: /Library/Audio/Plug-Ins/HAL/SL2Device.firmware
- *     --force         rewrite the EEPROM even if it already holds the image, or holds newer
- *                     firmware than the image; and write a final image, or load a bootstrap, that is
- *                     not one of Rane's known builds (it must still pass every other check)
- *     --check         check the images and the box (and compare a running box's EEPROM with
- *                     the image) and say what would be done, without changing anything;
- *                     --dry-run is the same
- *     --yes           don't ask before changing the box (without it, sl2flash asks for a typed "yes",
- *                     and changes nothing when there is no terminal to ask on)
- *     --backup-only   save the EEPROM to sl2-eeprom-backup-<date>.bin and change nothing (a box in
- *                     its bootloader first has the bootstrap loaded into its RAM to read it, and
- *                     runs it until it is power-cycled); needs no final image; not with --check
  *     --wait SECONDS  wait up to this long for a box to be connected
  *     --blank-fx2     also take a Cypress FX2 with a blank EEPROM (04b4:8613) as the SL 2: any
  *                     other device built on a blank FX2 (a logic analyser, say) shows up the same
+ *   Options for the actions that can change the box's state: --update, and --backup-only, which loads
+ *   the bootstrap into the RAM of a box in its bootloader (and writes nothing to its EEPROM):
+ *     --force         rewrite the EEPROM even if it already holds the image, or holds newer
+ *                     firmware than the image; and write a final image, or load a bootstrap, that is
+ *                     not one of Rane's known builds (it must still pass every other check)
+ *     --yes           don't ask before changing the box (without it, sl2flash asks for a typed "yes",
+ *                     and changes nothing when there is no terminal to ask on)
  *
- *   Exit status: 0 done, or nothing to do; 1 failed; 2 bad arguments; 3 (--check only) the
- *   box needs writing.
+ *   Exit status: 0 done, or nothing to do; 1 failed; 2 bad arguments (no action included); 3
+ *   (--check only) the box needs writing.
  *
  * The SL 2 is a Cypress EZ-USB FX2 (8051) whose firmware lives in a 64 KiB I2C EEPROM. Byte 0
  * of the EEPROM is the FX2 boot header: 0xC2 boots the firmware (the box enumerates as
@@ -56,7 +64,7 @@
  * Otherwise every block is written and read back, and then the whole EEPROM is read again and
  * compared with the image before 0x16 makes it bootable. If anything fails before 0x16, byte 0
  * stays 0xC0: a running box keeps working until it is power-cycled, then comes up in its
- * bootloader, and running sl2flash again finishes the job.
+ * bootloader, and running sl2flash --update again finishes the job.
  *
  * The images come from the user's own copy of the official Rane / Serato driver
  * (tools/firmware/extract-sl2-firmware.py); they are not distributed with this project.
@@ -443,23 +451,54 @@ static bool confirm(bool yes) {
 
 /* ---- main ---- */
 
+/* The usage, on stderr: the three actions first, since one must be named. */
+static int usage(const char *argv0, const char *why) {
+    if (why) fprintf(stderr, "%s: %s\n\n", argv0, why);
+    fprintf(stderr,
+        "usage: %s --update | --check | --backup-only [options]\n"
+        "actions (exactly one; with none, nothing is done):\n"
+        "  --update        write Rane's firmware into the SL 2's EEPROM, if it doesn't already hold it\n"
+        "                  (saves the EEPROM first, and asks before writing)\n"
+        "  --check         check the images and the box, and say what --update would do; changes nothing\n"
+        "                  (--dry-run is the same)\n"
+        "  --backup-only   save the EEPROM to sl2-eeprom-backup-<date>.bin; never writes the EEPROM. A running\n"
+        "                  box is only read; a box in its bootloader first has Rane's bootstrap loaded into\n"
+        "                  its RAM to read it (asks first)\n"
+        "options, with any action: --firmware DIR, --wait SECONDS, --blank-fx2\n"
+        "options with --update or --backup-only (the actions that can change the box's state): --force, --yes\n", argv0);
+    return 2;
+}
+
 int main(int argc, char **argv) {
   @autoreleasepool {
+    /* The arguments: exactly one action, and the options that go with it. Nothing below runs until
+       they are valid, so a mistyped or missing action never reaches the box. */
     const char *dir = kDefaultDir;
-    bool check = false, force = false, yes = false, blank_ok = false, backup_only = false;
-    int waitsecs = 0;
+    bool update = false, check = false, force = false, yes = false, blank_ok = false, backup_only = false;
+    int actions = 0, waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
+        if (!strcmp(argv[i], "--update")) { update = true; actions++; }
+        else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
+        else if (!strcmp(argv[i], "--backup-only")) { backup_only = true; actions++; }
         else if (!strcmp(argv[i], "--force")) force = true;
         else if (!strcmp(argv[i], "--yes")) yes = true;
         else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) dir = argv[++i];
         else if (!strcmp(argv[i], "--wait") && i + 1 < argc) waitsecs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--blank-fx2")) blank_ok = true;
-        else if (!strcmp(argv[i], "--backup-only")) backup_only = true;
-        else { fprintf(stderr, "usage: %s [--firmware DIR] [--force] [--check] [--yes] [--backup-only] [--wait SECONDS] [--blank-fx2]\n", argv[0]); return 2; }
+        else return usage(argv[0], "unknown argument");
     }
-    /* A check changes nothing, and a backup of a box in its bootloader means loading the bootstrap. */
-    if (check && backup_only) { fprintf(stderr, "--check and --backup-only can't be used together\n"); return 2; }
+    if (actions == 0) return usage(argv[0], "no action given: name one (sl2flash never writes the box unless asked to)");
+    if (actions > 1) return usage(argv[0], "more than one action given: name exactly one");
+    /* --force and --yes change how the box is changed, so they go only with an action that can change
+       it: --update, or --backup-only (which loads the bootstrap into a box in its bootloader). */
+    if ((force || yes) && check) return usage(argv[0], "--force and --yes go with --update or --backup-only, not --check");
+#ifdef SL2FLASH_ARGS_ONLY
+    /* The argument test's build (tools/firmware/test-sl2flash-args.sh): report what was parsed and stop,
+       before any image is read or any device is looked for. */
+    printf("action %s; force %d; yes %d; firmware %s; wait %d; blank-fx2 %d\n",
+           update ? "update" : check ? "check" : "backup-only", force, yes, dir, waitsecs, blank_ok);
+    return 0;
+#endif
 
     /* The images (a backup needs none, unless the bootstrap has to be loaded to read the EEPROM). */
     image_t final = {0}, boot = {0};
@@ -588,7 +627,7 @@ int main(int argc, char **argv) {
         if (same && !force) printf("sl2flash will save the EEPROM to a backup file here, then mark it bootable (0x16); the box restarts\n");
         else printf("sl2flash will save the EEPROM to a backup file here, then write firmware %u.%02u to it. From the first\n"
                     "write until the end, the box starts in its bootloader if it is power-cycled; if anything fails, run\n"
-                    "sl2flash again\n", hdr[0x27], hdr[0x28]);
+                    "sl2flash --update again\n", hdr[0x27], hdr[0x28]);
         if (!confirm(yes)) { printf("nothing changed\n"); free(cur); return 1; }
     }
     bool saved = save_backup(cur);
@@ -596,7 +635,7 @@ int main(int argc, char **argv) {
     if (!saved) return 1;
     if (same && !force) printf("the EEPROM already holds the image; only marking it bootable\n");
     else if (!program(hal, pay)) {
-        printf("FAILED before the EEPROM was marked bootable. The box %s; run sl2flash again.\n",
+        printf("FAILED before the EEPROM was marked bootable. The box %s; run sl2flash --update again.\n",
                bootstrap ? "runs the bootstrap until it is power-cycled, then starts in its bootloader"
                          : "keeps running until it is power-cycled, then starts in its bootloader");
         return 1;
