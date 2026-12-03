@@ -18,7 +18,7 @@
 	<string>SL 2 Control Panel</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
-	<!-- The version comes from VERSION: tools/controlpanel/build-app.sh stamp these two at build time. -->
+	<!-- The version comes from VERSION: tools/controlpanel/build-app.sh stamps these two at build time. -->
 	<key>CFBundleShortVersionString</key>
 	<string>0.0.0</string>
 	<key>CFBundleVersion</key>
@@ -26,7 +26,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

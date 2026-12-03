@@ -36,7 +36,9 @@ make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Insta
 ```
 
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
-the installer's pages, and draws the installer's background. Before committing the result, check it:
+the installer's pages, and draws the installer's background. `make package` then runs
+`tools/check-package.sh`, which checks the installer's languages (`docs/LOCALISATION.md`, section 6) and
+prints PASS or FAIL. Before committing the result, check it:
 
 ```
 pkgutil --expand-full build/RaneSL2-macOS-Universal.pkg /tmp/pkgcheck
@@ -45,7 +47,7 @@ find "$P" -type f                                   # 17 files: driver, SL2Api, 
 defaults read "$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/Info.plist" CFBundleShortVersionString
 defaults read "$P/Applications/SL 2 Control Panel.app/Contents/Info.plist" CFBundleShortVersionString
 "$P/usr/local/bin/sl2panel" --version
-# Every binary: both architectures, and the macOS it needs (12.0; the app 13.0). A build host's SDK
+# Every binary, the app included: both architectures, and the macOS it needs (12.0). A build host's SDK
 # default would show here as a newer minos.
 find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "%s: %s, minos %s\n" "${1#$2}" \
     "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;

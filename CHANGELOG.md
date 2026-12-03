@@ -9,6 +9,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ### Changed
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
+- The installer's last page, `sl2panel thru` / `usb` and the driver's log name the decks by the box's labels, the Left Deck and the Right Deck, not "deck 1" and "deck 2", and say "analogue thru".
+- The SL 2 Control Panel app runs on macOS 12 Monterey, as the driver does (it needed macOS 13). On macOS 12 its rows and window are laid out without the macOS 13 form style.
+- The installer, its title, the Terminal commands (`Instalar-`, `Desinstalar-`, `Panel-Control-` and `Firmware-SL2.command`) and the instructions follow the Mac's language, in English or Spanish. `README-INSTRUCTIONS.txt` is the English instructions, beside `LEEME-INSTRUCCIONES.txt`; the file names stay as they are.
 - `sl2flash` asks for a typed "yes" before it changes the box (`--yes` skips the question; Firmware-SL2.command asks its own), writes only Rane's known images and loads only Rane's bootstrap unless given `--force`, checks the SL 2's IDs in the image's header, says whether it is the box, the driver or the box's answer that is missing, and takes `--check` (`--dry-run` still works).
 
 ## [1.4.4] — 2026-12-03
