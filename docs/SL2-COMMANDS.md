@@ -138,9 +138,9 @@ The bytes from `[6]` are MIDI-style messages, processed in order:
 
 | message | effect |
 |---------|--------|
-| Note Off `0x80`, note `0x5C` | deck 1 analogue thru **off** (USB audio) — output PE2 low |
-| Note On `0x90`, note `0x5C` | deck 1 analogue thru **on** — PE2 high |
-| Note Off / On, note `0x5D` | the same for deck 2 (PE1) |
+| Note Off `0x80`, note `0x5C` | Left Deck (the firmware's deck 1) analogue thru **off** (USB audio) — output PE2 low |
+| Note On `0x90`, note `0x5C` | Left Deck analogue thru **on** — PE2 high |
+| Note Off / On, note `0x5D` | the same for the Right Deck (the firmware's deck 2; PE1) |
 | SysEx `F0 17 04 F7` | report the current state of notes `0x5C`, `0x5D`, `0x61`, `0x60` as `0x40` messages |
 
 Each thru change is confirmed with an unsolicited `0x40` message (`0x81` / `0x91`, same note,
@@ -155,7 +155,7 @@ velocity `0x40`):
 
 | note | sent when | meaning |
 |------|-----------|---------|
-| `0x5C` / `0x5D` | a `0x41` message changes it, or on a state dump | deck 1 / deck 2 analogue thru (On = thru on) |
+| `0x5C` / `0x5D` | a `0x41` message changes it, or on a state dump | Left Deck / Right Deck analogue thru (On = thru on) |
 | `0x60` | input PC7 changes (debounced), or on a state dump | state of PC7 |
 | `0x61` | input PE0 changes, or on a state dump | the LINE/PHONO switch (one, for both decks): On = phono |
 
@@ -175,7 +175,7 @@ message. PE0 is the LINE/PHONO switch (verified on the hardware by flipping it);
 | PC6, PE4, PE5 | out | audio clock / power: PE4 = 44.1 kHz, PE5 = 48 kHz; all raised when powering down |
 | PC7 | in | unknown input (debounced, 6 ms); reported as note `0x60`; decides the thru default and whether the audio side is powered down on suspend |
 | PE0 | in | the LINE/PHONO switch; reported as note `0x61` (On = phono). Any change, in either direction, also sends the constant word `0x8000` to the FPGA: a change notification, without the switch position (also sent once when the FPGA has loaded) |
-| PE1, PE2 | out | deck 2 / deck 1 analogue thru |
+| PE1, PE2 | out | Right Deck / Left Deck analogue thru |
 | PE6 | out | select line for 16-bit writes to the FPGA over serial port 0 |
 | serial port 0 | out | FPGA configuration data and clock (LSB first), then 16-bit FPGA writes |
 
@@ -201,6 +201,19 @@ the firmware's 1 ms timer tick (Timer 0, mode 0, 48 MHz CPU clock / 12, reload `
 
 After that, IN packets are committed by the FPGA as the FIFO's external master (`EP2FIFOCFG` `0x05`, no
 auto-in, set at 1.10 `0x1DCC`), which decides the 5/6 or 5/6/7-frame pattern **[inferred]**.
+
+**[read]** The USB Audio Class sampling-frequency control works, and sets the box's rate as `0x31` does.
+Class requests (`bmRequestType & 0x60` = `0x20`) go to 1.10 `0x1D06` (2.00 `0x1D7E`), which takes only
+`bmRequestType` `0xA2` (GET) or `0x22` (SET), control `0x01` (sampling frequency, `wValue` high byte) and
+endpoint `0x82` or `0x06` (`wIndex`), and STALLs anything else; `bRequest` isn't checked.
+
+- **GET** returns the current rate as 3 bytes, little-endian.
+- **SET** of 44100 or 48000 (1.10 `0x074E`, 2.00 `0x074C`) is ACKed and applied: on a change of rate it
+  mutes PA0 for 500 ms and sets the flag the main loop acts on (`0x22.0`, then `0x1E35` switches the
+  clock), as `0x31` does. **Any other rate is STALLed.** (c.f. the SL 4, whose firmware STALLs a SET.)
+
+This project's driver sets the rate with `0x31`, as Rane's software does; the class request is a second
+way to the same switch.
 
 **[measured]** On a box (firmware 2.00, both rates): the two committed packets hold the end of the
 previous stream's audio (a stream after one that played a tone starts with 12 frames of that tone).
