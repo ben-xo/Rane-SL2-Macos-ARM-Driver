@@ -15,9 +15,9 @@
   * Funciona nativamente con Serato DJ Pro 2.5.5 (ultima version de Serato
     compatible con Rane SL2; versiones posteriores eliminaron el soporte de
     la SL2).
-  * Incluye la app "SL 2 Control Panel" (en Aplicaciones; necesita macOS 13
-    Ventura o posterior) y las utilidades de Terminal sl2panel, sl2dump y
-    sl2flash.
+  * Incluye la app "SL 2 Control Panel" (en Aplicaciones; necesita macOS 12
+    Monterey o posterior, como el driver) y las utilidades de Terminal
+    sl2panel, sl2dump y sl2flash.
   * Funciona como tarjeta de sonido de 4 entradas y 4 salidas (24-bit,
     44.1 / 48 kHz) en Ableton Live, Traktor, Mixxx, Logic Pro, Rekordbox y
     el audio del sistema de macOS.
