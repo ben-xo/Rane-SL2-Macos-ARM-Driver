@@ -269,10 +269,12 @@ At a 64-frame IO buffer, the round trip breaks down as:
   completion and retry carries the generation it was queued in and does nothing once it has moved on, so
   work left over from a stopped stream never touches the next one.
 - `dp_stop` switches the schedule off and waits for any WriteMix still inside `dp_write`.
-- `usb_release_audio` aborts the pipes, then frees the buffers and pipes **on the USB queue**
-  (`dispatch_sync`), so no completion handler is still using them, then puts the interfaces back to
-  alternate setting 0 and destroys them. The buffers keep the playback interface claimed until they are
-  freed. Every failure path of `usb_open_all` uses the same function.
+- `usb_release_audio` aborts the pipes, waits for the USB queue (`dispatch_sync`), and aborts them again:
+  a handler that checked the generation just before the stop can queue one more transfer after the first
+  abort, and nothing can queue one after the wait. It then frees the buffers and pipes **on the USB
+  queue**, so no completion handler is still using them, then puts the interfaces back to alternate
+  setting 0 and destroys them. The buffers keep the playback interface claimed until they are freed.
+  Every failure path of `usb_open_all` uses the same function.
 
 ### 4. Reported properties
 
