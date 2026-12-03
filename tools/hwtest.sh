@@ -212,11 +212,15 @@ fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
 if "$B/sl2dbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number')"
-# The driver's host process, which the survival checks watch (a crash in the driver restarts it).
-if [ -n "$(host_pid)" ]; then
-    echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $(host_pid)"
-else
+# The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
+# "Core Audio Driver" process, or coreaudiod on a macOS that runs none (tools/latency/driver-host.sh).
+hp=$(host_pid)
+if [ -z "$hp" ]; then
     echo "driver host: no \"Core Audio Driver ($DRIVER_BUNDLE)\" process found: the survival checks will fail"
+elif "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>&1 >/dev/null | grep -q 'hosted in coreaudiod'; then
+    echo "driver host: coreaudiod, pid $hp (this macOS runs no \"Core Audio Driver\" processes)"
+else
+    echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 if [ $PHYSICAL = 1 ]; then
