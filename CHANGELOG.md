@@ -6,6 +6,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ### Changed
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
+- The installer's last page, `sl2panel thru` / `usb` and the driver's log name the decks by the box's labels, the Left Deck and the Right Deck, not "deck 1" and "deck 2", and say "analogue thru".
 
 ## [1.4.4] — 2026-12-03
 
