@@ -377,7 +377,7 @@ static IOUSBHostPipe      *g_ppipe, *g_cpipe, *g_hpipe_in, *g_hpipe_out;
    Apple recommends allocating isochronous transaction lists with dataWithCapacity:options: and
    IOUSBHostObjectDataOptionsKernelUserShared (IOUSBHostDefinitions.h), which exists from macOS 26.4. The
    aligned static lists, checked by the build, already keep every list within a page on every macOS
-   the driver supports (12 and later), so the driver doesn't depend on it. */
+   the driver supports (12 and later), so the driver doesn't depend on it (issue #41). */
 #define TX_LIST_BYTES 256
 typedef struct {
     IOUSBHostIsochronousTransaction t[TX_LIST_BYTES / sizeof(IOUSBHostIsochronousTransaction)];
