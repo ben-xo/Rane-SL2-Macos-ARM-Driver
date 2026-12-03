@@ -9,7 +9,7 @@ SL 4 drivers, which share much of this architecture.
 > **Fixing a playback or capture bug? Start here.**
 > 1. Build and install a debug driver: `make install DEBUG=1`, and the test tools:
 >    `make latency`.
-> 2. Connect a loopback cable from Left Deck Out L to Left Deck In L, with the LINE/PHONO switch on **LINE**
+> 2. Connect a loopback cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on **CD**
 >    (`tools/latency/README.md`).
 > 3. Run `tools/latency/restartcheck.sh` and `tools/latency/dptest.sh 60`. Both print PASS or FAIL. The driver's
 >    counters should read as in [Testing](#testing).
