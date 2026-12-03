@@ -393,8 +393,10 @@ static TxList g_cap_tx[CAP_NXF];           /* the capture transfers' transaction
 static uint64_t g_cap_xf_frame[CAP_NXF];   /* USB frame each capture transfer was scheduled for */
 static uint64_t g_cap_frame = 0;
 
-/* HID state */
-static NSMutableData *g_hbuf_in;
+/* HID state. The interrupt pipes' buffers come from the HID interface's ioDataWithCapacity:, for as
+   long as the box is open (usb_ensure_hid to usb_close_all). */
+static NSMutableData *g_hbuf_in;     /* the one read kept queued (hid_read) */
+static NSMutableData *g_hbuf_out;    /* each command's report (hid_cmd, under g_hout_mtx) */
 static _Atomic uint32_t g_seq = 1;   /* the tag of the next HID command (hid_cmd) */
 static dispatch_semaphore_t g_hid_sem;
 /* The command hid_cmd is waiting for a reply to (g_hid_mtx serialises commands; hid_read on g_q
@@ -571,12 +573,16 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     atomic_store(&g_waiting, wait);
     pthread_mutex_unlock(&g_reply_mtx);
 
-    /* Send it. */
-    NSMutableData *d = [NSMutableData dataWithBytes:buf length:HID_REPORT_LEN];
+    /* Send it, through the OUT buffer (g_hout_mtx: one write at a time, and not while the pipe and its
+       buffer are released). */
     NSUInteger sent = 0;
     NSError *e = nil;
+    BOOL ok = NO;
     pthread_mutex_lock(&g_hout_mtx);
-    BOOL ok = [g_hpipe_out sendIORequestWithData:d bytesTransferred:&sent completionTimeout:0 error:&e];
+    if (g_hpipe_out && g_hbuf_out) {
+        memcpy(g_hbuf_out.mutableBytes, buf, HID_REPORT_LEN);
+        ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+    }
     pthread_mutex_unlock(&g_hout_mtx);
     if (!ok) {
         pthread_mutex_lock(&g_reply_mtx);
@@ -1883,7 +1889,13 @@ static bool usb_ensure_hid(void) {
        and drops it, and never replies. */
     [g_hpipe_out clearStallWithError:nil];
     [g_hpipe_in clearStallWithError:nil];
-    g_hbuf_in   = [NSMutableData dataWithLength:64];
+    /* Their buffers, then the read kept queued. */
+    g_hbuf_in  = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
+    NSMutableData *out = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
+    if (!g_hbuf_in || !out) { LOG("HID: buffer allocation failed: %{public}@", e); return false; }
+    pthread_mutex_lock(&g_hout_mtx);
+    g_hbuf_out = out;
+    pthread_mutex_unlock(&g_hout_mtx);
     hid_read();
     refresh_hw_status();
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sl2_service; refresh_hw_status has
@@ -2089,10 +2101,12 @@ static void usb_close_all(void) {
     /* Abort the HID pipes, so the pending read completes and is not queued again. */
     if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
     if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
-    /* Release them on g_q, and not while hid_cmd is sending on the OUT pipe. */
+    /* Release them and their buffers on g_q (where the read's completion runs), and not while hid_cmd
+       is sending on the OUT pipe. */
     if (g_q) dispatch_sync(g_q, ^{
         pthread_mutex_lock(&g_hout_mtx);
         g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
         pthread_mutex_unlock(&g_hout_mtx);
     });
     /* Then the HID interface and the device itself; the next box is opened from scratch. */
