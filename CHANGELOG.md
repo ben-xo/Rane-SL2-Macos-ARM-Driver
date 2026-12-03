@@ -4,6 +4,11 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+### Fixed
+- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished,
+  so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces
+  are released.
+
 ## [1.4.4] — 2026-12-03
 
 **A stream could crash macOS.** A few seconds into a stream, the Mac could restart with a kernel panic in Apple's USB driver. The cause was where one of the driver's USB transfer lists happened to sit in memory: across a page boundary. Each build places the lists differently. In 1.4.0–1.4.3, the Apple silicon part of the driver was on the safe side, but the Intel part had a list on the side that crashes. 1.4.4 places every list so that none can cross a page, and the build checks it. Nothing in the setup needs to change: install 1.4.4 over the earlier version.
