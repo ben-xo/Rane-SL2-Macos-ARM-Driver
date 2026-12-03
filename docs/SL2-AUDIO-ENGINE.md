@@ -887,6 +887,7 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
       fixed is refused without `--force`. `1cee429`, `7968ca4`, `05ace1a`, `5cb26a4`, `2b2f6e9`, `1ab3e0e`.
 
 Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
+
 82. **A transaction list that crossed a memory page could panic the Mac.**
     - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
       fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with this
