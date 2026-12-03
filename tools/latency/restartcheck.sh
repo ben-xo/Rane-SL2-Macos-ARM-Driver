@@ -1,14 +1,17 @@
 #!/bin/bash
 # restartcheck.sh — three streams in a row. Each must start the deep schedule cleanly (no "Failed to
-# claim", no refused enqueues) and find all its loopback clicks. Works with release and debug builds.
-# Exit status 0 = pass.
+# claim", no refused enqueues) and find all its loopback clicks; and the driver's host process must
+# survive them all. Works with release and debug builds. Exit status 0 = pass.
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-SL 2}                       # CoreAudio device name (substring)
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl2}     # the driver's os_log subsystem
 LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Left deck L (Out to In)
+BUNDLE=${SL_DRIVER_BUNDLE:-SL2Device.driver} # the driver's bundle: its host is "Core Audio Driver (<bundle>)"
 start=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
+# The driver's host process before the streams (a crash in the driver restarts it: driver-host.sh).
+host=$("$S/driver-host.sh" "$BUNDLE") || { echo "FAIL: the driver's host process wasn't found"; fail=1; }
 
 # Three streams, each measuring round-trip latency with 4 clicks.
 for i in 1 2 3; do
@@ -26,5 +29,11 @@ echo "$log"
 # Pass only if all three streams started, none failed to claim, and no enqueue was refused.
 [ "$(echo "$log" | grep -c 'Deep-schedule playback started')" -ge 3 ] || { echo "FAIL: fewer than 3 streams started"; fail=1; }
 echo "$log" | grep -qE 'Failed to claim|enqueue refused for frame' && { echo "FAIL: a stream did not start cleanly"; fail=1; }
+# The driver's host survived the three streams.
+if [ -n "$host" ]; then
+    host2=$("$S/driver-host.sh" "$BUNDLE" 2>/dev/null)
+    [ "$host2" = "$host" ] && echo "driver host pid $host kept" \
+        || { echo "FAIL: the driver's host process restarted (pid $host -> ${host2:-gone})"; fail=1; }
+fi
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $fail
