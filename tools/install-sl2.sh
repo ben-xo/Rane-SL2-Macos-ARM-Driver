@@ -6,8 +6,8 @@
 #
 # Prerequisite: the driver and framework bundles must already be installed, by the release package
 # (Installer/RaneSL2-macOS-Universal.pkg). This script only replaces the binaries inside them, and the
-# driver's Info.plist (plugin/Device-Info.plist, as the package has it), so the bundle's version, which
-# the control panel shows, is the installed binary's.
+# driver's Info.plist (plugin/Device-Info.plist, with the version from VERSION stamped in, as the package
+# has it), so the bundle's version, which the control panel shows, is the installed binary's.
 #
 # usage: sudo tools/install-sl2.sh [--api] [driver-binary]
 #        sudo tools/install-sl2.sh --restore-api
@@ -17,6 +17,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DRV=/Library/Audio/Plug-Ins/HAL/SL2Device.driver
 FW=/Library/Frameworks/SL2Api.framework
 BACKUP=/Library/Frameworks/SL2Api.before-install   # beside the framework, not inside it (that would break its signature)
+VERSION=$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)   # the one place it is kept
+[ -n "$VERSION" ] || { echo "install-sl2.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 
 # Write beside the old binary and rename over it: a process that has it loaded keeps its mapped
 # (old) file, instead of having its code pages rewritten under it (which gets it killed: Code
@@ -66,6 +68,8 @@ fi
 need_bundle "$DRV"
 echo "installing $SRC"
 cp "$ROOT/plugin/Device-Info.plist" "$DRV/Contents/Info.plist.new"
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$DRV/Contents/Info.plist.new"
+plutil -replace CFBundleVersion -string "$VERSION" "$DRV/Contents/Info.plist.new"
 mv -f "$DRV/Contents/Info.plist.new" "$DRV/Contents/Info.plist"
 install_binary "$SRC" "$DRV" Contents/MacOS/SL2Device
 killall coreaudiod || true
