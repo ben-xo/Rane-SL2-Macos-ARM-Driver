@@ -5,9 +5,11 @@ they follow the OS language, in English and Spanish, the same way in the SL 2, S
 drivers. This document is the same in all four repositories. `<X>` stands for the driver's name in file
 names: `SL2`, `SL3`, `SL4` or `Sixty`.
 
-**The rule:** Spanish when the first of the user's preferred languages (System Settings → General →
-Language & Region) is Spanish (`es`, `es-ES`, `es-419`, …); English for any other language, or none.
-English is the fallback, never the file name or the folder.
+**The rule:** the first of the user's preferred languages (System Settings → General → Language & Region)
+that is Spanish (`es`, `es-ES`, `es-419`, …) or English (`en`, `en-GB`, …) wins; English if neither is in
+the list. Languages before it that the installer has no pages in are passed over, as Installer.app passes
+them over (section 1): `de, es` gives Spanish, `de, en-GB, es` English. English is the fallback, never the
+file name or the folder.
 
 ## 1. The package's pages and title
 
@@ -16,21 +18,27 @@ English is the fallback, never the file name or the folder.
 - `Distribution.xml`'s `<title>` is the key `DISTRIBUTION_TITLE`; each `Localizable.strings` gives its
   value. Rane's own Sixty-Two package does the same [read: its `Distribution` and
   `Resources/en.lproj/Localizable.strings`].
-- **How Installer picks:** it takes the pages and the title from the `.lproj` for the user's language,
-  and from `en.lproj` when the first preferred language has none, even if Spanish comes second. Checked
-  with `installer -pkginfo`, which reads the package without installing it, and the installer tool's
-  `AppleLanguages` set for each run (`defaults write installer AppleLanguages -array …`, deleted
-  afterwards): `es`, `es-419` and `es-ES` gave the Spanish title; `fr`, `pt-BR` and `de, es` the English
-  one [measured: macOS 27, the Sixty-series package]. Installer.app uses the same lookup [inferred]; its
-  window wasn't opened.
+- **How Installer picks:** the first of the user's preferred languages that the package has an `.lproj`
+  for, passing over those it has none for; `en.lproj` if none matches. Checked with `installer -pkginfo`,
+  which reads the package without installing it, with the installer tool's `AppleLanguages` set for each
+  run (`defaults write installer AppleLanguages -array …`, read back to confirm, then deleted):
+  `es`, `es-419`, `es-ES`, `de, es`, `fr, es`, `es, en` and `it-IT, es-ES` gave the Spanish title; `fr`,
+  `pt-BR`, `de, fr`, `en, es` and `de, en-GB, es` the English one [measured: macOS 27, the Sixty-series
+  package, 2026-12-03; the SL 2's package gave the same, measured by its maintainers]. CFBundle's own
+  matching (`CFBundleCopyLocalizationsForPreferences`) gives the same answer in every case. Installer.app
+  uses the same lookup [inferred]; its window wasn't opened.
+  - When measuring, read the setting back and wait before running `installer`. Run straight after
+    `defaults write`, it can still see the previous setting, which made an earlier measurement here
+    report `de, es` as English.
 - `Localizable.strings` is UTF-8 text, which Installer reads (check 7 parses it, as `plutil -lint` does).
 
 ## 2. The end-user scripts
 
 - Every `.command` in `Installer/` holds `tools/ui-lang.sh` **verbatim**, between its `# >>> ui-lang` and
   `# <<< ui-lang` lines, near the top, before the first message. It sets `UI_LANG` to `es` or `en`
-  from the first entry of `defaults read -g AppleLanguages`, and defines `msg EN ES`, which prints the
-  message in that language. It works under `bash` with `set -euo pipefail`, and falls back to English if
+  by the rule above, walking `defaults read -g AppleLanguages` in order, so the scripts always speak the
+  language the installer's pages are in. It defines `msg EN ES`, which prints the message in that
+  language. It works under `bash` with `set -euo pipefail`, and falls back to English if
   `defaults` fails.
 - **Run as the user, not as root:** `defaults read -g` reads the preferences of whoever runs it. A
   double-clicked `.command` runs as the user and calls `sudo` only for the commands that need it, so it
@@ -49,6 +57,13 @@ English is the fallback, never the file name or the folder.
   ```
   `echo` prints only blank and ruled (`====`) lines. Text the same in both languages (a URL) is still
   given twice. A yes/no prompt accepts `y` and `s` in either language.
+- **No quotes inside a message's own text.** check-package's check 8 reads each `msg` call's two
+  strings with a simple pattern, which can't follow a quoted command substitution inside them, such as
+  `msg "Unzipped $(basename "$z")" "..."`. Put such a value in a variable first, and use the variable:
+  ```bash
+  name=$(basename "$z")
+  msg "Unzipped $name" "Descomprimido $name"
+  ```
 - **The file names stay Spanish** (`Instalar-Rane-<X>.command`, `Desinstalar-Rane-<X>.command`,
   `Panel-Control-<X>.command`, and the SL 2's and SL 3's `Firmware-<X>.command`): the SL READMEs' install
   steps, the release notes, the docs and the tools name them. English users find them through
@@ -98,8 +113,8 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
 
 - 7: `en.lproj` and `es.lproj` hold the same files; `Distribution`'s title is the key; each
   `Localizable.strings` gives it; `installer -pkginfo` shows a title, not the key.
-- 8: `tools/ui-lang.sh`, run with a stub for `defaults`, gives `es` for `es-ES, en-GB`, `es` and `es-419`,
-  and `en` for `en-GB, es-ES`, `fr` and a failing `defaults`; every `.command` in the zip holds it
-  verbatim; outside it, no `echo` of text, no `printf`, `read -p` prompts from `msg`, and every `msg` has
-  two non-empty strings.
+- 8: `tools/ui-lang.sh`, run with a stub for `defaults`, gives `es` for `es-ES, en-GB`, `es`, `es-419`,
+  `de, es`, `fr, es-ES` and `es, en`, and `en` for `en-GB, es-ES`, `fr`, `de, fr`, `de, en-GB, es` and a
+  failing `defaults`; every `.command` in the zip holds it verbatim; outside it, no `echo` of text, no
+  `printf`, `read -p` prompts from `msg`, and every `msg` has two non-empty strings.
 - 9: the zip holds both instruction files, each naming the other and every command.

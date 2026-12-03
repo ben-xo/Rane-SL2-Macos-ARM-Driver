@@ -7,8 +7,8 @@
 # that list) are docs/RELEASING.md step 3's.
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
-#   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks es for a
-#      Spanish first language and en otherwise; every .command in the zip holds it verbatim and prints every
+#   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks the first of the
+#      user's languages that is Spanish or English, as Installer does, and en if neither is listed; every .command in the zip holds it verbatim and prints every
 #      message through msg, in English and Spanish.
 #   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
 #      other and every command.
@@ -76,6 +76,11 @@ check_ui_lang() {
 (\n    "es-419"\n)\n|0|es
 (\n    "en-GB",\n    "es-ES"\n)\n|0|en
 (\n    fr\n)\n|0|en
+(\n    de,\n    es\n)\n|0|es
+(\n    fr,\n    "es-ES"\n)\n|0|es
+(\n    de,\n    fr\n)\n|0|en
+(\n    de,\n    "en-GB",\n    es\n)\n|0|en
+(\n    es,\n    en\n)\n|0|es
 |1|en
 EOF
     # Each script: the snippet verbatim; outside it (comments dropped, continuation lines joined), echo only
@@ -96,7 +101,7 @@ EOF
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
     [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
-    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks es or en from the user's first language; the $n commands hold it and print every message in both"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands hold it and print every message in both"; fi
 }
 check_ui_lang
 
