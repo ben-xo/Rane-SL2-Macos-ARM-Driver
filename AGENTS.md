@@ -145,8 +145,8 @@ the design:
   `script -q -F sl2.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl2"'`,
   and in another, `while true; do sync; sleep 1; done`. After a panic, read the panic report's
   process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
-- Audio changes: a loopback cable from Left Deck Out L to Left Deck In L, with the LINE/PHONO switch on
-  LINE (PHONO's preamp clips the test tones). Then `tools/latency/dptest.sh` and
+- Audio changes: a loopback cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on
+  CD (PHONO's preamp clips the test tones). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl2dbg stall`, `sl2dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup

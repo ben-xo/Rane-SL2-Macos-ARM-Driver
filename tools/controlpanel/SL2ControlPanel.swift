@@ -491,11 +491,41 @@ struct DeckMeterRow: View {
     let name: String
     let left: Int, right: Int   // indexes into meters.levels
     var body: some View {
-        LabeledContent(name) { StereoMeter(left: meters.levels[left], right: meters.levels[right]) }
+        LabeledRow(name) { StereoMeter(left: meters.levels[left], right: meters.levels[right]) }
     }
 }
 
 // MARK: - The window
+
+/// A form row: a label, and its value or control at the trailing edge.
+struct LabeledRow<Content: View>: View {
+    let title: String
+    let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+    var body: some View {
+        // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
+        // the label and the value in a row.
+        if #available(macOS 13, *) {
+            LabeledContent { content } label: { Text(title) }
+        } else {
+            HStack {
+                Text(title)
+                Spacer()
+                content
+            }
+        }
+    }
+}
+
+extension LabeledRow where Content == Text {
+    /// A row whose value is text.
+    init(_ title: String, value: String) {
+        self.init(title) { Text(value) }
+    }
+}
 
 struct PanelView: View {
     @ObservedObject var model: PanelModel
@@ -527,12 +557,21 @@ struct PanelView: View {
 
     /// One column of the connected view: a grouped form sized to its sections, so it never scrolls.
     private func column<Content: View>(@ViewBuilder _ sections: () -> Content) -> some View {
-        Form { sections() }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .scrollIndicators(.never)
-            .frame(width: Self.columnWidth)
-            .fixedSize(horizontal: false, vertical: true)
+        Group {
+            // The grouped form style, which puts the form in a scroll view, and turning that scrolling
+            // off: macOS 13 and later. On macOS 12 a form has neither: it is laid out as it is, padded.
+            if #available(macOS 13, *) {
+                Form { sections() }
+                    .formStyle(.grouped)
+                    .scrollDisabled(true)
+                    .scrollIndicators(.never)
+            } else {
+                Form { sections() }
+                    .padding()
+            }
+        }
+        .frame(width: Self.columnWidth)
+        .fixedSize(horizontal: false, vertical: true)
     }
     static let columnWidth: CGFloat = 440
     /// The decks as the box marks them: the left deck is channels 1/2 (the firmware's deck 1, thru note
@@ -551,10 +590,10 @@ struct PanelView: View {
     @ViewBuilder
     private func boxSections(_ box: BoxState) -> some View {
         Section("Rane SL 2") {
-            LabeledContent("Status", value: box.streaming ? "Connected, streaming audio" : "Connected")
+            LabeledRow("Status", value: box.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest known, with a button that runs the
             // update (or, without the bundled script, the newest version beside it).
-            LabeledContent("Firmware") {
+            LabeledRow("Firmware") {
                 if box.firmwareOutdated {
                     HStack {
                         Text(box.firmware).foregroundColor(.red)
@@ -568,10 +607,10 @@ struct PanelView: View {
                     Text(box.firmware)
                 }
             }
-            LabeledContent("Serial number", value: box.serial)
-            LabeledContent("Driver", value: model.driverVersion ?? "—")
+            LabeledRow("Serial number", value: box.serial)
+            LabeledRow("Driver", value: model.driverVersion ?? "—")
             if let input = box.input {
-                LabeledContent("USB", value: input.hubs == 0 ? "Connected directly" :
+                LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
                                              input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
         }
@@ -581,8 +620,8 @@ struct PanelView: View {
                 Text("44.1 kHz").tag(44100)
                 Text("48 kHz").tag(48000)
             }
-            LabeledContent("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
-            LabeledContent("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
+            LabeledRow("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
+            LabeledRow("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
             if let input = box.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0) })) {
@@ -603,7 +642,7 @@ struct PanelView: View {
                 Toggle("\(Self.deckNames[deck]) analogue thru", isOn: Binding(get: { box.thru[deck] },
                                                                       set: { model.setThru(deck: deck, on: $0) }))
             }
-            LabeledContent("Input", value: box.phono ? "Phono" : "CD (line)")
+            LabeledRow("Input", value: box.phono ? "Phono" : "CD (line)")
         } header: {
             Text("Decks")
         } footer: {
@@ -705,7 +744,7 @@ struct PanelView: View {
         }
         Section {
             if let volume = box.volume {
-                LabeledContent("Volume") {
+                LabeledRow("Volume") {
                     HStack {
                         Slider(value: Binding(get: { volume.scalar },
                                               set: { model.setVolume($0, unmuting: box.muted == true) }), in: 0...1)
@@ -762,7 +801,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+/// Starts the app for the macOS it runs on. A scene can't be chosen by `#available` inside an app's body
+/// on macOS 12, so there is one app for each.
 @main
+enum SL2ControlPanelMain {
+    static func main() {
+        // Window, a single window, sized to its content (windowResizability): macOS 13 and later.
+        if #available(macOS 13, *) {
+            SL2ControlPanelApp.main()
+        } else {
+            SL2ControlPanelApp12.main()
+        }
+    }
+}
+
+@available(macOS 13, *)
 struct SL2ControlPanelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = PanelModel()
@@ -772,5 +825,19 @@ struct SL2ControlPanelApp: App {
             PanelView(model: model)
         }
         .windowResizability(.contentSize)
+    }
+}
+
+/// On macOS 12: a window group with no New Window command, so the panel stays one window. Its window can
+/// be made larger than the panel.
+struct SL2ControlPanelApp12: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var model = PanelModel()
+
+    var body: some Scene {
+        WindowGroup("SL 2 Control Panel") {
+            PanelView(model: model)
+        }
+        .commands { CommandGroup(replacing: .newItem) {} }
     }
 }

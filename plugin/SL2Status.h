@@ -16,7 +16,7 @@ typedef struct {
     uint32_t version_min;
     uint8_t  serial[32];
     uint8_t  phono[4];       /* 1 = Phono, 0 = Line */
-    uint8_t  thru[4];        /* 1 = Analog Thru, 0 = USB Audio */
+    uint8_t  thru[4];        /* 1 = analogue thru, 0 = USB audio */
     uint8_t  port_a;
     uint8_t  port_b;
     uint64_t cap_frames;

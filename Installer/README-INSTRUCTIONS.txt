@@ -27,8 +27,8 @@ Mac's language (System Settings -> General -> Language & Region).
   * Works natively with Serato DJ Pro 2.5.5 (the last Serato version that
     supports the Rane SL2; later versions dropped support for the SL2).
   * Includes the "SL 2 Control Panel" app (in Applications; it needs macOS
-    13 Ventura or later) and the Terminal tools sl2panel, sl2dump and
-    sl2flash.
+    12 Monterey or later, as the driver does) and the Terminal tools
+    sl2panel, sl2dump and sl2flash.
   * Works as a 4-input, 4-output sound card (24-bit, 44.1 / 48 kHz) in
     Ableton Live, Traktor, Mixxx, Logic Pro, Rekordbox and macOS's system
     audio.
