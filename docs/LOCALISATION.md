@@ -65,8 +65,9 @@ file name or the folder.
   msg "Unzipped $name" "Descomprimido $name"
   ```
 - **The file names stay Spanish** (`Instalar-Rane-<X>.command`, `Desinstalar-Rane-<X>.command`,
-  `Panel-Control-<X>.command`, and the SL 2's and SL 3's `Firmware-<X>.command`): the SL READMEs' install
-  steps, the release notes, the docs and the tools name them. English users find them through
+  `Panel-Control-<X>.command`, the SL 2's and SL 3's `Firmware-<X>.command`, and the Sixty-series
+  driver's diagnostic and test kit, `Diagnostico-Rane-Sixty.command` and `Pruebas-Rane-Sixty.command`):
+  the SL READMEs' install steps, the release notes, the docs and the tools name them. English users find them through
   `README-INSTRUCTIONS.txt` (section 3), and English messages that name a command gloss it:
   "`Desinstalar-Rane-<X>.command` (uninstall)".
 
@@ -86,13 +87,18 @@ file name or the folder.
 The diagnostic and the one-click test kit follow the same rule with the same code:
 - their `.command` and shell scripts hold `tools/ui-lang.sh` verbatim and print through `msg`, as in
   section 2;
-- a compiled tool that prints to the user decides the same way, from
-  `[NSLocale preferredLanguages].firstObject`: Spanish if it is `es` or starts `es-`, English otherwise;
+- a compiled tool that prints to the user decides the same way, walking `[NSLocale preferredLanguages]`
+  in order: the first that is `es` or starts `es-`, or is `en` or starts `en-`, wins; English if none is;
 - **results that come back to the maintainers stay English** whatever the user's language: the report's
   field names, values and log lines, so reports from every user can be read and parsed the same way. Only
   what the user is told and asked is localised;
+- **a prompt's marker is never translated**: in the test kit and every `hwtest`, each prompt is
+  `>>> [PROMPT <id> wait=<n>s|none] <text>` and its hint (`AGENTS.md`, "Testing"); only the text and the hint
+  are in the user's language, so one pattern finds every prompt in either;
 - their commands are listed in both instruction files (check 9 fails otherwise), each with its meaning in
-  English in `README-INSTRUCTIONS.txt` if its name is Spanish.
+  English in `README-INSTRUCTIONS.txt` if its name is Spanish;
+- the GitHub issue forms that ask for their files (`.github/ISSUE_TEMPLATE`) are English only: maintainers
+  read them, and what they collect is English already.
 
 ## 5. The control panel app
 
@@ -116,5 +122,7 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
 - 8: `tools/ui-lang.sh`, run with a stub for `defaults`, gives `es` for `es-ES, en-GB`, `es`, `es-419`,
   `de, es`, `fr, es-ES` and `es, en`, and `en` for `en-GB, es-ES`, `fr`, `de, fr`, `de, en-GB, es` and a
   failing `defaults`; every `.command` in the zip holds it verbatim; outside it, no `echo` of text, no
-  `printf`, `read -p` prompts from `msg`, and every `msg` has two non-empty strings.
+  `printf`, `read -p` prompts from `msg`, and every `msg` has two non-empty strings. A shell script that
+  writes an English report (the Sixty-series diagnostic) holds it verbatim too, and every `msg` in it has
+  both strings; its report it writes with `printf`.
 - 9: the zip holds both instruction files, each naming the other and every command.
