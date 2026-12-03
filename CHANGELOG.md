@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 ## [Unreleased]
 
 ### Changed
+- The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
 - The SL 2 Control Panel app runs on macOS 12 Monterey, as the driver does (it needed macOS 13). On macOS 12 its rows and window are laid out without the macOS 13 form style.
 
 ## [1.4.4] — 2026-12-03
