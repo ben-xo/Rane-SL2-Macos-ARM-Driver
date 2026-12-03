@@ -24,6 +24,26 @@
 # app, which carries it with those tools ("Update Firmware…"). It uses the sl2flash next to the
 # repository (`make flash`) if there is one, else the one the driver package installs.
 set -e
+
+# >>> ui-lang: copied verbatim into every end-user script; tools/check-package.sh compares each copy with
+# tools/ui-lang.sh. UI_LANG is es when the first of the user's preferred languages (System Settings >
+# General > Language & Region) is Spanish (es, es-ES, es-419...), and en for any other language or none.
+# msg EN ES prints the message in that language, with a newline.
+ui_lang() {
+    local first
+    # defaults prints the list as "(", then one entry a line ('    "es-419",'): take the second line, bare.
+    first=$(defaults read -g AppleLanguages 2>/dev/null | sed -n '2{s/[[:space:]",]//g;p;}') || first=
+    case "$first" in
+        es | es-* | es_*) echo es ;;
+        *) echo en ;;
+    esac
+}
+UI_LANG=$(ui_lang)
+msg() {
+    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+}
+# <<< ui-lang
+
 # Rane's zip as the Internet Archive captured it in 2017 ("id_": the file exactly as served).
 RANE_URL="https://web.archive.org/web/20170722091911id_/http://dj.rane.com/files/product-downloads/SL2-2.0.1f2.zip"
 RANE_SHA="00e7ebe5a8d22617725ab52a8ee4922b6b88df16823cbaf12dfcd86398c328de"
@@ -39,8 +59,10 @@ FLASH="$ROOT/sl2flash"
 [ -x "$FLASH" ] || FLASH=/usr/local/bin/sl2flash
 DRIVER="/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
 
-command -v python3 >/dev/null || { echo "python3 is required (install the Xcode Command Line Tools)."; exit 1; }
-[ -d "$DRIVER" ] || { echo "The SL 2 audio driver is not installed; run Instalar-Rane-SL2.command first."; exit 1; }
+command -v python3 >/dev/null || { msg "python3 is required (install the Xcode Command Line Tools)." \
+    "Hace falta python3 (instala las Xcode Command Line Tools)."; exit 1; }
+[ -d "$DRIVER" ] || { msg "The SL 2 audio driver is not installed; run Instalar-Rane-SL2.command (install) first." \
+    "El driver de audio del SL 2 no esta instalado; ejecuta primero Instalar-Rane-SL2.command."; exit 1; }
 
 # Everything unpacked or extracted goes in WORK, which is deleted on exit; only the download
 # itself is left in ~/Downloads.
@@ -54,20 +76,26 @@ rane_ok() { [ "$(shasum -a 256 "$1" | cut -d' ' -f1)" = "$RANE_SHA" ]; }
 ZIP=""
 while IFS= read -r z; do
     if rane_ok "$z"; then ZIP="$z"; break; fi
-    echo "Ignoring $(basename "$z"): it is not Rane's original file."
+    name=$(basename "$z")
+    msg "Ignoring $name: it is not Rane's original file." \
+        "Se ignora $name: no es el archivo original de Rane."
 done < <(find "$DL" -maxdepth 1 -iname "SL2-2.0.1f2*.zip" 2>/dev/null)
 if [ -z "$ZIP" ]; then
-    echo "Downloading Rane's SL 2 driver 2.0.1f2 (firmware 2.00) from the Internet Archive ..."
+    msg "Downloading Rane's SL 2 driver 2.0.1f2 (firmware 2.00) from the Internet Archive ..." \
+        "Descargando el driver SL 2 2.0.1f2 de Rane (firmware 2.00) desde Internet Archive ..."
     if curl -fsSL --max-time 120 -o "$WORK/SL2-2.0.1f2.zip" "$RANE_URL" && rane_ok "$WORK/SL2-2.0.1f2.zip"; then
         ZIP="$WORK/SL2-2.0.1f2.zip"
     else
-        echo "The download failed or was not Rane's original file."
+        msg "The download failed or was not Rane's original file." \
+            "La descarga ha fallado o no era el archivo original de Rane."
     fi
 fi
 
 PKG=""
 if [ -n "$ZIP" ]; then
-    echo "Using $(basename "$ZIP")"
+    name=$(basename "$ZIP")
+    msg "Using $name" \
+        "Usando $name"
     unzip -q -o "$ZIP" -d "$WORK/rane"
     PKG="$WORK/rane/SL2.pkg"
 else
@@ -76,54 +104,75 @@ else
     if [ -z "$DMG" ]; then
         SLZIP=$(find "$DL" -maxdepth 1 -iname "Serato Scratch Live*Mac*.zip" 2>/dev/null | head -1)
         if [ -n "$SLZIP" ]; then
-            echo "Unpacking $(basename "$SLZIP") ..."
+            name=$(basename "$SLZIP")
+            msg "Unpacking $name ..." \
+                "Descomprimiendo $name ..."
             unzip -q -o "$SLZIP" -d "$WORK/zip"
             DMG=$(find "$WORK/zip" -maxdepth 2 -iname "Serato Scratch Live*.dmg" 2>/dev/null | head -1)
         fi
     fi
     if [ -z "$DMG" ]; then
         echo
-        echo "Download one of these into your Downloads folder, then run this again:"
-        echo "  - firmware 2.00 (recommended): Rane's SL2-2.0.1f2.zip, from"
-        echo "        $RANE_URL"
-        echo "  - firmware 1.10: 'Scratch Live 2.5.0 for Mac OS X', from"
-        echo "        $SL_URL"
-        echo "    (the page asks you to sign in; a free Serato account is enough)"
+        msg "Download one of these into your Downloads folder, then run this again:" \
+            "Descarga uno de estos en tu carpeta Descargas y vuelve a ejecutar esto:"
+        msg "  - firmware 2.00 (recommended): Rane's SL2-2.0.1f2.zip, from" \
+            "  - firmware 2.00 (recomendado): SL2-2.0.1f2.zip de Rane, desde"
+        msg "        $RANE_URL" \
+            "        $RANE_URL"
+        msg "  - firmware 1.10: 'Scratch Live 2.5.0 for Mac OS X', from" \
+            "  - firmware 1.10: 'Scratch Live 2.5.0 for Mac OS X', desde"
+        msg "        $SL_URL" \
+            "        $SL_URL"
+        msg "    (the page asks you to sign in; a free Serato account is enough)" \
+            "    (la pagina pide iniciar sesion; basta una cuenta gratuita de Serato)"
         open "$RANE_URL" 2>/dev/null || true
         exit 1
     fi
-    echo "Using $(basename "$DMG") (firmware 1.10)"
+    name=$(basename "$DMG")
+    msg "Using $name (firmware 1.10)" \
+        "Usando $name (firmware 1.10)"
     mkdir -p "$WORK/dmg"
     hdiutil attach -readonly -nobrowse -quiet -mountpoint "$WORK/dmg" "$DMG"
     PKG=$(find "$WORK/dmg" -iname "SL2*.pkg" 2>/dev/null | head -1)
-    [ -n "$PKG" ] || { echo "The disk image has no Rane SL2 driver package."; exit 1; }
+    [ -n "$PKG" ] || { msg "The disk image has no Rane SL2 driver package." \
+        "La imagen de disco no contiene el paquete del driver SL2 de Rane."; exit 1; }
 fi
 
-echo "Extracting firmware from $(basename "$PKG") ..."
+name=$(basename "$PKG")
+msg "Extracting firmware from $name ..." \
+    "Extrayendo el firmware de $name ..."
 python3 "$EXTRACT" "$PKG" "$WORK/out"
 BOOT="$WORK/out/sl2_bootstrap_firmware.deobfuscated.bin"
 FINAL="$WORK/out/sl2_final_firmware.deobfuscated.bin"
-[ -f "$BOOT" ] && [ -f "$FINAL" ] || { echo "extraction did not produce the expected firmware images."; exit 1; }
+[ -f "$BOOT" ] && [ -f "$FINAL" ] || { msg "Extraction did not produce the expected firmware images." \
+    "La extraccion no ha producido las imagenes de firmware esperadas."; exit 1; }
 
 echo
-echo "Installing the firmware next to the driver (administrator password needed) ..."
+msg "Installing the firmware next to the driver (administrator password needed) ..." \
+    "Instalando el firmware junto al driver (hace falta la contrasena de administrador) ..."
 sudo "$INSTALL" "$BOOT" "$FINAL"
 
 echo
 if [ ! -x "$FLASH" ]; then
-    echo "sl2flash, which writes the firmware over USB, is missing: install the driver package, or"
-    echo "build it with 'make flash', and run this again."
+    msg "sl2flash, which writes the firmware over USB, is missing: install the driver package, or" \
+        "Falta sl2flash, que escribe el firmware por USB: instala el paquete del driver, o"
+    msg "build it with 'make flash', and run this again." \
+        "compilalo con 'make flash', y vuelve a ejecutar esto."
     exit 0
 fi
-echo "Checking the SL 2 ..."
+msg "Checking the SL 2 ..." \
+    "Comprobando el SL 2 ..."
 rc=0; "$FLASH" --dry-run || rc=$?
 case $rc in
     0)  ;;   # already holds this firmware
     3)  echo
-        echo "Stop any audio on the SL 2 and quit Serato and sl2panel before continuing. The SL 2"
-        echo "Control Panel can stay open; change nothing in it until this has finished."
-        read -r -p "Write the firmware to the SL 2 now? [y/N] " answer
-        if [[ "$answer" =~ ^[Yy] ]]; then "$FLASH"; else echo "Nothing written."; fi ;;
-    *)  echo "sl2flash could not check the box (see above); connect it and run this again."; exit 1 ;;
+        msg "Stop any audio on the SL 2 and quit Serato and sl2panel before continuing. The SL 2" \
+            "Para el audio del SL 2 y cierra Serato y sl2panel antes de continuar. El SL 2"
+        msg "Control Panel can stay open; change nothing in it until this has finished." \
+            "Control Panel puede seguir abierto; no cambies nada en el hasta que esto termine."
+        read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "Escribir ahora el firmware en el SL 2? [s/N] ")" answer
+        if [[ "$answer" =~ ^[YySs] ]]; then "$FLASH"; else msg "Nothing written." "No se ha escrito nada."; fi ;;
+    *)  msg "sl2flash could not check the box (see above); connect it and run this again." \
+            "sl2flash no ha podido comprobar el equipo (ver arriba); conectalo y vuelve a ejecutar esto."; exit 1 ;;
 esac
-echo "Done."
+msg "Done." "Hecho."
