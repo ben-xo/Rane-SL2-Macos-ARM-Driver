@@ -21,7 +21,7 @@ The log lines the scripts look for are the SL 2 driver's, so they need adapting 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
 2. Connect a **loopback cable** from Left Deck Out L to Left Deck In L. Use nothing else on that output:
    the tools send clicks and a loud tone into it.
-3. Set the box's LINE/PHONO switch to **LINE**. A line-level signal into the phono preamp clips, and the
+3. Set the box's CD/PHONO switch to **CD**. A line-level signal into the phono preamp clips, and the
    glitch test then reports a glitch at its first analysed sample.
 
    Unplug the cable when the tests are done. With nothing streaming the deck is on analogue thru, which
@@ -47,10 +47,16 @@ fewest physical steps:
    the output volume and mute (it puts your volume and mute back afterwards), the level meters, and with
    a debug build `dptest.sh`, the capture packet sizes at both rates and the `sl2dbg` fault hooks (a USB
    stall, errored capture packets);
-3. steps for someone at the box: flipping the LINE/PHONO switch, sleeping and waking the Mac (both decks
-   must be back on thru and the box at the driver's rate), and unplugging and replugging while idle and
-   while a (silent) stream runs. The script prints each step and waits until it sees the change, so
-   nothing needs typing. `ARGS="--no-physical"` skips them.
+3. steps for someone at the box: flipping the CD/PHONO switch and back, sleeping and waking the Mac (both
+   decks must be back on thru and the box at the driver's rate), and unplugging and replugging while idle
+   and while a (silent) stream runs. They all come last, behind one gate. The run prints the whole list of
+   steps at the start and again at the gate, then waits there until someone is at the box: press Enter,
+   or `touch` the ready file it names. `HWTEST_AT_BOX=1` skips the gate, and `HWTEST_GATE_WAIT` (default
+   900 s) is how long it waits there. After the gate, each step waits (`HWTEST_WAIT`, default 120 s) until
+   it sees the change. `ARGS="--no-physical"` skips the steps at the box.
+   Each instruction is one line, `>>> [PROMPT <id> wait=<n>s] <text>` (any hint on the next line), the
+   format the SL and Sixty test scripts share, so a watcher can grep for it. Instructions name the box's
+   switch and socket by the text printed on it (CD/PHONO, USB).
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
 need the debug build's counters and hooks; run it again with a debug build to cover those.
