@@ -82,10 +82,27 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
 }
 not() { ! "$@"; }
 running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
-act() {   # <id> <instruction> [seconds|none]: one line for the person at the box (the shared prompt format)
+# <id> <instruction> [seconds|none] [hint]: one instruction for the person at the box, in the shared prompt
+# format, and always its hint on the next line (by default: nothing to type, the run sees the change).
+act() {
     local w=${3:-$WAIT_S}
     [ "$w" = none ] || w="${w}s"
     printf '>>> [PROMPT %s wait=%s] %s\n' "$1" "$w" "$2"
+    printf '    (%s)\n' "${4:-nothing to type: the run carries on when it sees the change}"
+}
+
+# <id> <instruction> <seconds>: an instruction the run can't see done, answered by Enter on this terminal
+# or by touching the ready file. 0 = answered, 1 = no answer within the wait.
+ack_wait() {
+    rm -f "$READY_FILE"
+    act "$1" "$2" "$3" "answer: press Enter here, or run: touch $READY_FILE"
+    local t=0
+    while [ $t -lt "$3" ]; do
+        [ -e "$READY_FILE" ] && { rm -f "$READY_FILE"; return 0; }
+        if [ -t 0 ]; then read -r -t 1 && return 0; else sleep 1; fi
+        t=$((t + 1))
+    done
+    return 1
 }
 # The CD/PHONO switch's position as printed on the box, from sl2panel's LINE / PHONO.
 switch_label() { [ "$1" = LINE ] && echo CD || echo PHONO; }
@@ -105,17 +122,8 @@ physical_plan() {
 # Wait until someone is at the box: Enter on this terminal, or the ready file. 0 = go, 1 = nobody came.
 at_box_gate() {
     [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
-    rm -f "$READY_FILE"
     physical_plan
-    act phys.gate "Ready at the box? The steps above follow, one at a time." "$GATE_S"
-    echo "    (answer: press Enter here, or run: touch $READY_FILE)"
-    local t=0
-    while [ $t -lt "$GATE_S" ]; do
-        [ -e "$READY_FILE" ] && { rm -f "$READY_FILE"; return 0; }
-        if [ -t 0 ]; then read -r -t 1 && return 0; else sleep 1; fi
-        t=$((t + 1))
-    done
-    return 1
+    ack_wait phys.gate "Ready at the box? The steps above follow, one at a time." "$GATE_S"
 }
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
@@ -537,8 +545,8 @@ else
     # With nothing streaming the deck is on analogue thru, which connects its input to its output inside
     # the box: with the loopback cable still in, that is a feedback loop.
     if [ $LOOPBACK = 1 ]; then
-        act phys.loopback.unplug "Unplug the loopback cable now (with a deck on thru it makes a feedback loop)." 15
-        sleep 15
+        ack_wait phys.loopback.unplug "Unplug the loopback cable now (with a deck on thru it makes a feedback loop)." "$WAIT_S" ||
+            echo "      no answer within ${WAIT_S} s: carrying on"
     fi
 
     # The CD/PHONO switch (sl2panel reports it as LINE / PHONO): the status must follow it both ways. It
@@ -626,7 +634,8 @@ else
     # stream starts after the replug.
     caud=$(pgrep -x coreaudiod)
     start=$(now)
-    "$B/chrec" "$DEV" 60 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1 &
+    # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
+    "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1 &
     rec=$!
     sleep 2
     act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the SL 2's USB socket."
