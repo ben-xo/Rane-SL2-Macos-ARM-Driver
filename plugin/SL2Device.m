@@ -10,7 +10,7 @@
  *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SL2-AUDIO-ENGINE.md)
- *   - Automatic USB Audio / Analog Thru switching on StartIO / StopIO (HID 0x41)
+ *   - Automatic USB audio / analogue thru switching on StartIO / StopIO (HID 0x41)
  *   - Full HID Command/Response + Unsolicited Report Queue ('sl2h', 'sl2s', 'sl2q')
  *     for Serato DJ Pro (SL2Api.framework) and Control Panel
  *   - Automatic USB Hotplug detection (plug / unplug at any time): the device is listed only
@@ -2073,7 +2073,7 @@ static void usb_stop_streaming(bool box_attached) {
     usb_release_audio();
     if (box_attached) {
         set_usb_switches(false);
-        LOG("Streaming stopped; Analog Thru restored");
+        LOG("Streaming stopped; analogue thru restored");
     } else {
         LOG("Streaming stopped (box disconnected)");
     }
@@ -2220,7 +2220,7 @@ static void settle_check(const char *why) {
         uint8_t known[2] = { known0, known1 };
         bool lost = (g_st.thru[0] != 0) != (known[0] != 0) || (g_st.thru[1] != 0) != (known[1] != 0);
         if (atomic_load(&g_thru_reports) - seen >= 2 && !atomic_load(&g_io_running) && lost) {
-            LOG("%{public}s: the box had lost the decks' routing: put back (deck 1 %{public}s, deck 2 %{public}s)", why,
+            LOG("%{public}s: the box had lost the decks' routing: put back (left deck %{public}s, right deck %{public}s)", why,
                 known[0] ? "thru" : "USB", known[1] ? "thru" : "USB");
             set_thru(known);
         }

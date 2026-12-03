@@ -16,7 +16,7 @@ The design and the bug history are in `docs/SL2-AUDIO-ENGINE.md`; the box's comm
 | `tools/sl2dump.m`, `tools/firmware/` | EEPROM read-back, the firmware flasher, and the SOIC-clip recovery toolkit |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
-| `Installer/` | The end-user scripts shipped in the package (Spanish) |
+| `Installer/` | The end-user scripts and instructions shipped in the package, in English and Spanish following the Mac's language (`docs/LOCALISATION.md`) |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
 diagnostics and debug commands.
@@ -145,8 +145,8 @@ the design:
   `script -q -F sl2.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl2"'`,
   and in another, `while true; do sync; sleep 1; done`. After a panic, read the panic report's
   process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
-- Audio changes: a loopback cable from Left Deck Out L to Left Deck In L, with the LINE/PHONO switch on
-  LINE (PHONO's preamp clips the test tones). Then `tools/latency/dptest.sh` and
+- Audio changes: a loopback cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on
+  CD (PHONO's preamp clips the test tones). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl2dbg stall`, `sl2dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
