@@ -175,6 +175,9 @@ At a 64-frame IO buffer, the round trip breaks down as:
     frames whose first byte reads 0 are the ones that arrived. A packet with none is left to the
     completion (missing or errored), as is one the kernel has already marked errored in the transfer's
     transaction list, which it updates in our array 0–2 ms after the microframe.
+  - Every build counts the capture samples whose pad byte isn't 0, and at stream stop logs one error
+    line if any weren't: "capture: assumption broken: N of M samples had a non-zero pad byte (the early
+    read relies on it)".
   - The early reader starts from the completions' progress (the next USB frame, and the timeline position
     of its first frame) and places frames where the completion will. The completion stays in charge: it
     writes the same frames again and keeps the clock tracking, steering, meters and silence fills. If it
