@@ -33,7 +33,9 @@ diagnostics and debug commands.
   power-on does not work; don't suggest it. `sl2flash` writes only when told to by name (`--update`;
   with no action it prints its usage and does nothing) and verifies the whole image before it sends
   `0x16`; keep those guarantees in any change to it. Never run it, even to see its version, with a box
-  attached unless that run is part of the plan.
+  attached unless that run is part of the plan. `tools/firmware/rane-attached.sh` holds the check that no
+  Rane USB device is attached, failing closed when it can't read the USB tree; any new script that runs a
+  flasher binary sources it, and `make flashargstest` tests it against a stand-in `ioreg`.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
   Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL2Api` binaries. They

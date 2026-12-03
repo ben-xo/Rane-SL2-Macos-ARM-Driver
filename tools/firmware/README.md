@@ -86,6 +86,9 @@ after a flash; both on = running.
   bootstrap and final images (for `sl2flash`).
 - `pi/pi-eeprom-24lc512.py` — safety-gated read / write / verify of the EEPROM from a Pi.
 - `sl2flash.m` — the over-USB flasher.
+- `test-sl2flash-args.sh` — sl2flash's argument rules, on a build that stops after parsing them.
+- `rane-attached.sh` — the check that no Rane USB device is attached, failing closed, for any script that runs
+  a flasher binary; `test-rane-attached.sh` tests it. `make flashargstest` runs both tests.
 - `sl2-firmware-install.sh` — install firmware images next to the HAL driver for `sl2flash`.
 - `RECOVERY.md`, `UPLOAD-PROTOCOL.md`, `BOOTSTRAP-ANALYSIS.md` — the guides and protocol spec.
 

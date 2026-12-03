@@ -51,6 +51,13 @@ apitest:
 flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl2flash.m tools/SL2Passthrough.m -o sl2flash
 
+# flashargstest: sl2flash's argument rules (exactly one action, and the options that go with it), on a
+# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl2flash-args.sh);
+# and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
+flashargstest:
+	tools/firmware/test-sl2flash-args.sh
+	tools/firmware/test-rane-attached.sh
+
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
@@ -70,4 +77,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean
+.PHONY: all plugin check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean flashargstest
