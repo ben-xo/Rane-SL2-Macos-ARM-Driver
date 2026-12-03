@@ -40,7 +40,9 @@ make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Insta
 ```
 
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
-the installer's pages, and draws the installer's background. Before committing the result, check it:
+the installer's pages, and draws the installer's background. `make package` then runs
+`tools/check-package.sh`, which checks the installer's languages (`docs/LOCALISATION.md`, section 6) and
+prints PASS or FAIL. Before committing the result, check it:
 
 ```
 pkgutil --expand-full build/RaneSL2-macOS-Universal.pkg /tmp/pkgcheck

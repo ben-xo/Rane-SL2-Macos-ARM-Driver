@@ -1,0 +1,122 @@
+#!/bin/bash
+# check-package.sh <package> [version] [zip] — static checks of a built installer package and its download
+# zip (default: Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
+# Nothing is installed or run: the package is only expanded, and the zip unpacked, into a temporary folder.
+# The checks are numbered as in the list the SL 2, SL 3, SL 4 and Sixty-series drivers share
+# (docs/LOCALISATION.md, section 6); the package's contents, versions and architectures (checks 1-6 of
+# that list) are docs/RELEASING.md step 3's.
+#   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
+#      title (DISTRIBUTION_TITLE in Localizable.strings).
+#   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks es for a
+#      Spanish first language and en otherwise; every .command in the zip holds it verbatim and prints every
+#      message through msg, in English and Spanish.
+#   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
+#      other and every command.
+# Prints PASS or FAIL for each check, and exits 1 if any failed.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PKG=${1:?usage: check-package.sh <package> [version] [zip]}
+VERSION=${2:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}
+ZIP=${3:-$(dirname "$PKG")/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip}
+[ -n "$VERSION" ] || { echo "check-package.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+FAILS=0
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
+
+# Expand the package, and unpack the zip.
+pkgutil --expand-full "$PKG" "$WORK/x"
+if [ -f "$ZIP" ]; then
+    mkdir -p "$WORK/zip"
+    unzip -q "$ZIP" -d "$WORK/zip"
+else
+    fail "no zip at $ZIP"
+fi
+
+# 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
+# the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
+# Mac's language; it installs nothing and runs no script.
+check_lproj() {
+    local mark=$FAILS R="$WORK/x/Resources" key lp t
+    if [ -d "$R/en.lproj" ] && [ -d "$R/es.lproj" ]; then
+        diff <(cd "$R/en.lproj" && find . -type f | LC_ALL=C sort) <(cd "$R/es.lproj" && find . -type f | LC_ALL=C sort) \
+            > "$WORK/lproj.diff" || fail "en.lproj and es.lproj hold different files (< en, > es): $(grep '^[<>]' "$WORK/lproj.diff" | tr '\n' ' ')"
+    else
+        fail "the package has no Resources/en.lproj or no Resources/es.lproj"
+    fi
+    key=$(xmllint --xpath 'string(/installer-gui-script/title)' "$WORK/x/Distribution" 2>/dev/null || true)
+    [ "$key" = DISTRIBUTION_TITLE ] || fail "Distribution's title is '$key', not the key DISTRIBUTION_TITLE"
+    for lp in en es; do
+        t=$(plutil -convert json -o - "$R/$lp.lproj/Localizable.strings" 2>/dev/null | plutil -extract DISTRIBUTION_TITLE raw -o - - 2>/dev/null || true)
+        [ -n "$t" ] || fail "$lp.lproj/Localizable.strings doesn't give DISTRIBUTION_TITLE"
+    done
+    t=$(installer -pkginfo -pkg "$PKG" 2>/dev/null | head -n 1 || true)
+    [ -n "$t" ] && [ "$t" != DISTRIBUTION_TITLE ] || fail "installer -pkginfo shows the title as '$t'"
+    if [ "$FAILS" = "$mark" ]; then pass "en.lproj and es.lproj hold the same files, each with the title; installer shows '$t'"; fi
+}
+check_lproj
+
+# 8. The end-user scripts' language. tools/ui-lang.sh picks es or en, run here with a stub for defaults (what
+# `defaults read -g AppleLanguages` prints, and its exit status). Every .command in the zip holds it
+# verbatim and prints only through msg, each message in English and Spanish. The scripts aren't run.
+check_ui_lang() {
+    local mark=$FAILS SNIP="$ROOT/tools/ui-lang.sh" stub="$WORK/stub" out rc want got f name n=0 bad calls ok
+    # The snippet with each stubbed language list, under set -euo pipefail.
+    mkdir -p "$stub"
+    printf '%s\n' '#!/bin/bash' 'printf "%b" "$STUB_OUT"; exit "${STUB_RC:-0}"' > "$stub/defaults"
+    chmod +x "$stub/defaults"
+    while IFS='|' read -r out rc want; do
+        got=$(STUB_OUT="$out" STUB_RC="$rc" PATH="$stub:$PATH" \
+              bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es)"' _ "$SNIP" 2>&1 || true)
+        [ "$got" = "$want $want" ] || fail "tools/ui-lang.sh: AppleLanguages '$out' (exit $rc) gives '$got', not '$want $want'"
+    done <<'EOF'
+(\n    "es-ES",\n    "en-GB"\n)\n|0|es
+(\n    es\n)\n|0|es
+(\n    "es-419"\n)\n|0|es
+(\n    "en-GB",\n    "es-ES"\n)\n|0|en
+(\n    fr\n)\n|0|en
+|1|en
+EOF
+    # Each script: the snippet verbatim; outside it (comments dropped, continuation lines joined), echo only
+    # for blank and ruled lines, no printf, read -p prompts from msg, and two non-empty strings to each msg.
+    for f in "$WORK"/zip/Installer/*.command; do
+        [ -f "$f" ] || continue
+        n=$((n + 1))
+        name=${f##*/}
+        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | grep -v '^[[:space:]]*#' \
+            | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
+        bad=$(grep -nE '^[[:space:]]*(echo|printf)([[:space:]]|$)' "$WORK/logical" \
+              | grep -vE '^[0-9]+:[[:space:]]*echo([[:space:]]+"[=[:space:]]*")?[[:space:]]*$' || true)
+        bad+=$(grep -nE '(^|[[:space:]])read[[:space:]].*-p[[:space:]]' "$WORK/logical" | grep -v '"\$(msg ' || true)
+        [ -z "$bad" ] || fail "$name prints text not through msg: $(printf '%s' "$bad" | tr '\n' ' ')"
+        calls=$(grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" | wc -l | tr -d ' ')
+        ok=$(grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" | wc -l | tr -d ' ')
+        [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
+    done
+    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
+    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks es or en from the user's first language; the $n commands hold it and print every message in both"; fi
+}
+check_ui_lang
+
+# 9. The instructions: the zip holds them in Spanish (LEEME-INSTRUCCIONES.txt) and English
+# (README-INSTRUCTIONS.txt), and each names the other and every command in the zip, so a reader of either
+# finds the Spanish-named commands.
+check_instructions() {
+    local mark=$FAILS I="$WORK/zip/Installer" doc f
+    for doc in LEEME-INSTRUCCIONES.txt README-INSTRUCTIONS.txt; do
+        if [ ! -s "$I/$doc" ]; then
+            fail "the zip has no Installer/$doc"
+            continue
+        fi
+        for f in "$I"/*.command "$I/LEEME-INSTRUCCIONES.txt" "$I/README-INSTRUCTIONS.txt"; do
+            [ -f "$f" ] || continue
+            [ "${f##*/}" = "$doc" ] || grep -qF "${f##*/}" "$I/$doc" || fail "$doc doesn't name ${f##*/}"
+        done
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "the zip holds the instructions in Spanish and English, each naming the other and every command"; fi
+}
+check_instructions
+
+if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
