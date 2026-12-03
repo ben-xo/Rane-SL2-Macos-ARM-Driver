@@ -872,6 +872,29 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
       bcdDevice `0x0000`): the working one streams, and thru and the rate are set at connect. Not run: it
       needs a second box. With one box, `make hwtest` as before.
     - `8672746`.
+82. **A transaction list that crossed a memory page could panic the Mac.**
+    - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
+      fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with this
+      driver, built from its round-p1 tree.
+    - Cause: the playback schedule's transaction lists (8 × 28 = 224 bytes each) were one static array,
+      whose position the build fixes.
+      - In that build, one list started 0x3f30 into a 16 KiB page, so its last transaction ran onto the
+        next page. The kernel faulted writing that transaction's `timeStamp`, at the first bytes of the
+        next page [read: the panic reports against the kernelcache, and `nm`].
+      - Lists that cross a page with less of the list before the boundary haven't panicked. One rule fits
+        every build checked: a list is fatal when 192 bytes or more lie before the boundary [inferred].
+      - Any change to the code or data moves the lists, so any build can land on the fatal side. The
+        released 1.4.0-1.4.3 builds each had a list crossing a page in the arm64 slice, though not on the
+        fatal side, and one on the fatal side in the x86_64 slice (4 KiB pages) [read: `nm` on the
+        packaged binaries].
+      - The capture lists were `calloc`'ed, so their placement varied from run to run.
+    - Fix: every transaction list, playback and capture, is a `TxList`: one 256-byte block, aligned to
+      256. 256 divides every page size, so no list crosses one.
+    - Found from the panic reports: the process lists showed an SL 2 stream starting at each panic. The
+      faulting address then matched this driver's list layout to the byte.
+    - Test: `make plugin` runs `tools/check-txlists.sh` (`nm`: `g_dp_tx` and `g_cap_tx` aligned to 256
+      bytes in every slice), and `make hwtest` runs it on the installed driver before any stream.
+      `2f12e85`.
 
 ## Testing
 
