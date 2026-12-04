@@ -27,5 +27,9 @@ xattr -dr com.apple.quarantine "/Applications/SL 2 Control Panel.app" 2>/dev/nul
 
 # Restart CoreAudio daemon so the SL 2 HAL driver loads immediately without rebooting
 killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || true
+# Restart AirPlayXPCHelper with it: one that was running before can loop re-registering with the new coreaudiod,
+# keeping coreaudiod busy and every app that uses audio slow, the keyboard and mouse with them, until both are
+# restarted (tools/restart-audio.sh). launchd starts it again; it ignores SIGTERM.
+killall -9 AirPlayXPCHelper 2>/dev/null || true
 
 exit 0
