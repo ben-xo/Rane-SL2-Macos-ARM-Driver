@@ -67,7 +67,7 @@ DRIVER="/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
 command -v python3 >/dev/null || { msg "python3 is required (install the Xcode Command Line Tools)." \
     "Hace falta python3 (instala las Xcode Command Line Tools)."; exit 1; }
 [ -d "$DRIVER" ] || { msg "The SL 2 audio driver is not installed; run Instalar-Rane-SL2.command (install) first." \
-    "El driver de audio del SL 2 no esta instalado; ejecuta primero Instalar-Rane-SL2.command."; exit 1; }
+    "El driver de audio de la SL 2 no esta instalado; ejecuta primero Instalar-Rane-SL2.command."; exit 1; }
 
 # Everything unpacked or extracted goes in WORK, which is deleted on exit; only the download
 # itself is left in ~/Downloads.
@@ -166,16 +166,16 @@ if [ ! -x "$FLASH" ]; then
     exit 0
 fi
 msg "Checking the SL 2 ..." \
-    "Comprobando el SL 2 ..."
+    "Comprobando la SL 2 ..."
 rc=0; "$FLASH" --check || rc=$?
 case $rc in
     0)  ;;   # already holds this firmware
     3)  echo
         msg "Stop any audio on the SL 2 and quit Serato and sl2panel before continuing. The SL 2" \
-            "Para el audio del SL 2 y cierra Serato y sl2panel antes de continuar. El SL 2"
+            "Para el audio de la SL 2 y cierra Serato y sl2panel antes de continuar. El SL 2"
         msg "Control Panel can stay open; change nothing in it until this has finished." \
             "Control Panel puede seguir abierto; no cambies nada en el hasta que esto termine."
-        read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "Escribir ahora el firmware en el SL 2? [s/N] ")" answer
+        read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "Escribir ahora el firmware en la SL 2? [s/N] ")" answer
         if [[ "$answer" =~ ^[YySs] ]]; then "$FLASH" --update --yes; else msg "Nothing written." "No se ha escrito nada."; fi ;;
     *)  msg "sl2flash could not check the box (see above); connect it and run this again." \
             "sl2flash no ha podido comprobar el equipo (ver arriba); conectalo y vuelve a ejecutar esto."; exit 1 ;;
