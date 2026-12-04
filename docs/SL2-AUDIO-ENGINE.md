@@ -731,7 +731,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - Test: 48 kHz in Audio MIDI Setup, `sudo killall coreaudiod`, `sl2panel` shows 48000 Hz. `3de0273`.
 50. **Nothing checked thru and the rate after connect, or after the Mac slept.**
     - Cause: `connect_box` set them once. The SL 3's firmware resets both whenever its DSP boots, after
-      connect and after a USB resume; whether the SL 2 loses either is not yet known.
+      connect and after a USB resume; the SL 2 keeps both (the test below), so the check is a safeguard.
     - Fix: the settle check (Design, section 6), which logs any correction.
     - Test: `make hwtest`, "thru and rate after the Mac sleeps"; the log after a sleep shows whether the
       box needed a correction. Seen on an SL 2 at both rates: it kept both (the SL 3's firmware doesn't).

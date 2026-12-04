@@ -1,0 +1,117 @@
+# Open questions: what an SL 2 still has to answer
+
+The driver has been tested on one SL 2. Much of what it relies on was read from Rane's driver and the firmware,
+or inferred from them. This document lists every fact that is still open, one row per question, with how a
+run answers it. It is the specification of the community test kit (`docs/COMMUNITY-TESTING.md`, to come): the
+kit is built from this table, and each row gets the kit steps that answer it once the kit exists.
+
+- **IDs** are `AREA-NN`. An ID is stable: a new question takes the next free number in its area, and an
+  answered question keeps its ID, moves to "Answered" below, and its answer goes where "Used in" says.
+- **Current belief** keeps the docs' evidence tags: [read] (from Rane's binaries or the firmware),
+  [inferred], [measured] (on a box), [unknown], and [untested] where a doc says a path has never run.
+- **Used in** gives each place, `file:line`, where the answer would change the code or a doc.
+- **How a run answers it** starts with one of:
+  - `auto:` a run measures it with no help;
+  - `guided:` the tester does one simple thing, or answers one question, and the run records the evidence;
+  - `special (…):` it needs a setup most testers don't have: a USB 1.1 hub, an Intel Mac, a second SL 2, a
+    box in its bootloader. A box in its bootloader is never made for a test: only one that is already there
+    is used, by the maintainers, as an approved step (`docs/TEST-DESIGN.md`, goal 4);
+  - `unsafe:` it needs a firmware write, or a box made to fail. It is never asked of a tester, and stays
+    open;
+  - `none:` no tester's run can answer it: static analysis, or a maintainer's own build or tools.
+
+## USB: the link and the box's identity
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| USB-01 | On a full-speed link (a USB 1.1 port or hub), does the SL 2 offer only its HID interface, does `0x0a` answer 1, and do the driver, `sl2panel` and the control panel say there is no audio? | HID only, and the values [read: the firmware's full-speed configuration]; the warning [untested] | `docs/SL2-COMMANDS.md:90`, `docs/SL2-AUDIO-ENGINE.md:102`, `docs/SL2-AUDIO-ENGINE.md:726`, `plugin/SL2Device.m:687`, `tools/sl2panel.m:121` | special (USB 1.1 hub): `sl2panel`'s "USB Link" and the driver's log through such a hub |
+| USB-02 | Is the USB identity the same on every SL 2: vendor `1CC5`, product `0013`, bcdDevice `0x0100` running and `0x0000` in its bootloader, serial string `SL2.01.00`? | Yes [measured: one box; read: the firmware's descriptors] | `plugin/SL2Device.m:45-49`, `plugin/SL2Device.m:689`, `AGENTS.md:54` | auto: the USB registry. The serial is recorded only as "`SL2.01.00`" or "other", never its value |
+| USB-03 | What was the second identity, product `0x0014` (selected by `0x1a`), for? | [unknown]; Rane's kext matches only `0x0013` [read] | `docs/SL2-COMMANDS.md:101-108` | none: no test sends `0x1a`, which takes the box off USB and back as another device |
+
+## BOX: what the box reports
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| BOX-01 | What is the board input PC7 (note `0x60`) wired to? It decides whether the decks power up on thru, and whether the audio side powers down on USB suspend. | [unknown: not traced]; its effects [read] | `docs/SL2-COMMANDS.md:159`, `docs/SL2-COMMANDS.md:164`, `docs/SL2-COMMANDS.md:176`, `docs/SL2-AUDIO-ENGINE.md:359`, `docs/SL2-AUDIO-ENGINE.md:682`, `plugin/SL2Device.m:93`, `plugin/SL2Device.m:2352` | auto, once a run reads the state dump's note `0x60` (the status doesn't carry it): its state on every box, beside what the tester says is plugged in. What it is wired to: none, the board isn't traced |
+
+## FX2: the firmware's hardware
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| FX2-01 | Is the 4-byte constant `0x01` reports beside the version a build timestamp (2011-01-29 for the running firmware)? | Most likely [inferred: it reads as a Unix time near each image's date] | `docs/SL2-COMMANDS.md:86-89` | none: static analysis |
+| FX2-02 | Is output PA1, toggled at every USB start-of-frame, a timing reference for the FPGA? | Presumably [inferred] | `docs/SL2-COMMANDS.md:171` | none: the FPGA's bitstream isn't decoded |
+| FX2-03 | Does the pulse on PC5 in `0x16` reset the FX2, so it reboots from the EEPROM? | Most likely [inferred] | `docs/SL2-COMMANDS.md:174` | none: `0x16` restarts the box, and is sent only by `sl2flash` |
+
+## FMT: the audio data
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| FMT-01 | Is the low (pad) byte of every captured 32-bit sample 0, on every box? The early capture read relies on it. | Yes [measured: one box, firmware 2.00, both rates: no "assumption broken" line in the 1.4.5 runs] | `docs/SL2-AUDIO-ENGINE.md:174`, `docs/SL2-AUDIO-ENGINE.md:179`, `plugin/SL2Device.m:1288` | auto: every build counts the capture samples whose pad byte isn't 0, and logs one line at a stream's stop if any; a run reads the driver's log |
+| FMT-02 | Does the FPGA, as the endpoint's external master, decide the 5/6 (44.1 kHz) or 5/6/7 (48 kHz) frames-per-packet pattern? | Yes [inferred: the FX2 sets the FIFO to no auto-in] | `docs/SL2-COMMANDS.md:202-203` | none: the FPGA's bitstream isn't decoded |
+| FMT-03 | Is the rare odd-length first capture packet (26 bytes, about one stream in 80) the FPGA's data backed up while the endpoint wasn't polled? | Presumably [inferred; the packet itself measured] | `docs/SL2-COMMANDS.md:219-221` | none: the driver discards each stream's first millisecond either way (`docs/SL2-COMMANDS.md:227`) |
+
+## LAT: latency
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| LAT-01 | Does the driver's reported latency still match the measured one at 48 kHz, and on other Macs and USB controllers? | Within 0.15 ms at 44.1 kHz [measured]; the same elsewhere [inferred: most of it is fixed by design or by the box]; a different USB controller might shift it slightly | `docs/SL2-AUDIO-ENGINE.md:296-298` | guided (the loopback cable): `rtlat` at both rates, with the Mac and its USB controller recorded |
+| LAT-02 | Would shorter playback transfers or a smaller write guard save up to ~1 ms on the output side, safely? | Possibly [untested] | `docs/SL2-AUDIO-ENGINE.md:1055-1056` | none: a maintainer's experiment with a changed build |
+
+## FW: firmware and the firmware tools
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| FW-01 | Do boxes in the field run firmware other than 1.10 (Scratch Live's) and 2.00 (Rane's last)? | Those are Rane's two builds for the SL 2 [read: the drivers that carry them] | `tools/firmware/README.md:13`, `tools/firmware/README.md:18` | auto: `sl2panel`'s firmware version |
+| FW-02 | Does the driver work the same on firmware 1.10 as on 2.00? | Yes [inferred: the audio interfaces' set-up is the same code, relocated; [read]] | `docs/SL2-COMMANDS.md:189-190`, `tools/firmware/README.md:18` | auto: every run records the firmware with its results, so a run on a box with 1.10 answers it |
+| FW-03 | Does `sl2flash` recover a box with a blank EEPROM (the Cypress default device, `04b4:8613`, with `--blank-fx2`)? | [untested]; it can't be produced over USB | `tools/firmware/README.md:34-37` | unsafe: it needs a blanked EEPROM |
+| FW-04 | On a box running the bootstrap whose EEPROM is already marked bootable (byte 0 `0xC2`), does `sl2flash` restart it with `0x16`, never reporting "nothing to do"? | Yes [read: the code; untested] | `docs/SL2-AUDIO-ENGINE.md:865-868` | special (a box in its bootloader): the maintainers only, with a box already there |
+| FW-05 | On a box in its bootloader: does `sl2flash`'s stage 1 load the bootstrap with its exact-size `ioDataWithCapacity:` buffers, and refuse to write 1.10 over a 2.00 still in the EEPROM? | Yes [read: the code; untested on the box since those changes] | `tools/firmware/sl2flash.m:303-309`, `docs/SL2-AUDIO-ENGINE.md:893-900` | special (a box in its bootloader): the maintainers only, with a box already there |
+| FW-06 | While the bootstrap runs (during `sl2flash`), does the driver send it no routing and no rate at connect? | Yes [read: the code, `g_bootstrap_open`] | `docs/SL2-AUDIO-ENGINE.md:360`, `docs/SL2-AUDIO-ENGINE.md:713`, `plugin/SL2Device.m:1951` | special (a box in its bootloader): the driver's log while `sl2flash` runs stage 1 |
+| FW-07 | With a second SL 2 in its bootloader attached, does the working one still stream, and get its thru and rate at connect? | Yes [read: the gates test the open box; untested] | `docs/SL2-AUDIO-ENGINE.md:882-891` | special (two SL 2s, one in its bootloader) |
+
+## SERATO: Serato DJ Pro 2.5.5
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| SERATO-01 | Why does Serato DJ Pro 2.5.5 start each deck in REL on some launches and THRU on others (issue #56)? | A race between Serato reading the box's thru state and the driver routing the decks to USB at its stream start [inferred]; that Serato takes the mode from the box's state [measured on the SL 3] | `docs/SL2-AUDIO-ENGINE.md:747`, issue #56 | guided: launch Serato a few times, saying REL or THRU each time, with SL2Api's debug trace and the driver's log captured |
+
+## SYS: the Mac
+
+| ID | Question | Current belief | Used in | How a run answers it |
+|---|---|---|---|---|
+| SYS-01 | Does the driver work on other Macs, macOS versions (12 and later), USB ports and hubs than the one setup tested? | Yes [inferred]; tested on one Apple-silicon Mac with macOS 27, directly and through hubs [measured] | `README.md:25` | auto: every run records the Mac, macOS, the link and the hub depth with its results |
+| SYS-02 | Does the driver, with Serato DJ Pro 2.5.5 and Rane's SL 2 control panel, work on an Intel Mac? | Yes [inferred: every binary has an x86_64 slice for macOS 12, checked by `check-package`; SL2Api's x86_64 slice runs under Rosetta] | `README.md:25`, `Makefile:2`, `docs/SL2-AUDIO-ENGINE.md:433-435` | special (an Intel Mac): the whole run |
+| SYS-03 | Does a macOS that runs no "Core Audio Driver" host processes load the driver into coreaudiod itself? | Yes [inferred: not seen on a Mac yet] | `tools/latency/driver-host.sh:5-10` | auto: whether the host process exists, with the macOS version |
+| SYS-04 | Does Installer.app show the installer's title in the Mac's language (Spanish or English)? | Yes [inferred: it uses the lookup measured with `installer -pkginfo`; its window wasn't opened] | `docs/LOCALISATION.md:21-29`, `Installer/package/resources/en.lproj/Localizable.strings`, `Installer/package/resources/es.lproj/Localizable.strings` | guided: "was the installer's window in your Mac's language?" |
+| SYS-05 | Is a playback transaction list fatal only when 192 bytes or more lie before a page boundary? | [inferred: every build checked]; moot, as no list crosses a page now | `docs/SL2-AUDIO-ENGINE.md:941-942` | none |
+
+## Answered
+
+Kept for where the answer is recorded:
+
+- PE0 is the LINE/PHONO switch, one for both decks, reported as note `0x61` (`docs/SL2-COMMANDS.md:164`).
+- The box doesn't enforce the `0x37` challenge: a 45 s loopback stream with none played cleanly
+  (`docs/SL2-COMMANDS.md:127`).
+- The SL 2 keeps the decks' thru and its rate across a Mac sleep, at both rates (`docs/SL2-AUDIO-ENGINE.md:737`).
+- A stream's first two capture packets hold the previous stream's audio (`docs/SL2-COMMANDS.md:218`); the
+  driver discards them (`docs/SL2-AUDIO-ENGINE.md:835`).
+- The capture pad byte is 0 on one box; FMT-01 asks it of every box.
+- SL2Api works with Rane's control panel and Serato DJ Pro 2.5.5 on macOS 27 (`docs/SL2-AUDIO-ENGINE.md:433`);
+  SYS-02 asks about an Intel Mac.
+
+## Counts
+
+| Area | Rows | auto | guided | special | unsafe | none |
+|---|---|---|---|---|---|---|
+| USB | 3 | 1 | 0 | 1 | 0 | 1 |
+| BOX | 1 | 1 | 0 | 0 | 0 | 0 |
+| FX2 | 3 | 0 | 0 | 0 | 0 | 3 |
+| FMT | 3 | 1 | 0 | 0 | 0 | 2 |
+| LAT | 2 | 0 | 1 | 0 | 0 | 1 |
+| FW | 7 | 2 | 0 | 4 | 1 | 0 |
+| SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
+| SYS | 5 | 2 | 1 | 1 | 0 | 1 |
+| **All** | **25** | **7** | **3** | **6** | **1** | **8** |
+
+A row is counted by the first way its answer column gives. BOX-01 needs a run that reads the state dump's
+note `0x60`; that part of it is static.
