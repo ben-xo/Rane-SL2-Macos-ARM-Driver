@@ -67,7 +67,7 @@ DRIVER="/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
 command -v python3 >/dev/null || { msg "python3 is required (install the Xcode Command Line Tools)." \
     "Hace falta python3 (instala las Xcode Command Line Tools)."; exit 1; }
 [ -d "$DRIVER" ] || { msg "The SL 2 audio driver is not installed; run Instalar-Rane-SL2.command (install) first." \
-    "El driver de audio de la SL 2 no esta instalado; ejecuta primero Instalar-Rane-SL2.command."; exit 1; }
+    "El driver de audio de la SL 2 no está instalado; ejecuta primero Instalar-Rane-SL2.command."; exit 1; }
 
 # Everything unpacked or extracted goes in WORK, which is deleted on exit; only the download
 # itself is left in ~/Downloads.
@@ -129,7 +129,7 @@ else
         msg "        $SL_URL" \
             "        $SL_URL"
         msg "    (the page asks you to sign in; a free Serato account is enough)" \
-            "    (la pagina pide iniciar sesion; basta una cuenta gratuita de Serato)"
+            "    (la página pide iniciar sesión; basta una cuenta gratuita de Serato)"
         open "$RANE_URL" 2>/dev/null || true
         exit 1
     fi
@@ -150,11 +150,11 @@ python3 "$EXTRACT" "$PKG" "$WORK/out"
 BOOT="$WORK/out/sl2_bootstrap_firmware.deobfuscated.bin"
 FINAL="$WORK/out/sl2_final_firmware.deobfuscated.bin"
 [ -f "$BOOT" ] && [ -f "$FINAL" ] || { msg "Extraction did not produce the expected firmware images." \
-    "La extraccion no ha producido las imagenes de firmware esperadas."; exit 1; }
+    "La extracción no ha producido las imágenes de firmware esperadas."; exit 1; }
 
 echo
 msg "Installing the firmware next to the driver (administrator password needed) ..." \
-    "Instalando el firmware junto al driver (hace falta la contrasena de administrador) ..."
+    "Instalando el firmware junto al driver (hace falta la contraseña de administrador) ..."
 sudo "$INSTALL" "$BOOT" "$FINAL"
 
 echo
@@ -162,7 +162,7 @@ if [ ! -x "$FLASH" ]; then
     msg "sl2flash, which writes the firmware over USB, is missing: install the driver package, or" \
         "Falta sl2flash, que escribe el firmware por USB: instala el paquete del driver, o"
     msg "build it with 'make flash', and run this again." \
-        "compilalo con 'make flash', y vuelve a ejecutar esto."
+        "compílalo con 'make flash', y vuelve a ejecutar esto."
     exit 0
 fi
 msg "Checking the SL 2 ..." \
@@ -174,10 +174,10 @@ case $rc in
         msg "Stop any audio on the SL 2 and quit Serato and sl2panel before continuing. The SL 2" \
             "Para el audio de la SL 2 y cierra Serato y sl2panel antes de continuar. El SL 2"
         msg "Control Panel can stay open; change nothing in it until this has finished." \
-            "Control Panel puede seguir abierto; no cambies nada en el hasta que esto termine."
-        read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "Escribir ahora el firmware en la SL 2? [s/N] ")" answer
+            "Control Panel puede seguir abierto; no cambies nada en él hasta que esto termine."
+        read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "¿Escribir ahora el firmware en la SL 2? [s/N] ")" answer
         if [[ "$answer" =~ ^[YySs] ]]; then "$FLASH" --update --yes; else msg "Nothing written." "No se ha escrito nada."; fi ;;
     *)  msg "sl2flash could not check the box (see above); connect it and run this again." \
-            "sl2flash no ha podido comprobar el equipo (ver arriba); conectalo y vuelve a ejecutar esto."; exit 1 ;;
+            "sl2flash no ha podido comprobar el equipo (ver arriba); conéctalo y vuelve a ejecutar esto."; exit 1 ;;
 esac
 msg "Done." "Hecho."

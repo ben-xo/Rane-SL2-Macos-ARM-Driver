@@ -39,7 +39,7 @@ elif [ -x "/usr/local/bin/sl2panel" ]; then
     /usr/local/bin/sl2panel status
 else
     msg "The sl2panel tool isn't installed yet at /usr/local/bin/sl2panel." \
-        "La herramienta sl2panel aun no esta instalada en /usr/local/bin/sl2panel."
+        "La herramienta sl2panel aún no está instalada en /usr/local/bin/sl2panel."
     msg "Run Instalar-Rane-SL2.command (install) or RaneSL2-macOS-Universal.pkg first." \
         "Ejecuta primero Instalar-Rane-SL2.command o RaneSL2-macOS-Universal.pkg"
 fi

@@ -52,21 +52,21 @@ xattr -cr "$DIR" 2>/dev/null || true
 msg "Installing the Rane SL2 CoreAudio driver, SL2Api (Serato DJ) and the Control Panel..." \
     "Instalando Rane SL2 CoreAudio Driver, SL2Api (Serato DJ) y Panel de Control..."
 msg "(It will ask for your Mac's login password)" \
-    "(Te pedira la contrasena de inicio de sesion de tu Mac)"
+    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
 echo ""
 sudo installer -pkg "$PKG" -target /
 
 echo ""
 echo "=========================================================="
 msg "   INSTALLATION COMPLETE — by pepelee                     " \
-    "   INSTALACION COMPLETADA CON EXITO — by pepelee          "
+    "   INSTALACIÓN COMPLETADA CON ÉXITO — by pepelee          "
 msg "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       " \
     "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       "
 echo "=========================================================="
 msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SL2Device.driver" \
     " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SL2Device.driver"
 msg " - Serato DJ (2.5.5) library: /Library/Frameworks/SL2Api.framework" \
-    " - Libreria Serato DJ (2.5.5): /Library/Frameworks/SL2Api.framework"
+    " - Librería Serato DJ (2.5.5): /Library/Frameworks/SL2Api.framework"
 msg " - Control app: /Applications/SL 2 Control Panel.app" \
     " - App de control: /Applications/SL 2 Control Panel.app"
 msg " - Terminal tools: /usr/local/bin/sl2panel, sl2dump, sl2flash" \

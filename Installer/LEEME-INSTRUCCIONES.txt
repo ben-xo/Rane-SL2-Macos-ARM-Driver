@@ -6,19 +6,19 @@
 
 English: see README-INSTRUCTIONS.txt, in this folder.
 
-Los comandos y el instalador estan en espanol o en ingles, segun el
-idioma del Mac (Ajustes del Sistema -> General -> Idioma y region).
+Los comandos y el instalador están en español o en inglés, según el
+idioma del Mac (Ajustes del Sistema -> General -> Idioma y región).
 
 
 1. COMPATIBILIDAD
 -----------------
 - Procesadores: Cualquier Mac con procesador Apple Silicon de la serie M
-  (M1, M2, M3, M4 y sus variantes Pro, Max, Ultra), asi como Macs Intel.
-  Todos los binarios estan compilados como Universal (arm64 + x86_64).
+  (M1, M2, M3, M4 y sus variantes Pro, Max, Ultra), así como Macs Intel.
+  Todos los binarios están compilados como Universal (arm64 + x86_64).
 - Sistema Operativo: macOS 12 Monterey, macOS 13 Ventura, macOS 14 Sonoma,
   macOS 15 Sequoia y posteriores.
 - Compatibilidad con Serato DJ Pro y DAWs:
-  * Funciona nativamente con Serato DJ Pro 2.5.5 (ultima version de Serato
+  * Funciona nativamente con Serato DJ Pro 2.5.5 (última versión de Serato
     compatible con Rane SL2; versiones posteriores eliminaron el soporte de
     la SL2).
   * Incluye la app "SL 2 Control Panel" (en Aplicaciones; necesita macOS 12
@@ -38,56 +38,56 @@ idioma del Mac (Ajustes del Sistema -> General -> Idioma y region).
 
 2. CONTENIDO DE ESTA CARPETA
 ----------------------------
-- RaneSL2-macOS-Universal.pkg  -> Instalador grafico de macOS con el logo
-                                  y creditos de pepelee (@pepeleedj). Instala
-                                  automaticamente el driver CoreAudio, la
-                                  libreria SL2Api.framework para Serato DJ
+- RaneSL2-macOS-Universal.pkg  -> Instalador gráfico de macOS con el logo
+                                  y créditos de pepelee (@pepeleedj). Instala
+                                  automáticamente el driver CoreAudio, la
+                                  librería SL2Api.framework para Serato DJ
                                   Pro 2.5.5, la app SL 2 Control Panel y las
                                   utilidades sl2panel, sl2dump y sl2flash.
-- Instalar-Rane-SL2.command    -> Instalador automatico en 1 clic (elimina
+- Instalar-Rane-SL2.command    -> Instalador automático en 1 clic (elimina
                                   la cuarentena de Gatekeeper e instala todo).
 - Panel-Control-SL2.command    -> Abre la app SL 2 Control Panel (o, si no
-                                  esta, muestra el estado de la Rane SL2 en
+                                  está, muestra el estado de la Rane SL2 en
                                   Terminal).
 - Desinstalar-Rane-SL2.command -> Elimina el driver y sus componentes si
                                   deseas desinstalarlo.
 - Firmware-SL2.command         -> Actualiza el firmware de la Rane SL2 a la
-                                  version 2.00 (la ultima de Rane), o
+                                  versión 2.00 (la última de Rane), o
                                   recupera una SL2 que ha quedado en modo
                                   bootloader (sin firmware). Descarga el
                                   driver 2.0.1f2 de Rane desde el Internet
                                   Archive. La app SL 2 Control Panel lo
-                                  ofrece con el boton "Update Firmware..."
-                                  cuando el firmware no es el ultimo.
+                                  ofrece con el botón "Update Firmware..."
+                                  cuando el firmware no es el último.
 - Diagnostico-Rane-SL2.command -> Escribe un archivo de texto en tu
                                   Escritorio, para adjuntarlo a un aviso
                                   de error.
-- Pruebas-Rane-SL2.command     -> El kit de pruebas (seccion 6).
+- Pruebas-Rane-SL2.command     -> El kit de pruebas (sección 6).
 - LEEME-INSTRUCCIONES.txt      -> Estas instrucciones.
-- README-INSTRUCTIONS.txt      -> Estas instrucciones, en ingles.
+- README-INSTRUCTIONS.txt      -> Estas instrucciones, en inglés.
 
 
-3. COMO INSTALARLO EN CUALQUIER MAC
+3. CÓMO INSTALARLO EN CUALQUIER MAC
 -----------------------------------
 Tienes dos formas de instalarlo (ambas instalan exactamente lo mismo y NO
 requieren reiniciar el ordenador):
 
-OPCION A (Recomendada y mas rapida):
+OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar-Rane-SL2.command".
    (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
-2. Escribe la contrasena de tu Mac cuando la pida en la ventana y pulsa ENTER.
-3. ¡Listo! El motor de audio se recargara solo y la Rane SL2 funcionara al
+2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
+3. ¡Listo! El motor de audio se recargará solo y la Rane SL2 funcionará al
    instante en Serato DJ Pro 2.5.5, en la app SL 2 Control Panel, y en
    cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
 
-OPCION B (Con el asistente grafico RaneSL2-macOS-Universal.pkg):
+OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
 1. Haz clic derecho sobre "RaneSL2-macOS-Universal.pkg" y selecciona "Abrir"
    para ver el asistente con el logo de PPLEE (@pepeleedj).
-2. Si macOS muestra un aviso de que el paquete no esta firmado por Apple:
+2. Si macOS muestra un aviso de que el paquete no está firmado por Apple:
    - Ve a "Ajustes del Sistema" -> "Privacidad y seguridad".
    - Baja hasta abajo y pulsa en "Abrir igualmente" junto al aviso de
      RaneSL2-macOS-Universal.pkg.
-3. Sigue los pasos del instalador e introduce tu contrasena.
+3. Sigue los pasos del instalador e introduce tu contraseña.
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
@@ -99,55 +99,55 @@ OPCION B (Con el asistente grafico RaneSL2-macOS-Universal.pkg):
 
 4. USO CON SERATO DJ PRO 2.5.5
 ------------------------------
-- Descarga e instala Serato DJ Pro 2.5.5 (ultima version con soporte oficial
+- Descarga e instala Serato DJ Pro 2.5.5 (última versión con soporte oficial
   para Rane SL2).
 - En Macs con procesador M1/M2/M3/M4, si es la primera vez que abres una app
-  Intel como Serato DJ Pro 2.5.5, macOS te instalara Rosetta 2 en un clic si
-  aun no lo tenias instalado.
-- Conecta tu Rane SL2 por USB y abre Serato DJ Pro 2.5.5: detectara la
-  tarjeta al instante y activara los modos ABS / REL / INT y THRU.
+  Intel como Serato DJ Pro 2.5.5, macOS te instalará Rosetta 2 en un clic si
+  aún no lo tenías instalado.
+- Conecta tu Rane SL2 por USB y abre Serato DJ Pro 2.5.5: detectará la
+  tarjeta al instante y activará los modos ABS / REL / INT y THRU.
 
 
-5. COMO FUNCIONA EL DRIVER EN EL DIA A DIA
+5. CÓMO FUNCIONA EL DRIVER EN EL DÍA A DÍA
 ------------------------------------------
-- Conexion en caliente: Puedes enchufar y desenchufar la Rane SL2 por USB en
+- Conexión en caliente: Puedes enchufar y desenchufar la Rane SL2 por USB en
   cualquier momento. La SL2 solo aparece en la lista de dispositivos de audio
-  mientras esta conectada.
+  mientras está conectada.
 - Canales de Audio (4 Entradas / 4 Salidas a 24-bit / 44.1 o 48 kHz):
     * Canales 1 y 2: Left Deck (Plato / CDJ Izquierdo)
     * Canales 3 y 4: Right Deck (Plato / CDJ Derecho)
 - App SL 2 Control Panel (en Aplicaciones):
     * Muestra el estado de la SL2, su firmware, el driver y la latencia;
-      consulta el selector Phono / Line (es un interruptor fisico de la SL2,
+      consulta el selector Phono / Line (es un interruptor físico de la SL2,
       el mismo para los dos platos: la app lo muestra pero no puede
       cambiarlo); activa o desactiva Thru en cada plato y cambia la
       frecuencia de muestreo (44100 Hz / 48000 Hz), con medidores de nivel
       de entrada y salida y el volumen de salida.
     * Sustituye al panel "SL 2" de Ajustes del Sistema de Rane: el
       instalador lo elimina si estaba instalado.
-- Volumen de salida: la SL2 no tiene control de volumen propio, asi que lo
-  aporta el driver (barra de menus, teclas de volumen y Configuracion de
+- Volumen de salida: la SL2 no tiene control de volumen propio, así que lo
+  aporta el driver (barra de menús, teclas de volumen y Configuración de
   Audio MIDI). Afecta a todo lo que suena por la SL2, incluidos los platos
   de Serato: si suenan bajos, revisa el volumen de la SL2.
 
 6. AYUDAR A PROBAR EL DRIVER
 ----------------------------
 El driver se ha probado con una sola SL2. Puedes ayudar ejecutando el kit
-de pruebas con la tuya (nunca antes de una actuacion):
-1. Instala el driver (seccion 3), conecta la SL2 y manten bajos los
+de pruebas con la tuya (nunca antes de una actuación):
+1. Instala el driver (sección 3), conecta la SL2 y mantén bajos los
    niveles de tu mezclador.
 2. Haz doble clic en "Pruebas-Rane-SL2.command". Comprueba el driver por
-   si solo y despues te hace unas preguntas cortas (pulsa ENTER sin
+   sí solo y después te hace unas preguntas cortas (pulsa ENTER sin
    escribir nada para saltar una). Tarda unos 10 minutos.
 3. Al final aparece en tu Escritorio un zip con los resultados, y se abre
    una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
-   el formulario "SL 2 test results", adjunta el zip y envialo:
+   el formulario "SL 2 test results", adjunta el zip y envíalo:
    https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
 Para un problema, "Diagnostico-Rane-SL2.command" escribe un archivo de
-texto en tu Escritorio: adjuntalo a un issue "Bug report". Ninguno de los
-dos guarda nombres, numeros de serie ni archivos personales.
+texto en tu Escritorio: adjúntalo a un issue "Bug report". Ninguno de los
+dos guarda nombres, números de serie ni archivos personales.
 
 ========================================================================
-  Creditos: Idea original y proyecto por pepelee (PPLEE)
+  Créditos: Idea original y proyecto por pepelee (PPLEE)
   Instagram: https://www.instagram.com/pepeleedj/ (@pepeleedj)
 ========================================================================
