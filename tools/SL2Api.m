@@ -562,11 +562,31 @@ EXPORT int RH_set_usb_port_status_callback(void *h, void *cb) {
     return RET(RH_OK);
 }
 
-/* Firmware update and re-enumeration are deliberately not implemented: the firmware tools
-   (tools/firmware/) do that with safeguards, and a client must never trigger it by accident. */
-EXPORT int RH_set_update_firmware(void *h, const void *d, int len, void *cb) { return RET(handle_ok(h) ? RH_OK : RH_ERR_BAD_ARG); }
-EXPORT int RH_set_update_firmware_from_embedded(void *h, void *cb)            { return RET(handle_ok(h) ? RH_OK : RH_ERR_BAD_ARG); }
-EXPORT int RH_set_alt_product_id(void *h, int pid)                            { return RET(handle_ok(h) ? RH_OK : RH_ERR_BAD_ARG); }
+/* Firmware updates and re-enumeration are deliberately not done here: tools/firmware/sl2flash updates
+   the firmware with safeguards, and a client must never trigger either by accident. Each says so in
+   its return, so a caller doesn't take its firmware as updated:
+   - RH_set_update_firmware and SL2_set_update_firmware*, which update the box in Rane's, never send
+     anything and return 12 (not connected: the update can't be reached from here);
+   - RH_set_update_firmware_from_embedded does nothing in Rane's either: 0 with a box attached, 12
+     without, the same here;
+   - RH_ and SL2_set_alt_product_id, where Rane's sends 0x1a (the box disconnects and comes back as product
+     ID 0x0014, which neither Rane's driver nor this one opens, until it is power-cycled), never send it
+     and return 4 (not done). Rane's ignore the product ID argument. */
+EXPORT int RH_set_update_firmware(void *h, const void *d, int len, void *cb) {
+    if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
+    TRACE(": not available here: use sl2flash");
+    return RET(RH_ERR_NOT_CONNECTED);
+}
+EXPORT int RH_set_update_firmware_from_embedded(void *h, void *cb) {
+    if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
+    return RET(is_usb_present() ? RH_OK : RH_ERR_NOT_CONNECTED);
+}
+EXPORT int RH_set_alt_product_id(void *h, int pid) {
+    if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
+    if (!is_usb_present()) return RET(RH_ERR_NOT_CONNECTED);
+    TRACE(": 0x1a is not sent");
+    return RET(RH_ERR_NO_REPLY);
+}
 
 /* Rane's asks the box (0x13), which the SL 2 rejects: never a boot device by that test. */
 EXPORT int RH_is_boot_device(void *h, int *b) {
@@ -618,7 +638,7 @@ EXPORT int SL2_send_bridge_packet(void *h, const RH_bridgepacket_data_t *d) { re
 EXPORT int SL2_set_bridgepacket_callback(void *h, void *cb)          { return RH_set_bridgepacket_callback(h, cb); }
 EXPORT int SL2_set_usb_port_status_callback(void *h, void *cb)       { return RH_set_usb_port_status_callback(h, cb); }
 EXPORT int SL2_set_update_firmware(void *h, const void *d, int len, void *cb) { return RH_set_update_firmware(h, d, len, cb); }
-EXPORT int SL2_set_update_firmware_from_embedded(void *h, void *cb)  { return RH_set_update_firmware_from_embedded(h, cb); }
+EXPORT int SL2_set_update_firmware_from_embedded(void *h, void *cb)  { return RH_set_update_firmware(h, NULL, 0, cb); }   /* updates the box in Rane's */
 EXPORT int SL2_set_alt_product_id(void *h, int pid)                  { return RH_set_alt_product_id(h, pid); }
 EXPORT int SL2_is_boot_device(void *h, int *b)                       { return RH_is_boot_device(h, b); }
 EXPORT int SL2_flush_hidi_queue(void *h)                             { return RH_flush_hidi_queue(h); }
