@@ -176,7 +176,7 @@ case $rc in
         msg "Control Panel can stay open; change nothing in it until this has finished." \
             "Control Panel puede seguir abierto; no cambies nada en el hasta que esto termine."
         read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "Escribir ahora el firmware en el SL 2? [s/N] ")" answer
-        if [[ "$answer" =~ ^[YySs] ]]; then "$FLASH" --yes; else msg "Nothing written." "No se ha escrito nada."; fi ;;
+        if [[ "$answer" =~ ^[YySs] ]]; then "$FLASH" --update --yes; else msg "Nothing written." "No se ha escrito nada."; fi ;;
     *)  msg "sl2flash could not check the box (see above); connect it and run this again." \
             "sl2flash no ha podido comprobar el equipo (ver arriba); conectalo y vuelve a ejecutar esto."; exit 1 ;;
 esac

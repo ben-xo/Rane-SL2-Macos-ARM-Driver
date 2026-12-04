@@ -49,8 +49,8 @@ installs, or `./sl2flash` if built.
 ```
 make flash dump
 ./sl2flash --check                  # check the images and the box; change nothing
-./sl2flash --backup-only            # save the EEPROM to sl2-eeprom-backup-<date>.bin; change nothing
-./sl2flash                          # write the firmware if the EEPROM doesn't already hold it (asks first)
+./sl2flash --backup-only            # save the EEPROM to sl2-eeprom-backup-<date>.bin; never writes it
+./sl2flash --update                 # write the firmware if the EEPROM doesn't already hold it (asks first)
 ./sl2dump --verify eeprom-image-24lc512.bin   # independent check of a running box's EEPROM
 ```
 
@@ -66,6 +66,13 @@ changes anything unless given `--yes`. Stop any
 audio on the SL 2 and quit sl2panel and Serato first: they talk to the box through the same
 driver channel.
 
+It does only what it's told to by name, one action per run: `--update` writes the firmware; `--check`
+says what `--update` would do and changes nothing; `--backup-only` saves the EEPROM to a file and never
+writes it. (On a box in its bootloader, `--backup-only` first loads Rane's bootstrap into the box's RAM
+to read the EEPROM, asking first: that changes the box's state until it is power-cycled, but not its
+EEPROM. So `--yes` and `--force` go with `--update` or `--backup-only`, never `--check`.) With no action,
+`sl2flash` prints its usage and does nothing.
+
 The box's LEDs show what it is doing: all off = bootloader mode (no firmware running); main
 LED blinking = the firmware is loading the FPGA, which takes a few seconds after power-up or
 after a flash; both on = running.
@@ -79,6 +86,8 @@ after a flash; both on = running.
   bootstrap and final images (for `sl2flash`).
 - `pi/pi-eeprom-24lc512.py` — safety-gated read / write / verify of the EEPROM from a Pi.
 - `sl2flash.m` — the over-USB flasher.
+- `test-sl2flash-args.sh` — sl2flash's argument rules, on a build that stops after parsing them
+  (`make flashargstest`).
 - `sl2-firmware-install.sh` — install firmware images next to the HAL driver for `sl2flash`.
 - `RECOVERY.md`, `UPLOAD-PROTOCOL.md`, `BOOTSTRAP-ANALYSIS.md` — the guides and protocol spec.
 

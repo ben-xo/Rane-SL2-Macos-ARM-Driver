@@ -30,8 +30,10 @@ diagnostics and debug commands.
   mode at its next power-up.
 - **A wrong flash can brick the box beyond USB recovery.** The only proven recovery is reflashing the
   EEPROM directly with a SOIC-8 clip (`tools/firmware/RECOVERY.md`). Shorting the EEPROM's SDA line at
-  power-on does not work; don't suggest it. `sl2flash` verifies the whole image before it sends `0x16`;
-  keep that guarantee in any change to it.
+  power-on does not work; don't suggest it. `sl2flash` writes only when told to by name (`--update`;
+  with no action it prints its usage and does nothing) and verifies the whole image before it sends
+  `0x16`; keep those guarantees in any change to it. Never run it, even to see its version, with a box
+  attached unless that run is part of the plan.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
   Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL2Api` binaries. They
@@ -139,6 +141,8 @@ the design:
 ## Testing
 
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
+- Flasher changes: `make flashargstest` checks `sl2flash`'s argument rules on a build that stops after
+  parsing them, so it reads no image and touches no device, and is safe with a box attached.
 - Install with `tools/install-sl2.sh` (needs `sudo`).
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
   held in memory, and with it the last seconds before the panic. For example, in one terminal:
