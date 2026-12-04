@@ -27,25 +27,29 @@ DRIVER=SL2Device                             # the driver's binary: it logs "<DR
 BUNDLE=SL2Device.driver                      # its bundle, in /Library/Audio/Plug-Ins/HAL
 PKG_ID=com.pepelee.ranesl2.driver            # the package's receipt
 PKG_FILE=RaneSL2-macOS-Universal.pkg         # what make package builds into build/
-USB_ID="7365 19"                             # the box's USB vendor and product, decimal (1CC5:0013)
+USB_ID="7365 19"                             # the box's USB vendor and product pairs, decimal (1CC5:0013); any one
 USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
+USB_BOOT_BCD=""                              # a bcdDevice meaning no firmware (an updater's), if not 0; none here
 TOOLS="panel apitest latency"                # make targets built first, before the pre-checks
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="44100 48000"                          # the box's rates
 LOOPBACK="a cable from Left Deck Out L to Left Deck In L, and the CD/PHONO switch on CD"
-RTLAT_ARGS="1 1 20 64"                       # rtlat's out channel, in channel, clicks and IO buffer
+RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
 EXTRA_CHECKS=("tools/latency/stopstress.sh" "tools/latency/ratechange-thru.sh")   # commands, after the debug hwtest
 UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
-SERATO="Serato DJ Pro"                       # the client's process name, for --serato
+SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
+RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target /"
+                                             # printed (never run) if anything fails: puts the released driver back
 # ============================================================================================================
 
 PACKAGE=""; SERATO_STEP=0; PHYSICAL=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --package) PACKAGE=${2:?--package needs a .pkg}; shift ;;
-        --serato) SERATO_STEP=1 ;;
+        --serato) [ -n "$SERATO" ] || { echo "not run: this device has no Serato step (SERATO is empty)"; exit 2; }
+                  SERATO_STEP=1 ;;
         --no-physical) PHYSICAL=0 ;;
         *) echo "usage: tools/validate.sh [--package <pkg>] [--serato] [--no-physical]"; exit 2 ;;
     esac
@@ -60,12 +64,14 @@ VERSION=$(tr -d '[:space:]' < VERSION)
 # ---------------------------------------------------------------------------------------------------- helpers
 
 # The box on USB with its firmware running, from the USB registry, without the driver: by bcdDevice > 0, or
-# (USB_FIRMWARE=name) by a USB Product Name, which only the firmware's descriptors carry.
+# (USB_FIRMWARE=name) by a USB Product Name, which only the firmware's descriptors carry; never with
+# bcdDevice USB_BOOT_BCD (an updater). Any of USB_ID's vendor and product pairs.
 on_usb() {
-    set -- $USB_ID
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v vid="$1" -v pid="$2" -v fw="$USB_FIRMWARE" '/\+-o /{ v = 0; p = 0; b = -1; n = 0 }
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v fw="$USB_FIRMWARE" -v boot="$USB_BOOT_BCD" '
+        BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
+        /\+-o /{ v = 0; p = 0; b = -1; n = 0 }
         /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } /"USB Product Name" = /{ n = 1 }
-        v == vid && p == pid && (fw == "name" ? n : b > 0) { f = 1 } END { exit !f }'
+        ((v " " p) in want) && (fw == "name" ? n : b > 0) && (boot == "" || b != boot + 0) { f = 1 } END { exit !f }'
 }
 connected() { "$PANEL" status 2>/dev/null | grep -q 'USB Connected : YES'; }
 panel_field() { "$PANEL" status 2>/dev/null | sed -nE "s/^  $1 *: *//p" | head -1; }
@@ -78,9 +84,10 @@ now() { date '+%Y-%m-%d %H:%M:%S'; }
 # One instruction for the person at the box, in the shared prompt format (TEST-DESIGN.md, goals 5 and 6).
 act() { printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "$3" "$1"; }
 
-RESULTS=()    # "PASS|FAIL|SKIP|<step>|<detail>", in order
+RESULTS=()    # "<PASS|FAIL|SKIP> US <step> US <detail>", in order: US (\x1f) can't be in a command, as | can
+US=$'\x1f'
 result() {
-    RESULTS+=("$1|$2|${3:-}")
+    RESULTS+=("$1$US$2$US${3:-}")
     printf '%-7s %s%s\n' "$1" "$2" "${3:+  ($3)}"
 }
 # <step> <command...>: run a step, its output shown and kept in the run folder; exit 0 PASS, 2 NOT RUN (SKIP),
@@ -108,7 +115,7 @@ hwtest_step() {
     step "hwtest, $label" tools/hwtest.sh "$@"
     local rc=$?
     local counts; counts=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "$LAST_OUT" | tail -1)
-    [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || { [ $rc = 2 ] && echo SKIP || echo FAIL; } )|hwtest, $label|$counts"
+    [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || { [ $rc = 2 ] && echo SKIP || echo FAIL; } )${US}hwtest, $label$US$counts"
     # Each test's result, before hwtest's own summary, for the summary's "not tested" (tests skipped in every run).
     awk -v run="$label" '/^== summary/{ exit } /^(PASS|FAIL|SKIP)  /{ s = $1; t = substr($0, 7); d = ""
         i = index(t, "  ("); if (i) { d = substr(t, i + 3); sub(/\)$/, "", d); t = substr(t, 1, i - 1) }
@@ -168,7 +175,7 @@ check_package_install() {
 }
 # The round trip at one IO buffer: every click found, the mean shown beside the reference.
 check_rtlat() {
-    local out; out=$("$B/rtlat" "$BOX" $RTLAT_ARGS 2>&1); echo "$out" | tail -3
+    local out; out=$("$B/rtlat" "$BOX" "${RTLAT_ARGS[@]}" 2>&1); echo "$out" | tail -3
     echo "$out" | grep -oE '\([0-9]+/[0-9]+ clicks\)' | tail -1 | awk -F'[(/ ]' '{ exit !($2 > 0 && $2 == $3) }' ||
         { echo "not every click found"; return 1; }
     echo "$(echo "$out" | grep -oE 'DVS round trip est\. [0-9.]+ ms' | tail -1) (reference $RTLAT_REF)"
@@ -235,13 +242,14 @@ ORIG_RATE=""
 cleanup() {
     [ -n "$ORIG_RATE" ] && "$B/setrate" "$BOX" "$ORIG_RATE" >/dev/null 2>&1
     capture_stop
-    kill "$SUDO_PID" 2>/dev/null; sudo -k
+    kill "$SUDO_PID" 2>/dev/null; wait "$SUDO_PID" 2>/dev/null; sudo -k
 }
 trap cleanup EXIT
 capture_start
 
 # The tools the steps use, then the pre-checks, if the device has any: each must pass, or nothing else runs.
-step "tools built" make $TOOLS || STOPPED=1
+build_tools() { make $TOOLS && echo "make $TOOLS: built"; }
+step "tools built" build_tools || STOPPED=1
 for c in "${PRE_CHECKS[@]+"${PRE_CHECKS[@]}"}"; do
     [ -n "${STOPPED:-}" ] && break
     step "pre-check: $c" bash -c "$c" || { echo "stopping: a pre-check didn't pass"; STOPPED=1; break; }
@@ -257,7 +265,9 @@ if [ -z "${STOPPED:-}" ]; then
         for c in "${EXTRA_CHECKS[@]+"${EXTRA_CHECKS[@]}"}"; do step "$c" bash -c "$c"; done
         # The other rate: the same hwtest pass there, then the rate put back.
         other=$(for r in $RATES; do [ "$r" != "$ORIG_RATE" ] && echo "$r"; done | head -1)
-        if [ -n "$other" ] && "$B/setrate" "$BOX" "$other" >/dev/null 2>&1; then
+        if [ "$(echo $RATES | wc -w | tr -d ' ')" = 1 ]; then
+            echo "(the box has one rate, $RATES Hz: no other-rate pass)"
+        elif [ -n "$other" ] && "$B/setrate" "$BOX" "$other" >/dev/null 2>&1; then
             hwtest_step "debug build, $other Hz" --loopback --no-physical
             "$B/setrate" "$BOX" "$ORIG_RATE" >/dev/null 2>&1
         else
@@ -275,7 +285,7 @@ if [ -z "${STOPPED:-}" ]; then
         since=$(now)
         if step "package installed" sudo installer -pkg "$PKG" -target / && wait_box; then
             step "package install checked" check_package_install "$since"
-            step "round trip ($RTLAT_ARGS)" check_rtlat
+            step "round trip (${RTLAT_ARGS[*]})" check_rtlat
             if [ $PHYSICAL = 1 ]; then
                 export HWTEST_UNPLUGGED_HOOK="$UNPLUGGED_HOOK"
                 hwtest_step "release package" --loopback
@@ -305,7 +315,7 @@ echo
 echo "== validate summary"
 pass=0; fail=0; skip=0
 for r in "${RESULTS[@]}"; do
-    IFS='|' read -r s name detail <<< "$r"
+    IFS=$US read -r s name detail <<< "$r"
     printf '%-4s  %s%s\n' "$s" "$name" "${detail:+: $detail}"
     case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skip=$((skip + 1)) ;; esac
 done
@@ -314,18 +324,22 @@ echo "$pass passed, $fail failed, $skip not run (steps; hwtest's own counts are 
 H="$RUN/hwtest-results.txt"
 if [ $fail -gt 0 ] || grep -q '^FAIL|' "$H" 2>/dev/null; then
     echo "Failed:"
-    for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done
+    for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done
     [ -f "$H" ] && awk -F'|' '$1 == "FAIL" { print "  hwtest (" $4 "), " $2 ": " $3 }' "$H"
 fi
 # Not tested: steps that didn't run, and hwtest's tests that were skipped in every run that had them.
-nt=$( { for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done
+nt=$( { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done
         [ -f "$H" ] && awk -F'|' '{ seen[$2] = 1; if ($1 != "SKIP") ran[$2] = 1
                 else if (!index(why[$2], $3)) why[$2] = why[$2] (why[$2] == "" ? "" : "; ") $3 }
             END { for (t in seen) if (!ran[t]) print "  " t ": " why[t] }' "$H" | sort; } )
-if [ $SERATO_STEP = 0 ]; then nt="$nt
+if [ -z "$SERATO" ]; then nt="$nt
+  Serato: no Serato step for this device"
+elif [ $SERATO_STEP = 0 ]; then nt="$nt
   $SERATO: no --serato"; fi
 [ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$'; }
 cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $BOX (no hwtest ran)"
 echo "Driver log: $RUN/driver.log"
 echo "Run folder: $RUN"
-if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then echo "PASS"; exit 0; else echo "FAIL"; exit 1; fi
+if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then echo "PASS"; exit 0; fi
+[ -n "$RESTORE" ] && echo "To put the released driver back: $RESTORE"
+echo "FAIL"; exit 1
