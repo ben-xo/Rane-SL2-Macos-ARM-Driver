@@ -3,19 +3,31 @@
 # zip (default: Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
 # Nothing is installed or run: the package is only expanded, and the zip unpacked, into a temporary folder.
 # The checks are numbered as in the list the SL 2, SL 3, SL 4 and Sixty-series drivers share
-# (docs/LOCALISATION.md, section 6); the package's contents, versions and architectures (checks 1-6 of
-# that list) are docs/RELEASING.md step 3's, except check 3, here since a release shipped tools with an
-# unsigned x86_64 slice.
+# (docs/LOCALISATION.md, section 6); the package's contents and versions (checks 1, 2, 4 and 5 of that list)
+# are docs/RELEASING.md step 3's. Check 3 is here since a release shipped tools with an unsigned x86_64 slice,
+# and 6 and 11 since the download carries the community test kit.
 #   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
 #      valid signature; the driver is a release build (no debug log lines); the driver, SL2Api and the control
 #      panel app each have a valid bundle signature.
+#   6. The tools: sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the Installer folder's
+#      commands, both instruction files and the package, tools/firmware's extractor, README and install
+#      script, and the test kit (tools/kit), with its version stamped in and no firmware tool or command in
+#      it; and neither the package nor the zip holds a firmware image (a .bin file, or any file starting
+#      with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
 #   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks the first of the
-#      user's languages that is Spanish or English, as Installer does, and en if neither is listed; every .command in the zip holds it verbatim and prints every
-#      message through msg, in English and Spanish.
+#      user's languages that is Spanish or English, as Installer does, and en if neither is listed; every
+#      .command in the zip holds it verbatim and prints every message through msg, in English and Spanish,
+#      and so do the test kit's scripts (each msg in both languages).
 #   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
 #      other and every command.
+#  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
+#      tree's scripts are checked): its act() helper, run alone, prints the instruction first, `>>> <text>`,
+#      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
+#      `>>>` line; there's no gate or step list; every act call has a stable id; and every wait for a person
+#      is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). The test kit's
+#      act() (tools/kit/sl2kit.sh), the same in English and Spanish, and its waits 300 s by default.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -71,6 +83,37 @@ check_binaries() {
     if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a release build"; fi
 }
 check_binaries
+
+# 6. The tools, the zip, and no firmware image anywhere.
+check_tools_zip() {
+    local mark=$FAILS t f
+    for t in sl2panel sl2dump sl2flash; do
+        [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
+    done
+    if [ -d "$WORK/zip" ]; then
+        for f in Installer/Instalar-Rane-SL2.command Installer/Desinstalar-Rane-SL2.command Installer/Panel-Control-SL2.command \
+                 Installer/Firmware-SL2.command Installer/Diagnostico-Rane-SL2.command Installer/Pruebas-Rane-SL2.command \
+                 Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt Installer/RaneSL2-macOS-Universal.pkg \
+                 tools/firmware/extract-sl2-firmware.py tools/firmware/README.md tools/firmware/sl2-firmware-install.sh \
+                 tools/kit/sl2diag.sh tools/kit/sl2kit.sh; do
+            [ -f "$WORK/zip/$f" ] || fail "the zip has no $f"
+        done
+        # The test kit: its version stamped in, and nothing in it that writes firmware (the flasher, the dump
+        # tool, or the EEPROM and identity commands 0x02, 0x03, 0x16, 0x17, 0x1a, 0x1b).
+        for f in "$WORK/zip/tools/kit"/*; do
+            [ -f "$f" ] || continue
+            grep -q '@VERSION@' "$f" && fail "the zip's ${f#"$WORK/zip/"} still says @VERSION@"
+            grep -nE 'sl2flash|sl2dump|0x(0[23]|1[67abAB])([^0-9a-fA-F]|$)' "$f" | grep -vE '^[0-9]+: *#' | grep -q . &&
+                fail "the zip's ${f#"$WORK/zip/"} calls a firmware tool or names a firmware command"
+        done
+    fi
+    while IFS= read -r -d '' f; do
+        case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
+        [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
+    done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
+    if [ "$FAILS" = "$mark" ]; then pass "sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, both instructions, the package, tools/firmware and the test kit (no firmware tool in it); no firmware image"; fi
+}
+check_tools_zip
 
 # 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
 # the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
@@ -139,7 +182,19 @@ EOF
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
     [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
-    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands hold it and print every message in both"; fi
+    # The test kit's scripts, in the zip: the snippet verbatim, and every msg in both languages.
+    for f in "$WORK/zip/tools/kit/sl2diag.sh" "$WORK/zip/tools/kit/sl2kit.sh"; do
+        [ -f "$f" ] || continue
+        n=$((n + 1))
+        name=${f#"$WORK"/}
+        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
+            | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
+        calls=$({ grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands and test kit scripts hold it and give every message in both"; fi
 }
 check_ui_lang
 
@@ -161,6 +216,53 @@ check_instructions() {
     if [ "$FAILS" = "$mark" ]; then pass "the zip holds the instructions in Spanish and English, each naming the other and every command"; fi
 }
 check_instructions
+
+# 11. hwtest's prompts: the shared format (docs/TEST-DESIGN.md, goals 2, 5 to 7), from its one helper, and no wait
+# for a person shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
+check_hwtest_prompts() {
+    local mark=$FAILS H="$ROOT/tools/hwtest.sh" out body n w calls old
+    out=$(WAIT_S=300; eval "$(sed -n '/^act() {/,/^}/p' "$H")"; act phys.check "Do a step." 900; act phys.check.default "Do another step.")
+    n=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
+    [ "$n" = 4 ] || fail "hwtest's act() printed $n lines for two prompts, not 4"
+    # The instruction first: ">>> <text>", nothing in brackets before it.
+    printf '%s\n' "$out" | sed -n '1p;3p' | grep -vqE '^>>> [^[ ].*[^ ]$' && fail "hwtest's act() prints a prompt that doesn't lead with the instruction: $(printf '%s' "$out" | head -1)"
+    # Then the wait and the step id, as given (the default wait is HWTEST_WAIT's).
+    [ "$(printf '%s\n' "$out" | sed -n 2p)" = "    (waits up to 900 s for the change; phys.check)" ] &&
+    [ "$(printf '%s\n' "$out" | sed -n 4p)" = "    (waits up to 300 s for the change; phys.check.default)" ] ||
+        fail "hwtest's act() doesn't print '    (waits up to <n> s for the change; <id>)' after its instruction: $(printf '%s\n' "$out" | sed -n 2p)"
+    # Both lines from one printf, so they go out whole and at once (goal 6).
+    body=$(sed -n '/^act() {/,/^}/p' "$H")
+    [ "$(printf '%s\n' "$body" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 1 ] || fail "hwtest's act() prints its two lines with more than one printf"
+    grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> %s" | head -1)"
+    # No up-front list and no Enter gate (goal 2): the first step's own wait is the gate.
+    old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
+    [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
+    # The prompt ids at every call of act.
+    calls=$(grep -oE '^ *act [^ ]+' "$H" | awk '{ print $2 }' || true)
+    [ -n "$calls" ] || fail "hwtest calls act() nowhere"
+    printf '%s\n' "$calls" | grep -vqE '^[a-z0-9._-]+$' && fail "hwtest has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | grep -vE '^[a-z0-9._-]+$' | head -1)"
+    for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
+        [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
+    done
+    # The test kit's prompts (tools/kit/sl2kit.sh), in each language: the same two lines from its act(), each
+    # language's from one printf; no '>>>' line printed elsewhere; and 300 s for a person unless a test says less.
+    local K="$ROOT/tools/kit/sl2kit.sh" lang want
+    for lang in en es; do
+        out=$(UI_LANG=$lang; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
+              act kit.check 300 change "Do a step." "Haz un paso."; act kit.ask 300 answer "Answer." "Responde.")
+        if [ $lang = en ]; then
+            want=$'>>> Do a step.\n    (waits up to 300 s for the change; kit.check)\n>>> Answer.\n    (waits up to 300 s for your answer; kit.ask)'
+        else
+            want=$'>>> Haz un paso.\n    (espera hasta 300 s el cambio; kit.check)\n>>> Responde.\n    (espera hasta 300 s tu respuesta; kit.ask)'
+        fi
+        [ "$out" = "$want" ] || fail "the kit's act() in $lang doesn't print the instruction, then its wait and id: $(printf '%s\n' "$out" | head -2 | tr '\n' '|')"
+    done
+    [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
+    grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "the kit prints a '>>>' line outside act()"
+    grep -q 'WAIT_S=${SL2KIT_WAIT_S:-300}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more"; fi
+}
+check_hwtest_prompts
 
 # 12. The CHANGELOG: one line per entry and per sub-bullet, never hard-wrapped.
 check_changelog() {
