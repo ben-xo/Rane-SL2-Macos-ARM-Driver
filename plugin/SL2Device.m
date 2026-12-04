@@ -378,7 +378,11 @@ static IOUSBHostPipe      *g_ppipe, *g_cpipe, *g_hpipe_in, *g_hpipe_out;
    so no list crosses a memory page (256 divides every page size). macOS's XHCI driver can panic the
    Mac writing a completion into the part of a list that is on the next page
    (AppleUSBXHCIIsochronousRequest::update, macOS 27.0.1): see the bug catalogue, entry 82.
-   tools/check-txlists.sh checks the built binary. */
+   tools/check-txlists.sh checks the built binary.
+   Apple recommends allocating isochronous transaction lists with dataWithCapacity:options: and
+   IOUSBHostObjectDataOptionsKernelUserShared (IOUSBHostDefinitions.h), which exists from macOS 26.4. The
+   aligned static lists, checked by the build, already keep every list within a page on every macOS
+   the driver supports (12 and later), so the driver doesn't depend on it (issue #41). */
 #define TX_LIST_BYTES 256
 typedef struct {
     IOUSBHostIsochronousTransaction t[TX_LIST_BYTES / sizeof(IOUSBHostIsochronousTransaction)];
@@ -390,7 +394,7 @@ _Static_assert(PLAY_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochrono
 
 /* Isoch transfer pools */
 typedef struct {
-    NSMutableData *buf;
+    NSMutableData *buf;                    /* from the capture interface's ioDataWithCapacity:, per stream (cap_alloc) */
     IOUSBHostIsochronousTransaction *tx;   /* g_cap_tx[i].t */
 } IsoXfer;
 static IsoXfer g_cap_xf[CAP_NXF];
@@ -398,8 +402,10 @@ static TxList g_cap_tx[CAP_NXF];           /* the capture transfers' transaction
 static uint64_t g_cap_xf_frame[CAP_NXF];   /* USB frame each capture transfer was scheduled for */
 static uint64_t g_cap_frame = 0;
 
-/* HID state */
-static NSMutableData *g_hbuf_in;
+/* HID state. The interrupt pipes' buffers come from the HID interface's ioDataWithCapacity:, for as
+   long as the box is open (usb_ensure_hid to usb_close_all). */
+static NSMutableData *g_hbuf_in;     /* the one read kept queued (hid_read) */
+static NSMutableData *g_hbuf_out;    /* each command's report (hid_cmd, under g_hout_mtx) */
 static _Atomic uint32_t g_seq = 1;   /* the tag of the next HID command (hid_cmd) */
 static dispatch_semaphore_t g_hid_sem;
 /* The command hid_cmd is waiting for a reply to (g_hid_mtx serialises commands; hid_read on g_q
@@ -576,12 +582,16 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     atomic_store(&g_waiting, wait);
     pthread_mutex_unlock(&g_reply_mtx);
 
-    /* Send it. */
-    NSMutableData *d = [NSMutableData dataWithBytes:buf length:HID_REPORT_LEN];
+    /* Send it, through the OUT buffer (g_hout_mtx: one write at a time, and not while the pipe and its
+       buffer are released). */
     NSUInteger sent = 0;
     NSError *e = nil;
+    BOOL ok = NO;
     pthread_mutex_lock(&g_hout_mtx);
-    BOOL ok = [g_hpipe_out sendIORequestWithData:d bytesTransferred:&sent completionTimeout:0 error:&e];
+    if (g_hpipe_out && g_hbuf_out) {
+        memcpy(g_hbuf_out.mutableBytes, buf, HID_REPORT_LEN);
+        ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+    }
     pthread_mutex_unlock(&g_hout_mtx);
     if (!ok) {
         pthread_mutex_lock(&g_reply_mtx);
@@ -1288,7 +1298,7 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 #define CAP_MARK       0xFF
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
 #define CAP_MAP_N      128         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
-static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread */
+static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
 /* The completions' progress (g_q writes, the IO thread reads; seqlock): the next USB frame to
@@ -1399,10 +1409,13 @@ static void cap_read_early(void) {
 #if SL2_DEBUG
     if (atomic_load_explicit(&dbg_no_early, memory_order_relaxed)) return;   /* test hook 0xF5 */
 #endif
-    if (atomic_exchange_explicit(&g_er_busy, true, memory_order_acquire)) return;   /* another IO thread is */
+    /* Busy, then check the stream is running, both seq_cst: usb_stop_streaming clears g_io_running
+       before cap_release waits for g_er_busy, so either cap_release waits for this read, or this read
+       sees the stream stopped and touches no capture buffer. */
+    if (atomic_exchange_explicit(&g_er_busy, true, memory_order_seq_cst)) return;   /* another IO thread is */
     uint32_t gen = atomic_load_explicit(&g_stream_gen, memory_order_acquire);
     uint64_t pfc, ppos;
-    if (!atomic_load_explicit(&g_io_running, memory_order_acquire) || !pfc_get(&pfc, &ppos)) goto out;
+    if (!atomic_load_explicit(&g_io_running, memory_order_seq_cst) || !pfc_get(&pfc, &ppos)) goto out;
 
     /* Carry on from where we got to, if that agrees with the completions; otherwise start again
        from them (a new stream, the completions overtook us, or they placed frames differently). */
@@ -1889,7 +1902,13 @@ static bool usb_ensure_hid(void) {
        and drops it, and never replies. */
     [g_hpipe_out clearStallWithError:nil];
     [g_hpipe_in clearStallWithError:nil];
-    g_hbuf_in   = [NSMutableData dataWithLength:64];
+    /* Their buffers, then the read kept queued. */
+    g_hbuf_in  = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
+    NSMutableData *out = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
+    if (!g_hbuf_in || !out) { LOG("HID: buffer allocation failed: %{public}@", e); return false; }
+    pthread_mutex_lock(&g_hout_mtx);
+    g_hbuf_out = out;
+    pthread_mutex_unlock(&g_hout_mtx);
     hid_read();
     refresh_hw_status();
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sl2_service; refresh_hw_status has
@@ -1911,6 +1930,34 @@ static void dp_release(void) {
     for (int i = 0; i < DP_SLOTS; i++) { g_dp_data[i] = nil; g_dp_ptr[i] = NULL; }
     for (int i = 0; i < DP_SCHED_N; i++) atomic_store(&g_dp_sched[i].frame, 0);
     atomic_store(&g_dp_newest, 0);
+}
+
+/* Allocate the capture transfers' buffers from the capture interface (ioDataWithCapacity:: kernel
+   memory the controller writes without bouncing; AGENTS.md, "Platform lessons"). Like the deep
+   schedule's, they hold the interface open, so cap_release frees them before the interface goes. */
+static bool cap_alloc(void) {
+    NSError *e = nil;
+    for (int i = 0; i < CAP_NXF; i++) {
+        g_cap_xf[i].buf = [g_cap ioDataWithCapacity:CAP_PKTS * PKT_MAX error:&e];
+        if (!g_cap_xf[i].buf) { LOG("Capture: buffer allocation failed: %{public}@", e); return false; }
+        g_cap_xf[i].tx = g_cap_tx[i].t;
+        g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
+        atomic_store(&g_cap_tag[i], 0);
+    }
+    return true;
+}
+
+/* Release the capture buffers, once the early reader (IO thread) can no longer be in them. The stream
+   is already stopped (usb_stop_streaming's seq_cst exchange of g_io_running; it is never set while
+   usb_open_all is still setting up), so a read that starts now touches no buffer (cap_read_early);
+   wait for one already under way. Call on g_q, after the pipes are aborted. */
+static void cap_release(void) {
+    while (atomic_load_explicit(&g_er_busy, memory_order_seq_cst)) usleep(50);
+    for (int i = 0; i < CAP_NXF; i++) {
+        atomic_store(&g_cap_tag[i], 0);
+        g_cap_bytes[i] = NULL;
+        g_cap_xf[i].buf = nil;
+    }
 }
 
 /* Undo whatever usb_open_all set up for the audio interfaces: abort the pipes, wait for g_q, abort
@@ -1942,6 +1989,7 @@ static void usb_release_audio(void) {
                 atomic_load(&dbg_xf_queued));
         dp_stop();
         dp_release();
+        cap_release();
         g_cpipe = nil; g_ppipe = nil;
     });
     /* Put the interfaces back to alternate setting 0 and let them go for the next stream. */
@@ -1989,17 +2037,11 @@ static bool usb_open_all(void) {
         return false;
     }
 
-    /* Buffers: the playback schedule's (from the playback interface) and capture's. */
+    /* Buffers: the playback schedule's and capture's, each from its own interface. */
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
-    if (!dp_alloc()) {
+    if (!dp_alloc() || !cap_alloc()) {
         usb_release_audio();
         return false;
-    }
-    for (int i = 0; i < CAP_NXF; i++) {
-        if (!g_cap_xf[i].buf) g_cap_xf[i].buf = [NSMutableData dataWithLength:CAP_PKTS * PKT_MAX];
-        g_cap_xf[i].tx = g_cap_tx[i].t;
-        g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
-        atomic_store(&g_cap_tag[i], 0);
     }
 
     /* Decks to USB audio, or as they were if this is the stream restarting after a replug. */
@@ -2088,10 +2130,12 @@ static void usb_close_all(void) {
     /* Abort the HID pipes, so the pending read completes and is not queued again. */
     if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
     if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
-    /* Release them on g_q, and not while hid_cmd is sending on the OUT pipe. */
+    /* Release them and their buffers on g_q (where the read's completion runs), and not while hid_cmd
+       is sending on the OUT pipe. */
     if (g_q) dispatch_sync(g_q, ^{
         pthread_mutex_lock(&g_hout_mtx);
         g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
         pthread_mutex_unlock(&g_hout_mtx);
     });
     /* Then the HID interface and the device itself; the next box is opened from scratch. */

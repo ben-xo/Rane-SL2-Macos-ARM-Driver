@@ -300,16 +300,30 @@ static bool stage1(io_service_t svc, NSData *boot) {
     const uint8_t *img = boot.bytes;
     size_t len = boot.length;
     bool ok = false;
-    NSMutableData *one = [NSMutableData dataWithLength:1];
+    /* The requests' buffers, from the device's ioDataWithCapacity: (kernel memory the controller uses
+       without bouncing; AGENTS.md, "Platform lessons"). Its length is fixed, and each request's wLength
+       is its buffer's length (fx2_request), so each buffer is exactly one request's size: one byte for
+       CPUCS, one RAM_CHUNK reused for every full chunk, and one for the image's last chunk if shorter. */
+    size_t tail = len % RAM_CHUNK;
+    NSMutableData *one = [dev ioDataWithCapacity:1 error:&e];
+    NSMutableData *chunk = [dev ioDataWithCapacity:RAM_CHUNK error:&e];
+    NSMutableData *last = tail ? [dev ioDataWithCapacity:tail error:&e] : nil;
+    if (!one || !chunk || (tail && !last)) { printf("cannot allocate the requests' buffers: %s\n", e.localizedDescription.UTF8String); goto done; }
+    /* Halt the 8051. */
     ((uint8_t *)one.mutableBytes)[0] = 1;
     if (!fx2_request(dev, 0x40, FX2_CPUCS, one, "halt 8051")) goto done;
+    /* Write the bootstrap into RAM, a chunk at a time. */
     for (size_t off = 0; off < len; off += RAM_CHUNK) {
         size_t n = (len - off < RAM_CHUNK) ? len - off : RAM_CHUNK;
-        if (!fx2_request(dev, 0x40, (uint16_t)off, [NSMutableData dataWithBytes:img + off length:n], "write RAM")) goto done;
+        NSMutableData *d = n == RAM_CHUNK ? chunk : last;
+        memcpy(d.mutableBytes, img + off, n);
+        if (!fx2_request(dev, 0x40, (uint16_t)off, d, "write RAM")) goto done;
     }
+    /* Read it back and compare. */
     for (size_t off = 0; off < len; off += RAM_CHUNK) {
         size_t n = (len - off < RAM_CHUNK) ? len - off : RAM_CHUNK;
-        NSMutableData *d = [NSMutableData dataWithLength:n];
+        NSMutableData *d = n == RAM_CHUNK ? chunk : last;
+        memset(d.mutableBytes, 0, n);
         if (!fx2_request(dev, 0xC0, (uint16_t)off, d, "read RAM")) goto done;
         if (memcmp(d.bytes, img + off, n) != 0) { printf("bootstrap RAM verify failed at 0x%04zx\n", off); goto done; }
     }
@@ -319,6 +333,8 @@ static bool stage1(io_service_t svc, NSData *boot) {
         printf("(the run request did not complete cleanly; the box may already be restarting)\n");
     ok = true;
 done:
+    /* Release the buffers before their device goes. */
+    one = chunk = last = nil;
     [dev destroy];
     return ok;
 }
