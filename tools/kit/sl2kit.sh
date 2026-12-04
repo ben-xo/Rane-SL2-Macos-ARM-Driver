@@ -1,12 +1,12 @@
 #!/bin/bash
-# The community test kit for a Rane SL box (docs/COMMUNITY-TESTING.md). Run by Pruebas-Rane-<box>.command, from
-# the download, with the driver installed. It answers the auto and guided rows of docs/OPEN-QUESTIONS.md, by
-# the design goals of docs/TEST-DESIGN.md:
+# The community test kit for a Rane SL box (docs/COMMUNITY-TESTING.md). Run by Test-Kit.command (and its Spanish
+# twin, Español/Pruebas.command), from the download, with the driver installed. It answers the auto and guided
+# rows of docs/OPEN-QUESTIONS.md, by the design goals of docs/TEST-DESIGN.md:
 # - automatic checks first; then short steps, each a ">>>" line that leads with the instruction, with the
 #   wait and the step's id on the next line. A step nobody does is SKIPPED, with the reason;
 # - each result printed as it is found, and a summary at the end;
 # - one zip on the Desktop with the results and the diagnostic (the box's diag script), for a GitHub issue;
-# - English or Spanish, by the Mac's language.
+# - English, or Spanish when UI_LANG is es (from Español/Pruebas.command).
 # It plays only quiet tones (-30 dBFS), never writes the box's firmware, and never starts or quits an app. It
 # sends the box only what the driver and the panel's status, stream and watch send.
 #
@@ -14,25 +14,12 @@
 # driver's kit. <BOX>KIT_WAIT_S sets every wait (default 300 s); a test with no tester sets it low.
 set -uo pipefail
 
-# >>> ui-lang: copied verbatim into every end-user script; tools/check-package.sh compares each copy with
-# tools/ui-lang.sh. UI_LANG is the first of the user's preferred languages (System Settings > General >
-# Language & Region) that the installer has pages in: es for Spanish (es, es-ES, es-419...), en for English,
-# and en if neither is in the list. Installer.app chooses the package's pages the same way, so the scripts
-# and the installer always agree (docs/LOCALISATION.md, section 1).
-# msg EN ES prints the message in that language, with a newline.
-ui_lang() {
-    local lang
-    # defaults prints the list as "(", then one entry a line ('    "es-419",'), then ")": the entries in order.
-    while read -r lang; do
-        lang=${lang//[\",]/}
-        case "$lang" in
-            es | es-* | es_*) echo es; return ;;
-            en | en-* | en_*) echo en; return ;;
-        esac
-    done < <(defaults read -g AppleLanguages 2>/dev/null | sed '1d;$d')
-    echo en
-}
-UI_LANG=$(ui_lang)
+# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
+# this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
+# that language, with a newline.
+[ "${UI_LANG:-}" = es ] || UI_LANG=en
+export UI_LANG
 msg() {
     if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
 }
@@ -42,7 +29,6 @@ msg() {
 # The device: everything here is particular to the SL 2.
 BOX_NAME="SL 2"                              # as printed on the box, and in its issue form's name
 BOX_SLUG=sl2                                 # in file names: rane-sl2-results-<date>.zip
-CMD_BOX=SL2                                  # in the commands' names: Instalar-Rane-SL2.command
 REPO=pepeleedj/Rane-SL2-Macos-ARM-Driver
 PANEL=/usr/local/bin/sl2panel
 DRIVER_PLIST=/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/Info.plist
@@ -220,8 +206,8 @@ finish() {
     local zip="$HOME/Desktop/$NAME.zip"
     if (cd "$WORK" && zip -qr "$zip" "$NAME"); then
         msg "Your results: $zip" "Tus resultados: $zip"
-        msg "Attach that zip to a new issue (the \"$BOX_NAME test results\" form):" \
-            "Adjunta ese zip a un issue nuevo (el formulario \"$BOX_NAME test results\"):"
+        msg "Attach that zip to a new issue (the \"$BOX_NAME test report\" form):" \
+            "Adjunta ese zip a un issue nuevo (el formulario \"$BOX_NAME test report\"):"
         msg "  https://github.com/$REPO/issues/new/choose" "  https://github.com/$REPO/issues/new/choose"
         rm -rf "${WORK:?}"
         # A Finder window on the Desktop with the zip selected, said before it opens, so the tester sees which
@@ -245,8 +231,8 @@ DRV_VER=$(plutil -extract CFBundleVersion raw -o - "$DRIVER_PLIST" 2>/dev/null)
 PANEL_VER=$("$PANEL" --version 2>/dev/null | awk '{ print $2 }')
 if [ -z "$DRV_VER" ] || [ -z "$PANEL_VER" ]; then
     record SKIP auto.driver - "the driver isn't installed"
-    msg "Install the driver first (Instalar-Rane-$CMD_BOX.command), then run this again." \
-        "Instala antes el driver (Instalar-Rane-$CMD_BOX.command) y vuelve a ejecutar esto."
+    msg "Install the driver first (Install.command), then run this again." \
+        "Instala antes el driver (Instalar.command) y vuelve a ejecutar esto."
     finish
 fi
 record DONE auto.driver - "driver $DRV_VER, panel $PANEL_VER, kit $KIT_VERSION"

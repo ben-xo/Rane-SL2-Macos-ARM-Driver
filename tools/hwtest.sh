@@ -178,7 +178,7 @@ fi
 # firmware is restored.
 if boot_mode; then
     echo "The SL 2 is in its bootloader, or running Rane's firmware loader: it has no audio until its firmware"
-    echo "is restored (Installer/Firmware-SL2.command, or tools/firmware). Not running the tests."
+    echo "is restored (Installer/Update-Firmware.command, or tools/firmware). Not running the tests."
     "$PANEL" status
     exit 2
 fi

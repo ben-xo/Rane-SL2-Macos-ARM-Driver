@@ -1,7 +1,7 @@
-name: SL 2 test results
-description: The results of the test kit (Pruebas-Rane-SL2.command) on your SL 2.
-title: "[Test results] "
-labels: ["test results"]
+name: SL 2 test report
+description: The results of the test kit (Test-Kit.command, or Español/Pruebas.command) on your SL 2.
+title: "[Test report] "
+labels: ["test report"]
 body:
   - type: markdown
     attributes:

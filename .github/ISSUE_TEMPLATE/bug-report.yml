@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        For the test kit's results, use the "SL 2 test results" form instead.
+        For the test kit's results, use the "SL 2 test report" form instead.
   - type: textarea
     id: what
     attributes:
@@ -18,7 +18,7 @@ body:
     id: diagnostic
     attributes:
       label: The diagnostic
-      description: Double-click Diagnostico-Rane-SL2.command (in the download's Installer folder), then drag the file it writes to your Desktop into this box.
+      description: Double-click Diagnostic-Capture.command in the download (a few seconds, no questions; it works before installing too), then drag the file it writes to your Desktop into this box.
   - type: input
     id: software
     attributes:

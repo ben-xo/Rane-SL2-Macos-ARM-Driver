@@ -17,7 +17,7 @@ The design and the bug history are in `docs/SL2-AUDIO-ENGINE.md`; the box's comm
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 2 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
-| `Installer/` | The end-user scripts and instructions shipped in the package, in English and Spanish following the Mac's language (`docs/LOCALISATION.md`) |
+| `Installer/` | The package builder, its scripts and pages, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
 diagnostics and debug commands.

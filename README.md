@@ -38,14 +38,15 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 1. [**Download `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip) and unzip it on your Mac.
 2. Open Terminal and clear macOS Gatekeeper quarantine on the downloaded folder:
    ```bash
-   xattr -cr ~/Downloads/Rane-SL2-Installer-Mac-M1-M2-M3-M4
+   xattr -cr ~/Downloads/Rane-SL2-Installer
    ```
-3. Double-click **`Instalar-Rane-SL2.command`** (or right-click -> **Open** on **`RaneSL2-macOS-Universal.pkg`**).
+3. Open the **`Rane-SL2-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or right-click -> **Open** on **`RaneSL2-macOS-Universal.pkg`**).
 4. Enter your Mac password when prompted.
 5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL 2 via USB!
 
 > ℹ️ **Tested on one SL 2** (firmware 2.00, on an Apple Silicon Mac). If you have an SL 2, the test kit in the
-> download (`Pruebas-Rane-SL2.command`) checks it in about 10 minutes: see `docs/COMMUNITY-TESTING.md`.
+> download (`Test-Kit.command`) checks it in about 10 minutes: see `docs/COMMUNITY-TESTING.md`. If something's
+> wrong, `Diagnostic-Capture.command` writes one file to attach to a Bug report.
 
 ---
 ---
@@ -59,7 +60,7 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 * ✅ **Compatible con Serato DJ Pro 2.5.5** (la última versión de Serato compatible con Rane SL 2; activa los modos DVS `ABS` / `REL` / `INT` y `THRU`).
 * ✅ **SIN desactivar la seguridad del Mac (SIP) y SIN reiniciar:** Todo funciona en espacio de usuario mediante un plugin HAL de CoreAudio (`SL2Device.driver` sobre `IOUSBHost`) junto con un puente nativo Universal (`SL2Api.framework`).
-* ✅ **Incluye la app SL 2 Control Panel** (en Aplicaciones, macOS 12+) y la utilidad de control (`Panel-Control-SL2.command` / `sl2panel`) para ver el estado (incluido el selector **Phono / Line** del aparato), activar/desactivar **Thru** y elegir entre **44.1 kHz y 48 kHz**.
+* ✅ **Incluye la app SL 2 Control Panel** (en Aplicaciones, macOS 12+) y la utilidad de control (`Español/Panel-de-Control.command` / `sl2panel`) para ver el estado (incluido el selector **Phono / Line** del aparato), activar/desactivar **Thru** y elegir entre **44.1 kHz y 48 kHz**.
 * ✅ **Funciona como tarjeta de sonido de 4 Entradas y 4 Salidas (24-bit)** en **Ableton Live, Traktor, Mixxx, Rekordbox, Logic Pro** y el audio general de macOS.
 * ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen, y por canal en Configuración de Audio MIDI (la SL 2 no tiene control de volumen propio, así que lo aporta el driver). Afecta a todo lo que suena por la SL 2, **incluidos los platos de Serato**, y macOS lo recuerda: si los platos suenan bajos en Serato, revisa el volumen de la SL 2.
 
@@ -69,10 +70,10 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 1. [**Descarga `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
 2. Si macOS bloquea los archivos descargados de Internet, abre **Terminal**, escribe `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **ENTER**.
-3. Haz doble clic en **`Instalar-Rane-SL2.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**), introduce la contraseña de tu Mac y pulsa ENTER.
+3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba), introduce la contraseña de tu Mac y pulsa ENTER.
 
 > ℹ️ **Probado con un solo SL 2** (firmware 2.00, en un Mac Apple Silicon). Si tienes un SL 2, el kit de pruebas
-> de la descarga (`Pruebas-Rane-SL2.command`) lo comprueba en unos 10 minutos: mira `docs/COMMUNITY-TESTING.md`.
+> de la descarga (`Español/Pruebas.command`) lo comprueba en unos 10 minutos: mira `docs/COMMUNITY-TESTING.md`.
 
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)

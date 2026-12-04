@@ -9,19 +9,22 @@
 #   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
 #      valid signature; the driver is a release build (no debug log lines); the driver, SL2Api and the control
 #      panel app each have a valid bundle signature.
-#   6. The tools: sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the Installer folder's
-#      commands, both instruction files and the package, tools/firmware's extractor, README and install
-#      script, and the test kit (tools/kit), with its version stamped in and no firmware tool or command in
-#      it; and neither the package nor the zip holds a firmware image (a .bin file, or any file starting
-#      with Rane's image header, "Copyright 20").
+#   6. The tools: sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the
+#      instructions and the package, tools/firmware's extractor, README and install script, and the test kit
+#      and the diagnostic (tools/kit), with their version stamped in and no firmware tool or command in them
+#      (check 14 checks it holds nothing else); and neither the package nor the zip holds a firmware image (a
+#      .bin file, or any file starting with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
-#   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks the first of the
-#      user's languages that is Spanish or English, as Installer does, and en if neither is listed; every
-#      .command in the zip holds it verbatim and prints every message through msg, in English and Spanish,
-#      and so do the test kit's scripts (each msg in both languages).
-#   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
-#      other and every command.
+#   8. The end-user scripts' language: the ui-lang snippet, the same in every copy, takes UI_LANG from the
+#      environment, es only when it is es and en otherwise (unset, en, es_ES, fr), under set -u, and exports
+#      it; every English .command in the zip but Diagnostic-Capture.command holds it and prints every message
+#      through msg, in English and Spanish; Diagnostic-Capture.command, English only, sets UI_LANG=en and
+#      has no msg; the test kit's scripts (tools/kit, in the zip) hold the snippet and give every msg both
+#      languages (the diagnostic's report, which stays English, it writes with printf).
+#   9. The instructions: README.txt names every English command and Español/LEEME.txt, and its first lines
+#      point to Español; Español/LEEME.txt names every Spanish command, Diagnostic-Capture.command and
+#      README.txt.
 #  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
 #      tree's scripts are checked): its act() helper, run alone, prints the instruction first, `>>> <text>`,
 #      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
@@ -37,6 +40,13 @@
 #      install and uninstall commands' set -e it stopped them before they printed or did anything. The cut that
 #      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
 #      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
+#  14. The zip's layout: one folder, Rane-SL2-Installer, holding exactly the English commands (Install,
+#      Uninstall, Control-Panel, Update-Firmware, Test-Kit, Diagnostic-Capture), README.txt, the package,
+#      Español/ (LEEME.txt and Instalar, Desinstalar, Panel-de-Control, Actualizar-Firmware and Pruebas),
+#      tools/kit/sl2diag.sh and sl2kit.sh, and the committed tools/firmware; names byte for byte (Español in
+#      NFC). Each Español/ command is three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on
+#      its English twin in the folder above, resolved from its own path, and is executable; each one, run from a
+#      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -47,6 +57,9 @@ ZIP=${3:-$(dirname "$PKG")/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FAILS=0
+TOPNAME=Rane-SL2-Installer                            # the zip's one folder (Installer/build-pkg.sh)
+TOP="$WORK/zip/$TOPNAME"
+ES=Español                                            # NFC, as build-pkg.sh writes it and check 14 checks
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
 
@@ -97,16 +110,15 @@ check_tools_zip() {
         [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
     if [ -d "$WORK/zip" ]; then
-        for f in Installer/Instalar-Rane-SL2.command Installer/Desinstalar-Rane-SL2.command Installer/Panel-Control-SL2.command \
-                 Installer/Firmware-SL2.command Installer/Diagnostico-Rane-SL2.command Installer/Pruebas-Rane-SL2.command \
-                 Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt Installer/RaneSL2-macOS-Universal.pkg \
+        for f in Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
+                 Diagnostic-Capture.command README.txt RaneSL2-macOS-Universal.pkg "$ES/LEEME.txt" \
                  tools/firmware/extract-sl2-firmware.py tools/firmware/README.md tools/firmware/sl2-firmware-install.sh \
                  tools/kit/sl2diag.sh tools/kit/sl2kit.sh; do
-            [ -f "$WORK/zip/$f" ] || fail "the zip has no $f"
+            [ -f "$TOP/$f" ] || fail "the zip has no $TOPNAME/$f"
         done
-        # The test kit: its version stamped in, and nothing in it that writes firmware (the flasher, the dump
-        # tool, or the EEPROM and identity commands 0x02, 0x03, 0x16, 0x17, 0x1a, 0x1b).
-        for f in "$WORK/zip/tools/kit"/*; do
+        # The test kit and the diagnostic: their version stamped in, and nothing in them that writes firmware (the
+        # flasher, the dump tool, or the EEPROM and identity commands 0x02, 0x03, 0x16, 0x17, 0x1a, 0x1b).
+        for f in "$TOP/tools/kit"/*; do
             [ -f "$f" ] || continue
             grep -q '@VERSION@' "$f" && fail "the zip's ${f#"$WORK/zip/"} still says @VERSION@"
             grep -nE 'sl2flash|sl2dump|0x(0[23]|1[67abAB])([^0-9a-fA-F]|$)' "$f" | grep -vE '^[0-9]+: *#' | grep -q . &&
@@ -117,7 +129,7 @@ check_tools_zip() {
         case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
         [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
     done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-    if [ "$FAILS" = "$mark" ]; then pass "sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, both instructions, the package, tools/firmware and the test kit (no firmware tool in it); no firmware image"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the instructions, the package, tools/firmware and the test kit and diagnostic (no firmware tool in them); no firmware image"; fi
 }
 check_tools_zip
 
@@ -144,39 +156,44 @@ check_lproj() {
 }
 check_lproj
 
-# 8. The end-user scripts' language. tools/ui-lang.sh picks es or en, run here with a stub for defaults (what
-# `defaults read -g AppleLanguages` prints, and its exit status). Every .command in the zip holds it
-# verbatim and prints only through msg, each message in English and Spanish. The scripts aren't run.
+# 8. The end-user scripts' language. The ui-lang snippet takes UI_LANG from the environment (es when an
+# Español/ command runs its twin, en otherwise), checked here from Install.command's copy, which every other copy
+# must equal. Every English .command but Diagnostic-Capture.command holds it and prints only through msg, each
+# message in English and Spanish; Diagnostic-Capture.command is English only. The scripts aren't run.
+snippet() { sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$1"; }
 check_ui_lang() {
-    local mark=$FAILS SNIP="$ROOT/tools/ui-lang.sh" stub="$WORK/stub" out rc want got f name n=0 bad calls ok
-    # The snippet with each stubbed language list, under set -euo pipefail.
-    mkdir -p "$stub"
-    printf '%s\n' '#!/bin/bash' 'printf "%b" "$STUB_OUT"; exit "${STUB_RC:-0}"' > "$stub/defaults"
-    chmod +x "$stub/defaults"
-    while IFS='|' read -r out rc want; do
-        got=$(STUB_OUT="$out" STUB_RC="$rc" PATH="$stub:$PATH" \
-              bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es)"' _ "$SNIP" 2>&1 || true)
-        [ "$got" = "$want $want" ] || fail "tools/ui-lang.sh: AppleLanguages '$out' (exit $rc) gives '$got', not '$want $want'"
+    local mark=$FAILS SNIP="$WORK/ui-lang.sh" in want got f name n=0 bad calls ok
+    snippet "$TOP/Install.command" > "$SNIP" 2>/dev/null || true
+    if [ ! -s "$SNIP" ]; then fail "Install.command holds no ui-lang snippet"; return; fi
+    # The snippet with each UI_LANG, under set -euo pipefail ("-" for unset); what it exports.
+    while IFS='|' read -r in want; do
+        if [ "$in" = - ]; then
+            got=$(env -u UI_LANG bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es) $(bash -c '\''echo $UI_LANG'\'')"' _ "$SNIP" 2>&1 || true)
+        else
+            got=$(UI_LANG="$in" bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es) $(bash -c '\''echo $UI_LANG'\'')"' _ "$SNIP" 2>&1 || true)
+        fi
+        [ "$got" = "$want $want $want" ] || fail "the ui-lang snippet: UI_LANG '$in' gives '$got', not '$want $want $want'"
     done <<'EOF'
-(\n    "es-ES",\n    "en-GB"\n)\n|0|es
-(\n    es\n)\n|0|es
-(\n    "es-419"\n)\n|0|es
-(\n    "en-GB",\n    "es-ES"\n)\n|0|en
-(\n    fr\n)\n|0|en
-(\n    de,\n    es\n)\n|0|es
-(\n    fr,\n    "es-ES"\n)\n|0|es
-(\n    de,\n    fr\n)\n|0|en
-(\n    de,\n    "en-GB",\n    es\n)\n|0|en
-(\n    es,\n    en\n)\n|0|es
-|1|en
+-|en
+|en
+en|en
+es|es
+es_ES|en
+fr|en
 EOF
-    # Each script: the snippet verbatim; outside it (comments dropped, continuation lines joined), echo only
-    # for blank and ruled lines, no printf, read -p prompts from msg, and two non-empty strings to each msg.
-    for f in "$WORK"/zip/Installer/*.command; do
+    # Each English script: the snippet as Install.command's; outside it (comments dropped, continuation lines
+    # joined), echo only for blank and ruled lines, no printf, read -p prompts from msg, and two non-empty strings
+    # to each msg. Diagnostic-Capture.command instead: English only, UI_LANG=en, no snippet and no msg.
+    for f in "$TOP"/*.command; do
         [ -f "$f" ] || continue
         n=$((n + 1))
         name=${f##*/}
-        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        if [ "$name" = Diagnostic-Capture.command ]; then
+            grep -qx 'export UI_LANG=en' "$f" || fail "$name doesn't set UI_LANG=en"
+            grep -qE '(^|[^[:alnum:]_])msg([[:space:]]|$)|ui-lang' "$f" && fail "$name, English only, has a msg or the ui-lang snippet"
+            continue
+        fi
+        snippet "$f" | cmp -s - "$SNIP" || fail "$name's ui-lang snippet isn't Install.command's"
         sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
             | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
         bad=$(grep -nE '^[[:space:]]*(echo|printf)([[:space:]]|$)' "$WORK/logical" \
@@ -187,39 +204,41 @@ EOF
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
-    # The test kit's scripts, in the zip: the snippet verbatim, and every msg in both languages.
-    for f in "$WORK/zip/tools/kit/sl2diag.sh" "$WORK/zip/tools/kit/sl2kit.sh"; do
+    [ "$n" -gt 0 ] || fail "no .command at the top of the zip's $TOPNAME folder"
+    # The test kit and the diagnostic, in the zip: the snippet, and every msg in both languages.
+    for f in "$TOP/tools/kit/sl2diag.sh" "$TOP/tools/kit/sl2kit.sh"; do
         [ -f "$f" ] || continue
         n=$((n + 1))
         name=${f#"$WORK"/}
-        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        snippet "$f" | cmp -s - "$SNIP" || fail "$name's ui-lang snippet isn't Install.command's"
         sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
             | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
         calls=$({ grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands and test kit scripts hold it and give every message in both"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the ui-lang snippet speaks Spanish only with UI_LANG=es and exports it; the English commands and the test kit's scripts, $n files, hold it (Diagnostic-Capture.command is English only) and give every message in both"; fi
 }
 check_ui_lang
 
-# 9. The instructions: the zip holds them in Spanish (LEEME-INSTRUCCIONES.txt) and English
-# (README-INSTRUCTIONS.txt), and each names the other and every command in the zip, so a reader of either
-# finds the Spanish-named commands.
+# 9. The instructions: README.txt (English, at the top) names every English command and Español/LEEME.txt, and
+# says in its first lines where the Spanish is; Español/LEEME.txt names every Spanish command beside it,
+# Diagnostic-Capture.command (English only, in the folder above) and README.txt. So a reader of either finds
+# every command.
 check_instructions() {
-    local mark=$FAILS I="$WORK/zip/Installer" doc f
-    for doc in LEEME-INSTRUCCIONES.txt README-INSTRUCTIONS.txt; do
-        if [ ! -s "$I/$doc" ]; then
-            fail "the zip has no Installer/$doc"
-            continue
-        fi
-        for f in "$I"/*.command "$I/LEEME-INSTRUCCIONES.txt" "$I/README-INSTRUCTIONS.txt"; do
-            [ -f "$f" ] || continue
-            [ "${f##*/}" = "$doc" ] || grep -qF "${f##*/}" "$I/$doc" || fail "$doc doesn't name ${f##*/}"
-        done
+    local mark=$FAILS f
+    if [ ! -s "$TOP/README.txt" ] || [ ! -s "$TOP/$ES/LEEME.txt" ]; then
+        fail "the zip has no README.txt or no $ES/LEEME.txt"
+        return
+    fi
+    for f in "$TOP"/*.command "$ES/LEEME.txt"; do
+        grep -qF "${f##"$TOP"/}" "$TOP/README.txt" || fail "README.txt doesn't name ${f##"$TOP"/}"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "the zip holds the instructions in Spanish and English, each naming the other and every command"; fi
+    head -n 10 "$TOP/README.txt" | grep -qF "$ES" || fail "README.txt's first lines don't point to $ES"
+    for f in "$TOP/$ES"/*.command "$TOP/Diagnostic-Capture.command" "$TOP/README.txt"; do
+        grep -qF "${f##*/}" "$TOP/$ES/LEEME.txt" || fail "$ES/LEEME.txt doesn't name ${f##*/}"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "README.txt and $ES/LEEME.txt each name every command in their language, and each other"; fi
 }
 check_instructions
 
@@ -302,9 +321,9 @@ check_launchers_clear() {
     local f name n=0 prefix why
     LAUNCHERS_CHECKED=0
     prefix="$WORK/launcher-prefix.sh"
-    for f in "$WORK"/zip/Installer/*.command; do
+    for f in "$TOP"/*.command "$TOP/$ES"/*.command; do
         [ -f "$f" ] || continue
-        n=$((n + 1)); name=${f##*/}
+        n=$((n + 1)); name=${f#"$TOP"/}
         grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on
         LAUNCHERS_CHECKED=$((LAUNCHERS_CHECKED + 1))
         if [ "$(grep -cE '^[[:space:]]*clear([[:space:]]|$)' "$f")" != 1 ] || ! grep -qE '^[[:space:]]*clear 2>/dev/null \|\| true([[:space:]]|$)' "$f"; then
@@ -317,7 +336,7 @@ check_launchers_clear() {
         [ "$(TERM=dumb bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
         [ "$(env -u TERM bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
     done
-    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
+    [ "$n" -gt 0 ] || fail "no .command in the zip's $TOPNAME folder"
 }
 # The cut on stand-ins, never run: a bare clear ends it at the clear (what follows isn't in it), two clears and a
 # sudo before the clear are refused.
@@ -337,5 +356,37 @@ mark=$FAILS
 check_launcher_prefix_cut
 check_launchers_clear
 [ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM (the cut ends at the clear, and refuses anything that would act)"
+
+# 14. The zip's layout, exactly, and the Español/ commands: each only sets the language and runs its English twin.
+check_layout() {
+    local mark=$FAILS want got es en d out
+    want=$( {
+        printf '%s\n' Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
+            Diagnostic-Capture.command README.txt RaneSL2-macOS-Universal.pkg "$ES/LEEME.txt" "$ES/Instalar.command" \
+            "$ES/Desinstalar.command" "$ES/Panel-de-Control.command" "$ES/Actualizar-Firmware.command" "$ES/Pruebas.command" \
+            tools/kit/sl2diag.sh tools/kit/sl2kit.sh
+        (cd "$ROOT" && git ls-files tools/firmware)
+    } | sed "s#^#$TOPNAME/#" | LC_ALL=C sort)
+    got=$(zipinfo -1 "$ZIP" 2>/dev/null | grep -v '/$' | LC_ALL=C sort)
+    [ "$got" = "$want" ] || fail "the zip's files aren't the layout (- expected, + in the zip): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | grep '^[<>]' | sed 's/^</-/; s/^>/+/' | head -n 8 | tr '\n' ' ')"
+    # Each wrapper: three lines, executable; run from a folder with a space in its path, beside a stand-in twin.
+    d="$WORK/wrap test/$TOPNAME"
+    mkdir -p "$d/$ES"
+    for es in Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Actualizar-Firmware:Update-Firmware Pruebas:Test-Kit; do
+        en=${es#*:}; es=${es%%:*}
+        f="$TOP/$ES/$es.command"
+        [ -f "$f" ] || continue
+        [ -x "$f" ] || fail "$ES/$es.command isn't executable"
+        [ "$(sed -n 1p "$f")" = '#!/bin/bash' ] && [ "$(wc -l < "$f" | tr -d ' ')" = 3 ] && sed -n 2p "$f" | grep -q '^# ' \
+            && [ "$(sed -n 3p "$f")" = "UI_LANG=es exec /bin/bash \"\$(cd \"\$(dirname \"\$0\")/..\" && pwd)/$en.command\"" ] \
+            || fail "$ES/$es.command isn't its shebang, one comment and UI_LANG=es exec /bin/bash on ../$en.command"
+        cp "$f" "$d/$ES/"
+        printf '#!/bin/bash\necho "ran $0 UI_LANG=$UI_LANG"\n' > "$d/$en.command"
+        out=$(cd / && env -u UI_LANG bash "$d/$ES/$es.command" 2>&1 </dev/null || true)
+        [ "$out" = "ran $d/$en.command UI_LANG=es" ] || fail "$ES/$es.command, run, gives '$out', not 'ran $d/$en.command UI_LANG=es'"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $TOPNAME, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
+}
+if [ -f "$ZIP" ]; then check_layout; fi
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

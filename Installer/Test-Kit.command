@@ -1,23 +1,10 @@
 #!/bin/bash
-# >>> ui-lang: copied verbatim into every end-user script; tools/check-package.sh compares each copy with
-# tools/ui-lang.sh. UI_LANG is the first of the user's preferred languages (System Settings > General >
-# Language & Region) that the installer has pages in: es for Spanish (es, es-ES, es-419...), en for English,
-# and en if neither is in the list. Installer.app chooses the package's pages the same way, so the scripts
-# and the installer always agree (docs/LOCALISATION.md, section 1).
-# msg EN ES prints the message in that language, with a newline.
-ui_lang() {
-    local lang
-    # defaults prints the list as "(", then one entry a line ('    "es-419",'), then ")": the entries in order.
-    while read -r lang; do
-        lang=${lang//[\",]/}
-        case "$lang" in
-            es | es-* | es_*) echo es; return ;;
-            en | en-* | en_*) echo en; return ;;
-        esac
-    done < <(defaults read -g AppleLanguages 2>/dev/null | sed '1d;$d')
-    echo en
-}
-UI_LANG=$(ui_lang)
+# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
+# this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
+# that language, with a newline.
+[ "${UI_LANG:-}" = es ] || UI_LANG=en
+export UI_LANG
 msg() {
     if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
 }
@@ -37,15 +24,18 @@ msg "It takes about 10 minutes. Any question can be skipped: press Enter without
     "Tarda unos 10 minutos. Cualquier pregunta se puede saltar: pulsa Enter sin escribir nada."
 msg "Keep your mixer's master, booth and headphone levels low. Nothing is written to the SL 2." \
     "Mantén bajos el master, la cabina y los auriculares de tu mezclador. No se escribe nada en la SL 2."
-msg "At the end, one zip of results appears on your Desktop, to attach to a GitHub issue." \
-    "Al final aparece en tu Escritorio un zip con los resultados, para adjuntarlo a un issue de GitHub."
+msg "At the end, one zip of results appears on your Desktop, with the diagnostic in it: attach it to the SL 2 test report on GitHub." \
+    "Al final aparece en tu Escritorio un zip con los resultados y el diagnóstico: adjúntalo al test report de la SL 2 en GitHub."
+msg "If something's wrong and you only want to report it, run Diagnostic-Capture.command instead (a few seconds, no questions)." \
+    "Si algo va mal y solo quieres informar, ejecuta Diagnostic-Capture.command, en la carpeta de arriba (unos segundos, sin preguntas; en inglés)."
 echo ""
+# The kit in this download, beside this command.
 DIR=$(cd "$(dirname "$0")" && pwd)
-if [ -f "$DIR/../tools/kit/sl2kit.sh" ]; then
-    bash "$DIR/../tools/kit/sl2kit.sh"
+if [ -f "$DIR/tools/kit/sl2kit.sh" ]; then
+    bash "$DIR/tools/kit/sl2kit.sh"
 else
-    msg "The test kit isn't here: run this command from the download's Installer folder." \
-        "El kit de pruebas no está aquí: ejecuta este comando desde la carpeta Installer de la descarga."
+    msg "The test kit isn't here: keep this command in the download's folder, beside its tools folder." \
+        "El kit de pruebas no está aquí: deja este comando en la carpeta de la descarga, junto a su carpeta tools."
 fi
 echo ""
 read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"

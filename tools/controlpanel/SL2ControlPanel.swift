@@ -180,9 +180,9 @@ enum SL2Driver {
     /// Audio MIDI Setup, where each output channel's volume is set.
     static let audioMIDISetup = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup")
 
-    /// Firmware-SL2.command, in the app's resources with the tools it runs: it gets Rane's newest
+    /// Update-Firmware.command, in the app's resources with the tools it runs: it gets Rane's newest
     /// firmware, installs it for sl2flash and writes it to the box, asking before it writes.
-    static let firmwareScript = Bundle.main.url(forResource: "Firmware-SL2", withExtension: "command",
+    static let firmwareScript = Bundle.main.url(forResource: "Update-Firmware", withExtension: "command",
                                                 subdirectory: "Firmware")
 
     /// Run the firmware script in Terminal, where it asks for the administrator password and for

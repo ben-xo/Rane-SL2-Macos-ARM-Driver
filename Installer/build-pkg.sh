@@ -1,7 +1,9 @@
 #!/bin/bash
 # build-pkg.sh [version] — build the installer package and the download zip from this checkout:
-#   build/RaneSL2-macOS-Universal.pkg            what Instalar-Rane-SL2.command installs
-#   build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder, tools/firmware and tools/kit, as published
+#   build/RaneSL2-macOS-Universal.pkg            what Install.command installs
+#   build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip  one folder, Rane-SL2-Installer: the commands, the
+#                                                 instructions, the package, Español/, tools/firmware and
+#                                                 tools/kit, as published
 # Nothing committed is touched: copy the results over Installer/RaneSL2-macOS-Universal.pkg and
 # Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -83,21 +85,23 @@ mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSL2-macOS-Universal.pkg"
 
-# The download zip: the Installer folder's user-facing files (the commands, and the instructions in Spanish
-# and English, LEEME and README) with the new package, tools/firmware and tools/kit.
-Z="$WORK/zip"
-mkdir -p "$Z/Installer" "$Z/tools"
-cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt \
-    "$OUT/RaneSL2-macOS-Universal.pkg" "$Z/Installer/"
-git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
-# The community test kit (docs/COMMUNITY-TESTING.md), run by Diagnostico- and Pruebas-Rane-SL2.command, with
-# its version stamped in.
-mkdir -p "$Z/tools/kit"
+# The download zip, one folder, Rane-SL2-Installer (tools/check-package.sh, check 14, checks its layout): at
+# its top the English commands (install, uninstall, control panel, firmware update, test kit, diagnostic
+# capture), README.txt and the new package; Español/, the Spanish instructions (LEEME.txt) and the Spanish
+# commands, each of which runs its English twin in Spanish; tools/firmware as committed (the extractor, its
+# README and the install script; never an image, which git ignores); and tools/kit, the community test kit and
+# the diagnostic (docs/COMMUNITY-TESTING.md), with their version stamped in, which Test-Kit.command and
+# Diagnostic-Capture.command run from the download, so the diagnostic works before the driver is installed.
+T="$WORK/zip/Rane-SL2-Installer"
+mkdir -p "$T/Español" "$T/tools/kit"
+cp Installer/*.command Installer/README.txt "$OUT/RaneSL2-macOS-Universal.pkg" "$T/"
+cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
+git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
 for f in tools/kit/sl2diag.sh tools/kit/sl2kit.sh; do
-    sed "s/@VERSION@/$VERSION/g" "$f" > "$Z/$f"
-    chmod 755 "$Z/$f"
+    sed "s/@VERSION@/$VERSION/g" "$f" > "$T/$f"
+    chmod 755 "$T/$f"
 done
 rm -f "$OUT/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip"
-(cd "$Z" && zip -qry "$OUT/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)
+(cd "$WORK/zip" && zip -qry "$OUT/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip" Rane-SL2-Installer)
 
 echo "built $OUT/RaneSL2-macOS-Universal.pkg ($VERSION) and $OUT/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip"

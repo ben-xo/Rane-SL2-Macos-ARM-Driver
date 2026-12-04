@@ -1,8 +1,8 @@
 #!/bin/bash
 # <box>diag.sh [--out DIR] [--stdout] [--since TIME] | --help — the diagnostic for a Rane SL box
 # (docs/COMMUNITY-TESTING.md): one plain-text file, rane-<box>-diagnostic-<date>-<time>.txt, on the Desktop, for
-# a tester to read and attach to a GitHub issue. Run by Diagnostico-Rane-<box>.command, and by the test kit,
-# from the download.
+# a tester to read and attach to a GitHub issue. Run by Diagnostic-Capture.command (English only), and by the test
+# kit, from the download.
 #
 # It needs no sudo. It sends the box nothing but the queries the panel's status makes (the driver's status,
 # and the box's rate). It collects: macOS, Apple silicon or Intel, the Mac's model identifier; this driver's
@@ -19,25 +19,12 @@
 #   --since TIME the driver's log from TIME ("YYYY-MM-DD HH:MM:SS"), not the last 30 minutes
 set -uo pipefail
 
-# >>> ui-lang: copied verbatim into every end-user script; tools/check-package.sh compares each copy with
-# tools/ui-lang.sh. UI_LANG is the first of the user's preferred languages (System Settings > General >
-# Language & Region) that the installer has pages in: es for Spanish (es, es-ES, es-419...), en for English,
-# and en if neither is in the list. Installer.app chooses the package's pages the same way, so the scripts
-# and the installer always agree (docs/LOCALISATION.md, section 1).
-# msg EN ES prints the message in that language, with a newline.
-ui_lang() {
-    local lang
-    # defaults prints the list as "(", then one entry a line ('    "es-419",'), then ")": the entries in order.
-    while read -r lang; do
-        lang=${lang//[\",]/}
-        case "$lang" in
-            es | es-* | es_*) echo es; return ;;
-            en | en-* | en_*) echo en; return ;;
-        esac
-    done < <(defaults read -g AppleLanguages 2>/dev/null | sed '1d;$d')
-    echo en
-}
-UI_LANG=$(ui_lang)
+# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
+# this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
+# that language, with a newline.
+[ "${UI_LANG:-}" = es ] || UI_LANG=en
+export UI_LANG
 msg() {
     if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
 }
