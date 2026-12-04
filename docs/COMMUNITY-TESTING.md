@@ -44,7 +44,8 @@ You need:
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
    long it waits. Type your answer and press Enter. **To skip a question, just press Enter.** A question you
    skip, or don't answer in time, is marked SKIP: that's fine.
-5. At the end it writes **one zip on your Desktop**, named `rane-sl2-results-<date>.zip`.
+5. At the end it writes **one zip on your Desktop**, named `rane-sl2-results-<date>.zip`, and opens a Finder
+   window with the zip selected.
 
 If you close the window or press Control-C, the kit stops and still writes the zip with what it has.
 

@@ -224,6 +224,10 @@ finish() {
             "Adjunta ese zip a un issue nuevo (el formulario \"$BOX_NAME test results\"):"
         msg "  https://github.com/$REPO/issues/new/choose" "  https://github.com/$REPO/issues/new/choose"
         rm -rf "${WORK:?}"
+        # A Finder window on the Desktop with the zip selected, said before it opens, so the tester sees which
+        # file to attach.
+        msg "A Finder window opens with the zip selected." "Se abre una ventana del Finder con el zip seleccionado."
+        open -R "$zip" 2>/dev/null || true
     else
         msg "The zip couldn't be written; the results are in $OUT" "No se pudo escribir el zip; los resultados están en $OUT"
     fi

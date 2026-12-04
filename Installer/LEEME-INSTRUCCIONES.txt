@@ -139,9 +139,9 @@ de pruebas con la tuya (nunca antes de una actuacion):
 2. Haz doble clic en "Pruebas-Rane-SL2.command". Comprueba el driver por
    si solo y despues te hace unas preguntas cortas (pulsa ENTER sin
    escribir nada para saltar una). Tarda unos 10 minutos.
-3. Al final aparece en tu Escritorio un zip con los resultados. Abre un
-   issue nuevo con el formulario "SL 2 test results", adjunta el zip y
-   envialo:
+3. Al final aparece en tu Escritorio un zip con los resultados, y se abre
+   una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
+   el formulario "SL 2 test results", adjunta el zip y envialo:
    https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
 Para un problema, "Diagnostico-Rane-SL2.command" escribe un archivo de
 texto en tu Escritorio: adjuntalo a un issue "Bug report". Ninguno de los
