@@ -117,6 +117,7 @@ enum {
 
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SL2] " fmt, ##__VA_ARGS__)
+#define LOG_ERR(fmt, ...) os_log_error(g_log, "[SL2] " fmt, ##__VA_ARGS__)
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
    "DBG" log lines) and the 'sl2h' debug commands 0xF3-0xF5 (test hooks,
@@ -1264,6 +1265,11 @@ static uint64_t g_cap_next_fc;          /* USB frame the next capture completion
 static int      g_cap_start_left;       /* capture transfers still to discard at stream start (g_q; see cap_complete) */
 static bool cap_bytes_live(uint32_t bytes);
 static double   g_cap_fill_frac;        /* fraction of a frame carried between silence fills (g_q) */
+/* The pad byte (the low byte of each 32-bit capture sample, under the 24 bits of audio) is always 0: the
+   early read relies on it (CAP_MARK, see "Early read"). This stream's live capture samples, and those
+   whose pad byte wasn't 0 (g_q, cap_complete): usb_stop_streaming logs an error if any wasn't. Counted in
+   every build, at one compare and add per sample, in the conversion loop (cap_frame_to_float). */
+static uint64_t g_cap_samples, g_cap_pad_nonzero;
 static _Atomic uint64_t g_cap_head;     /* timeline position just past the last frame written to the ring */
 #define CAP_VALID_SPAN (RING_FRAMES / 2)   /* ReadInput trusts positions this far behind the head */
 
@@ -1351,13 +1357,17 @@ static void dbg_er_log(const char *what) {
 }
 #endif
 
-/* One captured frame: each 32-bit sample holds 24-bit audio in its top bytes; scale to float. */
-static inline void cap_frame_to_float(const uint8_t *q, float *fr) {
+/* One captured frame: each 32-bit sample holds 24-bit audio in its top bytes; scale to float. Returns how
+   many of its samples had a pad byte (the low byte) that wasn't 0 (see g_cap_pad_nonzero). */
+static inline int cap_frame_to_float(const uint8_t *q, float *fr) {
+    int pad_nz = 0;
     for (int c = 0; c < NCH; c++) {
         int32_t raw32;
         memcpy(&raw32, q + c * 4, 4);
         fr[c] = (float)(raw32 >> 8) * (1.0f / 8388608.0f);
+        pad_nz += (raw32 & 0xFF) != 0;
     }
+    return pad_nz;
 }
 /* The same, from a buffer the controller may still be writing (the early reader). */
 static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr) {
@@ -1651,6 +1661,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         int n = done[k].completeCount / FRAME_BYTES;
         DBG_DO(dbg_cap_pkt_frames[n]++);
         const uint8_t *p = b + k * PKT_MAX;
+        g_cap_samples += (uint64_t)n * NCH;
         for (int s = 0; s < n; s++) {
             float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * NCH];
             /* A frame the early reader placed must be the same frame (early_read_judge counts those
@@ -1658,7 +1669,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
             float was[NCH];
             bool early = check_early && ring_pos + got < early_head;
             if (early) memcpy(was, fr, sizeof was);
-            cap_frame_to_float(p + s * FRAME_BYTES, fr);
+            g_cap_pad_nonzero += (uint64_t)cap_frame_to_float(p + s * FRAME_BYTES, fr);
             if (early) {
                 xfer_early = true;
                 if (memcmp(was, fr, sizeof was)) { g_er_differ++; xfer_differs = true; }
@@ -2069,6 +2080,7 @@ static bool usb_open_all(void) {
     g_cap_next_fc = 0;
     g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
     g_cap_fill_frac = 0;
+    g_cap_samples = g_cap_pad_nonzero = 0;
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);
     atomic_store(&g_total_play_frames, 0);
@@ -2116,6 +2128,11 @@ static void usb_stop_streaming(bool box_attached) {
 #endif
     /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */
     usb_release_audio();
+    /* An assumption about the box's data that didn't hold this stream (every build; one line, only if
+       broken). usb_release_audio drained g_q, so the counts are final. */
+    if (g_cap_pad_nonzero)
+        LOG_ERR("capture: assumption broken: %llu of %llu samples had a non-zero pad byte (the early read relies on it)",
+                g_cap_pad_nonzero, g_cap_samples);
     if (box_attached) {
         set_usb_switches(false);
         LOG("Streaming stopped; analogue thru restored");
