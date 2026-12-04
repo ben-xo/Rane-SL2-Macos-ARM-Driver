@@ -159,6 +159,11 @@ the design:
 - Flasher changes: `make flashargstest` checks `sl2flash`'s argument rules on a build that stops after
   parsing them, so it reads no image and touches no device, and is safe with a box attached.
 - Install with `tools/install-sl2.sh` (needs `sudo`).
+- **A validation run is one command:** `make validate` (`tools/validate.sh`), with the loopback cable in and
+  the package installed once before. It captures the driver's log with a periodic sync itself, installs the
+  debug build and then the release package (one sudo prompt), runs hwtest at both rates, the extra checks
+  (`stopstress.sh`, `ratechange-thru.sh`) and the package checks, ends with the steps at the box, and prints
+  one summary to paste. `--package <pkg>` tests a given package; `--serato` adds a Serato DJ Pro 2.5.5 step.
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
   held in memory, and with it the last seconds before the panic. For example, in one terminal:
   `script -q -F sl2.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl2"'`,

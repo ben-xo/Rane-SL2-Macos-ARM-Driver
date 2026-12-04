@@ -4,6 +4,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+### Added
+- `make validate` (`tools/validate.sh`): a whole validation pass in one terminal window with one sudo prompt. It captures the driver's log itself, installs the debug build and then the release package, runs hwtest at both rates and the extra checks (`stopstress.sh`, `ratechange-thru.sh`), checks the installed package against its payload, ends with the steps at the box, and prints one summary to paste. hwtest also checks 1000 status reads after a replug, and can run a device's own check while the box is unplugged.
+
 ## [1.4.5] — 2026-12-04
 
 ### Fixed
