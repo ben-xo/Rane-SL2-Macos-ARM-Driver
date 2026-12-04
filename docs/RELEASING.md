@@ -38,7 +38,9 @@ make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Insta
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
 the installer's pages, and draws the installer's background. `make package` then runs
 `tools/check-package.sh`, which checks the installer's languages (`docs/LOCALISATION.md`, section 6) and
-prints PASS or FAIL. Before committing the result, check it:
+that each CHANGELOG entry is one line (check 12), and prints PASS or FAIL. `pkgbuild` prints
+"write: Permission denied" four times on every build; that is harmless, and the package is still built.
+Before committing the result, check it:
 
 ```
 pkgutil --expand-full build/RaneSL2-macOS-Universal.pkg /tmp/pkgcheck
