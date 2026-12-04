@@ -10,6 +10,8 @@ The files in this folder have Spanish names. In English:
   Desinstalar-Rane-SL2.command  -> Uninstall
   Panel-Control-SL2.command     -> Control panel
   Firmware-SL2.command          -> Firmware (update or restore)
+  Diagnostico-Rane-SL2.command  -> Diagnostic
+  Pruebas-Rane-SL2.command      -> Tests (the test kit)
   LEEME-INSTRUCCIONES.txt       -> these instructions, in Spanish
 
 The commands and the installer speak English or Spanish, following your
@@ -64,6 +66,9 @@ Mac's language (System Settings -> General -> Language & Region).
                                   Internet Archive. The SL 2 Control Panel
                                   app offers it with its "Update Firmware..."
                                   button when the firmware isn't the latest.
+- Diagnostico-Rane-SL2.command -> Diagnostic: writes one text file on your
+                                  Desktop, to attach to a bug report.
+- Pruebas-Rane-SL2.command     -> Tests: the test kit (section 6).
 - README-INSTRUCTIONS.txt      -> These instructions.
 - LEEME-INSTRUCCIONES.txt      -> These instructions, in Spanish.
 
@@ -129,6 +134,22 @@ OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
   provides one (menu bar, volume keys and Audio MIDI Setup). It affects
   everything that plays through the SL2, Serato's decks included: if they
   sound quiet, check the SL2's volume.
+
+6. HELPING TO TEST THE DRIVER
+-----------------------------
+The driver has been tested on one SL2. You can help by running the test
+kit on yours (never before a gig):
+1. Install the driver (section 3), connect the SL2, and keep your mixer's
+   levels low.
+2. Double-click "Pruebas-Rane-SL2.command" (tests). It checks the driver
+   by itself, then asks a few short questions (press ENTER alone to skip
+   one). It takes about 10 minutes.
+3. At the end, a zip of results appears on your Desktop. Open a new issue
+   with the "SL 2 test results" form, attach the zip, and send it:
+   https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
+For a problem, "Diagnostico-Rane-SL2.command" (diagnostic) writes one text
+file on your Desktop: attach it to a "Bug report" issue. Neither keeps
+names, serial numbers or personal files.
 
 ========================================================================
   Credits: original idea and project by pepelee (PPLEE)

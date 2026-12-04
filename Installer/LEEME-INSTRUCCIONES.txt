@@ -59,6 +59,10 @@ idioma del Mac (Ajustes del Sistema -> General -> Idioma y region).
                                   Archive. La app SL 2 Control Panel lo
                                   ofrece con el boton "Update Firmware..."
                                   cuando el firmware no es el ultimo.
+- Diagnostico-Rane-SL2.command -> Escribe un archivo de texto en tu
+                                  Escritorio, para adjuntarlo a un aviso
+                                  de error.
+- Pruebas-Rane-SL2.command     -> El kit de pruebas (seccion 6).
 - LEEME-INSTRUCCIONES.txt      -> Estas instrucciones.
 - README-INSTRUCTIONS.txt      -> Estas instrucciones, en ingles.
 
@@ -125,6 +129,23 @@ OPCION B (Con el asistente grafico RaneSL2-macOS-Universal.pkg):
   aporta el driver (barra de menus, teclas de volumen y Configuracion de
   Audio MIDI). Afecta a todo lo que suena por la SL2, incluidos los platos
   de Serato: si suenan bajos, revisa el volumen de la SL2.
+
+6. AYUDAR A PROBAR EL DRIVER
+----------------------------
+El driver se ha probado con una sola SL2. Puedes ayudar ejecutando el kit
+de pruebas con la tuya (nunca antes de una actuacion):
+1. Instala el driver (seccion 3), conecta la SL2 y manten bajos los
+   niveles de tu mezclador.
+2. Haz doble clic en "Pruebas-Rane-SL2.command". Comprueba el driver por
+   si solo y despues te hace unas preguntas cortas (pulsa ENTER sin
+   escribir nada para saltar una). Tarda unos 10 minutos.
+3. Al final aparece en tu Escritorio un zip con los resultados. Abre un
+   issue nuevo con el formulario "SL 2 test results", adjunta el zip y
+   envialo:
+   https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
+Para un problema, "Diagnostico-Rane-SL2.command" escribe un archivo de
+texto en tu Escritorio: adjuntalo a un issue "Bug report". Ninguno de los
+dos guarda nombres, numeros de serie ni archivos personales.
 
 ========================================================================
   Creditos: Idea original y proyecto por pepelee (PPLEE)

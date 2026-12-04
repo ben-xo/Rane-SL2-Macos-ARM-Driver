@@ -8,6 +8,8 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The Terminal tools in `/usr/local/bin` (`sl2panel`, `sl2dump`, `sl2flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64), as in 1.4.5's package. `check-package.sh` now checks every binary's slices, macOS and signature (check 3).
 
 ### Added
+- The community test kit, in the download: `Pruebas-Rane-SL2.command` checks the driver on a tester's SL 2 in about 10 minutes (automatic checks, then a few short questions) and writes one results zip to attach to an "SL 2 test results" issue; `Diagnostico-Rane-SL2.command` writes one plain-text diagnostic for a bug report. Neither keeps names, serial numbers or personal files, or writes to the box (`docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`).
+- `sl2panel watch [seconds]` shows the box's reports after a state dump, and `sl2panel stream [seconds] [left|right]` plays silence or a quiet tone through the driver, showing each input's level every second.
 - `make validate` (`tools/validate.sh`): a whole validation pass in one terminal window with one sudo prompt. It captures the driver's log itself, installs the debug build and then the release package, runs hwtest at both rates and the extra checks (`stopstress.sh`, `ratechange-thru.sh`), checks the installed package against its payload, ends with the steps at the box, and prints one summary to paste. hwtest also checks 1000 status reads after a replug, and can run a device's own check while the box is unplugged.
 
 ## [1.4.5] — 2026-12-04
