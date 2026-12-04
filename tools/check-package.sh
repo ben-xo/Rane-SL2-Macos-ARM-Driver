@@ -34,7 +34,9 @@
 #  13. The zip's .command launchers start with no screen to clear: each one's screen clear is `clear 2>/dev/null
 #      || true`, and its lines up to it, run alone (the language snippet and the clear: nothing that installs or
 #      removes anything), get past it with TERM=dumb and with no TERM. A bare clear exits 1 there, and under the
-#      install and uninstall commands' set -e it stopped them before they printed or did anything.
+#      install and uninstall commands' set -e it stopped them before they printed or did anything. The cut that
+#      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
+#      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -281,27 +283,59 @@ check_changelog() {
 check_changelog
 
 # 13. The launchers get past their screen clear with no screen to clear.
+# launcher_prefix <launcher> <out>: the launcher's lines up to its one screen clear, then a marker, written to out,
+# safe to run by itself whatever the launcher holds. The cut ends at the clear's own line number (head -n), whatever
+# follows "clear" on it, so a bare clear can't stretch it to the end of the file. It refuses, saying why on stdout
+# (status 1), if there isn't exactly one clear line, or if the cut runs anything that installs, removes or restarts
+# (sudo, installer, pkgutil, rm, launchctl, killall), comments aside.
+launcher_prefix() {
+    local f=$1 out=$2 lines n bad
+    lines=$(grep -nE '^[[:space:]]*clear([[:space:]]|$)' "$f" | cut -d: -f1)
+    [ "$(printf '%s\n' "$lines" | grep -c .)" = 1 ] || { echo "it has $(printf '%s\n' "$lines" | grep -c .) screen clear lines, not one"; return 1; }
+    n=$lines
+    head -n "$n" "$f" > "$out"
+    bad=$(grep -v '^[[:space:]]*#' "$out" | sed 's/[[:space:]]#.*//' | grep -nwE 'sudo|installer|pkgutil|rm|launchctl|killall' || true)
+    [ -z "$bad" ] || { echo "its lines up to the clear would run: $(printf '%s' "$bad" | head -n 2 | tr '\n' ' ')"; return 1; }
+    echo 'echo "PAST-CLEAR"' >> "$out"
+}
 check_launchers_clear() {
-    local f name n=0 prefix
+    local f name n=0 prefix why
+    LAUNCHERS_CHECKED=0
+    prefix="$WORK/launcher-prefix.sh"
     for f in "$WORK"/zip/Installer/*.command; do
         [ -f "$f" ] || continue
-        grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (Firmware-SL2.command): nothing to stop on
         n=$((n + 1)); name=${f##*/}
+        grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on
+        LAUNCHERS_CHECKED=$((LAUNCHERS_CHECKED + 1))
         if [ "$(grep -cE '^[[:space:]]*clear([[:space:]]|$)' "$f")" != 1 ] || ! grep -qE '^[[:space:]]*clear 2>/dev/null \|\| true([[:space:]]|$)' "$f"; then
             fail "$name: its screen clear isn't the one line \`clear 2>/dev/null || true\`"
             continue
         fi
-        # Its lines up to the clear, then a marker: nothing after the clear runs.
-        prefix="$WORK/launcher-prefix.sh"
-        { sed -n '1,/^[[:space:]]*clear /p' "$f"; echo 'echo "PAST-CLEAR"'; } > "$prefix"
+        # Its lines up to the clear, then a marker: nothing after the clear runs, and nothing is run if the cut would
+        # do anything.
+        why=$(launcher_prefix "$f" "$prefix") || { fail "$name: not run: $why"; continue; }
         [ "$(TERM=dumb bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
         [ "$(env -u TERM bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
     done
-    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder clears the screen"
-    LAUNCHERS_CHECKED=$n
+    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
+}
+# The cut on stand-ins, never run: a bare clear ends it at the clear (what follows isn't in it), two clears and a
+# sudo before the clear are refused.
+check_launcher_prefix_cut() {
+    local d="$WORK/prefix-test" why
+    mkdir -p "$d"
+    printf '#!/bin/bash\nset -e\nclear\necho "RAN-PAST-CLEAR"\n' > "$d/bare.command"
+    printf '#!/bin/bash\nclear\necho x\nclear 2>/dev/null || true\n' > "$d/two.command"
+    printf '#!/bin/bash\n# sudo in a comment is fine\nsudo -n true\nclear 2>/dev/null || true\n' > "$d/sudo.command"
+    if launcher_prefix "$d/bare.command" "$d/out" >/dev/null && ! grep -q RAN-PAST-CLEAR "$d/out" && [ "$(grep -c . "$d/out")" = 4 ]; then :; else
+        fail "check 13's cut: a bare clear doesn't end it at the clear"; fi
+    why=$(launcher_prefix "$d/two.command" "$d/out") && fail "check 13's cut: two screen clears aren't refused"
+    why=$(launcher_prefix "$d/sudo.command" "$d/out") && fail "check 13's cut: a sudo before the clear isn't refused"
+    case $why in *sudo*) ;; *) fail "check 13's cut: the refusal of a sudo before the clear doesn't name it ($why)" ;; esac
 }
 mark=$FAILS
+check_launcher_prefix_cut
 check_launchers_clear
-[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM"
+[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM (the cut ends at the clear, and refuses anything that would act)"
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
