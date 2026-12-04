@@ -12,6 +12,9 @@
 #      message through msg, in English and Spanish.
 #   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
 #      other and every command.
+#  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
+#      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
+#      "Docs"; review lens 12a).
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -123,5 +126,17 @@ check_instructions() {
     if [ "$FAILS" = "$mark" ]; then pass "the zip holds the instructions in Spanish and English, each naming the other and every command"; fi
 }
 check_instructions
+
+# 12. The CHANGELOG: one line per entry and per sub-bullet, never hard-wrapped.
+check_changelog() {
+    local wrapped
+    wrapped=$(grep -n '^  [^ -]' "$ROOT/CHANGELOG.md" || true)
+    if [ -n "$wrapped" ]; then
+        fail "CHANGELOG.md has hard-wrapped entries ($(printf '%s\n' "$wrapped" | wc -l | tr -d ' ') lines, each entry is one line): $(printf '%s\n' "$wrapped" | head -n 3 | cut -c1-60 | tr '\n' ' ')"
+    else
+        pass "CHANGELOG.md: every entry and sub-bullet one line ($(grep -cE '^ *- ' "$ROOT/CHANGELOG.md") of them)"
+    fi
+}
+check_changelog
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

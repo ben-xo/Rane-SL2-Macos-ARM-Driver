@@ -85,8 +85,17 @@ the design:
     `AppleUSBXHCIIsochronousRequest::update`, bug catalogue entry 82.
   - Where a static array or a heap block lands changes with every build, so this can't be left to luck.
     The driver puts each list in a 256-byte block aligned to 256 (`TxList`), with `_Static_assert`s.
-  - `make check-txlists` (also run by `make plugin` and `make hwtest`) checks every architecture slice:
-    the x86_64 slice has 4 KiB pages, the arm64 slice 16 KiB.
+  - `make check-txlists` (run by `make plugin`, through `make check-kernel-buffers`, and by `make
+    hwtest`) checks every architecture slice: the x86_64 slice has 4 KiB pages, the arm64 slice 16 KiB.
+  - **Every IO buffer comes from IOUSBHost's `ioDataWithCapacity:`**, never the heap or the stack. That
+    covers isochronous data, interrupt IN and OUT, and control requests. Apple recommends it: kernel
+    memory the controller uses without bouncing.
+    - Allocate each buffer on the interface it's used with, and release it with that interface's
+      pipes: capture and playback per stream, HID for the connection.
+    - A buffer the IO thread reads is released only once that thread is out of it (`cap_release`
+      waits for the early reader).
+    - `make check-kernel-buffers` fails if `plugin/` or `tools/firmware/` makes an `NSMutableData`
+      itself.
 
 ## Coding standards
 
@@ -117,6 +126,8 @@ the design:
   the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit) and,
   where it applies, to the SL 3 / SL 4 porting table.
 - When moving content between documents, move it verbatim and check nothing was lost.
+- Each CHANGELOG entry is one line, never hard-wrapped, including one ported from another driver;
+  sub-bullets are one line each too. `grep -n '^  [^ -]' CHANGELOG.md` must print nothing.
 
 **Tools**
 - Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter

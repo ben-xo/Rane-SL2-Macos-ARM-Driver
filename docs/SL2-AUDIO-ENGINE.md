@@ -175,6 +175,9 @@ At a 64-frame IO buffer, the round trip breaks down as:
     frames whose first byte reads 0 are the ones that arrived. A packet with none is left to the
     completion (missing or errored), as is one the kernel has already marked errored in the transfer's
     transaction list, which it updates in our array 0–2 ms after the microframe.
+  - Every build counts the capture samples whose pad byte isn't 0, and at stream stop logs one error
+    line if any weren't: "capture: assumption broken: N of M samples had a non-zero pad byte (the early
+    read relies on it)".
   - The early reader starts from the completions' progress (the next USB frame, and the timeline position
     of its first frame) and places frames where the completion will. The completion stays in charge: it
     writes the same frames again and keeps the clock tracking, steering, meters and silence fills. If it
@@ -269,10 +272,12 @@ At a 64-frame IO buffer, the round trip breaks down as:
   completion and retry carries the generation it was queued in and does nothing once it has moved on, so
   work left over from a stopped stream never touches the next one.
 - `dp_stop` switches the schedule off and waits for any WriteMix still inside `dp_write`.
-- `usb_release_audio` aborts the pipes, then frees the buffers and pipes **on the USB queue**
-  (`dispatch_sync`), so no completion handler is still using them, then puts the interfaces back to
-  alternate setting 0 and destroys them. The buffers keep the playback interface claimed until they are
-  freed. Every failure path of `usb_open_all` uses the same function.
+- `usb_release_audio` aborts the pipes, waits for the USB queue (`dispatch_sync`), and aborts them again:
+  a handler that checked the generation just before the stop can queue one more transfer after the first
+  abort, and nothing can queue one after the wait. It then frees the buffers and pipes **on the USB
+  queue**, so no completion handler is still using them, then puts the interfaces back to alternate
+  setting 0 and destroys them. The buffers keep the playback interface claimed until they are freed.
+  Every failure path of `usb_open_all` uses the same function.
 
 ### 4. Reported properties
 
@@ -349,10 +354,13 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   interface (3) is HID-class and macOS's HID driver would otherwise take it whenever it got there first.
   If it is held anyway, the driver sets configuration 0 and then 1, again without matching, and opens the
   new interface. Both EP1 endpoints' halt is cleared at every open, which resets their data toggles.
-- **At connect, with nothing streaming,** the decks are put on analogue thru (the box powers up with thru on
-  or off depending on a board input), and the box is given the driver's sample rate (it powers up at
-  44.1 kHz). The link speed is checked (`0x0a`): the status carries it, and at full speed the log, `sl2panel`
-  and the control panel say there is no audio.
+- **At connect, with nothing streaming,** the decks are put on analogue thru (or as before a replug
+  mid-stream) as soon as the box's version is read, before its other status queries: a box that has just
+  powered up passes thru or not depending on a board input until then. The version goes first because only
+  its `0x01` reply tells Rane's bootstrap from the firmware (entry 46), and the bootstrap gets no routing.
+  The box is then given the driver's sample rate (it powers up at 44.1 kHz). The link speed is checked
+  (`0x0a`): the status carries it, and at full speed the log, `sl2panel` and the control panel say there is
+  no audio.
 - **A settle check** runs 2 s after connecting and 4 s after the Mac wakes (`IORegisterForSystemPower`): the
   rate is sent again if `0x30` reports another, and with nothing streaming a state dump is requested and any
   deck whose routing differs from what the driver last knew (what it set, or what the box last reported) is
@@ -370,6 +378,8 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   Observed: the HAL does send a StopIO shortly after the device disappears; it is logged and ignored.
   If a client was streaming, each deck's thru state is remembered: a box back within 30 s gets that
   routing at connect and at the next stream start, and goes back on thru if no stream starts within 5 s.
+- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
+  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 84.
 - **StartIO fails** (`kAudioHardwareNotRunningError`) when the box can't be opened, rather than running a
   timeline with no box behind it.
 
@@ -409,8 +419,11 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   `SL2_set_hidimsg_callback`.
 - Reports are polled from `sl2q` every 15 ms and passed to the client's callbacks on SL2Api's own queue.
   SL2Api notices the box coming and going itself and calls the port-status callback with `{1, 0}` / `{0, 0}`.
-- Firmware update is deliberately not implemented (the functions are no-ops), and `SL2_is_C0_device` stays 0,
-  so the control panel never starts an automatic update. `tools/firmware/` does that with safeguards.
+- Firmware update and re-enumeration (`0x1a`) are deliberately not done: the update calls never send
+  anything and return 12, and `RH_`/`SL2_set_alt_product_id` return 4, so no caller takes the box as
+  updated (`RH_set_update_firmware_from_embedded` does nothing in Rane's either, and returns what Rane's
+  does). `SL2_is_C0_device` stays 0, so the control panel never starts an automatic update.
+  `tools/firmware/sl2flash` updates the firmware, with safeguards.
 - Every exported call is logged at debug level with its result, the challenge and answer, and the Hidi
   bytes sent and received: `log stream --level debug --predicate 'subsystem == "com.rane.sl2api"'`.
 - `sl2apitest` (`make apitest`) loads the framework from the path Serato 2.5.5 uses and checks the seven
@@ -463,10 +476,10 @@ Entries refer to the [bug catalogue](#bug-catalogue).
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
-| **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
+| **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
 
 ## Bug catalogue
 
@@ -861,6 +874,22 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
 
 Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
 
+76. **The settle check and the unplug handler read the decks' routing without the status lock.**
+    - Cause: `g_st.thru` is written under `g_st_lock` (entry 68), but `settle_check` (twice) and
+      `on_usb_removed` read it under `g_mutex` only.
+    - Fix: those reads take `g_st_lock`, as the SL 4's do. Found in an alignment audit of the three drivers;
+      not seen on the hardware (single-byte reads). Test: `make hwtest` (the sleep and replug steps run both).
+77. **A second SL 2 in its bootloader stopped the working one streaming.**
+    - Cause: streaming (`usb_open_all`), thru and the rate at connect (`connect_box`) and the settle check
+      were gated on boot mode, which is set when any attached box needs its firmware, not only when the
+      box the driver has open runs Rane's bootstrap. [read]
+    - Fix: the three gates test the open box (`g_bootstrap_open`, from its `0x01` version); boot mode
+      stays for the status and the device list.
+    - Found in the alignment audit of the three drivers (the SL 3 had the same gates; its fix, ported).
+    - Test: two SL 2s attached, one in its bootloader (or a device enumerating as `1CC5:0013` at
+      bcdDevice `0x0000`): the working one streams, and thru and the rate are set at connect. Not run: it
+      needs a second box. With one box, `make hwtest` as before.
+    - `8672746`.
 78. **`sl2flash` wrote older firmware over a newer build in the EEPROM of a box in its bootloader.**
     - Cause: the downgrade check (entry 54) took the box's version from its answer to `0x01`, and skipped
       the bootstrap, which answers with its own version (1.02). A box in its bootloader whose EEPROM still
@@ -888,6 +917,18 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
 
 Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
 
+81. **SL2Api reported a firmware update and an alternate product ID it never did as done.**
+    - Cause: `RH_`/`SL2_set_update_firmware`, `SL2_set_update_firmware_from_embedded` and
+      `RH_`/`SL2_set_alt_product_id` were no-ops returning 0. In Rane's SL2Api (1.0.1f4, 1.0.3f1) the
+      updates write the firmware and alt-PID sends `0x1a`; Rane's control panel, which calls
+      `SL2_set_update_firmware_from_embedded`, takes 0 as success.
+    - Fix: none of them sends anything. The updates return 12 (not connected) and log "use sl2flash", and
+      alt-PID returns 4 (not done) with a box attached, 12 without, as the SL 4's SL4Api does. Bad handles
+      still return 8. `RH_set_update_firmware_from_embedded`, a no-op in Rane's too (0 with a box, 12
+      without), now matches Rane's. Serato DJ Pro 2.5.5 looks none of these up.
+    - Test: a program that loads this SL2Api build (never Rane's, where these calls really update the box)
+      checks each call: 8 with a null handle; with a box, 12 for the updates, 4 for alt-PID, 0 for
+      `RH_set_update_firmware_from_embedded`.
 82. **A transaction list that crossed a memory page could panic the Mac.**
     - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
       fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with this
@@ -911,6 +952,45 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make plugin` runs `tools/check-txlists.sh` (`nm`: `g_dp_tx` and `g_cap_tx` aligned to 256
       bytes in every slice), and `make hwtest` runs it on the installed driver before any stream.
       `2f12e85`.
+83. **A transfer could still be queued when a stream's endpoints were removed.**
+    - Symptom: none seen. It is a narrow race in the stop path [read].
+    - Cause: `cap_submit` and `dp_submit` run on the USB queue. Each checks `stream_live()` and then
+      queues its transfer a few microseconds later. The stop moves the generation on and aborts both pipes
+      from the HAL's thread. A handler or retry that passed its check just before can therefore queue a
+      transfer after the abort has returned. That transfer is still queued when `usb_release_audio`
+      selects alternate setting 0 (no endpoints) and destroys the interface.
+    - Fix: `usb_release_audio` aborts both pipes, waits for the USB queue, and aborts them again before
+      it releases anything. After the wait nothing more is queued, and the second abort takes what was.
+    - Found reading the stop path for the analysis of the kernel panics in entry 82 (on the SL 3, whose
+      stop path is the same). The race can't explain those panics, which had another cause.
+    - Test: a debug build logs, at each stop, the transfers still queued after each abort
+      (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+      The race itself can't be produced on demand.
+    - `c379c30`.
+84. **After a replug mid-stream, or at a client's launch, the decks passed thru for a few hundred ms.**
+    - Symptom: an audible burst of the turntables' timecode at the mixer, with Serato DJ Pro 2.5.5: after a
+      replug mid-stream, and at every launch. Measured on the SL 4; the SL 2's stop and connect worked the
+      same way.
+    - Cause, two parts:
+      - Serato DJ Pro 2.5.5 stops and restarts its stream at launch and around a reconnect. The driver put
+        the decks on thru as soon as the last stream stopped, so each of those stops passed thru until the
+        restart: on the SL 4, 131 ms after a replug, 320 ms at a launch, 194 ms around a rate change
+        [measured: driver log, 2026-12-03].
+      - A box that has just powered up passes thru or not depending on a board input (entry 37) until the
+        host routes it. The driver routed it only after all its status queries: on the SL 4, 72 ms after
+        it appeared, or 272 ms when the first open was refused [measured].
+    - Fix: thru at a stop waits 1 s (`STOP_WAIT_MS`, `thru_restore_later`), and a stream starting or an
+      unplug cancels it. A start cancels it only once it routes the decks to USB, so a start that fails
+      still gets thru. At connect the routing goes as soon as the box's version is read, before the other
+      status queries (`usb_open_hid`). The version read (`hw_read_version`) goes first because only it tells
+      Rane's bootstrap from the firmware, and the bootstrap gets no routing (entry 46). The time before the
+      box enumerates can't be shortened from the Mac.
+    - Found: a booth test of the SL 4 with Serato DJ Pro 2.5.5, and its driver log (the SL 4's entry 12).
+    - Test: `make hwtest`, "thru held across a stream restart" (two streams back to back: no thru read in
+      between, and one restore logged, after the second). After a replug mid-stream, the driver logs how
+      long the routing took ("routed N ms after the box appeared").
+    - Commits `c98febe` (the stop wait), `957e3b0` (cancelled only by a start that routes), `eebe7e5` (routing
+      at connect), `2849c0b` (the test).
 
 ## Testing
 

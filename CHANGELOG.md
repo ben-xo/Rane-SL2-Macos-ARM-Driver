@@ -4,8 +4,15 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+## [1.4.5] — 2026-12-04
+
 ### Fixed
 - `sl2flash` doesn't write older firmware over a newer build of Rane's still in the EEPROM of a box in its bootloader (it wrote 1.10 over 2.00 without `--force`); a backup or dump that fails is removed, and the message says why (`sl2dump` too).
+- The driver reads the decks' routing under the status lock in the settle check and when a box is unplugged (it could read it while a report was updating it).
+- A second SL 2 attached in its bootloader no longer stops the working one from streaming, or its thru and rate being set when it connects.
+- SL2Api no longer reports a firmware update or an alternate product ID as done when it does neither: the updates return 12 (not connected) and the alternate product ID 4 (not done). `sl2flash` updates the firmware.
+- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released.
+- The decks no longer pass thru for a few hundred ms when a client stops and restarts its stream (Serato DJ Pro 2.5.5 does at launch and after a replug): thru at a stop waits 1 s, and a stream starting in that time cancels it. After a replug, the decks' routing goes to the box as soon as it is open and its version is read, before its other status.
 
 ### Changed
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
@@ -14,15 +21,16 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The installer, its title, the Terminal commands (`Instalar-`, `Desinstalar-`, `Panel-Control-` and `Firmware-SL2.command`) and the instructions follow the Mac's language, in English or Spanish. `README-INSTRUCTIONS.txt` is the English instructions, beside `LEEME-INSTRUCCIONES.txt`; the file names stay as they are.
 - `sl2flash` asks for a typed "yes" before it changes the box (`--yes` skips the question; Firmware-SL2.command asks its own), writes only Rane's known images and loads only Rane's bootstrap unless given `--force`, checks the SL 2's IDs in the image's header, says whether it is the box, the driver or the box's answer that is missing, and takes `--check` (`--dry-run` still works).
 - `sl2flash` writes the box only when told to by name: `--update` writes the firmware, and with no action it prints its usage and does nothing. It takes exactly one action (`--update`, `--check` or `--backup-only`), and `--force` and `--yes` go only with an action that can change the box.
+- Every buffer the driver and `sl2flash` hand to USB comes from IOUSBHost's `ioDataWithCapacity:`, as Apple recommends, instead of the heap: capture's per stream, the HID interface's for the connection. `make check-kernel-buffers` (run by `make plugin`) checks for heap IO buffers, as well as the transaction lists' alignment.
+- At stream stop the driver logs one error line if any captured sample's pad byte wasn't 0, the property the early capture read relies on; none is expected.
+- The hardware tests (`make hwtest`) start the rate tests from the box's own rate and stop for a box in its bootloader. They watch the driver's own host process for a crash, not only coreaudiod (`restartcheck.sh` too, which says "not run" with no box). The steps at the box come last, with no separate gate or list: the first step's own wait is the gate, the loopback cable can stay in, each prompt leads with its instruction, and a step nobody does is reported as skipped, not failed. The summary gives each failure's reason, what wasn't tested and why, and the test configuration.
 
 ## [1.4.4] — 2026-12-03
 
 **A stream could crash macOS.** A few seconds into a stream, the Mac could restart with a kernel panic in Apple's USB driver. The cause was where one of the driver's USB transfer lists happened to sit in memory: across a page boundary. Each build places the lists differently. In 1.4.0–1.4.3, the Apple silicon part of the driver was on the safe side, but the Intel part had a list on the side that crashes. 1.4.4 places every list so that none can cross a page, and the build checks it. Nothing in the setup needs to change: install 1.4.4 over the earlier version.
 
 ### Fixed
-- No isochronous transaction list crosses a memory page: one that did could panic macOS in Apple's XHCI
-  driver. Each list is a 256-byte block aligned to 256 bytes, which `make plugin` and `make hwtest` check
-  (`tools/check-txlists.sh`).
+- No isochronous transaction list crosses a memory page: one that did could panic macOS in Apple's XHCI driver. Each list is a 256-byte block aligned to 256 bytes, which `make plugin` and `make hwtest` check (`tools/check-txlists.sh`).
 
 ## [1.4.3] — 2026-12-02
 
