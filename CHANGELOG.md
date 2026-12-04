@@ -4,6 +4,8 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+## [1.4.5] — 2026-12-04
+
 ### Fixed
 - `sl2flash` doesn't write older firmware over a newer build of Rane's still in the EEPROM of a box in its bootloader (it wrote 1.10 over 2.00 without `--force`); a backup or dump that fails is removed, and the message says why (`sl2dump` too).
 - The driver reads the decks' routing under the status lock in the settle check and when a box is unplugged (it could read it while a report was updating it).
