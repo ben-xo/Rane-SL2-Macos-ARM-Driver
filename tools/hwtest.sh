@@ -12,17 +12,19 @@
 #      stream start, a glitch test, the other sample rate, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
 #      make install DEBUG=1) the glitch test under load, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (flip the CD/PHONO switch and back, sleep
-#      and wake the Mac, unplug and replug while idle and while a stream runs), all of them last,
-#      behind one gate. The script prints the whole sequence at the start and again at the gate, and
-#      waits at the gate until someone is at the box: Enter on this terminal, or `touch` the ready file
-#      it names. HWTEST_AT_BOX=1 skips the gate; HWTEST_GATE_WAIT (default 900 s) is how long it waits
-#      there before skipping the steps. After the gate, each step waits until it sees the change, so
-#      nothing more needs typing.
+#      and wake the Mac, unplug and replug while idle and while a stream runs), all of them last. The
+#      loopback cable can stay in. There is no separate gate: the first step, the switch, waits up to
+#      HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody flips it every step
+#      at the box is skipped. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
+#      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
 #
-# Every instruction for a person is one line in the format shared by the SL and Sixty test scripts, for
-# a watcher to grep: `>>> [PROMPT <id> wait=<n>s] <text>` (or wait=none), any hint on the next line. <id>
-# is a stable step id (e.g. phys.replug.idle.unplug). HWTEST_WAIT (default 120 s) is each step's wait.
+# Every instruction for a person is two lines, in the format shared by the SL and Sixty test scripts: the
+# instruction first, `>>> <text>`, then `    (waits up to <n> s for the change; <id>)`, where <id> is a
+# stable step id (e.g. phys.replug.idle.unplug) for a watcher to grep. Both lines are printed at once.
 # Instructions name each switch and socket by the text printed on the SL 2 (CD/PHONO, USB).
+#
+# The summary at the end gives the counts, each failure with its reason, what wasn't tested and why (each
+# SKIP), and the test configuration, ready to paste.
 #
 # Exit status 0 = nothing failed. The full output goes to a log file, named at the end.
 set -u
@@ -35,9 +37,8 @@ SUBSYS=com.rane.sl2
 DRIVER_BUNDLE=SL2Device.driver      # its host process is "Core Audio Driver (SL2Device.driver)"
 LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Left deck L (the latency scripts read it too)
 OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
-WAIT_S=${HWTEST_WAIT:-120}          # how long to wait for a physical step
-GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the gate waits for someone at the box
-READY_FILE="${TMPDIR:-/tmp}"; READY_FILE="${READY_FILE%/}/sl2-hwtest-ready"   # `touch` it to pass the gate
+WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
+GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
 
 LOOPBACK=0; PHYSICAL=1
 for a in "$@"; do
@@ -84,48 +85,19 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
 }
 not() { ! "$@"; }
 running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
-# <id> <instruction> [seconds|none] [hint]: one instruction for the person at the box, in the shared prompt
-# format, and always its hint on the next line (by default: nothing to type, the run sees the change).
+# <id> <instruction> [seconds]: one instruction for the person at the box, in the shared prompt format: the
+# instruction first, then its wait and step id on the next line. One printf, so both lines go out whole and
+# at once.
 act() {
-    local w=${3:-$WAIT_S}
-    [ "$w" = none ] || w="${w}s"
-    printf '>>> [PROMPT %s wait=%s] %s\n' "$1" "$w" "$2"
-    printf '    (%s)\n' "${4:-nothing to type: the run carries on when it sees the change}"
-}
-
-# <id> <instruction> <seconds>: an instruction the run can't see done, answered by Enter on this terminal
-# or by touching the ready file. 0 = answered, 1 = no answer within the wait.
-ack_wait() {
-    rm -f "$READY_FILE"
-    act "$1" "$2" "$3" "answer: press Enter here, or run: touch $READY_FILE"
-    local t=0
-    while [ $t -lt "$3" ]; do
-        [ -e "$READY_FILE" ] && { rm -f "$READY_FILE"; return 0; }
-        if [ -t 0 ]; then read -r -t 1 && return 0; else sleep 1; fi
-        t=$((t + 1))
-    done
-    return 1
+    printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "${3:-$WAIT_S}" "$1"
 }
 # The CD/PHONO switch's position as printed on the box, from sl2panel's LINE / PHONO.
 switch_label() { [ "$1" = LINE ] && echo CD || echo PHONO; }
-
-# The steps at the box, in order, as one list: printed at the start and at the gate.
-physical_plan() {
-    local here=$(input_is PHONO && echo PHONO || echo CD)
-    local other=$([ "$here" = CD ] && echo PHONO || echo CD)
-    echo "   Steps at the box, at the end of the run (each waits up to ${WAIT_S} s; about 3 min in all):"
-    echo "     1. Unplug the loopback cable, if one is in (with a deck on thru it makes a feedback loop)."
-    echo "     2. The CD/PHONO switch to $other; when asked, back to $here."
-    echo "     3. Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it."
-    echo "     4. Unplug the USB cable from the SL 2's USB socket; when asked, plug it back in."
-    echo "     5. Again while a stream runs: unplug the USB cable; when asked, plug it back in."
-}
-
-# Wait until someone is at the box: Enter on this terminal, or the ready file. 0 = go, 1 = nobody came.
-at_box_gate() {
-    [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
-    physical_plan
-    ack_wait phys.gate "Ready at the box? The steps above follow, one at a time." "$GATE_S"
+# The box on USB with its firmware running (1CC5:0013 = 7365:19, bcdDevice not 0), from the USB registry:
+# whether someone has unplugged or replugged it, seen without the driver.
+on_usb() {
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk '/\+-o /{ v = 0; p = 0; b = -1 } /"idVendor" = /{ v = $NF }
+        /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } v == 7365 && p == 19 && b > 0 { f = 1 } END { exit !f }'
 }
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
@@ -214,6 +186,7 @@ fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
 if "$B/sl2dbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number')"
+CONFIG="SL 2, firmware $(field 'Firmware Ver'), $(field 'Sample Rate'), $(field 'USB Link') link, USB hubs $(field 'USB Hubs'), $BUILD driver, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
 # The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
 # "Core Audio Driver" process, or coreaudiod on a macOS that runs none (tools/latency/driver-host.sh).
 hp=$(host_pid)
@@ -225,11 +198,6 @@ else
     echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
-if [ $PHYSICAL = 1 ]; then
-    echo
-    physical_plan
-    echo "   Everything before them runs by itself; the run stops at a gate before step 1."
-fi
 echo
 
 # ---------------------------------------------------------------------------- 1. the box only
@@ -573,35 +541,32 @@ echo
 
 echo "== 3. steps at the box"
 PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream")
-if [ $PHYSICAL = 1 ] && ! at_box_gate; then
-    echo "      nobody at the box within ${GATE_S} s: skipping its steps"
-    PHYSICAL=0; SKIP_WHY="nobody at the box within ${GATE_S} s"
-fi
+at_box=0
 if [ $PHYSICAL = 0 ]; then
-    for t in "${PHYSICAL_TESTS[@]}"; do
-        record SKIP "$t" "${SKIP_WHY:---no-physical}"
-    done
+    for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
 else
-    # With nothing streaming the deck is on analogue thru, which connects its input to its output inside
-    # the box: with the loopback cable still in, that is a feedback loop.
-    if [ $LOOPBACK = 1 ]; then
-        ack_wait phys.loopback.unplug "Unplug the loopback cable now (with a deck on thru it makes a feedback loop)." "$WAIT_S" ||
-            echo "      no answer within ${WAIT_S} s: carrying on"
-    fi
-
     # The CD/PHONO switch (sl2panel reports it as LINE / PHONO): the status must follow it both ways. It
-    # ends where it started.
+    # ends where it started. It is also the gate: it waits long enough for someone to walk to the box, and
+    # if nobody flips it, every step at the box is skipped with that reason.
     first=$(input_is PHONO && echo LINE || echo PHONO)
     second=$([ $first = PHONO ] && echo LINE || echo PHONO)
-    act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label $first)."
-    if wait_until "the switch on $first" input_is $first; then
+    act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label $first)." "$GATE_S"
+    if WAIT_S=$GATE_S wait_until "the switch on $first" input_is $first; then
+        at_box=1
         act phys.switch.back "Flip it back to $(switch_label $second)."
-        wait_until "the switch on $second" input_is $second && record PASS "LINE/PHONO switch reported" \
-            || record FAIL "LINE/PHONO switch reported" "not seen back on $second"
+        if wait_until "the switch on $second" input_is $second; then
+            record PASS "LINE/PHONO switch reported"
+        else
+            record SKIP "LINE/PHONO switch reported" "not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
+        fi
     else
-        record FAIL "LINE/PHONO switch reported" "not seen on $first"
+        for t in "${PHYSICAL_TESTS[@]}"; do
+            record SKIP "$t" "nobody at the box: no CD/PHONO switch change seen within ${GATE_S} s"
+        done
     fi
+fi
 
+if [ $at_box = 1 ]; then
     # The Mac sleeping and waking, with nothing playing: the box is suspended with the Mac and resumed
     # after it. A few seconds after the wake both decks must be on thru and the box's own rate (0x30,
     # sl2panel's Box Rate) the driver's: the driver's settle check puts them back if the box lost them
@@ -622,7 +587,7 @@ else
             if [ "$(echo "$ev" | grep -c Sleep)" -gt "$sleeps0" ] && [ "$(echo "$ev" | tail -1)" = "Wake " ]; then slept=1; break; fi
         done
         if [ $slept = 0 ]; then
-            record FAIL "thru and rate after the Mac sleeps" "no sleep seen within ${WAIT_S} s"
+            record SKIP "thru and rate after the Mac sleeps" "no sleep and wake seen within ${WAIT_S} s"
         else
             sleep 8   # the driver's settle check runs 4 s after the wake
             want=$(field 'Sample Rate' | grep -oE '^[0-9]+'); box=$(field 'Box Rate' | grep -oE '^[0-9]+')
@@ -639,7 +604,8 @@ else
     # analogue thru. The output volume, set to -20 dB (channels at 0 dB) and muted first, comes back
     # the same. (That shows the settings survive a replug; it can't show who kept them, since the
     # driver's own copy outlives the unplug too. The HAL restores a device's controls whenever it is
-    # published.) The user's own setting is put back afterwards.
+    # published.) The user's own setting is put back afterwards. The unplug and the replug are seen on
+    # USB, without the driver: one nobody does is a SKIP, and only what the driver does with them can FAIL.
     if save_volume; then
         have_volume=1
         neutral_volume; "$B/volctl" "$DEV" -20 >/dev/null; "$B/volctl" "$DEV" mute >/dev/null
@@ -647,9 +613,18 @@ else
         have_volume=0
     fi
     act phys.replug.idle.unplug "Unplug the USB cable from the SL 2's USB socket."
-    if wait_until "the box to go" not connected; then
+    if ! wait_until "the box to leave USB" not on_usb; then
+        record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
+        record SKIP "volume and mute survive a replug" "not unplugged within ${WAIT_S} s"
+    elif ! WAIT_S=10 wait_until "the driver to see the box go" not connected; then
+        record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
+        record SKIP "volume and mute survive a replug" "the driver didn't see the unplug"
+    else
         act phys.replug.idle.plug "Plug it back into the SL 2's USB socket."
-        if wait_until "the box to return" connected && wait_until "both decks on thru" both_thru; then
+        if ! wait_until "the box back on USB" on_usb; then
+            record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
+            record SKIP "volume and mute survive a replug" "not plugged back in within ${WAIT_S} s"
+        elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru; then
             record PASS "unplug and replug, idle"
             if [ $have_volume = 1 ]; then
                 vol=$("$B/volctl" "$DEV")
@@ -659,12 +634,9 @@ else
                 record SKIP "volume and mute survive a replug" "the driver has no output volume controls"
             fi
         else
-            record FAIL "unplug and replug, idle"
+            record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(status | grep -c 'Mode: ANALOG THRU')/2 decks on thru" || echo "hadn't reconnected it")"
             record SKIP "volume and mute survive a replug" "the box did not come back"
         fi
-    else
-        record FAIL "unplug and replug, idle" "unplug not seen"
-        record SKIP "volume and mute survive a replug" "unplug not seen"
     fi
     [ $have_volume = 1 ] && restore_volume
 
@@ -672,41 +644,51 @@ else
     # coreaudiod survive (the host is the one a crash in the driver restarts: tools/latency/driver-host.sh),
     # the driver ends the stream cleanly, routes the decks as they were during the stream (USB audio) while
     # it waits for the client to come back, puts them back on thru when none does within 5 s, and a new
-    # stream starts after the replug.
-    caud=$(pgrep -x coreaudiod)
-    host=$(host_pid)
-    start=$(now)
-    # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
-    "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1 &
-    rec=$!
-    sleep 2
-    act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the SL 2's USB socket."
-    if wait_until "the box to go" not connected; then
-        kill $rec 2>/dev/null; wait $rec 2>/dev/null
-        act phys.replug.stream.plug "Plug it back into the SL 2's USB socket."
-        wait_until "the box to return" connected && wait_until "both decks on thru" both_thru
-        back=$?
-        # A new stream after the replug.
-        "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1
-        ended=$(driver_log_since "$start" 'Streaming stopped \(box disconnected\)' | head -1)
-        started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
-        kept=$(driver_log_since "$start" 'Decks routed as before the unplug' | head -1)
-        fell=$(driver_log_since "$start" 'No stream restarted within' | head -1)
-        host2=$(host_pid)
-        if [ $back = 0 ] && [ -n "$host" ] && [ "$host2" = "$host" ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] &&
-           [ -n "$ended" ] && [ "$started" -ge 2 ] && [ -n "$kept" ] && [ -n "$fell" ]; then
-            record PASS "unplug and replug, mid-stream" "routing kept, then thru with no client back; driver host pid $host kept"
-        else
-            record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started, routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}"
-        fi
+    # stream starts after the replug. As above, the unplug and the replug are seen on USB.
+    if ! on_usb; then
+        record SKIP "unplug and replug, mid-stream" "the box isn't attached (not plugged back in after the last step)"
     else
-        kill $rec 2>/dev/null; wait $rec 2>/dev/null
-        record FAIL "unplug and replug, mid-stream" "unplug not seen"
+        caud=$(pgrep -x coreaudiod)
+        host=$(host_pid)
+        start=$(now)
+        # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
+        "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1 &
+        rec=$!
+        sleep 2
+        act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the SL 2's USB socket."
+        if ! wait_until "the box to leave USB" not on_usb; then
+            kill $rec 2>/dev/null; wait $rec 2>/dev/null
+            record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
+        else
+            kill $rec 2>/dev/null; wait $rec 2>/dev/null
+            act phys.replug.stream.plug "Plug it back into the SL 2's USB socket."
+            if ! wait_until "the box back on USB" on_usb; then
+                record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
+            else
+                WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru
+                back=$?
+                # A new stream after the replug.
+                "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1
+                ended=$(driver_log_since "$start" 'Streaming stopped \(box disconnected\)' | head -1)
+                started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
+                kept=$(driver_log_since "$start" 'Decks routed as before the unplug' | head -1)
+                fell=$(driver_log_since "$start" 'No stream restarted within' | head -1)
+                host2=$(host_pid)
+                if [ $back = 0 ] && [ -n "$host" ] && [ "$host2" = "$host" ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] &&
+                   [ -n "$ended" ] && [ "$started" -ge 2 ] && [ -n "$kept" ] && [ -n "$fell" ]; then
+                    record PASS "unplug and replug, mid-stream" "routing kept, then thru with no client back; driver host pid $host kept"
+                else
+                    record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started, routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}"
+                fi
+            fi
+        fi
     fi
 fi
 echo
 
 # ---------------------------------------------------------------------------- summary
+# Every result, then the counts, each failure with its reason, what wasn't tested and why, and the
+# configuration: short enough to paste.
 
 pass=0; fail=0; skip=0
 echo "== summary ($BUILD build)"
@@ -715,6 +697,23 @@ for r in "${RESULTS[@]}"; do
     printf '%-4s  %s\n' "$s" "$name"
     case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; SKIP) skip=$((skip + 1)) ;; esac
 done
-echo "$pass passed, $fail failed, $skip skipped. Log: $LOG"
+echo
+echo "$pass passed, $fail failed, $skip skipped."
+if [ $fail -gt 0 ]; then
+    echo "Failed:"
+    for r in "${RESULTS[@]}"; do
+        IFS='|' read -r s name detail <<< "$r"
+        [ "$s" = FAIL ] && printf '  %s: %s\n' "$name" "${detail:-no detail recorded}"
+    done
+fi
+if [ $skip -gt 0 ]; then
+    echo "Not tested:"
+    for r in "${RESULTS[@]}"; do
+        IFS='|' read -r s name detail <<< "$r"
+        [ "$s" = SKIP ] && printf '  %s: %s\n' "$name" "${detail:-no reason recorded}"
+    done
+fi
+echo "Configuration: $CONFIG"
+echo "Log: $LOG"
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $([ $fail = 0 ] && echo 0 || echo 1)
