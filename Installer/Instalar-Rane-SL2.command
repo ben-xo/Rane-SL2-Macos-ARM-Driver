@@ -27,7 +27,7 @@ msg() {
 }
 # <<< ui-lang
 
-clear
+clear 2>/dev/null || true
 echo "=========================================================="
 msg "   RANE SL2 DRIVER INSTALLER (Apple Silicon M1/M2/M3/M4)  " \
     "   INSTALADOR DRIVER RANE SL2 (Apple Silicon M1/M2/M3/M4) "

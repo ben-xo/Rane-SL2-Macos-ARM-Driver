@@ -23,7 +23,7 @@ msg() {
 }
 # <<< ui-lang
 
-clear
+clear 2>/dev/null || true
 echo "=========================================================="
 msg "   RANE SL 2 TEST KIT                                     " \
     "   KIT DE PRUEBAS RANE SL 2                               "

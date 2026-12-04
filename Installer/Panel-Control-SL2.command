@@ -23,7 +23,7 @@ msg() {
 }
 # <<< ui-lang
 
-clear
+clear 2>/dev/null || true
 echo "=========================================================="
 msg "   RANE SL2 CONTROL PANEL — by pepelee (@pepeleedj)       " \
     "   PANEL DE CONTROL RANE SL2 — by pepelee (@pepeleedj)    "
