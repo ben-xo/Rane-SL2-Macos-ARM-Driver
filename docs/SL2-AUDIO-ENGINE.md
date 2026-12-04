@@ -866,6 +866,17 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
       `on_usb_removed` read it under `g_mutex` only.
     - Fix: those reads take `g_st_lock`, as the SL 4's do. Found in an alignment audit of the three drivers;
       not seen on the hardware (single-byte reads). Test: `make hwtest` (the sleep and replug steps run both).
+77. **A second SL 2 in its bootloader stopped the working one streaming.**
+    - Cause: streaming (`usb_open_all`), thru and the rate at connect (`connect_box`) and the settle check
+      were gated on boot mode, which is set when any attached box needs its firmware, not only when the
+      box the driver has open runs Rane's bootstrap. [read]
+    - Fix: the three gates test the open box (`g_bootstrap_open`, from its `0x01` version); boot mode
+      stays for the status and the device list.
+    - Found in the alignment audit of the three drivers (the SL 3 had the same gates; its fix, ported).
+    - Test: two SL 2s attached, one in its bootloader (or a device enumerating as `1CC5:0013` at
+      bcdDevice `0x0000`): the working one streams, and thru and the rate are set at connect. Not run: it
+      needs a second box. With one box, `make hwtest` as before.
+    - `8672746`.
 78. **`sl2flash` wrote older firmware over a newer build in the EEPROM of a box in its bootloader.**
     - Cause: the downgrade check (entry 54) took the box's version from its answer to `0x01`, and skipped
       the bootstrap, which answers with its own version (1.02). A box in its bootloader whose EEPROM still
