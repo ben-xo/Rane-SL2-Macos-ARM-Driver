@@ -891,7 +891,7 @@ Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
 ends with a PASS / FAIL / SKIP summary (`ARGS="--loopback"` with the loopback cable in). It covers the
 status, SL2Api as Serato calls it, rate switching, the input safety offset setting, the early capture
 read working (no cable needed), restarts, no stale audio at stream start (at both rates), glitches (idle
-and loaded), 48 kHz, IO buffer sizes from 32 to 512 frames at both rates, the output volume and mute (and
+and loaded), the other sample rate, IO buffer sizes from 32 to 512 frames at both rates, the output volume and mute (and
 that they survive a replug), the level meters, the capture packet sizes, the early capture read, the fault
 hooks, the LINE/PHONO report, thru and the box's rate after the Mac sleeps, and unplug and replug while
 idle and mid-stream.
