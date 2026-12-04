@@ -27,7 +27,7 @@ msg() {
 }
 # <<< ui-lang
 
-clear 2>/dev/null || true
+clear 2>/dev/null || true   # no screen to clear (TERM=dumb or none: sudo from a script, ssh) is no reason to stop
 echo "=========================================================="
 msg "   RANE SL2 DRIVER INSTALLER (Apple Silicon M1/M2/M3/M4)  " \
     "   INSTALADOR DRIVER RANE SL2 (Apple Silicon M1/M2/M3/M4) "

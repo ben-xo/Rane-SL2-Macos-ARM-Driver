@@ -31,6 +31,10 @@
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
+#  13. The zip's .command launchers start with no screen to clear: each one's screen clear is `clear 2>/dev/null
+#      || true`, and its lines up to it, run alone (the language snippet and the clear: nothing that installs or
+#      removes anything), get past it with TERM=dumb and with no TERM. A bare clear exits 1 there, and under the
+#      install and uninstall commands' set -e it stopped them before they printed or did anything.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -275,5 +279,29 @@ check_changelog() {
     fi
 }
 check_changelog
+
+# 13. The launchers get past their screen clear with no screen to clear.
+check_launchers_clear() {
+    local f name n=0 prefix
+    for f in "$WORK"/zip/Installer/*.command; do
+        [ -f "$f" ] || continue
+        grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (Firmware-SL2.command): nothing to stop on
+        n=$((n + 1)); name=${f##*/}
+        if [ "$(grep -cE '^[[:space:]]*clear([[:space:]]|$)' "$f")" != 1 ] || ! grep -qE '^[[:space:]]*clear 2>/dev/null \|\| true([[:space:]]|$)' "$f"; then
+            fail "$name: its screen clear isn't the one line \`clear 2>/dev/null || true\`"
+            continue
+        fi
+        # Its lines up to the clear, then a marker: nothing after the clear runs.
+        prefix="$WORK/launcher-prefix.sh"
+        { sed -n '1,/^[[:space:]]*clear /p' "$f"; echo 'echo "PAST-CLEAR"'; } > "$prefix"
+        [ "$(TERM=dumb bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
+        [ "$(env -u TERM bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
+    done
+    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder clears the screen"
+    LAUNCHERS_CHECKED=$n
+}
+mark=$FAILS
+check_launchers_clear
+[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM"
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
