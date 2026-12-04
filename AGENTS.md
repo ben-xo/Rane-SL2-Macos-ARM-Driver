@@ -151,6 +151,10 @@ the design:
 
 ## Testing
 
+- Every hardware test (`hwtest`, the latency tools, a validation run) follows the design goals in
+  `docs/TEST-DESIGN.md`, the same in all four drivers: one command in one window, automatic parts first,
+  physical steps last with no separate gate, prompts that lead with the instruction, SKIP for a step nobody
+  does, and one summary to paste.
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Flasher changes: `make flashargstest` checks `sl2flash`'s argument rules on a build that stops after
   parsing them, so it reads no image and touches no device, and is safe with a box attached.
