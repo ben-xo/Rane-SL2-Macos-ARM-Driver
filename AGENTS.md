@@ -15,6 +15,7 @@ The design and the bug history are in `docs/SL2-AUDIO-ENGINE.md`; the box's comm
 | `tools/SL2Passthrough.{h,m}` | Shared client for the driver's HID passthrough (`sl2h`) |
 | `tools/sl2dump.m`, `tools/firmware/` | EEPROM read-back, the firmware flasher, and the SOIC-clip recovery toolkit |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
+| `tools/kit/` | The community test kit and diagnostic, in the download for SL 2 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
 | `Installer/` | The end-user scripts and instructions shipped in the package, in English and Spanish following the Mac's language (`docs/LOCALISATION.md`) |
 
@@ -159,6 +160,11 @@ the design:
 - Flasher changes: `make flashargstest` checks `sl2flash`'s argument rules on a build that stops after
   parsing them, so it reads no image and touches no device, and is safe with a box attached.
 - Install with `tools/install-sl2.sh` (needs `sudo`).
+- The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
+  `docs/OPEN-QUESTIONS.md`, never writes firmware or names a firmware tool (check-package's check 6), and
+  each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
+  answer it safely. Its shared parts are the same in every SL driver's kit; the SL 2's own steps are in each
+  script's device block.
 - **A validation run is one command:** `make validate` (`tools/validate.sh`), with the loopback cable in and
   the package installed once before. It captures the driver's log with a periodic sync itself, installs the
   debug build and then the release package (one sudo prompt), runs hwtest at both rates, the extra checks

@@ -44,6 +44,9 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 4. Enter your Mac password when prompted.
 5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL 2 via USB!
 
+> ℹ️ **Tested on one SL 2** (firmware 2.00, on an Apple Silicon Mac). If you have an SL 2, the test kit in the
+> download (`Pruebas-Rane-SL2.command`) checks it in about 10 minutes: see `docs/COMMUNITY-TESTING.md`.
+
 ---
 ---
 
@@ -67,6 +70,9 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 1. [**Descarga `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
 2. Si macOS bloquea los archivos descargados de Internet, abre **Terminal**, escribe `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **ENTER**.
 3. Haz doble clic en **`Instalar-Rane-SL2.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**), introduce la contraseña de tu Mac y pulsa ENTER.
+
+> ℹ️ **Probado con un solo SL 2** (firmware 2.00, en un Mac Apple Silicon). Si tienes un SL 2, el kit de pruebas
+> de la descarga (`Pruebas-Rane-SL2.command`) lo comprueba en unos 10 minutos: mira `docs/COMMUNITY-TESTING.md`.
 
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)
