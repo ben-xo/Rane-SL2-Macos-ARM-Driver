@@ -28,13 +28,15 @@ BUNDLE=SL2Device.driver                      # its bundle, in /Library/Audio/Plu
 PKG_ID=com.pepelee.ranesl2.driver            # the package's receipt
 PKG_FILE=RaneSL2-macOS-Universal.pkg         # what make package builds into build/
 USB_ID="7365 19"                             # the box's USB vendor and product, decimal (1CC5:0013)
+USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
+TOOLS="panel apitest latency"                # make targets built first, before the pre-checks
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="44100 48000"                          # the box's rates
 LOOPBACK="a cable from Left Deck Out L to Left Deck In L, and the CD/PHONO switch on CD"
 RTLAT_ARGS="1 1 20 64"                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
-EXTRA_CHECKS=("tools/latency/stopstress.sh" "tools/latency/ratechange-thru.sh")   # after the debug hwtest
+EXTRA_CHECKS=("tools/latency/stopstress.sh" "tools/latency/ratechange-thru.sh")   # commands, after the debug hwtest
 UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato
 # ============================================================================================================
@@ -57,12 +59,13 @@ VERSION=$(tr -d '[:space:]' < VERSION)
 
 # ---------------------------------------------------------------------------------------------------- helpers
 
-# The box on USB with its firmware running (bcdDevice not 0), from the USB registry, without the driver.
+# The box on USB with its firmware running, from the USB registry, without the driver: by bcdDevice > 0, or
+# (USB_FIRMWARE=name) by a USB Product Name, which only the firmware's descriptors carry.
 on_usb() {
     set -- $USB_ID
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v vid="$1" -v pid="$2" '/\+-o /{ v = 0; p = 0; b = -1 }
-        /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF }
-        v == vid && p == pid && b > 0 { f = 1 } END { exit !f }'
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v vid="$1" -v pid="$2" -v fw="$USB_FIRMWARE" '/\+-o /{ v = 0; p = 0; b = -1; n = 0 }
+        /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } /"USB Product Name" = /{ n = 1 }
+        v == vid && p == pid && (fw == "name" ? n : b > 0) { f = 1 } END { exit !f }'
 }
 connected() { "$PANEL" status 2>/dev/null | grep -q 'USB Connected : YES'; }
 panel_field() { "$PANEL" status 2>/dev/null | sed -nE "s/^  $1 *: *//p" | head -1; }
@@ -237,21 +240,21 @@ cleanup() {
 trap cleanup EXIT
 capture_start
 
-# Pre-checks, if the device has any: each must pass, or nothing else runs.
+# The tools the steps use, then the pre-checks, if the device has any: each must pass, or nothing else runs.
+step "tools built" make $TOOLS || STOPPED=1
 for c in "${PRE_CHECKS[@]+"${PRE_CHECKS[@]}"}"; do
+    [ -n "${STOPPED:-}" ] && break
     step "pre-check: $c" bash -c "$c" || { echo "stopping: a pre-check didn't pass"; STOPPED=1; break; }
 done
 
 if [ -z "${STOPPED:-}" ]; then
-    # The tools the steps use.
-    step "tools built" make panel apitest latency
     echo
     echo "== 1. the debug build"
     if step "debug build installed" bash -c "make install DEBUG=1" && wait_box; then
         step "debug install checked" check_debug_install
         ORIG_RATE=$("$B/setrate" "$BOX" 2>/dev/null | grep -oE '[0-9]{5,6}' | head -1)
         hwtest_step "debug build, ${ORIG_RATE:-?} Hz" --loopback --no-physical
-        for c in "${EXTRA_CHECKS[@]+"${EXTRA_CHECKS[@]}"}"; do step "$(basename "$c")" "$c"; done
+        for c in "${EXTRA_CHECKS[@]+"${EXTRA_CHECKS[@]}"}"; do step "$c" bash -c "$c"; done
         # The other rate: the same hwtest pass there, then the rate put back.
         other=$(for r in $RATES; do [ "$r" != "$ORIG_RATE" ] && echo "$r"; done | head -1)
         if [ -n "$other" ] && "$B/setrate" "$BOX" "$other" >/dev/null 2>&1; then
