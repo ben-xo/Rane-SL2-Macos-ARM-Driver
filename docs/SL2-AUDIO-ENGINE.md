@@ -269,10 +269,12 @@ At a 64-frame IO buffer, the round trip breaks down as:
   completion and retry carries the generation it was queued in and does nothing once it has moved on, so
   work left over from a stopped stream never touches the next one.
 - `dp_stop` switches the schedule off and waits for any WriteMix still inside `dp_write`.
-- `usb_release_audio` aborts the pipes, then frees the buffers and pipes **on the USB queue**
-  (`dispatch_sync`), so no completion handler is still using them, then puts the interfaces back to
-  alternate setting 0 and destroys them. The buffers keep the playback interface claimed until they are
-  freed. Every failure path of `usb_open_all` uses the same function.
+- `usb_release_audio` aborts the pipes, waits for the USB queue (`dispatch_sync`), and aborts them again:
+  a handler that checked the generation just before the stop can queue one more transfer after the first
+  abort, and nothing can queue one after the wait. It then frees the buffers and pipes **on the USB
+  queue**, so no completion handler is still using them, then puts the interfaces back to alternate
+  setting 0 and destroys them. The buffers keep the playback interface claimed until they are freed.
+  Every failure path of `usb_open_all` uses the same function.
 
 ### 4. Reported properties
 
@@ -942,6 +944,21 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make plugin` runs `tools/check-txlists.sh` (`nm`: `g_dp_tx` and `g_cap_tx` aligned to 256
       bytes in every slice), and `make hwtest` runs it on the installed driver before any stream.
       `2f12e85`.
+83. **A transfer could still be queued when a stream's endpoints were removed.**
+    - Symptom: none seen. It is a narrow race in the stop path [read].
+    - Cause: `cap_submit` and `dp_submit` run on the USB queue. Each checks `stream_live()` and then
+      queues its transfer a few microseconds later. The stop moves the generation on and aborts both pipes
+      from the HAL's thread. A handler or retry that passed its check just before can therefore queue a
+      transfer after the abort has returned. That transfer is still queued when `usb_release_audio`
+      selects alternate setting 0 (no endpoints) and destroys the interface.
+    - Fix: `usb_release_audio` aborts both pipes, waits for the USB queue, and aborts them again before
+      it releases anything. After the wait nothing more is queued, and the second abort takes what was.
+    - Found reading the stop path for the analysis of the kernel panics in entry 82 (on the SL 3, whose
+      stop path is the same). The race can't explain those panics, which had another cause.
+    - Test: a debug build logs, at each stop, the transfers still queued after each abort
+      (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+      The race itself can't be produced on demand.
+    - `c379c30`.
 
 ## Testing
 

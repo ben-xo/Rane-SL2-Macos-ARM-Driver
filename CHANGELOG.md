@@ -9,6 +9,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The driver reads the decks' routing under the status lock in the settle check and when a box is unplugged (it could read it while a report was updating it).
 - A second SL 2 attached in its bootloader no longer stops the working one from streaming, or its thru and rate being set when it connects.
 - SL2Api no longer reports a firmware update or an alternate product ID as done when it does neither: the updates return 12 (not connected) and the alternate product ID 4 (not done). `sl2flash` updates the firmware.
+- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished,
+  so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces
+  are released.
 
 ### Changed
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
@@ -17,6 +20,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The installer, its title, the Terminal commands (`Instalar-`, `Desinstalar-`, `Panel-Control-` and `Firmware-SL2.command`) and the instructions follow the Mac's language, in English or Spanish. `README-INSTRUCTIONS.txt` is the English instructions, beside `LEEME-INSTRUCCIONES.txt`; the file names stay as they are.
 - `sl2flash` asks for a typed "yes" before it changes the box (`--yes` skips the question; Firmware-SL2.command asks its own), writes only Rane's known images and loads only Rane's bootstrap unless given `--force`, checks the SL 2's IDs in the image's header, says whether it is the box, the driver or the box's answer that is missing, and takes `--check` (`--dry-run` still works).
 - `sl2flash` writes the box only when told to by name: `--update` writes the firmware, and with no action it prints its usage and does nothing. It takes exactly one action (`--update`, `--check` or `--backup-only`), and `--force` and `--yes` go only with an action that can change the box.
+
 
 ## [1.4.4] — 2026-12-03
 
