@@ -40,8 +40,9 @@ PRE_CHECKS=()                                # commands run first; any failure s
 EXTRA_CHECKS=("tools/latency/stopstress.sh" "tools/latency/ratechange-thru.sh")   # commands, after the debug hwtest
 UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
-RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target /"
+RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
                                              # printed (never run) if anything fails: puts the released driver back
+                                             # (its postinstall, before 1.4.6, restarts coreaudiod but not AirPlayXPCHelper)
 # ============================================================================================================
 
 PACKAGE=""; SERATO_STEP=0; PHYSICAL=1
