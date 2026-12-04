@@ -9,6 +9,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `Install.command` and `Uninstall.command` no longer stop at once, having done nothing, when run with no terminal type (`TERM` unset or `dumb`, as from `sudo` in a script or over `ssh`): their screen clear failed, and they stop on any error. Every command now carries on if the clear fails.
 - Installing and uninstalling restart the Mac's audio with AirPlay's helper (`AirPlayXPCHelper`), which can otherwise keep it busy and the Mac slow, the keyboard and mouse included, until both are restarted.
 - The Spanish instructions (`Español/LEEME.txt`) and the Spanish messages of the install, uninstall, control-panel and firmware commands are written with their accents, ñ, ¿ and ¡ ("contraseña", "versión", "¿Escribir ahora el firmware…?"), as the installer's Spanish pages already were.
+- The download's commands run the test kit and the diagnostic with macOS's own `/bin/bash`, not the first bash on the Mac's PATH (Homebrew's bash 5 on some Macs, which runs what the checks never did), and their closing "Press ENTER" exits cleanly when there is no input (run from a script, or with input closed). `check-package.sh` checks both (check 13).
 
 ### Added
 - The community test kit, in the download: `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) checks the driver on a tester's SL 2 in about 10 minutes (automatic checks, then a few short questions) and writes one results zip to attach to an "SL 2 test report" issue, with the diagnostic in it; `Diagnostic-Capture.command` (English only) writes one plain-text diagnostic for a Bug report, also before installing. Neither keeps names, serial numbers or personal files, or writes to the box (`docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`).
@@ -18,6 +19,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ### Changed
 - The download is one folder, `Rane-SL2-Installer`, English first: `README.txt` and the commands `Install`, `Uninstall`, `Control-Panel`, `Update-Firmware`, `Test-Kit` and `Diagnostic-Capture.command` at the top, and in `Español/` the Spanish instructions (`LEEME.txt`) and the Spanish commands (`Instalar`, `Desinstalar`, `Panel-de-Control`, `Actualizar-Firmware`, `Pruebas`), each of which runs its English twin in Spanish. Each set of instructions opens with which one to run. The commands speak the language of their folder, not the Mac's; the installer still follows the Mac's language. `check-package.sh` checks the layout exactly (check 14).
+- `README.txt` and `Español/LEEME.txt` give the steps for when macOS blocks a command or the package ("IF MACOS BLOCKS IT", "SI MACOS LO BLOQUEA"): on macOS 15 and later, where right-click → Open no longer overrides it, "Open Anyway" in System Settings → Privacy & Security. The release notes give them too.
 
 ## [1.4.5] — 2026-12-04
 

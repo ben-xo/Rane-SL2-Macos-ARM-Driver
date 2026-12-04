@@ -202,7 +202,7 @@ finish() {
     } | tee -a "$RES"
     echo ""
     msg "Collecting the diagnostic for the results..." "Recogiendo el diagnóstico para los resultados..."
-    bash "$HERE/${BOX_SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
+    /bin/bash "$HERE/${BOX_SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
     local zip="$HOME/Desktop/$NAME.zip"
     if (cd "$WORK" && zip -qr "$zip" "$NAME"); then
         msg "Your results: $zip" "Tus resultados: $zip"

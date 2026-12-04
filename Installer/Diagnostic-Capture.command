@@ -17,11 +17,11 @@ echo ""
 # writes opens in TextEdit, to read.
 DIR=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$DIR/tools/kit/sl2diag.sh" ]; then
-    if bash "$DIR/tools/kit/sl2diag.sh"; then
+    if /bin/bash "$DIR/tools/kit/sl2diag.sh"; then
         open -t "$(ls -t "$HOME/Desktop"/rane-sl2-diagnostic-*.txt | head -1)" 2>/dev/null
     fi
 else
     echo "The diagnostic isn't here: keep this command in the download's folder, beside its tools folder."
 fi
 echo ""
-read -r -p "Press ENTER to close this window..."
+read -r -p "Press ENTER to close this window..." || true

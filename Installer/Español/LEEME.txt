@@ -31,6 +31,21 @@ arriba, en español. El instalador (.pkg) sigue el idioma del Mac.
 Issues en GitHub: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues
 
 
+SI MACOS LO BLOQUEA
+-------------------
+macOS 15 (Sequoia) y posteriores, la primera vez que abres un comando
+(o el .pkg):
+1. macOS dice que no se ha abierto el comando. Cierra el aviso, sin
+   trasladar el comando a la Papelera.
+2. Abre Ajustes del Sistema -> Privacidad y seguridad, y baja hasta
+   Seguridad. Junto al aviso de que "Instalar.command" se ha bloqueado,
+   pulsa "Abrir igualmente". Si macOS te pide la contraseña o Touch ID,
+   dásela.
+3. macOS pregunta otra vez si quieres abrirlo, con tres botones: pulsa
+   "Abrir igualmente". El comando se abre en Terminal.
+macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
+
+
 1. COMPATIBILIDAD
 -----------------
 - Procesadores: Cualquier Mac con procesador Apple Silicon de la serie M
@@ -109,20 +124,19 @@ requieren reiniciar el ordenador):
 
 OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
-   (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
+   (Si macOS lo bloquea, mira "SI MACOS LO BLOQUEA", al principio.
+   Después, Instalar.command desbloquea el resto de la carpeta).
 2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
 3. ¡Listo! El motor de audio se recargará solo y la Rane SL2 funcionará al
    instante en Serato DJ Pro 2.5.5, en la app SL 2 Control Panel, y en
    cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
 
 OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
-1. Haz clic derecho sobre "RaneSL2-macOS-Universal.pkg", en la carpeta de
-   arriba, y selecciona "Abrir" para ver el asistente con el logo de PPLEE
-   (@pepeleedj).
-2. Si macOS muestra un aviso de que el paquete no está firmado por Apple:
-   - Ve a "Ajustes del Sistema" -> "Privacidad y seguridad".
-   - Baja hasta abajo y pulsa en "Abrir igualmente" junto al aviso de
-     RaneSL2-macOS-Universal.pkg.
+1. Haz doble clic en "RaneSL2-macOS-Universal.pkg", en la carpeta de
+   arriba, para ver el asistente con el logo de PPLEE (@pepeleedj).
+2. Si macOS lo bloquea, porque el paquete no está firmado por Apple,
+   mira "SI MACOS LO BLOQUEA", al principio: los mismos pasos, para el
+   .pkg.
 3. Sigue los pasos del instalador e introduce tu contraseña.
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:

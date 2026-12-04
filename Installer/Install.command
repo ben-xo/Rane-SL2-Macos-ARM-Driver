@@ -63,4 +63,4 @@ msg " - The audio engine (coreaudiod) was restarted." \
 msg " - No need to restart the Mac." \
     " - No es necesario reiniciar el Mac."
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true

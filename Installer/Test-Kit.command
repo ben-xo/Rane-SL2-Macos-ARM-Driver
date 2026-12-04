@@ -32,10 +32,10 @@ echo ""
 # The kit in this download, beside this command.
 DIR=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$DIR/tools/kit/sl2kit.sh" ]; then
-    bash "$DIR/tools/kit/sl2kit.sh"
+    /bin/bash "$DIR/tools/kit/sl2kit.sh"
 else
     msg "The test kit isn't here: keep this command in the download's folder, beside its tools folder." \
         "El kit de pruebas no está aquí: deja este comando en la carpeta de la descarga, junto a su carpeta tools."
 fi
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true

@@ -38,7 +38,7 @@ You need:
 ## 3. Running the test kit
 
 1. Open the download's `Rane-SL2-Installer` folder and double-click **`Test-Kit.command`** (in Spanish,
-   **`Español/Pruebas.command`**). If macOS asks whether to open it, right-click it and choose Open.
+   **`Español/Pruebas.command`**). If macOS blocks it, `README.txt` ("IF MACOS BLOCKS IT") gives the steps.
 2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
 3. First it checks things by itself, for less than a minute. You don't need to do anything yet.
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
@@ -94,6 +94,21 @@ names, or network details. Read the files before you attach them: they are plain
   and `watch`): with an older one installed, the kit skips them and says so.
 - SERATO-01 (issue #56): the tester's deck modes at launch sit beside the driver's log lines from that moment.
   SL2Api's own trace isn't in the zip; to confirm the race, follow the issue's steps.
+- **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
+  downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command and the pkg
+  [measured: a quarantined copy of the zip, `ditto -x -k`, `spctl -a`, macOS 27.0.1, 2026-12-04]. On macOS 15
+  and later the right-click → Open override is gone [read: Apple's Mac User Guide for macOS 15, "Open a Mac
+  app from an unknown developer"]. What the tester sees [measured, on the Sixty-series driver's download, the
+  same kind of unsigned command: a quarantined copy of its `Diagnostic-Capture.command`, macOS 27, British
+  English, 2026-12-04]: a dialog, "“…command” Not Opened", with "Done" and "Move to Bin" ("Move to Trash" in US
+  English); then, in System Settings → Privacy & Security, "Open Anyway"; then a second dialog, "Open
+  “…command”?", with "Move to Bin", "Open Anyway" and "Done"; "Open Anyway" runs it in Terminal. No password was
+  asked that time, so the steps say "if asked". Only the first command needs it: `Install.command` clears the
+  quarantine from the whole folder (`xattr -cr`), leaving none [measured: the same copy of this zip], and a
+  Spanish twin runs its English command through `/bin/bash`, which Gatekeeper doesn't check [inferred]. The
+  Spanish names ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a
+  person has seen them, so `LEEME.txt` names no dialog button but "Abrir igualmente". `README.txt` ("IF MACOS
+  BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the steps.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,
   generous waits, SKIP for a step nobody did, results printed as they come, and one zip.
 - The kit's shared parts are the same in every SL driver's (`tools/kit/sl2kit.sh` and `sl2diag.sh`): the SL

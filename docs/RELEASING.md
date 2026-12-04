@@ -39,8 +39,9 @@ make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Insta
 installer's pages, and draws the installer's background. `make package` then runs `tools/check-package.sh`,
 which checks the installer's languages (`docs/LOCALISATION.md`, section 6) and that each CHANGELOG entry is
 one line (check 12), every binary's slices, macOS 12.0 and signatures (check 3), and that every script parses
-in macOS's own `/bin/bash` 3.2, whatever bash is first on the build Mac's PATH (check 5), and prints PASS or
-FAIL. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
+in macOS's own `/bin/bash` 3.2, whatever bash is first on the build Mac's PATH (check 5), that the commands
+get past their screen clear with no terminal type, end with a closing read that exits 0, and run bash only as
+`/bin/bash` (check 13), and prints PASS or FAIL. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
 `Español/` command runs it, that every copy is the same and prints each message in both languages, and that
 `Diagnostic-Capture.command` is English only (check 8); that `README.txt` and `Español/LEEME.txt` each name the
 other and every command in its language (check 9); and that the zip is the download layout exactly (one
@@ -94,13 +95,15 @@ git push origin vX.Y.Z
 ```
 
 The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
-install line, the version's CHANGELOG section and the files' SHA-256:
+install line, what to do if macOS blocks it, the version's CHANGELOG section and the files' SHA-256:
 
 ```
 D=$(mktemp -d)
 git show $C:Installer/RaneSL2-macOS-Universal.pkg > $D/RaneSL2-macOS-Universal.pkg
 git show $C:Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
 { echo '**Install:** download `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-SL2-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
+  echo
+  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command (with your password or Touch ID, if asked). macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'
