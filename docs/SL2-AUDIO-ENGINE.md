@@ -466,7 +466,7 @@ Entries refer to the [bug catalogue](#bug-catalogue).
 | **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
-| **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`); 48 the link speed (`0x0a`); 32–34, 40–43 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
+| **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
 
 ## Bug catalogue
 
@@ -860,6 +860,33 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
     - Test: on a volume with less than 64 KiB free, both report the failure. `620fbe0`, `dd0860b`.
 
 Entries 73-75 came from a review of the SL 2, SL 3 and SL 4 firmware tools.
+
+78. **`sl2flash` wrote older firmware over a newer build in the EEPROM of a box in its bootloader.**
+    - Cause: the downgrade check (entry 54) took the box's version from its answer to `0x01`, and skipped
+      the bootstrap, which answers with its own version (1.02). A box in its bootloader whose EEPROM still
+      held 2.00 (byte 0 `0xC0`) got the 1.10 images written over it without `--force`.
+    - Fix: for a box on the bootstrap, the EEPROM read back is hashed with byte 0 taken as `0xC0` and
+      compared with the known builds' EEPROM hashes; a newer known build is left alone unless `--force`.
+    - Test: the backup of a box running 2.00, byte 0 set to `0xC0`, hashes to the table's 2.00 entry; a box
+      in its bootloader holding 2.00 with the 1.10 images installed is refused. `2fecdad`.
+79. **A failed EEPROM backup or dump left a short file under the backup's name, with no reason given.**
+    - Cause: `sl2flash` and `sl2dump` printed a fixed message when the write failed, and left the file.
+    - Fix: both remove the file they created and print `strerror` with its name.
+    - Test: in a read-only directory, "Permission denied" and no file; on a full volume, "No space left on
+      device" and no file. `86e312e`.
+80. **`sl2flash` lacked the SL 3's and SL 4's flashers' checks.**
+    - Cause: the flashers grew separately. `sl4flash` asks for a typed "yes", writes only Rane's known
+      image without `--force`, and says whether the box, the driver or the box's answer is missing;
+      `sl3flash` checks the IDs in the Rane header.
+    - Fix: `sl2flash` does all of these (`--yes`, the known images' and bootstrap's SHA-256 with `--force`,
+      header bytes `0x20`-`0x25` = `01 1C C5 00 13 01`), takes `--check` as `sl4flash` does (`--dry-run`
+      still works), and keeps the SL 2's values in one block at the top. `Firmware-SL2.command` passes
+      `--yes` after its own question.
+    - Test: `sl2flash --check` reports the installed images as known; a plain run asks, and `no`, or no
+      terminal without `--yes`, leaves the box unchanged; an image with one byte changed and its CRC
+      fixed is refused without `--force`. `1cee429`, `7968ca4`, `05ace1a`, `5cb26a4`, `2b2f6e9`, `1ab3e0e`.
+
+Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
 
 82. **A transaction list that crossed a memory page could panic the Mac.**
     - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write

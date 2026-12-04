@@ -2,21 +2,25 @@
 /*
  * sl2flash — write the Rane SL 2's firmware into its boot EEPROM over USB.
  *
- *   sl2flash [--firmware DIR] [--force] [--dry-run] [--backup-only] [--wait SECONDS] [--blank-fx2]
+ *   sl2flash [--firmware DIR] [--force] [--check] [--yes] [--backup-only] [--wait SECONDS] [--blank-fx2]
  *     --firmware DIR  directory holding the firmware images (*.bin, recognised by content);
  *                     default: /Library/Audio/Plug-Ins/HAL/SL2Device.firmware
  *     --force         rewrite the EEPROM even if it already holds the image, or holds newer
- *                     firmware than the image
- *     --dry-run       check the images and the box (and compare a running box's EEPROM with
- *                     the image) without changing anything
+ *                     firmware than the image; and write a final image, or load a bootstrap, that is
+ *                     not one of Rane's known builds (it must still pass every other check)
+ *     --check         check the images and the box (and compare a running box's EEPROM with
+ *                     the image) and say what would be done, without changing anything;
+ *                     --dry-run is the same
+ *     --yes           don't ask before changing the box (without it, sl2flash asks for a typed "yes",
+ *                     and changes nothing when there is no terminal to ask on)
  *     --backup-only   save the EEPROM to sl2-eeprom-backup-<date>.bin and change nothing (a box in
  *                     its bootloader first has the bootstrap loaded into its RAM to read it, and
- *                     runs it until it is power-cycled); needs no final image; not with --dry-run
+ *                     runs it until it is power-cycled); needs no final image; not with --check
  *     --wait SECONDS  wait up to this long for a box to be connected
  *     --blank-fx2     also take a Cypress FX2 with a blank EEPROM (04b4:8613) as the SL 2: any
  *                     other device built on a blank FX2 (a logic analyser, say) shows up the same
  *
- *   Exit status: 0 done, or nothing to do; 1 failed; 2 bad arguments; 3 (--dry-run only) the
+ *   Exit status: 0 done, or nothing to do; 1 failed; 2 bad arguments; 3 (--check only) the
  *   box needs writing.
  *
  * The SL 2 is a Cypress EZ-USB FX2 (8051) whose firmware lives in a 64 KiB I2C EEPROM. Byte 0
@@ -43,7 +47,10 @@
  *
  * The EEPROM is read first. If it already holds the image, a running box is left alone and a
  * box running the bootstrap is only marked bootable again (0x16), unless --force is given. A box
- * running newer firmware than the image is left alone too, unless --force is given. Before
+ * running newer firmware than the image, or running the bootstrap with a newer one of Rane's
+ * builds in its EEPROM, is left alone too, unless --force is given. Before it
+ * loads the bootstrap or changes the EEPROM, sl2flash says what it will do and asks for a typed
+ * "yes" (--yes skips the question; --backup-only on a running box doesn't ask). Before
  * anything is written, the whole EEPROM (64 KiB) is saved to sl2-eeprom-backup-<date>.bin in the
  * current directory; sl2flash stops if it can't save it.
  * Otherwise every block is written and read back, and then the whole EEPROM is read again and
@@ -59,16 +66,16 @@
 #import <IOKit/IOKitLib.h>
 #import <IOKit/usb/IOUSBLib.h>
 #import <IOUSBHost/IOUSBHost.h>
+#import <CommonCrypto/CommonDigest.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
 #import "SL2Passthrough.h"
 
-#define SL2_VID          0x1cc5
-#define SL2_PID          0x0013
-#define BCD_LOADER       0x0000
-#define BCD_RUNNING      0x0100
+/* ---- the FX2 and Rane's EEPROM protocol, the same in every FX2-based Rane box ---- */
+
 #define FX2_DEFAULT_VID  0x04b4
 #define FX2_DEFAULT_PID  0x8613
 
@@ -85,7 +92,37 @@
 
 #define EXIT_WOULD_WRITE 3
 
-static const char *kDefaultDir ="/Library/Audio/Plug-Ins/HAL/SL2Device.firmware";
+/* ---- the SL 2: everything in this file that is particular to the box ----
+   The EEPROM size and the passthrough's calls come from tools/SL2Passthrough.h. */
+
+#define SL2_VID          0x1cc5
+#define SL2_PID          0x0013
+#define BCD_LOADER       0x0000   /* bootloader mode */
+#define BCD_RUNNING      0x0100   /* running firmware, or the bootstrap */
+
+static const char *kDefaultDir = "/Library/Audio/Plug-Ins/HAL/SL2Device.firmware";
+#define BACKUP_NAME      "sl2-eeprom-backup-%Y%m%d-%H%M%S.bin"   /* strftime format */
+
+/* The SL 2's IDs in a final image: the Rane header's bytes 0x20-0x25 (01, the VID and the PID, both
+   big-endian, then 01), and the EEPROM's identity header, which the box forces into bytes 0..4 whenever
+   block 0 is written, so the image must hold the same bytes or the read-back would never match. */
+static const uint8_t kHeaderIds[6]   = { 0x01, 0x1C, 0xC5, 0x00, 0x13, 0x01 };
+static const uint8_t kEepromIdent[5] = { HDR_NOBOOT, 0xC5, 0x1C, 0x13, 0x00 };
+
+/* Rane's known SL 2 builds, by the SHA-256 of the image file as tools/firmware/extract-sl2-firmware.py
+   writes it (the extractor checks the same hashes): the final images of firmware 1.10 and 2.00, and the
+   bootstrap, which is the same in every build. Anything else is written (or run) only with --force.
+   eeprom_sha256 is that of the image's EEPROM contents (the file after its 0x40-byte header, boot header
+   0xC0), which tells the firmware a box on the bootstrap has in its EEPROM. */
+static const struct { const char *image_sha256, *eeprom_sha256; uint8_t maj, min; } kKnownFinals[] = {
+    { "48edbaafd2ff5166732ccf61c25d6208724077882602a506851dca2dcc9075e0",
+      "a7921d564cc1fbc4ebfc87032dfb11e50bcc5316701c525cd8da4ca3e497969c", 1, 10 },
+    { "c6d92094af190e26480f901633102221714347f1fccf12a8783dc406c5be26ea",
+      "86d0ac590ec682bc14103d8f77976baa30733ba6abd74582851c4e574a1d4225", 2, 0 },
+};
+static const char *kKnownBootstrapSHA256 = "2539364a5714a50a6e91389219199d2908c8977122d7d7139b343a54a8f1aaac";
+
+/* ---- end of the SL 2's values ---- */
 
 /* ---- firmware images ---- */
 
@@ -99,13 +136,20 @@ static bool is_bootstrap_image(NSData *d) { return d.length > 3 && d.length <= 0
 
 static uint32_t be32(const uint8_t *p) { return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]; }
 
+/* The SHA-256 of n bytes, as lower-case hex. */
+static void sha256_hex(const void *p, size_t n, char out[2 * CC_SHA256_DIGEST_LENGTH + 1]) {
+    uint8_t d[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(p, (CC_LONG)n, d);
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
+}
+
 static uint32_t crc32_std(const uint8_t *p, size_t n) {
     uint32_t c = 0xFFFFFFFFu;
     for (size_t i = 0; i < n; i++) { c ^= p[i]; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
     return c ^ 0xFFFFFFFFu;
 }
 
-typedef struct { NSData *data; NSString *name; } image_t;
+typedef struct { NSData *data; NSString *name; bool known; } image_t;   /* known: one of Rane's builds */
 
 /* Keep the first candidate for a slot; a second one with different contents is ambiguous. */
 static bool take(image_t *slot, NSData *x, NSString *f, const char *kind) {
@@ -141,13 +185,40 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
     }
     uint32_t crc = crc32_std(img + RANE_HDR, plen);
     if (crc != pcrc) { printf("%s: CRC %08x does not match its header (%08x)\n", name, crc, pcrc); return false; }
-    /* The box forces EEPROM bytes 0..4 to this identity header whenever block 0 is written, so
-       the image must hold the same bytes or the read-back would never match. */
-    static const uint8_t ident[5] = { HDR_NOBOOT, 0xC5, 0x1C, 0x13, 0x00 };
-    if (memcmp(img + RANE_HDR, ident, 5) != 0) { printf("%s: the payload does not start with the SL 2 identity header\n", name); return false; }
-    printf("final image %s: firmware %u.%02u, CRC %08x\n", name, img[0x27], img[0x28], pcrc);
-    if (boot->data) printf("bootstrap   %s: %lu bytes\n", boot->name.UTF8String, (unsigned long)boot->data.length);
+    /* The SL 2's IDs in the header and the EEPROM identity (kHeaderIds, kEepromIdent). */
+    if (memcmp(img + 0x20, kHeaderIds, sizeof kHeaderIds) != 0 || memcmp(img + RANE_HDR, kEepromIdent, sizeof kEepromIdent) != 0) {
+        printf("%s: not an SL 2 image (VID/PID 1CC5/0013 in its header and its EEPROM identity)\n", name);
+        return false;
+    }
+    /* Rane's known builds, by SHA-256 (kKnownFinals, kKnownBootstrapSHA256). */
+    char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
+    sha256_hex(img, final->data.length, hex);
+    for (size_t i = 0; i < sizeof kKnownFinals / sizeof kKnownFinals[0]; i++)
+        if (!strcmp(hex, kKnownFinals[i].image_sha256)) final->known = true;
+    printf("final image %s: firmware %u.%02u, CRC %08x, %s\n", name, img[0x27], img[0x28], pcrc,
+           final->known ? "a known Rane build" : "NOT a known Rane build (it passes the checks above)");
+    if (boot->data) {
+        sha256_hex(boot->data.bytes, boot->data.length, hex);
+        boot->known = !strcmp(hex, kKnownBootstrapSHA256);
+        printf("bootstrap   %s: %lu bytes, %s\n", boot->name.UTF8String, (unsigned long)boot->data.length,
+               boot->known ? "Rane's known build" : "NOT Rane's known build");
+    }
     return true;
+}
+
+/* The firmware version in an EEPROM that holds one of Rane's known builds, with either boot header
+   (0xC2 or 0xC0, the only byte that differs between a bootable box and one left in its bootloader);
+   false for anything else, a part-written EEPROM included. */
+static bool eeprom_version(const uint8_t *eeprom, uint8_t *maj, uint8_t *min) {
+    uint8_t *copy = malloc(SL2_EEPROM_SIZE);
+    memcpy(copy, eeprom, SL2_EEPROM_SIZE);
+    copy[0] = HDR_NOBOOT;
+    char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
+    sha256_hex(copy, SL2_EEPROM_SIZE, hex);
+    free(copy);
+    for (size_t i = 0; i < sizeof kKnownFinals / sizeof kKnownFinals[0]; i++)
+        if (!strcmp(hex, kKnownFinals[i].eeprom_sha256)) { *maj = kKnownFinals[i].maj; *min = kKnownFinals[i].min; return true; }
+    return false;
 }
 
 /* ---- the box on USB ---- */
@@ -272,17 +343,21 @@ static bool read_eeprom(AudioObjectID hal, uint8_t *buf, const char *what) {
 static bool save_backup(const uint8_t *eeprom) {
     char name[64];
     time_t t = time(NULL);
-    strftime(name, sizeof name, "sl2-eeprom-backup-%Y%m%d-%H%M%S.bin", localtime(&t));
+    strftime(name, sizeof name, BACKUP_NAME, localtime(&t));
+    /* Write it; fwrite may leave the last of it in stdio's buffer: write that out, have the system put
+       the file on the disk, and close it, each checked, before the backup counts as saved. */
+    int err = 0;
     FILE *f = fopen(name, "wb");
-    bool written = f && fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) == SL2_EEPROM_SIZE;
-    /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
-       on the disk, and close it, each checked, before the backup counts as saved. */
-    if (f) {
-        if (fflush(f) != 0 || fsync(fileno(f)) != 0) written = false;
-        if (fclose(f) != 0) written = false;
+    if (!f) err = errno;
+    else {
+        if (fwrite(eeprom, 1, SL2_EEPROM_SIZE, f) != SL2_EEPROM_SIZE || fflush(f) != 0 || fsync(fileno(f)) != 0)
+            err = errno ? errno : EIO;
+        if (fclose(f) != 0 && !err) err = errno ? errno : EIO;
     }
-    if (!written) {
-        printf("cannot write the EEPROM backup %s; nothing written to the box\n", name);
+    /* A failed backup is removed, so a short file is never taken for one. */
+    if (err) {
+        if (f) unlink(name);
+        printf("cannot write the EEPROM backup %s (%s); nothing written to the box\n", name, strerror(err));
         return false;
     }
     printf("saved the EEPROM as it was to %s\n", name);
@@ -355,29 +430,45 @@ static bool finalize(AudioObjectID hal, const uint8_t *final_hdr) {
     return true;
 }
 
+/* Ask before changing the box: a typed "yes", or --yes; never without a terminal to ask on. */
+static bool confirm(bool yes) {
+    if (yes) return true;
+    if (!isatty(STDIN_FILENO)) { printf("not asking without a terminal: run again with --yes to go ahead\n"); return false; }
+    printf("type yes to go ahead: ");
+    fflush(stdout);
+    char line[16] = {0};
+    if (!fgets(line, sizeof line, stdin)) return false;
+    return strncmp(line, "yes", 3) == 0;
+}
+
 /* ---- main ---- */
 
 int main(int argc, char **argv) {
   @autoreleasepool {
     const char *dir = kDefaultDir;
-    bool dry = false, force = false, blank_ok = false, backup_only = false;
+    bool check = false, force = false, yes = false, blank_ok = false, backup_only = false;
     int waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--dry-run")) dry = true;
+        if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
         else if (!strcmp(argv[i], "--force")) force = true;
+        else if (!strcmp(argv[i], "--yes")) yes = true;
         else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) dir = argv[++i];
         else if (!strcmp(argv[i], "--wait") && i + 1 < argc) waitsecs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--blank-fx2")) blank_ok = true;
         else if (!strcmp(argv[i], "--backup-only")) backup_only = true;
-        else { fprintf(stderr, "usage: %s [--firmware DIR] [--force] [--dry-run] [--backup-only] [--wait SECONDS] [--blank-fx2]\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--firmware DIR] [--force] [--check] [--yes] [--backup-only] [--wait SECONDS] [--blank-fx2]\n", argv[0]); return 2; }
     }
-    /* A dry run changes nothing, and a backup of a box in its bootloader means loading the bootstrap. */
-    if (dry && backup_only) { fprintf(stderr, "--dry-run and --backup-only can't be used together\n"); return 2; }
+    /* A check changes nothing, and a backup of a box in its bootloader means loading the bootstrap. */
+    if (check && backup_only) { fprintf(stderr, "--check and --backup-only can't be used together\n"); return 2; }
 
     /* The images (a backup needs none, unless the bootstrap has to be loaded to read the EEPROM). */
     image_t final = {0}, boot = {0};
     if (!load_images(dir, &final, &boot) && !backup_only) return 1;
     const uint8_t *hdr = final.data.bytes, *pay = hdr + RANE_HDR;
+    if (final.data && !final.known && !force && !check && !backup_only) {
+        printf("not writing a final image that isn't one of Rane's known builds without --force\n");
+        return 1;
+    }
 
     /* Find the box: a running box answers 0x01 through the driver; a bootloader-mode box is loaded over
        EP0, but only once the driver is there to talk to the bootstrap afterwards. The driver lists its
@@ -387,7 +478,7 @@ int main(int argc, char **argv) {
     box_t b[4];
     int n = 0;
     uint8_t maj = 0, min = 0;
-    bool running = false;
+    bool running = false, asked = false;
     for (int i = 0; ; i++) {
         n = find_boxes(b, 4);
         if (n > 1) { printf("%d SL 2s (or blank FX2s) are connected; connect only the one to flash\n", n); release_boxes(b, n); return 1; }
@@ -400,13 +491,20 @@ int main(int argc, char **argv) {
         hal = sl2h_find_device();
         if (n == 1 && is_loadable(&b[0]) && (b[0].vid != SL2_VID || hal != kAudioObjectUnknown)) break;
         if (n == 1 && b[0].bcd == BCD_RUNNING && hal != kAudioObjectUnknown && sl2h_version(hal, &maj, &min)) { running = true; break; }
-        bool loader_no_driver = n == 1 && is_loadable(&b[0]) && hal == kAudioObjectUnknown;
+        bool loader = n == 1 && is_loadable(&b[0]);
+        int seen = n, bcd = n ? b[0].bcd : 0;
         release_boxes(b, n); n = 0;
+        /* Out of time: say which of no box, no driver, an unknown mode or no answer it was. */
         if (i >= waitsecs * 4) {
-            printf(loader_no_driver ? "an SL 2 in its bootloader is connected, but the SL 2 audio driver, which sl2flash sends its commands\n"
-                                      "through, has no device for it (is it installed?); nothing was loaded into the box\n" :
-                   hal == kAudioObjectUnknown ? "no SL 2 found (or the SL 2 audio driver, which sl2flash sends its commands through, is not loaded)\n"
-                                              : "no SL 2 found\n");
+            if (seen == 0) printf("no SL 2 found\n");
+            else if (loader) printf("an SL 2 in its bootloader is connected, but the SL 2 audio driver, which sl2flash sends its commands\n"
+                                    "through, has no device for it (is it installed?); nothing was loaded into the box\n");
+            else if (bcd != BCD_RUNNING) printf("the SL 2 reports bcdDevice 0x%04x, neither running firmware (0x0100) nor its bootloader (0x0000);\n"
+                                                "not touching it\n", bcd);
+            else if (hal == kAudioObjectUnknown) printf("the SL 2 is connected, but the SL 2 audio driver, which sl2flash sends its commands\n"
+                                                        "through, has no device for it (is it installed?)\n");
+            else printf("the SL 2 doesn't answer through the driver (if it was just connected, it may still be starting:\n"
+                        "run again with --wait 10)\n");
             return 1;
         }
         if (i == 0) printf("waiting up to %d s for an SL 2...\n", waitsecs);
@@ -419,7 +517,15 @@ int main(int argc, char **argv) {
     } else {
         printf("SL 2 in its bootloader (%04x:%04x, bcdDevice 0x%04x)\n", b[0].vid, b[0].vid == SL2_VID ? SL2_PID : FX2_DEFAULT_PID, b[0].bcd);
         if (!boot.data) { printf("no bootstrap image in %s; it is needed for a box in this mode\n", dir); release_boxes(b, n); return 1; }
-        if (dry) { printf("dry run: would load the bootstrap, then program the EEPROM\n"); release_boxes(b, n); return EXIT_WOULD_WRITE; }
+        if (check) { printf("check: would load the bootstrap, then program the EEPROM\n"); release_boxes(b, n); return EXIT_WOULD_WRITE; }
+        if (!boot.known && !force) { printf("not loading a bootstrap that isn't Rane's known build without --force\n"); release_boxes(b, n); return 1; }
+        /* Ask once, before the bootstrap goes into RAM; the answer covers the rest of the job. */
+        if (backup_only) printf("sl2flash will load Rane's bootstrap into the box's RAM to read the EEPROM; the box runs it until\n"
+                                "it is power-cycled, and its EEPROM is not changed\n");
+        else printf("sl2flash will load Rane's bootstrap into the box's RAM, save the EEPROM to a backup file here, and\n"
+                    "write firmware %u.%02u to it\n", hdr[0x27], hdr[0x28]);
+        if (!confirm(yes)) { printf("nothing changed\n"); release_boxes(b, n); return 1; }
+        asked = true;
         bool ok = stage1(b[0].svc, boot.data);
         release_boxes(b, n);
         if (!ok) return 1;
@@ -444,26 +550,46 @@ int main(int argc, char **argv) {
     printf("EEPROM %s the image; boot header 0x%02x (%s)\n", same ? "matches" : "differs from", boot_hdr,
            boot_hdr == HDR_BOOT ? "bootable" : boot_hdr == HDR_NOBOOT ? "not bootable" : "invalid");
 
-    /* Not over newer firmware: a running box (not the bootstrap, 1.02) on a later version than the
-       image is left alone. */
-    if (running && !bootstrap && !same && !force && (hdr[0x27] << 8 | hdr[0x28]) < (maj << 8 | min)) {
-        printf("the box runs firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it anyway)\n",
-               maj, min, hdr[0x27], hdr[0x28]);
+    /* Not over newer firmware: the box's version is that of the firmware it runs or, for a box on the
+       bootstrap (which reports its own version, 1.02), that of the known build in its EEPROM. If it is
+       later than the image's, the EEPROM is left alone. */
+    uint8_t have_maj = maj, have_min = min;
+    bool have = running && !bootstrap;
+    if (!have) have = eeprom_version(cur, &have_maj, &have_min);
+    if (have && !same && !force && (hdr[0x27] << 8 | hdr[0x28]) < (have_maj << 8 | have_min)) {
+        if (!bootstrap) {
+            printf("the box runs firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it anyway)\n",
+                   have_maj, have_min, hdr[0x27], hdr[0x28]);
+            free(cur);
+            return 0;
+        }
+        printf("the EEPROM holds Rane's firmware %u.%02u, newer than the image's %u.%02u: not writing it (--force writes it\n"
+               "anyway). The box runs the bootstrap until it is power-cycled, then starts in its bootloader; sl2flash\n"
+               "with the %u.%02u images marks the EEPROM bootable again.\n",
+               have_maj, have_min, hdr[0x27], hdr[0x28], have_maj, have_min);
         free(cur);
-        return 0;
+        return 1;
     }
 
-    /* Decide: nothing to do, a dry run's answer, or save the backup and write. A box running the
+    /* Decide: nothing to do, a check's answer, or save the backup and write. A box running the
        bootstrap is never "nothing to do": it stays on the bootstrap until 0x16 restarts it. */
     if (same && !force && running && boot_hdr == HDR_BOOT && !bootstrap) {
         printf("nothing to do (--force rewrites it anyway)\n");
         free(cur);
         return 0;
     }
-    if (dry) {
-        printf("dry run: would %s\n", same && !force ? "mark the EEPROM bootable" : "program the EEPROM");
+    if (check) {
+        printf("check: would %s\n", same && !force ? "mark the EEPROM bootable" : "program the EEPROM");
         free(cur);
         return EXIT_WOULD_WRITE;
+    }
+    /* Ask before the backup and the write, unless that was asked before the bootstrap went in. */
+    if (!asked) {
+        if (same && !force) printf("sl2flash will save the EEPROM to a backup file here, then mark it bootable (0x16); the box restarts\n");
+        else printf("sl2flash will save the EEPROM to a backup file here, then write firmware %u.%02u to it. From the first\n"
+                    "write until the end, the box starts in its bootloader if it is power-cycled; if anything fails, run\n"
+                    "sl2flash again\n", hdr[0x27], hdr[0x28]);
+        if (!confirm(yes)) { printf("nothing changed\n"); free(cur); return 1; }
     }
     bool saved = save_backup(cur);
     free(cur);

@@ -18,6 +18,7 @@
  * check after one. Build: make dump
  */
 #import <Foundation/Foundation.h>
+#include <errno.h>
 #import "SL2Passthrough.h"
 
 /* Read the whole EEPROM into buf (SL2_EEPROM_SIZE bytes). Returns the number of blocks that
@@ -75,14 +76,23 @@ int main(int argc, const char *argv[]) {
             return diffs ? 1 : 0;
         }
 
+        /* Write it; fwrite may leave the last of it in stdio's buffer: write that out, have the system
+           put the file on the disk, and close it, each checked, before the dump counts as written. */
+        int err = 0;
         FILE *f = fopen(path, "wb");
-        if (!f) { perror("fopen"); free(buf); return 1; }
-        size_t w = fwrite(buf, 1, SL2_EEPROM_SIZE, f);
-        /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
-           on the disk, and close it, each checked, before the dump counts as written. */
-        if (fflush(f) != 0 || fsync(fileno(f)) != 0) w = 0;
-        if (fclose(f) != 0) w = 0;
-        if (w != SL2_EEPROM_SIZE) { fprintf(stderr, "short write to %s\n", path); free(buf); return 1; }
+        if (!f) err = errno;
+        else {
+            if (fwrite(buf, 1, SL2_EEPROM_SIZE, f) != SL2_EEPROM_SIZE || fflush(f) != 0 || fsync(fileno(f)) != 0)
+                err = errno ? errno : EIO;
+            if (fclose(f) != 0 && !err) err = errno ? errno : EIO;
+        }
+        /* A failed dump is removed, so a short file is never taken for one. */
+        if (err) {
+            if (f) unlink(path);
+            fprintf(stderr, "cannot write %s (%s)\n", path, strerror(err));
+            free(buf);
+            return 1;
+        }
         printf("wrote %s (%d bytes); boot header 0x%02x, %s\n", path, SL2_EEPROM_SIZE, buf[0], hdr);
         free(buf);
         return 0;

@@ -48,9 +48,9 @@ installs, or `./sl2flash` if built.
 
 ```
 make flash dump
-./sl2flash --dry-run                # check the images and the box; change nothing
+./sl2flash --check                  # check the images and the box; change nothing
 ./sl2flash --backup-only            # save the EEPROM to sl2-eeprom-backup-<date>.bin; change nothing
-./sl2flash                          # write the firmware if the EEPROM doesn't already hold it
+./sl2flash                          # write the firmware if the EEPROM doesn't already hold it (asks first)
 ./sl2dump --verify eeprom-image-24lc512.bin   # independent check of a running box's EEPROM
 ```
 
@@ -58,8 +58,11 @@ make flash dump
 `sl2-firmware-install.sh` puts them), or from `--firmware DIR`. It needs no root. Before it
 writes anything it saves the whole EEPROM to `sl2-eeprom-backup-<date>.bin` in the current
 directory (and stops if it can't); that file holds Rane's firmware, so keep it out of any
-repository. It doesn't write firmware older than the box is running (Rane's 2.0.1f2 driver
-carries 2.00, the Scratch Live driver 1.10) unless given `--force`. Stop any
+repository. It doesn't write firmware older than the box is running, or, for a box in
+bootloader mode, older than the build of Rane's its EEPROM still holds (Rane's 2.0.1f2 driver
+carries 2.00, the Scratch Live driver 1.10), unless given `--force`. It writes only Rane's
+known images, and loads only Rane's bootstrap, unless given `--force`, and asks before it
+changes anything unless given `--yes`. Stop any
 audio on the SL 2 and quit sl2panel and Serato first: they talk to the box through the same
 driver channel.
 
