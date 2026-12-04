@@ -38,7 +38,8 @@ make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Insta
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into the
 installer's pages, and draws the installer's background. `make package` then runs `tools/check-package.sh`,
 which checks the installer's languages (`docs/LOCALISATION.md`, section 6) and that each CHANGELOG entry is
-one line (check 12), and every binary's slices, macOS 12.0 and signatures (check 3), and prints PASS or
+one line (check 12), every binary's slices, macOS 12.0 and signatures (check 3), and that every script parses
+in macOS's own `/bin/bash` 3.2, whatever bash is first on the build Mac's PATH (check 5), and prints PASS or
 FAIL. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
 `Español/` command runs it, that every copy is the same and prints each message in both languages, and that
 `Diagnostic-Capture.command` is English only (check 8); that `README.txt` and `Español/LEEME.txt` each name the
