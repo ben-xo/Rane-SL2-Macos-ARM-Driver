@@ -58,6 +58,8 @@ cp -X "$PKGSRC/metadata/SL2-kext-Info.plist" "$STAGE/Library/Extensions/SL2.10.9
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/SL 2 Control Panel.app" "$STAGE/Applications/SL 2 Control Panel.app"
 cp -X sl2panel sl2dump sl2flash "$STAGE/usr/local/bin/"
+# Signed like the driver: the linker signs only their arm64 slices, which leaves the x86_64 ones unsigned.
+for t in sl2panel sl2dump sl2flash; do codesign --force --sign - "$STAGE/usr/local/bin/$t"; done
 
 # The component package. Bundles install where listed: not relocated to a copy found elsewhere.
 pkgbuild --analyze --root "$STAGE" "$WORK/components.plist" >/dev/null
