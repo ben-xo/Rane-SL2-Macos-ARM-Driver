@@ -17,6 +17,8 @@
 #      HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody flips it every step
 #      at the box is skipped. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
 #      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
+#      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run (a device's
+#      own check that needs the box gone, e.g. a tool that must say there is no box); exit 0 is a PASS.
 #
 # Every instruction for a person is two lines, in the format shared by the SL and Sixty test scripts: the
 # instruction first, `>>> <text>`, then `    (waits up to <n> s for the change; <id>)`, where <id> is a
@@ -39,6 +41,8 @@ LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Left deck L (
 OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
+UNPLUGGED_HOOK=${HWTEST_UNPLUGGED_HOOK:-}   # run while the box is unplugged in the idle replug (exit 0 = PASS)
+PANEL_LIVE='Box Rate'               # a status line sl2panel prints only when the box answers a live HID command
 
 LOOPBACK=0; PHYSICAL=1
 for a in "$@"; do
@@ -540,7 +544,8 @@ echo
 # ---------------------------------------------------------------------------- 3. physical steps
 
 echo "== 3. steps at the box"
-PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream")
+PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "status reads after a replug" "unplug and replug, mid-stream")
+[ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the box unplugged")
 at_box=0
 if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
@@ -616,26 +621,50 @@ if [ $at_box = 1 ]; then
     if ! wait_until "the box to leave USB" not on_usb; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "volume and mute survive a replug" "not unplugged within ${WAIT_S} s"
-    elif ! WAIT_S=10 wait_until "the driver to see the box go" not connected; then
-        record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
-        record SKIP "volume and mute survive a replug" "the driver didn't see the unplug"
+        record SKIP "status reads after a replug" "not unplugged within ${WAIT_S} s"
+        [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check with the box unplugged" "not unplugged within ${WAIT_S} s"
     else
-        act phys.replug.idle.plug "Plug it back into the SL 2's USB socket."
-        if ! wait_until "the box back on USB" on_usb; then
-            record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
-            record SKIP "volume and mute survive a replug" "not plugged back in within ${WAIT_S} s"
-        elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru; then
-            record PASS "unplug and replug, idle"
-            if [ $have_volume = 1 ]; then
-                vol=$("$B/volctl" "$DEV")
-                [ "$vol" = "volume -20 dB, channels 0 0 0 0 dB, mute 1" ] && record PASS "volume and mute survive a replug" \
-                    || record FAIL "volume and mute survive a replug" "$vol"
-            else
-                record SKIP "volume and mute survive a replug" "the driver has no output volume controls"
-            fi
+        # The device's own check that needs the box gone, while it surely is (before the replug prompt).
+        if [ -n "$UNPLUGGED_HOOK" ]; then
+            hook_out=$(bash -c "$UNPLUGGED_HOOK" 2>&1); hook_rc=$?
+            [ $hook_rc = 0 ] && record PASS "check with the box unplugged" "$UNPLUGGED_HOOK" \
+                || record FAIL "check with the box unplugged" "$UNPLUGGED_HOOK: exit $hook_rc: $(printf '%s' "$hook_out" | tail -1)"
+        fi
+        if ! WAIT_S=10 wait_until "the driver to see the box go" not connected; then
+            record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
+            record SKIP "volume and mute survive a replug" "the driver didn't see the unplug"
+            record SKIP "status reads after a replug" "the driver didn't see the unplug"
         else
-            record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(status | grep -c 'Mode: ANALOG THRU')/2 decks on thru" || echo "hadn't reconnected it")"
-            record SKIP "volume and mute survive a replug" "the box did not come back"
+            act phys.replug.idle.plug "Plug it back into the SL 2's USB socket."
+            if ! wait_until "the box back on USB" on_usb; then
+                record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
+                record SKIP "volume and mute survive a replug" "not plugged back in within ${WAIT_S} s"
+                record SKIP "status reads after a replug" "not plugged back in within ${WAIT_S} s"
+            elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru; then
+                record PASS "unplug and replug, idle"
+                if [ $have_volume = 1 ]; then
+                    vol=$("$B/volctl" "$DEV")
+                    [ "$vol" = "volume -20 dB, channels 0 0 0 0 dB, mute 1" ] && record PASS "volume and mute survive a replug" \
+                        || record FAIL "volume and mute survive a replug" "$vol"
+                else
+                    record SKIP "volume and mute survive a replug" "the driver has no output volume controls"
+                fi
+                # The HID side across the replug: 1000 status reads, each a live HID command through the
+                # driver (sl2panel prints PANEL_LIVE only when the box answers it), and the driver host kept.
+                running "1000 status reads (about 20 s)"
+                h0=$(host_pid); bad=0
+                for i in $(seq 1000); do status | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
+                h1=$(host_pid)
+                if [ $bad = 0 ] && [ -n "$h0" ] && [ "$h0" = "$h1" ]; then
+                    record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid $h0 kept"
+                else
+                    record FAIL "status reads after a replug" "$bad of 1000 unanswered; driver host pid ${h0:-not found} -> ${h1:-not found}"
+                fi
+            else
+                record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(status | grep -c 'Mode: ANALOG THRU')/2 decks on thru" || echo "hadn't reconnected it")"
+                record SKIP "volume and mute survive a replug" "the box did not come back"
+                record SKIP "status reads after a replug" "the box did not come back"
+            fi
         fi
     fi
     [ $have_volume = 1 ] && restore_volume
