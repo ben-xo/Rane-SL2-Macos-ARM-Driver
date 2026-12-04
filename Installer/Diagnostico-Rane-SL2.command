@@ -30,7 +30,7 @@ msg "   RANE SL 2 DIAGNOSTIC                                   " \
 echo "=========================================================="
 echo ""
 msg "This writes one text file on your Desktop with what this Mac, the driver and the SL 2 report." \
-    "Esto escribe un archivo de texto en tu Escritorio con lo que informan este Mac, el driver y el SL 2."
+    "Esto escribe un archivo de texto en tu Escritorio con lo que informan este Mac, el driver y la SL 2."
 msg "It keeps no names, serial numbers or personal files. Read it, then attach it to your GitHub issue." \
     "No guarda nombres, números de serie ni archivos personales. Léelo y adjúntalo a tu issue de GitHub."
 echo ""

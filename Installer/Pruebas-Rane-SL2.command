@@ -36,7 +36,7 @@ msg "listen for a quiet tone, and (if you use it) open Serato DJ Pro 2.5.5 and s
 msg "It takes about 10 minutes. Any question can be skipped: press Enter without typing anything." \
     "Tarda unos 10 minutos. Cualquier pregunta se puede saltar: pulsa Enter sin escribir nada."
 msg "Keep your mixer's master, booth and headphone levels low. Nothing is written to the SL 2." \
-    "Mantén bajos el master, la cabina y los auriculares de tu mezclador. No se escribe nada en el SL 2."
+    "Mantén bajos el master, la cabina y los auriculares de tu mezclador. No se escribe nada en la SL 2."
 msg "At the end, one zip of results appears on your Desktop, to attach to a GitHub issue." \
     "Al final aparece en tu Escritorio un zip con los resultados, para adjuntarlo a un issue de GitHub."
 echo ""

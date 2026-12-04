@@ -60,10 +60,10 @@ Q_MAC=SYS-01; Q_HOST=SYS-03; Q_USB=USB-02; Q_STREAM="SYS-01 FMT-01"; Q_TONE=SYS-
 Q_PAD=FMT-01                                 # the capture pad byte's question; empty if the box's samples have none
 NOT_ASKED="USB-01 (a USB 1.1 hub), FW-03 to FW-07 (firmware tools, a box in its bootloader, a second SL 2)"
 CONNECT_EN="Connect the SL 2 to this Mac with its USB cable."
-CONNECT_ES="Conecta el SL 2 a este Mac con su cable USB."
+CONNECT_ES="Conecta la SL 2 a este Mac con su cable USB."
 TONE_PAIR=left                               # the panel's stream output for the tone
 TONE_EN="Find your mixer channel for the SL 2's Left Deck output. Turn it all the way down, then up a little: the kit is playing a quiet tone there. Type y if you hear it, n if not."
-TONE_ES="Busca el canal de tu mezclador para la salida Left Deck del SL 2. Bájalo del todo y después súbelo un poco: ahí suena un tono suave. Escribe s si lo oyes, n si no."
+TONE_ES="Busca el canal de tu mezclador para la salida Left Deck de la SL 2. Bájalo del todo y después súbelo un poco: ahí suena un tono suave. Escribe s si lo oyes, n si no."
 # The steps skipped when no box is connected, with the questions they answer.
 NO_BOX_STEPS=("auto.usb USB-02" "auto.status FW-01 FW-02 BOX-01" "auto.stream SYS-01 FMT-01" "guided.tone SYS-01"
               "guided.serato SERATO-01" "special.intel_panel SYS-02")
@@ -106,7 +106,7 @@ device_guided() {
 device_special() {
     if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
         ask special.intel_panel "Optional, if you have Rane's own SL 2 control panel: open it. Does it show the SL 2, and does a deck's THRU work from it? Type y or n, or just press Enter to skip." \
-            "Opcional, si tienes el panel de control de Rane para el SL 2: ábrelo. ¿Muestra el SL 2, y funciona desde ahí el THRU de un deck? Escribe s o n, o pulsa Enter para saltar."
+            "Opcional, si tienes el panel de control de Rane para la SL 2: ábrelo. ¿Muestra la SL 2, y funciona desde ahí el THRU de un deck? Escribe s o n, o pulsa Enter para saltar."
         case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-02 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-02 "no answer" ;; esac
     else
         record SKIP special.intel_panel SYS-02 "not an Intel Mac"
