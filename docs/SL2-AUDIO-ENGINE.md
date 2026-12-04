@@ -358,8 +358,9 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   mid-stream) as soon as the box's version is read, before its other status queries: a box that has just
   powered up passes thru or not depending on a board input until then. The version goes first because only
   its `0x01` reply tells Rane's bootstrap from the firmware (entry 46), and the bootstrap gets no routing.
-  The box is then given the driver's sample rate (it powers up at 44.1 kHz). The link speed is checked (`0x0a`): the status carries it, and at full speed the log, `sl2panel`
-  and the control panel say there is no audio.
+  The box is then given the driver's sample rate (it powers up at 44.1 kHz). The link speed is checked
+  (`0x0a`): the status carries it, and at full speed the log, `sl2panel` and the control panel say there is
+  no audio.
 - **A settle check** runs 2 s after connecting and 4 s after the Mac wakes (`IORegisterForSystemPower`): the
   rate is sent again if `0x30` reports another, and with nothing streaming a state dump is requested and any
   deck whose routing differs from what the driver last knew (what it set, or what the box last reported) is
