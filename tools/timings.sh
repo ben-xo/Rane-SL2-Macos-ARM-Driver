@@ -9,8 +9,9 @@
 #                                   to paste for each one not yet timed or off by more than a quarter
 # It reads what each tool writes: validate's timings.txt (one line per phase, the steps at the box, the Serato
 # step, the whole run), hwtest's hwtest-timings.txt (its steps, tests, progress labels and steps at the box),
-# the kit's timings.txt and steps.txt, and its diagnostic's "== Run time". For a validate run folder from before
-# timings.txt, it finds the same times in validate.txt's lines and the driver's log, and says so.
+# the kit's timings.txt and steps.txt, and its diagnostic's "== Run time", or the Sixty-series kit's
+# results.json (its steps' seconds; run_seconds and at_box_seconds where it has them). For a validate run folder
+# from before timings.txt, it finds the same times in validate.txt's lines and the driver's log, and says so.
 # The same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 set -u
 
@@ -132,17 +133,53 @@ validate_report() {
 
 # ---------------------------------------------------------------------------------------------- the kit
 
+# sixty_json <results.json>: the Sixty-series kit's results as the SL kit's files have them: `key value` lines
+# (run_seconds and at_box_seconds where it has them, the steps' total, simulated, config), then one
+# `step<tab>key<tab>section<tab>status<tab>seconds` line a step. JavaScript for Automation reads the JSON.
+sixty_json() {
+    osascript -l JavaScript - "$1" <<'EOF'
+function run(argv) {
+    var r = JSON.parse($.NSString.stringWithContentsOfFileEncodingError(argv[0], $.NSUTF8StringEncoding, null).js);
+    var out = [], c = r.config || {}, steps = r.steps || [], total = 0;
+    ["run_seconds", "at_box_seconds"].forEach(function (k) { if (typeof r[k] === "number") out.push(k + " " + r[k]); });
+    steps.forEach(function (t) { if (typeof t.seconds === "number") total += t.seconds; });
+    out.push("steps_seconds " + total);
+    if (r.simulated) out.push("simulated " + (c.simulator || "yes"));
+    out.push("config " + c.model + ", firmware " + c.firmware + ", " + c.usb_link + " link, USB hubs " + c.hub_depth +
+             "; driver " + c.driver_version + " (" + c.driver_build + "), kit " + c.kit_version + "; macOS " + c.macos +
+             ", " + c.arch + ", " + c.mac_model);
+    steps.forEach(function (t) {
+        out.push(["step", t.key, t.section, t.status, typeof t.seconds === "number" ? t.seconds : ""].join("\t"));
+    });
+    return out.join("\n");
+}
+EOF
+}
+
 # <results folder>: the kit's run, as its maintainer notes give it, each step's seconds, and the diagnostic's run time.
 kit_report() {
-    local d=$1
+    local d=$1 j tim stp
     echo "$d (the test kit's results)"
-    if [ ! -f "$d/timings.txt" ]; then echo "  no timings.txt: a kit from before it recorded its times"; return 0; fi
-    awk '
+    if [ -f "$d/results.json" ]; then
+        # The Sixty-series kit: its JSON, in the SL kit's shape.
+        j=$(sixty_json "$d/results.json") || { echo "  can't read results.json"; return 0; }
+        tim=$(printf '%s\n' "$j" | sed '/^step\t/d')
+        stp=$(printf 'key\tsection\tstatus\tseconds\n'; printf '%s\n' "$j" | sed -n 's/^step\t//p')
+    elif [ -f "$d/timings.txt" ]; then
+        tim=$(cat "$d/timings.txt"); stp=$(cat "$d/steps.txt" 2>/dev/null)
+    else
+        echo "  no timings.txt: a kit from before it recorded its times"; return 0
+    fi
+    printf '%s\n' "$tim" | awk '
         function rnd(s) { return s < 120 ? sprintf("about %d s", s + 0.5) : sprintf("about %d min", s / 60 + 0.5) }
-        $1 == "run_seconds" { printf "  the whole run: %.1f min (%s)\n", $2 / 60, rnd($2) }
+        $1 == "simulated" { $1 = ""; print "  SIMULATED, not a tester'"'"'s run:" $0 }
+        $1 == "run_seconds" { printf "  the whole run: %.1f min (%s)\n", $2 / 60, rnd($2); run = 1 }
         $1 == "at_box_seconds" { printf "  from the first step for the tester to the last: %.1f min (%s)\n", $2 / 60, rnd($2) }
-        $1 == "config" { $1 = ""; print "  configuration:" $0 }' "$d/timings.txt"
-    [ -f "$d/steps.txt" ] && awk -F'\t' 'NR > 1 { printf "    %-22s %-20s %-8s %4s s\n", $1, $2, $3, $4 }' "$d/steps.txt"
+        $1 == "steps_seconds" { steps = $2 }
+        $1 == "config" { $1 = ""; cfg = "  configuration:" $0 }
+        END { if (!run && steps != "") printf "  the steps add up to: %.1f min (%s); no run_seconds in these results\n", steps / 60, rnd(steps)
+              if (cfg != "") print cfg }'
+    [ -n "$stp" ] && printf '%s\n' "$stp" | awk -F'\t' 'NR > 1 { printf "    %-22s %-34s %-14s %6s s\n", $1, $2, $3, $4 }'
     # The diagnostic's own run time, from its report's "== Run time" section.
     local f
     for f in "$d"/rane-*-diagnostic-*.txt; do
@@ -198,14 +235,14 @@ if [ -f "$p" ] && [ "${p%.zip}" != "$p" ]; then
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/timings.XXXXXX") || exit 1
     trap 'rm -rf "$tmp"' EXIT
     unzip -q "$p" -d "$tmp" || { echo "timings: can't unzip $p"; exit 1; }
-    r=$(find "$tmp" -name results.txt -maxdepth 3 | head -1)
-    [ -n "$r" ] || { echo "timings: no results.txt in $p"; exit 1; }
+    r=$(find "$tmp" -maxdepth 3 \( -name results.txt -o -name results.json \) | head -1)
+    [ -n "$r" ] || { echo "timings: no results.txt or results.json in $p"; exit 1; }
     kit_report "$(dirname "$r")" | sed "1s|^.*(|$p (|"
 elif [ -f "$p" ]; then
     echo "$p (hwtest's timings)"; hwtest_report "$p"
 elif [ -f "$p/validate.txt" ]; then
     validate_report "$p"
-elif [ -f "$p/results.txt" ]; then
+elif [ -f "$p/results.txt" ] || [ -f "$p/results.json" ]; then
     kit_report "$p"
 else
     echo "timings: $p is not a validate run folder, test kit results or an hwtest timings file"; exit 2
