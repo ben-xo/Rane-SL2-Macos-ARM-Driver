@@ -170,6 +170,12 @@ If anything fails, it prints a command that puts the released driver back.
 `ARGS="--no-physical"` leaves out the steps at the box. `ARGS="--serato"` adds a Serato DJ Pro 2.5.5 step,
 where the device has one: open it, play, quit. `ARGS="--package <file>"` tests a given package instead of building one.
 
+Its summary ends with a Timings block: the steps at the box and the whole run against the times the texts
+give. Where one is not yet timed, or off by more than a quarter, it prints the device-block line to paste:
+change it in the same round, naming the run folder it comes from. hwtest's summary lists the seconds of any
+test whose label says "(not yet timed)": write that time into the label the same way.
+`tools/timings.sh <run folder>` gives each time as the texts write it.
+
 `AGENTS.md`, "Testing", says which further checks each kind of change needs: audio, connect and status,
 clients, the flasher.
 
@@ -181,6 +187,11 @@ if a tester can answer it safely.
 
 `tools/kit/sl2kit.sh` and `tools/kit/sl2diag.sh` are the kit body the SL 3 and SL 4 copy, with the SL 2's own
 device block between the `# ====` lines. Change the body here first, then copy it. <!-- per-device: the kit's files (the Sixty's kit is its own: tools/kit/, make kit, make kittest) -->
+
+The kit's results hold each step's time and the whole run's, and the diagnostic's report ends with its own.
+When a tester's results time something the texts call "not yet timed", or show a stated time is off by more
+than a quarter, change the texts in the same round, naming the results they come from;
+`tools/timings.sh <results zip>` gives each time as the texts write it.
 
 A test step that needs a person follows `docs/TEST-DESIGN.md`: automatic parts first, no separate gate, and
 each prompt two lines, the instruction first:
