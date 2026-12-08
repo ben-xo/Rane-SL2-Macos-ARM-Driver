@@ -1,14 +1,16 @@
-# Contributing to the Rane SL 2 macOS driver
+# Rules and lessons for the Rane SL 2 macOS driver
 
 Guidance for anyone changing this repository, human or AI agent. It records the coding standards the
 code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
-The design and the bug history are in `docs/SL2-AUDIO-ENGINE.md`; the box's command protocol is in
-`docs/SL2-COMMANDS.md`. Read both before changing the driver.
+How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
+history are in `docs/SL2-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL2-COMMANDS.md`. Read
+both before changing the driver.
 
 ## What is here
 
 | Path | What it is |
 |---|---|
+| `CONTRIBUTING.md` | How to set up, build, install, test and send a pull request; shared with the other Rane drivers but for its per-device lines |
 | `plugin/SL2Device.m` | The driver: a CoreAudio HAL plug-in (runs inside `coreaudiod`) that drives the box over IOUSBHost |
 | `tools/SL2Api.m` | A replacement for Rane's `SL2Api.framework`, used by Serato DJ Pro 2.5.x and Rane's control panel |
 | `tools/sl2panel.m` | Command-line status and control |
@@ -137,20 +139,18 @@ the design:
 
 ## Commits and pull requests
 
-- **One bug per commit.** The message gives the symptom, the cause, how it was found and how to test for
-  it again. The history is used for regression hunting and as the guide for porting fixes to the SL 3 and
-  SL 4 drivers.
-- **Sign every commit** (GPG). History rewrites with `git filter-branch` drop signatures; after any
-  rewrite, check `git log --format=%G? main..HEAD` shows `G` for every commit.
-- AI-assisted commits keep a `Co-Authored-By:` line but no session links.
-- Stage explicit paths, not `git add -A`; local debug material must not slip in.
-- Finish a branch locally (code, comments, build, diff review) before pushing. Once a branch is pushed,
-  add follow-up commits rather than force-pushing.
-- Keep PRs focused. README restructures go in their own PR. Don't rebuild the committed `.pkg`/`.zip`
-  installers or change the version in a PR; the maintainer does that in a release (`docs/RELEASING.md`).
-- A PR description says what was tested on hardware, on what, and what was **not** tested.
+`CONTRIBUTING.md`, sections 8 and 9. Beyond them:
+
+- The history is used for regression hunting and as the guide for porting fixes to the SL 3 and SL 4
+  drivers, which is why each commit holds one bug.
+- History rewrites with `git filter-branch` drop signatures; after any rewrite, check
+  `git log --format=%G? main..HEAD` shows `G` for every commit.
+- Finish a branch locally (code, comments, build, diff review) before pushing.
 
 ## Testing
+
+How to install a build, read the driver's log and run a validation pass: `CONTRIBUTING.md`, sections 3, 4
+and 6. Which tests each kind of change needs:
 
 - Every hardware test (`hwtest`, the latency tools, a validation run) follows the design goals in
   `docs/TEST-DESIGN.md`, the same in all four drivers: one command in one window, automatic parts first,
@@ -159,24 +159,11 @@ the design:
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Flasher changes: `make flashargstest` checks `sl2flash`'s argument rules on a build that stops after
   parsing them, so it reads no image and touches no device, and is safe with a box attached.
-- Install with `tools/install-sl2.sh` (needs `sudo`).
 - The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
   `docs/OPEN-QUESTIONS.md`, never writes firmware or names a firmware tool (check-package's check 6), and
   each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
   answer it safely. Its shared parts are the same in every SL driver's kit; the SL 2's own steps are in each
   script's device block.
-- **A validation run is one command:** `make validate` (`tools/validate.sh`), with the package installed once
-  before. It opens with the setup (the loopback cable, the CD/PHONO switch) and when you're needed, from measured
-  times, waits for ENTER, and checks the setup from the box's reports and a tone's level before going on. It
-  captures the driver's log with a periodic sync itself, installs the debug build and then the release package
-  (it asks for administrator approval once), runs hwtest at both rates, the extra checks (`stopstress.sh`,
-  `ratechange-thru.sh`) and the package checks, ends with the steps at the box, and prints one summary to
-  paste. `--package <pkg>` tests a given package; `--serato` adds a Serato DJ Pro 2.5.5 step.
-- **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log
-  held in memory, and with it the last seconds before the panic. For example, in one terminal:
-  `script -q -F sl2.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl2"'`,
-  and in another, `while true; do sync; sleep 1; done`. After a panic, read the panic report's
-  process list (`processByPid`: what was running, its parent, its age) as well as the backtrace.
 - Audio changes: a loopback cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on
   CD (PHONO's preamp clips the test tones). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug

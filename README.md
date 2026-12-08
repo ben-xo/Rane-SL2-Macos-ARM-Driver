@@ -48,6 +48,8 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 > download (`Test-Kit.command`) checks it (not yet timed on this model): see `docs/COMMUNITY-TESTING.md`. If something's
 > wrong, `Diagnostic-Capture.command` writes one file to attach to a Bug report.
 
+Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 ### 🔗 Rane drivers for current Macs
 
 Four separate projects, one per family of Rane hardware: install the one for yours.
@@ -89,6 +91,8 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)
 * **Canales 3–4:** Right Deck (Plato / CDJ 2)
+
+Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### 🔗 Drivers de Rane para Macs actuales
 
