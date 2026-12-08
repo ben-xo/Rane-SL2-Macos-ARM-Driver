@@ -144,10 +144,13 @@ log_since() {
         t = substr($1 " " $2, 1, 26); if (substr(t, 1, 19) < s) next; m = $0; sub(/.*\] \[[A-Z0-9]+\] /, "", m); print t "  " m }'
 }
 
-# The debug install: the installed binary is the build's, signatures stripped (install-*.sh signs it).
+# The debug install: the installed binary is the build's, signatures stripped (install-*.sh signs it). The build's
+# copy is signed the same way first: signing a slice the linker left unsigned (x86_64) can grow its __LINKEDIT,
+# and stripping the signature doesn't shrink it back, so an unsigned build and its signed install would differ.
 check_debug_install() {
     local inst="/Library/Audio/Plug-Ins/HAL/$BUNDLE/Contents/MacOS/$DRIVER"
     cp "$DRIVER" "$RUN/built.bin" && cp "$inst" "$RUN/installed.bin" || { echo "could not read $inst"; return 1; }
+    codesign --force --sign - "$RUN/built.bin" 2>/dev/null
     codesign --remove-signature "$RUN/built.bin" 2>/dev/null; codesign --remove-signature "$RUN/installed.bin" 2>/dev/null
     if ! cmp -s "$RUN/built.bin" "$RUN/installed.bin"; then echo "the installed $DRIVER isn't this build"; return 1; fi
     rm -f "$RUN/built.bin" "$RUN/installed.bin"
