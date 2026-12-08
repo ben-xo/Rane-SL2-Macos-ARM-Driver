@@ -1,7 +1,7 @@
 #!/bin/bash
 # validate.sh [--package <pkg>] [--serato] [--no-physical] — a whole validation pass of this checkout on the
 # box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
-# attached and the driver's package installed once, and the loopback cable in (see LOOPBACK below). It
+# attached and the driver's package installed once; it asks for the loopback cable (LOOPBACK below) first. It
 # stops early, saying why, if the box isn't attached.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
 #   2. The debug build: built and installed (checked against the build), then hwtest with the loopback at the
@@ -33,7 +33,7 @@ USB_BOOT_BCD=""                              # a bcdDevice meaning no firmware (
 TOOLS="panel apitest latency"                # make targets built first, before the pre-checks
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="44100 48000"                          # the box's rates
-LOOPBACK="a cable from Left Deck Out L to Left Deck In L, and the CD/PHONO switch on CD"
+LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
@@ -233,9 +233,12 @@ RUN="$ROOT/build/validate-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"
 exec > >(tee "$RUN/validate.txt") 2>&1
 echo "$BOX validation, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
-echo "Assumes $LOOPBACK. Run folder: $RUN"
+echo "Run folder: $RUN"
 
-# One sudo prompt, kept alive for the run, and dropped at the end.
+# The loopback cable, asked for before the one sudo prompt, so nothing plays until it is in: sudo -k first, so
+# the password prompt always comes. sudo is then kept alive for the run, and dropped at the end.
+printf '>>> Connect %s.\n    (then type your Mac'\''s password below to start; validate.loopback)\n' "$LOOPBACK"
+sudo -k
 sudo -v || { echo "not run: sudo is needed to install the driver"; exit 2; }
 ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
 SUDO_PID=$!

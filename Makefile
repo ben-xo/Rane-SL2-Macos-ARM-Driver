@@ -71,8 +71,8 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h
 
 # a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
 # debug build and then the release package itself (one sudo prompt), captures the driver's log, runs every
-# automatic check, the steps at the box last, and prints one summary. The loopback cable in, the package
-# installed once before. ARGS="--package <pkg>" tests a given package, "--serato" adds a Serato DJ Pro 2.5.5
+# automatic check, the steps at the box last, and prints one summary. It asks for the loopback cable first, the
+# package installed once before. ARGS="--package <pkg>" tests a given package, "--serato" adds a Serato DJ Pro 2.5.5
 # step, "--no-physical" leaves out the steps at the box.
 validate: panel apitest latency
 	tools/validate.sh $(ARGS)

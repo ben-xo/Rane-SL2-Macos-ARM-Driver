@@ -165,8 +165,8 @@ the design:
   each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
   answer it safely. Its shared parts are the same in every SL driver's kit; the SL 2's own steps are in each
   script's device block.
-- **A validation run is one command:** `make validate` (`tools/validate.sh`), with the loopback cable in and
-  the package installed once before. It captures the driver's log with a periodic sync itself, installs the
+- **A validation run is one command:** `make validate` (`tools/validate.sh`), which asks for the loopback cable
+  first, with the package installed once before. It captures the driver's log with a periodic sync itself, installs the
   debug build and then the release package (one sudo prompt), runs hwtest at both rates, the extra checks
   (`stopstress.sh`, `ratechange-thru.sh`) and the package checks, ends with the steps at the box, and prints
   one summary to paste. `--package <pkg>` tests a given package; `--serato` adds a Serato DJ Pro 2.5.5 step.
