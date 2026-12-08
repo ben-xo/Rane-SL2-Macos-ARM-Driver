@@ -71,6 +71,11 @@ done
 
 LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/sl2-hwtest-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee "$LOG") 2>&1
+# The timings, for tools/timings.sh: `key value` lines, a time as HH:MM:SS then seconds since 1970. Beside the
+# log, or where validate says (HWTEST_TIMINGS, its run folder, which holds every hwtest run it makes).
+TIMINGS=${HWTEST_TIMINGS:-${LOG%.log}-timings.txt}
+T_START=$(date +%s)
+printf 'hwtest_start %s %s %s\n' "$(date -r "$T_START" +%H:%M:%S)" "$T_START" "${HWTEST_LABEL:-hwtest $*}" >> "$TIMINGS"
 
 # ---------------------------------------------------------------------------- helpers
 
@@ -78,7 +83,42 @@ RESULTS=()
 record() {   # <PASS|FAIL|SKIP> <test> [detail]
     RESULTS+=("$1|$2|${3:-}")
     printf '%-4s  %s%s\n' "$1" "$2" "${3:+  ($3)}"
+    # Its seconds, from the result before it (or its step's start); the open progress label ends here so far.
+    local t; t=$(date +%s)
+    tm "test $((t - T_MARK)) $1 $2"
+    T_MARK=$t
+    [ -n "$RUN_LABEL" ] && RUN_END=$t
 }
+
+# The timings (TIMINGS, above): one line each.
+tm() { echo "$*" >> "$TIMINGS"; }
+clock() { date -r "$1" +%H:%M:%S; }   # <seconds since 1970>: HH:MM:SS
+T_MARK=$T_START          # the last result's time, or the step's start
+STEP_N=; STEP_NAME=; STEP_T0=
+RUN_LABEL=; RUN_T0=; RUN_END=
+UNTIMED=()               # "<seconds>|<label>": the progress labels that say "(not yet timed)", as measured
+# The open progress label's seconds, from the label to its block's last result, and a label that says
+# "(not yet timed)" kept for the summary.
+label_end() {
+    [ -n "$RUN_LABEL" ] || return 0
+    local secs=$(( ${RUN_END:-$RUN_T0} - RUN_T0 ))
+    tm "running $secs $RUN_LABEL"
+    case $RUN_LABEL in *"(not yet timed)"*) UNTIMED+=("$secs|$RUN_LABEL") ;; esac
+    RUN_LABEL=
+}
+# step_mark <n> <name>: after a step's divider, the step before it ends and this one starts.
+step_mark() {
+    label_end; step_end
+    STEP_N=$1; STEP_NAME=$2; STEP_T0=$(date +%s); T_MARK=$STEP_T0
+}
+step_end() {
+    [ -n "$STEP_N" ] || return 0
+    local t; t=$(date +%s)
+    tm "step $STEP_N $(clock "$STEP_T0") $(clock "$t") $((t - STEP_T0)) $STEP_NAME"
+    STEP_N=
+}
+# at_box_mark <start|end>: the first prompt at the box, and the end of the last step at the box.
+at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
 
 status() { "$PANEL" status 2>&1; }
 connected() { status | grep -q 'USB Connected : YES'; }
@@ -104,7 +144,12 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
     done
 }
 not() { ! "$@"; }
-running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
+# running <label>: before a test that takes a while, so the script never looks stuck; its time is recorded.
+running() {
+    label_end
+    RUN_LABEL=$1; RUN_T0=$(date +%s); RUN_END=
+    echo "      ... $1"
+}
 # The times in its labels are measured: the driver's log of build/validate-20261208-182033 (8 Dec 2026, an SL 2
 # on 1.4.6), the same within a second or two in its three hwtest passes. A test not yet timed has no time.
 # <id> <instruction> [seconds]: one instruction for the person at the box, in the shared prompt format: the
@@ -271,6 +316,7 @@ if ! connected; then
 fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
 if "$B/sl2dbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
+tm "build $BUILD"
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number')"
 CONFIG="SL 2, firmware $(field 'Firmware Ver'), $(field 'Sample Rate'), $(field 'USB Link') link, USB hubs $(field 'USB Hubs'), $BUILD driver, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
 # The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
@@ -306,6 +352,7 @@ echo
 # ---------------------------------------------------------------------------- 1. the box only
 
 echo "  == Step 1. box attached, nothing else ($(date +%H:%M:%S))"
+step_mark 1 "box attached, nothing else"
 
 # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
 # number, not in bootloader mode, on a high-speed link.
@@ -395,6 +442,7 @@ echo
 # ---------------------------------------------------------------------------- 2. loopback
 
 echo "  == Step 2. loopback cable ($(date +%H:%M:%S))"
+step_mark 2 "loopback cable"
 if [ $WITH_LOOPBACK = 0 ]; then
     for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
@@ -651,6 +699,7 @@ echo
 # ---------------------------------------------------------------------------- 3. physical steps
 
 echo "  == Step 3. steps at the box ($(date +%H:%M:%S))"
+step_mark 3 "steps at the box"
 PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the box unplugged")
 at_box=0
@@ -662,6 +711,7 @@ else
     # if nobody flips it, every step at the box is skipped with that reason.
     first=$(input_is PHONO && echo LINE || echo PHONO)
     second=$([ $first = PHONO ] && echo LINE || echo PHONO)
+    at_box_mark start
     act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label $first)." "$GATE_S"
     if WAIT_S=$GATE_S wait_until "the switch on $first" input_is $first; then
         at_box=1
@@ -672,6 +722,7 @@ else
             record SKIP "LINE/PHONO switch reported" "not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
         fi
     else
+        tm "at_box_skipped nobody at the box"
         for t in "${PHYSICAL_TESTS[@]}"; do
             record SKIP "$t" "nobody at the box: no CD/PHONO switch change seen within ${GATE_S} s"
         done
@@ -820,6 +871,7 @@ if [ $at_box = 1 ]; then
     # needs nobody: 1000 status reads, each a live HID command through the driver (sl2panel prints PANEL_LIVE
     # only when the box answers it), with the driver host the same as after the idle replug (h0).
     echo ">>> That's all the steps at the box."
+    at_box_mark end
     if [ -n "$reads_skip" ]; then
         record SKIP "status reads after a replug" "$reads_skip"
     elif ! WAIT_S=30 wait_until "the box to return" connected; then
@@ -843,6 +895,8 @@ echo
 # configuration: short enough to paste.
 
 pass=0; fail=0; skip=0
+label_end; step_end
+tm "hwtest_end $(clock "$(date +%s)") $(date +%s) $(( $(date +%s) - T_START ))"
 echo "  == summary ($BUILD build)"
 for r in "${RESULTS[@]}"; do
     IFS='|' read -r s name detail <<< "$r"
@@ -865,7 +919,14 @@ if [ $skip -gt 0 ]; then
         [ "$s" = SKIP ] && printf '  %s: %s\n' "$name" "${detail:-no reason recorded}"
     done
 fi
+# Tests whose progress label says "(not yet timed)": what this run measured, for the label (docs/PHRASES.md,
+# section 2).
+if [ ${#UNTIMED[@]} -gt 0 ]; then
+    echo "Timed in this run (their labels say \"(not yet timed)\"):"
+    for u in "${UNTIMED[@]}"; do printf '  %s: %s s\n' "${u#*|}" "${u%%|*}"; done
+fi
 echo "Configuration: $CONFIG"
 echo "Log: $LOG"
+echo "Timings: $TIMINGS"
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $([ $fail = 0 ] && echo 0 || echo 1)
