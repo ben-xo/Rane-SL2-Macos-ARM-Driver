@@ -48,6 +48,7 @@ For anything that touches the box you also need an SL 2 and a released driver in
 ```
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make                  # everything, release build: driver, SL2Api, sl2panel, sl2dump, sl2flash, the control panel app
+make mixtest          # the driver's handling of the clients' mix, on the host
 make flashargstest    # sl2flash's argument rules; reads no image and touches no device
 make package          # the installer package and zip, into build/, then tools/check-package.sh
 ```

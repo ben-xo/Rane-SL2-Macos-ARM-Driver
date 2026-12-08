@@ -61,6 +61,11 @@ flash:
 flashargstest:
 	tools/firmware/test-sl2flash-args.sh
 
+# mixtest: what the driver does to the clients' mix (plugin/SL2Mix.h: data that isn't audio silenced,
+# the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)
+mixtest:
+	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
+
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
@@ -89,4 +94,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest mixtest

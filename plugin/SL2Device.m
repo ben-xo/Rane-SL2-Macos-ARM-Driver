@@ -36,6 +36,7 @@
 #include <os/log.h>
 #include <os/lock.h>
 #include "SL2Status.h"
+#include "SL2Mix.h"
 #include <stdatomic.h>
 #include <math.h>
 
@@ -1181,12 +1182,9 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
                 while (k < PLAY_PKTS - 1 && j >= off[k + 1]) k++;
                 uint8_t *q = fbuf + k * PKT_MAX + (j - off[k]) * FRAME_BYTES;
                 const float *src = buf + (size_t)(i + s) * NCH;
-                /* Clip to [-1, 1] and convert to the box's 32-bit integer samples. */
+                /* Clip to [-1, 1] and convert to the box's 32-bit integer samples (SL2Mix.h). */
                 for (int c = 0; c < NCH; c++) {
-                    float v = src[c];
-                    if (v > 1.0f) v = 1.0f;
-                    else if (v < -1.0f) v = -1.0f;
-                    int32_t raw = (int32_t)(v * 2147483392.0f);
+                    int32_t raw = mix_to_s32(src[c]);
                     memcpy(q + c * 4, &raw, 4);
                 }
             }
@@ -1286,6 +1284,9 @@ static double   g_cap_fill_frac;        /* fraction of a frame carried between s
    whose pad byte wasn't 0 (g_q, cap_complete): usb_stop_streaming logs an error if any wasn't. Counted in
    every build, at one compare and add per sample, in the conversion loop (cap_frame_to_float). */
 static uint64_t g_cap_samples, g_cap_pad_nonzero;
+/* This stream's playback: the samples the clients' mix held, and how many of them weren't audio (muted
+   in ProcessMix, SL2Mix.h). Added once per IO cycle on the IO thread; read at stream stop. */
+static _Atomic uint64_t g_mix_samples, g_mix_not_audio;
 static _Atomic uint64_t g_cap_head;     /* timeline position just past the last frame written to the ring */
 #define CAP_VALID_SPAN (RING_FRAMES / 2)   /* ReadInput trusts positions this far behind the head */
 
@@ -2119,6 +2120,8 @@ static bool usb_open_all(void) {
     g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
     g_cap_fill_frac = 0;
     g_cap_samples = g_cap_pad_nonzero = 0;
+    atomic_store(&g_mix_samples, 0);
+    atomic_store(&g_mix_not_audio, 0);
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);
     atomic_store(&g_total_play_frames, 0);
@@ -2172,6 +2175,10 @@ static void usb_stop_streaming(bool box_attached) {
     if (g_cap_pad_nonzero)
         LOG_ERR("capture: assumption broken: %llu of %llu samples had a non-zero pad byte (the early read relies on it)",
                 g_cap_pad_nonzero, g_cap_samples);
+    /* Playback data from the clients that wasn't audio this stream (every build; one line, only if any). */
+    if (atomic_load(&g_mix_not_audio))
+        LOG_ERR("playback: client sent %llu of %llu samples that were not audio (muted)",
+                (unsigned long long)atomic_load(&g_mix_not_audio), (unsigned long long)atomic_load(&g_mix_samples));
     if (box_attached) {
         thru_restore_later();
         LOG("Streaming stopped");
@@ -3611,9 +3618,14 @@ static OSStatus SL2_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oi
             memcpy(buf + f * NCH, &g_in_ring[(p & RING_MASK) * NCH], NCH * sizeof(float));
         }
 
-        /* ProcessMix: the mix of all clients, before WriteMix: apply the output volume. */
+        /* ProcessMix: the mix of all clients, before WriteMix. First silence, for this buffer, any channel
+           holding data that isn't audio (SL2Mix.h), so it reaches neither the volume, the meters nor the
+           box; then apply the output volume. */
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {
+            uint32_t not_audio = mix_mute_non_audio(buf, frames, NCH);
+            atomic_fetch_add_explicit(&g_mix_samples, (uint64_t)frames * NCH, memory_order_relaxed);
+            if (not_audio) atomic_fetch_add_explicit(&g_mix_not_audio, not_audio, memory_order_relaxed);
             vol_process_mix(buf, frames);
             if (meter_active()) meter_frames(NCH, buf, frames);
         }
