@@ -139,13 +139,7 @@ the design:
 
 ## Commits and pull requests
 
-`CONTRIBUTING.md`, sections 8 and 9. Beyond them:
-
-- The history is used for regression hunting and as the guide for porting fixes to the SL 3 and SL 4
-  drivers, which is why each commit holds one bug.
-- History rewrites with `git filter-branch` drop signatures; after any rewrite, check
-  `git log --format=%G? main..HEAD` shows `G` for every commit.
-- Finish a branch locally (code, comments, build, diff review) before pushing.
+`CONTRIBUTING.md`, sections 8 and 9.
 
 ## Testing
 

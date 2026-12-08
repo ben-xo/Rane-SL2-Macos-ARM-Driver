@@ -152,11 +152,12 @@ make validate
 
 Before it: the box attached and a released driver installed once (section 3). It starts by listing the
 setup (the loopback cable, and any switch it needs), says when the steps at the box come and how long the run
-takes, and waits for ENTER. It then asks for administrator approval once, checks the setup by playing a tone
-through the loopback, and:
+takes, and waits for ENTER. It then asks for administrator approval once, checks the setup (any switch the
+box reports, then a tone through the loopback), and:
 
 - streams the driver's log to disk, with a periodic sync;
-- builds and installs the debug build, and runs hwtest at the box's rate;
+- builds and installs the debug build, and runs hwtest at the box's rate (and at the other rate, where the Mac
+  can set it) and the device's extra checks;
 - builds this checkout's release package, installs it, measures the round trip, and runs hwtest with the steps
   at the box last;
 - checks the driver's log, and prints one summary to paste into the pull request.
@@ -195,8 +196,10 @@ prompts.
 ## 8. Commits
 
 - **One bug per commit.** The message gives the symptom, the cause, how it was found and how to test for it
-  again.
-- **Sign every commit.** Check with `git log --format=%G? upstream/main..HEAD`: every line `G`.
+  again. The history is used to hunt regressions and to port fixes between the four drivers.
+- **Sign every commit.** Check with `git log --format=%G? upstream/main..HEAD`: every line `G`. A local history
+  rewrite (`git rebase`, `git filter-branch`) can drop signatures: check again after one.
+- Finish a branch locally (code, comments, build, a read of the whole diff) before pushing it.
 - AI-assisted commits keep a `Co-Authored-By:` line, and no session links.
 - Stage explicit paths, never `git add -A`.
 - **CHANGELOG:** add a line under `## [Unreleased]`, in `### Added`, `### Changed` or `### Fixed`. Each entry is
