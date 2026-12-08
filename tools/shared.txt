@@ -23,7 +23,7 @@ docs/TEST-DESIGN.md                                whole    68c7f3e8437f657087ba
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
-tools/timings.sh                                   whole    d1c72552c62ba4620b6229772f8711d2 all
+tools/timings.sh                                   whole    fff0aea321f93acd07472ff0192bde86 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all

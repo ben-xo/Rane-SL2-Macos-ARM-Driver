@@ -180,9 +180,11 @@ kit_report() {
         END { if (!run && steps != "") printf "  the steps add up to: %.1f min (%s); no run_seconds in these results\n", steps / 60, rnd(steps)
               if (cfg != "") print cfg }'
     [ -n "$stp" ] && printf '%s\n' "$stp" | awk -F'\t' 'NR > 1 { printf "    %-22s %-34s %-14s %6s s\n", $1, $2, $3, $4 }'
-    # The diagnostic's own run time, from its report's "== Run time" section.
+    # The diagnostic's own run time, from its report's "== Run time" section: the SL kit's
+    # rane-<box>-diagnostic-<date>.txt, or the Sixty-series kit's diagnostic.txt (SIMULATED-diagnostic.txt in a
+    # simulated run).
     local f
-    for f in "$d"/rane-*-diagnostic-*.txt; do
+    for f in "$d"/rane-*-diagnostic-*.txt "$d"/diagnostic.txt "$d"/SIMULATED-diagnostic.txt; do
         [ -f "$f" ] && awk '/^== Run time$/ { getline; print "  the diagnostic: " $0 }' "$f"
     done
     return 0
