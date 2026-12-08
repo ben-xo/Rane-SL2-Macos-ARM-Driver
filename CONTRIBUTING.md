@@ -96,8 +96,8 @@ log stream --level debug --predicate 'subsystem == "com.rane.sl2"'   # live
 ```
 <!-- per-device: the log subsystem -->
 
-A release build logs only connects, disconnects, stream starts and stops, rate changes, retries, refusals and
-errors. A debug build logs much more.
+A release build logs only connects, disconnects, stream starts and stops, rate changes (where
+the box has more than one rate), retries, refusals and errors. A debug build logs much more.
 
 During a hardware run, stream the log to a file with a periodic sync, so a kernel panic can't take the last
 seconds with it. `make validate` does this itself. For anything else, in one terminal:
@@ -151,13 +151,13 @@ make validate
 ```
 
 Before it: the box attached and a released driver installed once (section 3). It starts by listing the
-setup (the loopback cable, and any switch it needs), says when the steps at the box come and how long the run
+setup (the loopback, and any switch it needs), says when the steps at the box come and how long the run
 takes, and waits for ENTER. It then asks for administrator approval once, checks the setup (any switch the
 box reports, then a tone through the loopback), and:
 
 - streams the driver's log to disk, with a periodic sync;
 - builds and installs the debug build, and runs hwtest at the box's rate (and at the other rate, where the Mac
-  can set it) and the device's extra checks;
+  can set it) and the device's extra checks, if it has any;
 - builds this checkout's release package, installs it, measures the round trip, and runs hwtest with the steps
   at the box last;
 - checks the driver's log, and prints one summary to paste into the pull request.
@@ -166,8 +166,8 @@ It leaves this checkout's release package installed. Everything goes to `build/v
 It ends with `PASS` (exit 0), `FAIL` (1), or "not run" (2) when the box or the installed driver is missing.
 If anything fails, it prints a command that puts the released driver back.
 
-`ARGS="--no-physical"` leaves out the steps at the box. `ARGS="--serato"` adds a Serato DJ Pro 2.5.5 step:
-open it, play, quit. `ARGS="--package <file>"` tests a given package instead of building one.
+`ARGS="--no-physical"` leaves out the steps at the box. `ARGS="--serato"` adds a Serato DJ Pro 2.5.5 step,
+where the device has one: open it, play, quit. `ARGS="--package <file>"` tests a given package instead of building one.
 
 `AGENTS.md`, "Testing", says which further checks each kind of change needs: audio, connect and status,
 clients, the flasher.
