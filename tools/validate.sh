@@ -390,7 +390,8 @@ if [ -z "${STOPPED:-}" ]; then
             hwtest_step "debug build, $other Hz" --loopback --no-physical
             "$B/setrate" "$BOX" "$ORIG_RATE" >/dev/null 2>&1
         else
-            result SKIP "hwtest, debug build, the other rate" "could not set the other rate"
+            # A counted step, so the steps' numbers (and the prologue's K) don't depend on the box.
+            step "hwtest, debug build, the other rate" bash -c 'echo "not run: could not set the other rate"; exit 2'
         fi
     else
         result FAIL "debug build installed" "the box didn't come back within 60 s of the install"
