@@ -23,7 +23,9 @@
 # time it started, so the times above can be measured again. hwtest's own steps are numbered, on indented
 # dividers (`  == Step N. ...`).
 # Everything goes to build/validate-<date>-<time>/ too: this run's output, each step's (numbered, for sorting),
-# and the driver's log.
+# the driver's log, and timings.txt: each phase, the steps at the box, the Serato step and the whole run (with
+# hwtest's own, hwtest-timings.txt), which the summary's last block sets against the times above
+# (tools/timings.sh --compare), with the lines to paste where they are not yet timed or off by a quarter.
 # Exit status: 0 = nothing failed, 1 = something failed, 2 = not run (the box or the driver isn't there).
 set -u
 
@@ -104,7 +106,7 @@ now() { date '+%Y-%m-%d %H:%M:%S'; }
 act() { printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "$3" "$1"; }
 # A time in minutes (decimals allowed) as docs/PHRASES.md section 2 gives it: "about <N> min", rounded to the
 # nearest, or "about <N> s" under 2 min.
-about_min() { awk -v m="$1" 'BEGIN { if (m < 2) printf "about %d s\n", m * 60 + 0.5; else printf "about %d min\n", m + 0.5 }'; }
+about_min() { "$ROOT/tools/timings.sh" --about "$1"; }
 
 RESULTS=()    # "<PASS|FAIL|SKIP> US <step> US <detail>", in order: US (\x1f) can't be in a command, as | can
 US=$'\x1f'
@@ -126,11 +128,14 @@ phase_letter() {
 NSTEP=0
 step() {
     local name=$1; shift
+    local t0; t0=$(date +%s)
     NSTEP=$((NSTEP + 1))
     local out; out="$RUN/$(printf '%02d' $NSTEP)-$(printf '%s' "$name" | tr -cs 'A-Za-z0-9' '-' | sed 's/-$//').txt"
     echo "--- Phase $(phase_letter $NSTEP). $(date '+%H:%M:%S') $name"
     "$@" 2>&1 | tee "$out"
     local rc=${PIPESTATUS[0]}
+    local t1; t1=$(date +%s)
+    tm "phase $(phase_letter $NSTEP) $(clock "$t0") $(clock "$t1") $((t1 - t0)) $name"
     local detail; detail=$(grep -vE '^(PASS|FAIL)$' "$out" | grep -v '^ *$' | tail -1 | cut -c1-160)
     case $rc in
         0) result PASS "$name" "$detail" ;;
@@ -140,10 +145,24 @@ step() {
     LAST_OUT=$out
     return $rc
 }
-# A hwtest run as a step: its counts as the detail, and its own results kept for the summary.
+# The run's timings (timings.txt, `key value` lines, read by tools/timings.sh): a time as HH:MM:SS, then
+# seconds since the run's start.
+tm() { echo "$*" >> "$RUN/timings.txt"; }
+clock() { date -r "$1" +%H:%M:%S; }   # <seconds since 1970>: HH:MM:SS
+# The last hwtest run's steps at the box (from its hwtest-timings.txt, in seconds since 1970), in this run's.
+at_box_times() {
+    [ -f "$RUN/hwtest-timings.txt" ] || { tm "at_box_none no hwtest timings"; return; }
+    awk -v t0="$RUN_T0" '/^hwtest_start /{ s = ""; e = ""; k = 0 }
+        /^at_box_start /{ s = $2 " " $3 - t0 } /^at_box_end /{ e = $2 " " $3 - t0 } /^at_box_skipped/{ k = 1 }
+        END { if (k) print "at_box_none nobody at the box"
+              else if (s != "" && e != "") print "at_box_start " s "\nat_box_end " e
+              else print "at_box_none the steps at the box did not finish" }' "$RUN/hwtest-timings.txt" >> "$RUN/timings.txt"
+}
+# A hwtest run as a step: its counts as the detail, and its own results kept for the summary. Its timings go
+# to the run folder, under its label.
 hwtest_step() {
     local label=$1; shift
-    step "hwtest, $label" tools/hwtest.sh "$@"
+    HWTEST_TIMINGS="$RUN/hwtest-timings.txt" HWTEST_LABEL="hwtest, $label" step "hwtest, $label" tools/hwtest.sh "$@"
     local rc=$?
     local counts; counts=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "$LAST_OUT" | tail -1)
     [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || { [ $rc = 2 ] && echo SKIP || echo FAIL; } )${US}hwtest, $label$US$counts"
@@ -262,9 +281,12 @@ if [ ! -d "/Library/Audio/Plug-Ins/HAL/$BUNDLE" ]; then
 fi
 [ -z "$PACKAGE" ] || [ -f "$PACKAGE" ] || { echo "not run: no package at $PACKAGE"; exit 2; }
 
-RUN="$ROOT/build/validate-$(date +%Y%m%d-%H%M%S)"
+RUN_T0=$(date +%s)
+RUN="$ROOT/build/validate-$(date -r "$RUN_T0" +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"
 exec > >(tee "$RUN/validate.txt") 2>&1
+tm "# validate's timings (tools/timings.sh reads them): a time as HH:MM:SS, then seconds since run_start"
+tm "run_start $(date -r "$RUN_T0" '+%Y-%m-%d %H:%M:%S') 0"
 echo "$BOX validation, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
 echo "Run folder: $RUN"
 
@@ -357,13 +379,17 @@ if [ -z "${STOPPED:-}" ]; then
             if [ $PHYSICAL = 1 ]; then
                 export HWTEST_UNPLUGGED_HOOK="$UNPLUGGED_HOOK"
                 hwtest_step "release package" --loopback
+                at_box_times
             else
                 hwtest_step "release package" --loopback --no-physical
+                tm "at_box_none --no-physical"
             fi
             if [ $SERATO_STEP = 1 ]; then
                 echo
                 echo "== $SERATO"
+                tm "serato_start $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
                 step "$SERATO: thru kept while it runs, back after it quits" check_serato
+                tm "serato_end $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
             fi
         else
             result FAIL "package installed" "the install failed, or the box didn't come back within 60 s"
@@ -378,6 +404,7 @@ fi
 capture_stop
 echo
 step "driver log checked" check_driver_log
+tm "run_end $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
 
 echo
 echo "== validate summary"
@@ -406,6 +433,8 @@ elif [ $SERATO_STEP = 0 ]; then nt="$nt
   $SERATO: no --serato"; fi
 [ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$'; }
 cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $BOX (no hwtest ran)"
+# The run's times against the device block's, with the lines to paste where they're not yet timed or off.
+"$ROOT/tools/timings.sh" --compare "$AT_BOX_AFTER_MIN" "$AT_BOX_FOR_MIN" "$RUN_MIN" "${RUN#"$ROOT"/}"
 echo "Driver log: $RUN/driver.log"
 echo "Run folder: $RUN"
 if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then echo "PASS"; exit 0; fi
