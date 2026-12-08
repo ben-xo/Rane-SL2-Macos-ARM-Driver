@@ -2,7 +2,7 @@
 
 How a maintainer cuts a release of the SL 2 driver: the version, the installers, the tag and the GitHub
 release. Contributors don't need this: their pull requests leave the version and the committed installers
-alone (AGENTS.md).
+alone (CONTRIBUTING.md, section 9).
 
 A release goes through a pull request like any other change. The PR carries the version bump and the
 rebuilt installers, and is tested before it is merged; the tag and the GitHub release are made from the
