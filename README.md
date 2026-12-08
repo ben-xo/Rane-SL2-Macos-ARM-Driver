@@ -48,6 +48,17 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 > download (`Test-Kit.command`) checks it in about 10 minutes: see `docs/COMMUNITY-TESTING.md`. If something's
 > wrong, `Diagnostic-Capture.command` writes one file to attach to a Bug report.
 
+### 🔗 Rane drivers for current Macs
+
+Four separate projects, one per family of Rane hardware: install the one for yours.
+
+| Project | Supports | Status |
+|---|---|---|
+| [Rane SL 2 driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Released |
+| [Rane SL 3 driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Released |
+| [Rane SL 4 driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Released |
+| [Rane Sixty-series driver](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four, Sixty-Eight | Test builds: not yet confirmed on a mixer |
+
 ---
 ---
 
@@ -79,6 +90,17 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)
 * **Canales 3–4:** Right Deck (Plato / CDJ 2)
 
+### 🔗 Drivers de Rane para Macs actuales
+
+Cuatro proyectos distintos, uno por familia de equipos Rane: instala el del tuyo.
+
+| Proyecto | Equipos | Estado |
+|---|---|---|
+| [Driver para Rane SL 2](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Publicado |
+| [Driver para Rane SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Publicado |
+| [Driver para Rane SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Publicado |
+| [Driver para la serie Sixty de Rane](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight | Versiones de prueba: aún sin confirmar en un mezclador |
+
 ---
 
 ### 🙌 Créditos y Licencia / Credits & License
@@ -86,10 +108,3 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 * **Ultra-low-latency audio engine (deep-schedule late-write + early-read capture), `SL 2 Control Panel.app`, macOS volume/mute controls, firmware recovery toolkit (`sl2dump` / `sl2flash`), hardware test suite & protocol documentation:** **Ben XO** — GitHub: [@ben-xo](https://github.com/ben-xo)
 * **Licencia:** [GPL-3.0-or-later](LICENSE).
 * *Disclaimer:* Proyecto independiente no afiliado con Rane ni Serato.
-
----
-
-### 🔗 Other Rane Series Drivers for Apple Silicon (M1 / M2 / M3 / M4)
-* 🎛️ **Rane SL 2:** [pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver)
-* 🎛️ **Rane SL 3:** [pepeleedj/Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver)
-* 🎛️ **Rane SL 4:** [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)
