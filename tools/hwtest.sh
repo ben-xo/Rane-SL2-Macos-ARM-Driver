@@ -247,8 +247,8 @@ loop_gain() {
         if (i == "" || i == "-inf") i = -200
         printf "%.1f\n", i - o }'
 }
-# The loop's gain against the device's ranges, one line: "OK|<detail>", "<what is wrong>|<what to do>", or
-# "SKIP|<why>" if it can't be measured.
+# The loop's gain against the device's ranges, one line: "OK|<detail>", "ACCEPT|<detail>" (above the range with
+# no switch to change, LOUD_FIX ""), "<what is wrong>|<what to do>", or "SKIP|<why>" if it can't be measured.
 gain_now() {
     local g lo hi
     g=$(loop_gain)
@@ -260,6 +260,8 @@ gain_now() {
         echo "a weak signal through the loopback (gain $g dB, not $lo to $hi dB)|Check $LOOPBACK."
     elif [ -n "$LOUD_FIX" ] && awk -v g="$g" -v h="$hi" 'BEGIN { exit !(g > h) }'; then
         echo "the loopback is louder than it should be (gain $g dB, not $lo to $hi dB)|$LOUD_FIX"
+    elif awk -v g="$g" -v h="$hi" 'BEGIN { exit !(g > h) }'; then
+        echo "ACCEPT|gain $g dB through the loopback, above the expected $lo to $hi dB, with no switch to change"
     else echo "OK|gain $g dB through the loopback (expected $lo to $hi dB)"
     fi
 }
@@ -277,6 +279,7 @@ check_setup() {
         now=$(setup_now); what=${now%%|*}; fix=${now#*|}
         case $what in
             OK) echo "the setup is right: $fix"; return 0 ;;
+            ACCEPT) echo "the setup is accepted: $fix"; return 0 ;;
             SKIP) echo "not run: $fix"; return 2 ;;
         esac
         if [ "$what" != "$said" ]; then
@@ -466,7 +469,7 @@ else
     # The loop's gain first: the cable in, and no preamp in the loop.
     lg=$(gain_now)
     case ${lg%%|*} in
-        OK) record PASS "loopback gain" "${lg#*|}" ;;
+        OK | ACCEPT) record PASS "loopback gain" "${lg#*|}" ;;
         SKIP) record SKIP "loopback gain" "${lg#*|}" ;;
         *) record FAIL "loopback gain" "${lg%%|*}: ${lg#*|}" ;;
     esac
