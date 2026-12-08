@@ -204,11 +204,21 @@ else
     echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
+# When the person is needed, measured in build/validate-20261208-182033 (2026-12-08): with --loopback, the
+# release package's steps at the box began 2.9 min in and took 5.2 min; the debug build's automatic tests took
+# 4.9 min. Without --loopback the automatic part is shorter, and hasn't been timed.
+if [ $PHYSICAL = 1 ]; then
+    if [ $LOOPBACK = 1 ]; then
+        echo "The steps at the box come last: after about $([ $BUILD = release ] && echo 3 || echo 5) min of automatic tests. They take about 5 min."
+    else
+        echo "The steps at the box come last, after the automatic tests. They take about 5 min."
+    fi
+fi
 echo
 
 # ---------------------------------------------------------------------------- 1. the box only
 
-echo "== 1. box attached, nothing else"
+echo "== 1. box attached, nothing else ($(date +%H:%M:%S))"
 
 # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
 # number, not in bootloader mode, on a high-speed link.
@@ -297,7 +307,7 @@ echo
 
 # ---------------------------------------------------------------------------- 2. loopback
 
-echo "== 2. loopback cable"
+echo "== 2. loopback cable ($(date +%H:%M:%S))"
 if [ $LOOPBACK = 0 ]; then
     for t in "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
@@ -545,7 +555,7 @@ echo
 
 # ---------------------------------------------------------------------------- 3. physical steps
 
-echo "== 3. steps at the box"
+echo "== 3. steps at the box ($(date +%H:%M:%S))"
 PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "status reads after a replug" "unplug and replug, mid-stream")
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the box unplugged")
 at_box=0
