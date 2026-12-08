@@ -18,8 +18,11 @@
 #      off thru while it ran and back on thru about 1 s after it stopped.
 #   5. The driver's log is checked, and one summary is printed: every step, each failure with its reason,
 #      what wasn't tested and why, and the test configuration, ready to paste.
-# Each step's line gives its number and the time it started, so the times above can be measured again.
-# Everything goes to build/validate-<date>-<time>/ too: this run's output, each step's, and the driver's log.
+# Each step is a phase, lettered in order: its line, `--- Phase M. HH:MM:SS <name>`, gives its letter and the
+# time it started, so the times above can be measured again. hwtest's own steps are numbered, on indented
+# dividers (`  == Step N. ...`).
+# Everything goes to build/validate-<date>-<time>/ too: this run's output, each step's (numbered, for sorting),
+# and the driver's log.
 # Exit status: 0 = nothing failed, 1 = something failed, 2 = not run (the box or the driver isn't there).
 set -u
 
@@ -123,15 +126,23 @@ result() {
     RESULTS+=("$1$US$2$US${3:-}")
     printf '%-7s %s%s\n' "$1" "$2" "${3:+  ($3)}"
 }
+# The letter of phase <n>: A to Z, then AA, AB, ...
+phase_letter() {
+    local n=$1 s=""
+    while [ "$n" -gt 0 ]; do
+        n=$((n - 1)); s=$(printf "\\$(printf '%03o' $((65 + n % 26)))")$s; n=$((n / 26))
+    done
+    printf '%s' "$s"
+}
 # <step> <command...>: run a step, its output shown and kept in the run folder; exit 0 PASS, 2 NOT RUN (SKIP),
-# anything else FAIL. The detail is its last line that isn't PASS or FAIL. Its first line gives its number and
-# the time it started.
+# anything else FAIL. The detail is its last line that isn't PASS or FAIL. Its first line gives its phase
+# letter and the time it started; its file in the run folder keeps the number, so the files sort in order.
 NSTEP=0
 step() {
     local name=$1; shift
     NSTEP=$((NSTEP + 1))
     local out; out="$RUN/$(printf '%02d' $NSTEP)-$(printf '%s' "$name" | tr -cs 'A-Za-z0-9' '-' | sed 's/-$//').txt"
-    echo "--- $NSTEP. $(date '+%H:%M:%S') $name"
+    echo "--- Phase $(phase_letter $NSTEP). $(date '+%H:%M:%S') $name"
     "$@" 2>&1 | tee "$out"
     local rc=${PIPESTATUS[0]}
     local detail; detail=$(grep -vE '^(PASS|FAIL)$' "$out" | grep -v '^ *$' | tail -1 | cut -c1-160)
@@ -151,7 +162,7 @@ hwtest_step() {
     local counts; counts=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "$LAST_OUT" | tail -1)
     [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || { [ $rc = 2 ] && echo SKIP || echo FAIL; } )${US}hwtest, $label$US$counts"
     # Each test's result, before hwtest's own summary, for the summary's "not tested" (tests skipped in every run).
-    awk -v run="$label" '/^== summary/{ exit } /^(PASS|FAIL|SKIP)  /{ s = $1; t = substr($0, 7); d = ""
+    awk -v run="$label" '/^ *== summary/{ exit } /^(PASS|FAIL|SKIP)  /{ s = $1; t = substr($0, 7); d = ""
         i = index(t, "  ("); if (i) { d = substr(t, i + 3); sub(/\)$/, "", d); t = substr(t, 1, i - 1) }
         print s "|" t "|" d "|" run }' "$LAST_OUT" >> "$RUN/hwtest-results.txt"
     grep -E '^Configuration: ' "$LAST_OUT" | tail -1 > "$RUN/configuration.txt.new" && [ -s "$RUN/configuration.txt.new" ] &&
@@ -328,7 +339,7 @@ echo "Run folder: $RUN"
 
 # The prologue: when the person is needed (times from the measured run in the device block), then the setup,
 # confirmed with ENTER: the run's one wait for a key, since it confirms the setup (the steps at the box wait
-# for their changes). The release package's hwtest is step K when every step runs: the tools, the
+# for their changes). The release package's hwtest is phase K (its letter) when every step runs: the tools, the
 # pre-checks, the setup, the debug build installed and checked, its hwtest, the extra checks, its other-rate
 # hwtest, the package built (unless --package), installed and checked, and the round trip.
 K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + ($(echo $RATES | wc -w) > 1 ? 1 : 0) + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
@@ -336,10 +347,10 @@ echo
 if [ $PHYSICAL = 1 ] && [ -n "$RUN_MIN" ]; then
     echo "When you're needed (times from a measured run): after ENTER below, it asks for administrator approval once,"
     echo "checks the setup, and then works by itself. The steps at the box start after $(about_min "$AT_BOX_AFTER_MIN"), in"
-    echo "step $K (hwtest on the release package), and take $(about_min "$AT_BOX_FOR_MIN"). The whole run takes $(about_min "$RUN_MIN")."
+    echo "phase $(phase_letter $K) (hwtest on the release package), and take $(about_min "$AT_BOX_FOR_MIN"). The whole run takes $(about_min "$RUN_MIN")."
 elif [ $PHYSICAL = 1 ]; then
     echo "When you're needed: after ENTER below, it asks for administrator approval once, checks the setup, and then"
-    echo "works by itself until the steps at the box, in step $K (hwtest on the release package). How long it takes is"
+    echo "works by itself until the steps at the box, in phase $(phase_letter $K) (hwtest on the release package). How long it takes is"
     echo "not yet timed on this model."
 elif [ -n "$RUN_MIN" ]; then
     echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
@@ -382,7 +393,7 @@ done
 
 if [ -z "${STOPPED:-}" ]; then
     echo
-    echo "== 1. the debug build"
+    echo "== the debug build"
     if step "debug build installed" bash -c "make install DEBUG=1" && wait_box; then
         step "debug install checked" check_debug_install
         ORIG_RATE=$("$B/setrate" "$BOX" 2>/dev/null | grep -oE '[0-9]{5,6}' | head -1)
@@ -396,7 +407,7 @@ if [ -z "${STOPPED:-}" ]; then
             hwtest_step "debug build, $other Hz" --loopback --no-physical
             "$B/setrate" "$BOX" "$ORIG_RATE" >/dev/null 2>&1
         else
-            # A counted step, so the steps' numbers (and the prologue's K) don't depend on the box.
+            # A counted step, so the phases' letters (and the prologue's K) don't depend on the box.
             step "hwtest, debug build, the other rate" bash -c 'echo "not run: could not set the other rate"; exit 2'
         fi
     else
@@ -404,7 +415,7 @@ if [ -z "${STOPPED:-}" ]; then
     fi
 
     echo
-    echo "== 2. the release package"
+    echo "== the release package"
     PKG=${PACKAGE:-$ROOT/build/$PKG_FILE}
     [ -n "$PACKAGE" ] || step "package built" make package
     if [ -f "$PKG" ]; then
@@ -420,7 +431,7 @@ if [ -z "${STOPPED:-}" ]; then
             fi
             if [ $SERATO_STEP = 1 ]; then
                 echo
-                echo "== 3. $SERATO"
+                echo "== $SERATO"
                 step "$SERATO: thru kept while it runs, back after it quits" check_serato
             fi
         else

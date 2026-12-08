@@ -35,7 +35,10 @@
 #      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
 #      `>>>` line but the one that ends the steps at the box, ">>> That's all the steps at the box."; there's
 #      no gate or step list; every act call has a stable id; and every wait for a person
-#      is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). The test kit's
+#      is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). Its dividers are
+#      `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented two spaces
+#      (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps at the
+#      box. The test kit's
 #      act() (tools/kit/sl2kit.sh), the same in English and Spanish, and its waits 300 s by default.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
@@ -298,6 +301,21 @@ check_hwtest_prompts() {
     for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
+    # Its dividers, indented two spaces so they can't be taken for validate's: `  == Step N. <name> (<time>)`,
+    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box.
+    local divs steps atbox
+    divs=$(grep -nE '^ *echo " *==' "$H" || true)
+    [ -n "$divs" ] || fail "hwtest prints no dividers"
+    printf '%s\n' "$divs" | grep -vqE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' &&
+        fail "hwtest has a divider that isn't '  == Step N. <name> (<time>)' or '  == summary (...)': $(printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' | head -1)"
+    steps=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+' | grep -oE '[0-9]+$' | tr '\n' ' ')
+    [ "$steps" = "$(seq 1 $(printf '%s' "$steps" | wc -w) | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
+    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the box' | grep -oE '[0-9]+' || true)
+    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the box' divider"
+    else
+        [ "$(grep -cE "The steps at the box come last, in step $atbox[:,]" "$H")" = 2 ] ||
+            fail "hwtest's header doesn't say, with and without the loopback, that the steps at the box are in step $atbox"
+    fi
     # The test kit's prompts (tools/kit/sl2kit.sh), in each language: the same two lines from its act(), each
     # language's from one printf; no '>>>' line printed elsewhere; and 300 s for a person unless a test says less.
     local K="$ROOT/tools/kit/sl2kit.sh" lang want
@@ -314,7 +332,7 @@ check_hwtest_prompts() {
     [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
     grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "the kit prints a '>>>' line outside act()"
     grep -q 'WAIT_S=${SL2KIT_WAIT_S:-300}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the box in step $atbox"; fi
 }
 check_hwtest_prompts
 
