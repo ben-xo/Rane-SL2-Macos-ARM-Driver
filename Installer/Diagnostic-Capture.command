@@ -10,7 +10,7 @@ echo "=========================================================="
 echo ""
 echo "This asks nothing: it writes one text file on your Desktop with what this Mac,"
 echo "the driver and the SL 2 report. Use it when something's wrong, and attach the file to a Bug report on GitHub."
-echo "To help test the driver instead, run Test-Kit.command (guided, not yet timed on an SL 2; its zip includes this)."
+echo "To help test the driver instead, run Test-Kit.command (guided, not yet timed on this model; its zip includes this)."
 echo "It keeps no names, serial numbers or personal files. Read it before you attach it."
 echo ""
 # The diagnostic in this download, beside this command; it works before the driver is installed. The file it

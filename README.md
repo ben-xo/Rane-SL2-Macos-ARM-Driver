@@ -41,11 +41,11 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
    xattr -cr ~/Downloads/Rane-SL2-Installer
    ```
 3. Open the **`Rane-SL2-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or **`RaneSL2-macOS-Universal.pkg`**). If macOS blocks it, `README.txt`'s "IF MACOS BLOCKS IT" gives the steps.
-4. Approve as administrator when asked (with your Mac's password or Touch ID).
+4. Approve it when macOS asks (with your Mac's password or Touch ID).
 5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL 2 via USB!
 
 > ℹ️ **Tested on one SL 2** (firmware 2.00, on an Apple Silicon Mac). If you have an SL 2, the test kit in the
-> download (`Test-Kit.command`) checks it (not yet timed on an SL 2): see `docs/COMMUNITY-TESTING.md`. If something's
+> download (`Test-Kit.command`) checks it (not yet timed on this model): see `docs/COMMUNITY-TESTING.md`. If something's
 > wrong, `Diagnostic-Capture.command` writes one file to attach to a Bug report.
 
 ### 🔗 Rane drivers for current Macs
@@ -81,10 +81,10 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 1. [**Descarga `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
 2. Si macOS bloquea los archivos descargados de Internet, abre **Terminal**, escribe `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **ENTER**.
-3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba) y autoriza como administrador cuando lo pida (con la contraseña de tu Mac o con Touch ID).
+3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba) y apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con Touch ID).
 
 > ℹ️ **Probado con un solo SL 2** (firmware 2.00, en un Mac Apple Silicon). Si tienes un SL 2, el kit de pruebas
-> de la descarga (`Español/Pruebas.command`) lo comprueba (aún sin cronometrar en una SL 2): mira `docs/COMMUNITY-TESTING.md`.
+> de la descarga (`Español/Pruebas.command`) lo comprueba (aún sin cronometrar en este modelo): mira `docs/COMMUNITY-TESTING.md`.
 
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)

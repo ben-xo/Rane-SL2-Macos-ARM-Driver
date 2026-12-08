@@ -38,8 +38,8 @@ xattr -cr "$DIR" 2>/dev/null || true
 
 msg "Installing the Rane SL2 CoreAudio driver, SL2Api (Serato DJ) and the Control Panel..." \
     "Instalando Rane SL2 CoreAudio Driver, SL2Api (Serato DJ) y Panel de Control..."
-msg "(It asks for administrator approval)" \
-    "(Te pedirá autorización de administrador)"
+msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
+    "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
 sudo installer -pkg "$PKG" -target /
 

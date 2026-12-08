@@ -17,7 +17,7 @@ arriba, en español. El instalador (.pkg) sigue el idioma del Mac.
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
 - Pruebas.command: para ayudar a probar el driver con tu SL2. Guiado:
   comprobaciones automáticas, un tono suave y unas preguntas cortas
-  (cuánto tarda aún no se ha cronometrado en una SL2). Deja un zip en tu
+  (cuánto tarda: aún sin cronometrar en este modelo). Deja un zip en tu
   Escritorio que ya incluye el diagnóstico: adjunta el zip al formulario
   "SL 2 test report" en GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
@@ -126,8 +126,8 @@ OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
    (Si macOS lo bloquea, mira "SI MACOS LO BLOQUEA", al principio.
    Después, Instalar.command desbloquea el resto de la carpeta).
-2. Autoriza como administrador cuando la ventana lo pida (con la
-   contraseña de tu Mac o con Touch ID).
+2. Apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con
+   Touch ID).
 3. ¡Listo! El motor de audio se recargará solo y la Rane SL2 funcionará al
    instante en Serato DJ Pro 2.5.5, en la app SL 2 Control Panel, y en
    cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
@@ -138,8 +138,8 @@ OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
 2. Si macOS lo bloquea, porque el paquete no está firmado por Apple,
    mira "SI MACOS LO BLOQUEA", al principio: los mismos pasos, para el
    .pkg.
-3. Sigue los pasos del instalador y autoriza como administrador cuando
-   lo pida (con la contraseña de tu Mac o con Touch ID).
+3. Sigue los pasos del instalador y apruébalo cuando macOS lo pida
+   (con la contraseña de tu Mac o con Touch ID).
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
@@ -190,7 +190,7 @@ de pruebas con la tuya (nunca antes de una actuación):
    niveles de tu mezclador.
 2. Haz doble clic en "Pruebas.command". Comprueba el driver por sí solo y
    después te hace unas preguntas cortas (pulsa ENTER sin escribir nada
-   para saltar una). Cuánto tarda aún no se ha cronometrado en una SL2.
+   para saltar una). Cuánto tarda: aún sin cronometrar en este modelo.
 3. Al final aparece en tu Escritorio un zip con los resultados, y se abre
    una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
    el formulario "SL 2 test report", adjunta el zip y envíalo:

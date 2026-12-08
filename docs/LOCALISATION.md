@@ -152,3 +152,6 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
 - 14: the zip's layout, exactly, names byte for byte (`Español` in NFC); each `Español/` command is the
   three-line wrapper, executable, and run from a path with a space beside a stand-in twin, runs that twin
   with `UI_LANG=es`.
+- 15: no file git tracks holds a phrase from `docs/PHRASES.md`'s retired list (its `- "<text>"` lines after the
+  `retired:` comment), case ignored, but `docs/PHRASES.md`, `CHANGELOG.md` and `UPSTREAM.md`, which quote
+  history; each hit is printed as file:line. The shared wording itself is `docs/PHRASES.md`.

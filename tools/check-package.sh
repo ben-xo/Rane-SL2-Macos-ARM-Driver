@@ -55,6 +55,9 @@
 #      NFC). Each Español/ command is three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on
 #      its English twin in the folder above, resolved from its own path, and is executable; each one, run from a
 #      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
+#  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
+#      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
+#      UPSTREAM.md, which quote history. Each hit is printed as file:line.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -415,5 +418,26 @@ check_layout() {
     if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $TOPNAME, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
 }
 if [ -f "$ZIP" ]; then check_layout; fi
+
+# 15. The shared phrases: no tracked file holds a retired phrase (docs/PHRASES.md, its "retired:" list).
+check_phrases() {
+    local list phrase hits args=()
+    if ! (cd "$ROOT" && git ls-files --error-unmatch docs/PHRASES.md >/dev/null 2>&1); then
+        fail "docs/PHRASES.md isn't a file git tracks in $ROOT"; return
+    fi
+    # The retired list: each `- "<text>"` line after the "retired:" comment.
+    list=$(sed -n '/^<!-- retired:/,$ s/^- "\(.*\)"$/\1/p' "$ROOT/docs/PHRASES.md")
+    if [ -z "$list" ]; then fail "docs/PHRASES.md has no retired list (- \"<text>\" lines after its retired: comment)"; return; fi
+    while IFS= read -r phrase; do args+=(-e "$phrase"); done <<< "$list"
+    # Every tracked text file but the three that quote history, searched for all of them at once.
+    hits=$(cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
+        | xargs -0 grep -HIinF "${args[@]}" -- 2>/dev/null | cut -d: -f1,2 || true)
+    if [ -n "$hits" ]; then
+        fail "a retired phrase (docs/PHRASES.md) at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places: $(printf '%s\n' "$hits" | tr '\n' ' ')"
+    else
+        pass "no tracked file holds a retired phrase ($(printf '%s\n' "$list" | wc -l | tr -d ' ') in docs/PHRASES.md)"
+    fi
+}
+check_phrases
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
