@@ -114,7 +114,8 @@ OPTION A (recommended, and quicker):
 1. Double-click "Install.command".
    (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.
    Install.command then unblocks the rest of this folder.)
-2. Type your Mac's password when the window asks for it, and press ENTER.
+2. Approve as administrator when the window asks (with your Mac's
+   password or Touch ID).
 3. Done! The audio engine restarts by itself, and the Rane SL2 works at
    once in Serato DJ Pro 2.5.5, in the SL 2 Control Panel app, and in any
    audio software (Ableton Live, Traktor, Logic Pro, etc.).
@@ -124,7 +125,8 @@ OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
    PPLEE's (@pepeleedj) logo.
 2. If macOS blocks it, because the package isn't signed by Apple, see
    "IF MACOS BLOCKS IT", at the top: the same steps, for the .pkg.
-3. Follow the installer's steps and enter your password.
+3. Follow the installer's steps, and approve as administrator when it
+   asks (with your Mac's password or Touch ID).
 
 * IF ANOTHER MAC BLOCKS THE FILES COPIED BY USB STICK OR DOWNLOAD:
   If Apple's security warning appears when you copy the folder to another

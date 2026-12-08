@@ -20,8 +20,8 @@ echo "=========================================================="
 echo ""
 msg "This removes the SL2Device.driver driver, the installed firmware, SL2Api.framework, the SL 2 Control Panel app and the Terminal tools." \
     "Se eliminarán el driver SL2Device.driver, el firmware instalado, SL2Api.framework, la app SL 2 Control Panel y las utilidades de Terminal."
-msg "(It will ask for your Mac's login password)" \
-    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
+msg "(It asks for administrator approval)" \
+    "(Te pedirá autorización de administrador)"
 echo ""
 
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"

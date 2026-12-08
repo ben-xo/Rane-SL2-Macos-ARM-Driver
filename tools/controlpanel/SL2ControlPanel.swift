@@ -185,7 +185,7 @@ enum SL2Driver {
     static let firmwareScript = Bundle.main.url(forResource: "Update-Firmware", withExtension: "command",
                                                 subdirectory: "Firmware")
 
-    /// Run the firmware script in Terminal, where it asks for the administrator password and for
+    /// Run the firmware script in Terminal, where it asks for administrator approval and for
     /// confirmation before writing.
     static func updateFirmware() {
         guard let script = firmwareScript,

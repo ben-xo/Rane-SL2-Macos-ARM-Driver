@@ -41,7 +41,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
    xattr -cr ~/Downloads/Rane-SL2-Installer
    ```
 3. Open the **`Rane-SL2-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or **`RaneSL2-macOS-Universal.pkg`**). If macOS blocks it, `README.txt`'s "IF MACOS BLOCKS IT" gives the steps.
-4. Enter your Mac password when prompted.
+4. Approve as administrator when asked (with your Mac's password or Touch ID).
 5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL 2 via USB!
 
 > ℹ️ **Tested on one SL 2** (firmware 2.00, on an Apple Silicon Mac). If you have an SL 2, the test kit in the
@@ -81,7 +81,7 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 1. [**Descarga `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
 2. Si macOS bloquea los archivos descargados de Internet, abre **Terminal**, escribe `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **ENTER**.
-3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba), introduce la contraseña de tu Mac y pulsa ENTER.
+3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba) y autoriza como administrador cuando lo pida (con la contraseña de tu Mac o con Touch ID).
 
 > ℹ️ **Probado con un solo SL 2** (firmware 2.00, en un Mac Apple Silicon). Si tienes un SL 2, el kit de pruebas
 > de la descarga (`Español/Pruebas.command`) lo comprueba (aún sin cronometrar en una SL 2): mira `docs/COMMUNITY-TESTING.md`.

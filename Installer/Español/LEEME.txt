@@ -126,7 +126,8 @@ OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
    (Si macOS lo bloquea, mira "SI MACOS LO BLOQUEA", al principio.
    Después, Instalar.command desbloquea el resto de la carpeta).
-2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
+2. Autoriza como administrador cuando la ventana lo pida (con la
+   contraseña de tu Mac o con Touch ID).
 3. ¡Listo! El motor de audio se recargará solo y la Rane SL2 funcionará al
    instante en Serato DJ Pro 2.5.5, en la app SL 2 Control Panel, y en
    cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
@@ -137,7 +138,8 @@ OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
 2. Si macOS lo bloquea, porque el paquete no está firmado por Apple,
    mira "SI MACOS LO BLOQUEA", al principio: los mismos pasos, para el
    .pkg.
-3. Sigue los pasos del instalador e introduce tu contraseña.
+3. Sigue los pasos del instalador y autoriza como administrador cuando
+   lo pida (con la contraseña de tu Mac o con Touch ID).
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,

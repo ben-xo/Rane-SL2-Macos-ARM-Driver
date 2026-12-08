@@ -152,8 +152,8 @@ FINAL="$WORK/out/sl2_final_firmware.deobfuscated.bin"
     "La extracción no ha producido las imágenes de firmware esperadas."; exit 1; }
 
 echo
-msg "Installing the firmware next to the driver (administrator password needed) ..." \
-    "Instalando el firmware junto al driver (hace falta la contraseña de administrador) ..."
+msg "Installing the firmware next to the driver (administrator approval needed) ..." \
+    "Instalando el firmware junto al driver (hace falta autorización de administrador) ..."
 sudo "$INSTALL" "$BOOT" "$FINAL"
 
 echo

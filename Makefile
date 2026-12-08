@@ -26,7 +26,7 @@ check-txlists:
 	tools/check-txlists.sh SL2Device
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
-# (tools/install-sl2.sh; asks for your password). The release package must be installed first.
+# (tools/install-sl2.sh; asks for administrator approval). The release package must be installed first.
 # make install DEBUG=1 installs a debug build; make install puts a release build back.
 install: plugin
 	sudo tools/install-sl2.sh

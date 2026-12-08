@@ -7,6 +7,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 ## [1.4.6] — 2026-12-08
 
 ### Fixed
+- The install, uninstall and firmware commands, `README.txt`, `LEEME.txt` and the README say the Mac asks for administrator approval (with its password or Touch ID), not for "your password": with Touch ID set up for `sudo`, there is no password to type.
 - The Terminal tools in `/usr/local/bin` (`sl2panel`, `sl2dump`, `sl2flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64), as in 1.4.5's package. `check-package.sh` now checks every binary's slices, macOS and signature (check 3).
 - `Install.command` and `Uninstall.command` no longer stop at once, having done nothing, when run with no terminal type (`TERM` unset or `dumb`, as from `sudo` in a script or over `ssh`): their screen clear failed, and they stop on any error. Every command now carries on if the clear fails.
 - Installing and uninstalling restart the Mac's audio with AirPlay's helper (`AirPlayXPCHelper`), which can otherwise keep it busy and the Mac slow, the keyboard and mouse included, until both are restarted.

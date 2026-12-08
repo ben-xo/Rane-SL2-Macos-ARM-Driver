@@ -102,8 +102,8 @@ names, or network details. Read the files before you attach them: they are plain
   same kind of unsigned command: a quarantined copy of its `Diagnostic-Capture.command`, macOS 27, British
   English, 2026-12-04]: a dialog, "“…command” Not Opened", with "Done" and "Move to Bin" ("Move to Trash" in US
   English); then, in System Settings → Privacy & Security, "Open Anyway"; then a second dialog, "Open
-  “…command”?", with "Move to Bin", "Open Anyway" and "Done"; "Open Anyway" runs it in Terminal. No password was
-  asked that time, so the steps say "if asked". Only the first command needs it: `Install.command` clears the
+  “…command”?", with "Move to Bin", "Open Anyway" and "Done"; "Open Anyway" runs it in Terminal. No approval was
+  asked for that time, so the steps say "if asked". Only the first command needs it: `Install.command` clears the
   quarantine from the whole folder (`xattr -cr`), leaving none [measured: the same copy of this zip], and a
   Spanish twin runs its English command through `/bin/bash`, which Gatekeeper doesn't check [inferred]. The
   Spanish names ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a
