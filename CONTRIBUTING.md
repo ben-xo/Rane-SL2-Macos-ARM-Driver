@@ -257,18 +257,11 @@ The four Rane drivers share their engine and tools:
 [SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) and
 [Sixty-series](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver).
 
-These files are the same in all four, word for word:
-
-- `docs/TEST-DESIGN.md`
-- `docs/LOCALISATION.md`
-- `docs/PHRASES.md`: the wording every text uses for the same thing (`make package` fails on a retired phrase)
-- `CONTRIBUTING.md`, except the lines marked per-device
-- `tools/restart-audio.sh`
-
-These are the same in all four except a device block between `# ====` lines:
-
-- `tools/validate.sh`
-- `tools/kit/sl2kit.sh` and `tools/kit/sl2diag.sh` (the SL drivers only) <!-- per-device: kit file names -->
+`tools/shared.txt` lists the files that are the same in all four: word for word, or except a device block
+between `# ====` lines (`tools/validate.sh`, and the SL drivers' kit and diagnostic), each with its md5 and the
+names its device block must set. `make package` fails on a mismatch (check-package's check 16), so a shared
+file changes in all four in the same round, with its line in `tools/shared.txt`. `CONTRIBUTING.md` is shared
+too, except the lines marked per-device.
 
 A change to one of them starts in the SL 2's repository, which is the reference, wherever the problem was
 found. The other three then copy it unchanged, apart from their device block, with the same commit message,
