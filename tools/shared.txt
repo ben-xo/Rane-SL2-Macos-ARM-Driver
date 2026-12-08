@@ -1,0 +1,47 @@
+# tools/shared.txt: the files the four Rane drivers share (the SL 2, SL 3, SL 4 and Sixty-series drivers), the
+# same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`;
+# CONTRIBUTING.md, section 10, says how a shared file changes.
+#
+# A file line: <path> <kind> <md5> <drivers>
+#   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
+#   kind     whole: the whole file
+#            body: the file without its device block (the lines from its first `# =====` rule to its second)
+#            ui-lang: its ui-lang snippet (`# >>> ui-lang` to `# <<< ui-lang`), the same in every copy
+#   drivers  all, or the slugs of the drivers that have it, separated by commas
+# A keys line: keys <path> <drivers> <name>...: the names that file's device block must set, as NAME= or, for
+#   name(), as a function.
+# A shared file changes in the SL 2 first, which is the reference; its line here changes with it, and both are
+# copied to the other three in the same round.
+
+# The texts.
+CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
+LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
+docs/LOCALISATION.md                               whole    dcf5dd60c85566683be5a685fc24f593 all
+docs/PHRASES.md                                    whole    c1bba93cabb7b5d4fc61637973cf647a all
+docs/TEST-DESIGN.md                                whole    68c7f3e8437f657087baba68662492d7 all
+
+# The scripts, whole.
+tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
+tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
+tools/timings.sh                                   whole    d1c72552c62ba4620b6229772f8711d2 all
+tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
+tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
+tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
+tools/check-kernel-buffers.sh                      whole    7522402dae0e5bb64269a84f98ad70c3 sl2,sl3,sl4
+tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
+
+# The end-user commands: the Spanish wrappers, and the language snippet.
+Installer/Español/Desinstalar.command             whole    7ace6db66778c613300b205be383b6cc all
+Installer/Español/Instalar.command                whole    61419cfb31a5c0f0d34b22efd7f7a0b4 all
+Installer/Español/Panel-de-Control.command        whole    adad3ae15f44c26ec1511f53de9543aa all
+Installer/Español/Pruebas.command                 whole    2b5ae9ea040c64222910c7b33ee14458 all
+Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efddca2909afac25 sl2,sl3
+Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
+
+# The shared bodies, and the names each one's device block sets.
+tools/validate.sh                                  body     11049e10ef44df86577e4765e1cde51a all
+tools/kit/BOXkit.sh                                body     630b29321177c29cf434b27d35d1b5a8 sl2,sl3,sl4
+tools/kit/BOXdiag.sh                               body     7d2b0386083877946a8fa9ac9725e6b9 sl2,sl3,sl4
+keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RATES RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS UNPLUGGED_HOOK USB_BOOT_BCD USB_FIRMWARE USB_ID
+keys tools/kit/BOXkit.sh sl2,sl3,sl4 BOX_NAME BOX_SLUG CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() DRIVER_PLIST HOST_BUNDLE LOG_TAG NEEDS NO_BOX_STEPS NOT_ASKED PANEL Q_HOST Q_INSTALLER Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB REPO SERIAL_ALL SUBSYS TONE_EN TONE_ES TONE_PAIR USB_BOOT_BCD USB_FIRMWARE USB_ID WAIT_S
+keys tools/kit/BOXdiag.sh sl2,sl3,sl4 BOX_NAME BOX_SLUG DRIVER HOST_BUNDLE OURS PANEL_NAME RANES SERIAL_ALL SUBSYS USB_ID

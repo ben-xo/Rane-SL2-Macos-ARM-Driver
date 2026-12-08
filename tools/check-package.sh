@@ -62,6 +62,10 @@
 #  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
 #      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
 #      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. Each hit is printed as file:line.
+#  16. The files the four drivers share (tools/shared.txt, itself the same in all four): each one listed for this
+#      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
+#      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here
+#      fails until its line changes, and the line changes in all four, with the file.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -73,6 +77,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FAILS=0
 TOPNAME=Rane-SL2-Installer                            # the zip's one folder (Installer/build-pkg.sh)
+SLUG=sl2                                              # this driver in tools/shared.txt's lists and file names (check 16)
 TOP="$WORK/zip/$TOPNAME"
 ES=Español                                            # NFC, as build-pkg.sh writes it and check 14 checks
 pass() { echo "PASS: $*"; }
@@ -463,5 +468,58 @@ check_phrases() {
     fi
 }
 check_phrases
+
+# 16. The shared files: tools/shared.txt's md5s, and the names each device block sets.
+# shared_md5 <whole|body|ui-lang> <file>: the md5 the manifest gives for that kind of line, or why there's none.
+shared_md5() {
+    local a b
+    case $1 in
+        whole) md5 -q "$2" ;;
+        body)
+            # Outside the device block: the file with the lines from its first `# =====` rule to its second removed.
+            a=$(grep -n '^# =====' "$2" | sed -n 1p | cut -d: -f1 || true)
+            b=$(grep -n '^# =====' "$2" | sed -n 2p | cut -d: -f1 || true)
+            [ -n "$b" ] || { echo "no device block (two \`# =====\` rules)"; return 1; }
+            sed "${a},${b}d" "$2" | md5 -q ;;
+        ui-lang)
+            grep -q '^# >>> ui-lang' "$2" || { echo "no ui-lang snippet"; return 1; }
+            sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$2" | md5 -q ;;
+        *) echo "an unknown kind, $1"; return 1 ;;
+    esac
+}
+# for_us <drivers>: whether a line's driver list (all, or slugs with commas) includes this driver.
+for_us() { case ",$1," in ,all, | *",$SLUG,"*) return 0 ;; *) return 1 ;; esac; }
+check_shared() {
+    local m=$ROOT/tools/shared.txt mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk
+    [ -f "$m" ] || { fail "no tools/shared.txt"; return; }
+    # Each file line: <path> <kind> <md5> <drivers>, BOX in a path standing for the driver's slug.
+    while read -r path kind sum who; do
+        case $path in '' | '#'* | keys) continue ;; esac
+        for_us "$who" || continue
+        f=$ROOT/${path//BOX/$SLUG}
+        if [ ! -f "$f" ]; then fail "tools/shared.txt lists ${path//BOX/$SLUG}, which isn't here"; continue; fi
+        nf=$((nf + 1))
+        if ! got=$(shared_md5 "$kind" "$f"); then fail "tools/shared.txt: ${path//BOX/$SLUG}: $got"; continue; fi
+        [ "$got" = "$sum" ] || fail "tools/shared.txt: ${path//BOX/$SLUG} ($kind) is $got, not $sum: copy it from the reference driver, or change its line in all four"
+    done < "$m"
+    # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (at a line's
+    # start or after a `;`) or as a function, name() {.
+    while read -r key path who names; do
+        [ "$key" = keys ] || continue
+        for_us "$who" || continue
+        f=$ROOT/${path//BOX/$SLUG}
+        [ -f "$f" ] || { fail "tools/shared.txt's keys: ${path//BOX/$SLUG} isn't here"; continue; }
+        blk=$(awk '/^# =====/ { n++; next } n == 1' "$f")
+        for key in $names; do
+            nk=$((nk + 1))
+            case $key in
+                *'()') grep -qE "^${key%()}\(\) *\{" <<< "$blk" ;;
+                *) grep -qE "(^|;[[:space:]]*)$key=" <<< "$blk" ;;
+            esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
+        done
+    done < "$m"
+    if [ "$FAILS" = "$mark" ]; then pass "the shared files: $nf as tools/shared.txt gives them, and $nk device-block keys set"; fi
+}
+check_shared
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

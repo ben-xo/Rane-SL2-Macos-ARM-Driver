@@ -155,3 +155,6 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
 - 15: no file git tracks holds a phrase from `docs/PHRASES.md`'s retired list (its `- "<text>"` lines after the
   `retired:` comment), case ignored, but `docs/PHRASES.md`, `CHANGELOG.md` and `UPSTREAM.md`, which quote
   history; each hit is printed as file:line. The shared wording itself is `docs/PHRASES.md`.
+- 16: each file `tools/shared.txt` lists for the driver has the md5 its line gives (of the whole file, of what's
+  outside its device block, or of its ui-lang snippet), and each device block sets the names its `keys` line
+  gives. `tools/shared.txt` is the same in all four, so a shared file changes in all four with its line.
