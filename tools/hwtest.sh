@@ -205,13 +205,15 @@ else
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 # When the person is needed, measured in build/validate-20261208-182033 (2026-12-08): with --loopback, the
-# release package's steps at the box began 2.9 min in and took 5.2 min; the debug build's automatic tests took
-# 4.9 min. Without --loopback the automatic part is shorter, and hasn't been timed.
+# release package's steps at the box began 2.9 min in and took 5.2 min, of which about 40 s were the 1000 status
+# reads (18:38:39 to 18:39:21 in its driver log), which now run after the last step: about 4.4 min at the box.
+# The debug build's automatic tests took 4.9 min. Without --loopback the automatic part is shorter, and hasn't
+# been timed.
 if [ $PHYSICAL = 1 ]; then
     if [ $LOOPBACK = 1 ]; then
-        echo "The steps at the box come last: after about $([ $BUILD = release ] && echo 3 || echo 5) min of automatic tests. They take about 5 min."
+        echo "The steps at the box come last: after about $([ $BUILD = release ] && echo 3 || echo 5) min of automatic tests. They take about 4 min."
     else
-        echo "The steps at the box come last, after the automatic tests. They take about 5 min."
+        echo "The steps at the box come last, after the automatic tests. They take about 4 min."
     fi
 fi
 echo
@@ -556,7 +558,7 @@ echo
 # ---------------------------------------------------------------------------- 3. physical steps
 
 echo "== 3. steps at the box ($(date +%H:%M:%S))"
-PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "status reads after a replug" "unplug and replug, mid-stream")
+PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the box unplugged")
 at_box=0
 if [ $PHYSICAL = 0 ]; then
@@ -629,11 +631,13 @@ if [ $at_box = 1 ]; then
     else
         have_volume=0
     fi
+    # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
+    reads_skip=""; h0=""
     act phys.replug.idle.unplug "Unplug the USB cable from the SL 2's USB socket."
     if ! wait_until "the box to leave USB" not on_usb; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "volume and mute survive a replug" "not unplugged within ${WAIT_S} s"
-        record SKIP "status reads after a replug" "not unplugged within ${WAIT_S} s"
+        reads_skip="not unplugged within ${WAIT_S} s"
         [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check with the box unplugged" "not unplugged within ${WAIT_S} s"
     else
         # The device's own check that needs the box gone, while it surely is (before the replug prompt).
@@ -645,13 +649,13 @@ if [ $at_box = 1 ]; then
         if ! WAIT_S=10 wait_until "the driver to see the box go" not connected; then
             record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
             record SKIP "volume and mute survive a replug" "the driver didn't see the unplug"
-            record SKIP "status reads after a replug" "the driver didn't see the unplug"
+            reads_skip="the driver didn't see the unplug"
         else
             act phys.replug.idle.plug "Plug it back into the SL 2's USB socket."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "volume and mute survive a replug" "not plugged back in within ${WAIT_S} s"
-                record SKIP "status reads after a replug" "not plugged back in within ${WAIT_S} s"
+                reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru; then
                 record PASS "unplug and replug, idle"
                 if [ $have_volume = 1 ]; then
@@ -661,21 +665,12 @@ if [ $at_box = 1 ]; then
                 else
                     record SKIP "volume and mute survive a replug" "the driver has no output volume controls"
                 fi
-                # The HID side across the replug: 1000 status reads, each a live HID command through the
-                # driver (sl2panel prints PANEL_LIVE only when the box answers it), and the driver host kept.
-                running "1000 status reads"
-                h0=$(host_pid); bad=0
-                for i in $(seq 1000); do status | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
-                h1=$(host_pid)
-                if [ $bad = 0 ] && [ -n "$h0" ] && [ "$h0" = "$h1" ]; then
-                    record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid $h0 kept"
-                else
-                    record FAIL "status reads after a replug" "$bad of 1000 unanswered; driver host pid ${h0:-not found} -> ${h1:-not found}"
-                fi
+                # The driver host after the idle replug, for the status reads after the last step.
+                h0=$(host_pid)
             else
                 record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(status | grep -c 'Mode: ANALOG THRU')/2 decks on thru" || echo "hadn't reconnected it")"
                 record SKIP "volume and mute survive a replug" "the box did not come back"
-                record SKIP "status reads after a replug" "the box did not come back"
+                reads_skip="the box did not come back"
             fi
         fi
     fi
@@ -688,6 +683,7 @@ if [ $at_box = 1 ]; then
     # stream starts after the replug. As above, the unplug and the replug are seen on USB.
     if ! on_usb; then
         record SKIP "unplug and replug, mid-stream" "the box isn't attached (not plugged back in after the last step)"
+        reads_skip=${reads_skip:-"the box isn't attached"}
     else
         caud=$(pgrep -x coreaudiod)
         host=$(host_pid)
@@ -700,11 +696,13 @@ if [ $at_box = 1 ]; then
         if ! wait_until "the box to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
+            reads_skip=${reads_skip:-"the mid-stream unplug wasn't done within ${WAIT_S} s"}
         else
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             act phys.replug.stream.plug "Plug it back into the SL 2's USB socket."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
+                reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
             else
                 WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru
                 back=$?
@@ -722,6 +720,26 @@ if [ $at_box = 1 ]; then
                     record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started, routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}"
                 fi
             fi
+        fi
+    fi
+
+    # The steps at the box are over (nothing waits on this line). Then the HID side after both replugs, which
+    # needs nobody: 1000 status reads, each a live HID command through the driver (sl2panel prints PANEL_LIVE
+    # only when the box answers it), with the driver host the same as after the idle replug (h0).
+    echo ">>> That's all the steps at the box."
+    if [ -n "$reads_skip" ]; then
+        record SKIP "status reads after a replug" "$reads_skip"
+    elif ! WAIT_S=30 wait_until "the box to return" connected; then
+        record SKIP "status reads after a replug" "the box isn't back after the mid-stream replug"
+    else
+        running "1000 status reads (about 40 s)"
+        bad=0
+        for i in $(seq 1000); do status | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
+        h1=$(host_pid)
+        if [ $bad = 0 ] && [ -n "$h0" ] && [ "$h0" = "$h1" ]; then
+            record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid kept across both replugs"
+        else
+            record FAIL "status reads after a replug" "$bad of 1000 unanswered; driver host pid ${h0:-not found} -> ${h1:-not found}"
         fi
     fi
 fi

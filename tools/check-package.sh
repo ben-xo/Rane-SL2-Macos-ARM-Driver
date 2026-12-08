@@ -33,7 +33,8 @@
 #  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
 #      tree's scripts are checked): its act() helper, run alone, prints the instruction first, `>>> <text>`,
 #      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
-#      `>>>` line; there's no gate or step list; every act call has a stable id; and every wait for a person
+#      `>>>` line but the one that ends the steps at the box, ">>> That's all the steps at the box."; there's
+#      no gate or step list; every act call has a stable id; and every wait for a person
 #      is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). The test kit's
 #      act() (tools/kit/sl2kit.sh), the same in English and Spanish, and its waits 300 s by default.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
@@ -283,7 +284,10 @@ check_hwtest_prompts() {
     # Both lines from one printf, so they go out whole and at once (goal 6).
     body=$(sed -n '/^act() {/,/^}/p' "$H")
     [ "$(printf '%s\n' "$body" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 1 ] || fail "hwtest's act() prints its two lines with more than one printf"
-    grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> %s" | head -1)"
+    # Nothing else prints a '>>>' line but the one that ends the steps at the box, which waits for nothing.
+    local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the box\.\"$"
+    grep -nE '>>>' "$H" | grep -vE "$other" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "$other" | head -1)"
+    [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the box\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the box.' line"
     # No up-front list and no Enter gate (goal 2): the first step's own wait is the gate.
     old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
     [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
