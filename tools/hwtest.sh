@@ -1,6 +1,10 @@
 #!/bin/bash
-# hwtest.sh [--loopback] [--no-physical] — the SL 2 hardware tests in one run, with a PASS / FAIL /
-# SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
+# hwtest.sh [--loopback] [--no-physical] | --check-setup — the SL 2 hardware tests in one run, with a PASS /
+# FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
+# --check-setup checks only the loopback's setup and exits (validate runs it before it installs anything):
+# what the box reports of it (the CD/PHONO switch), then the loop's gain while a tone plays; anything wrong is
+# said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong after HWTEST_WAIT,
+# 2 not run (it can't be measured, or no box).
 #
 # The tests run in the order that needs the fewest physical steps:
 #   1. with the box attached, nothing else: driver status, SL2Api as Serato calls it (both slices),
@@ -8,7 +12,8 @@
 #      the driver's wait, the input safety offset setting, and the early capture read working;
 #   2. with --loopback (a cable from Left Deck Out L to Left Deck In L, or the channel in SL_LOOP_CH;
 #      the tests play clicks and a
-#      loud tone into that output, so pass it only when the cable is in): restarts, no stale audio at
+#      loud tone into that output, so pass it only when the cable is in): the loopback's gain (the cable
+#      in, and no preamp in the loop), restarts, no stale audio at
 #      stream start, a glitch test, the other sample rate, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
 #      make install DEBUG=1) the glitch test under load, the early capture read and the fault hooks;
 #   3. unless --no-physical: steps for a person at the box (flip the CD/PHONO switch and back, sleep
@@ -38,18 +43,29 @@ DEV="SL 2"
 SUBSYS=com.rane.sl2
 DRIVER_BUNDLE=SL2Device.driver      # its host process is "Core Audio Driver (SL2Device.driver)"
 LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Left deck L (the latency scripts read it too)
+LOOP_IN=$LOOP                       # the channel it comes back on: the same one on the SL 2
+LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"
+# The loop's gain (the "loopback gain" test, and --check-setup): sinetest's tone (-8 dB) on LOOP, read back
+# through the driver's meters on LOOP_IN: the input's peak minus the output's (the output meter reads after the
+# driver's volume, so the volume setting doesn't matter). Measured in build/validate-20261208-182033 (SL 2 on
+# CD, 44.1 kHz, 2026-12-08), hwtest's "level meters": in -8.0, out -8.0 dB, a gain of 0.0 dB; an input with
+# nothing in it read -84 dB or lower. A gain above the CD range means a preamp is in the loop: the SL 2's PHONO.
+LOOP_GAIN_CD="-3 3"                 # the gain through the loopback on CD, in dB: lowest and highest
+LOOP_GAIN_NONE=-40                  # a gain at or below this: no cable
+LOUD_FIX="Set the CD/PHONO switch to CD."   # what to do about a gain above the CD range ("" = nothing: accept it)
 OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
 UNPLUGGED_HOOK=${HWTEST_UNPLUGGED_HOOK:-}   # run while the box is unplugged in the idle replug (exit 0 = PASS)
 PANEL_LIVE='Box Rate'               # a status line sl2panel prints only when the box answers a live HID command
 
-LOOPBACK=0; PHYSICAL=1
+WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
 for a in "$@"; do
     case "$a" in
-        --loopback) LOOPBACK=1 ;;
+        --loopback) WITH_LOOPBACK=1 ;;
         --no-physical) PHYSICAL=0 ;;
-        *) echo "usage: hwtest.sh [--loopback] [--no-physical]"; exit 2 ;;
+        --check-setup) SETUP_ONLY=1 ;;
+        *) echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup"; exit 2 ;;
     esac
 done
 
@@ -162,6 +178,70 @@ thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
 both_thru() { [ "$(thru_count)" = 2 ]; }
 input_is() { field 'Deck 1 Input' | grep -q "^$1"; }
 
+# What the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or nothing when it's
+# right. The SL 2 reports its one CD/PHONO switch (sl2panel status: "Deck 1 Input  : PHONO").
+setup_reported() {
+    input_is PHONO && echo "the CD/PHONO switch is on PHONO, which clips the loopback's tones|Set the CD/PHONO switch to CD."
+}
+# The loop's gain, in dB, while sinetest plays its tone on LOOP and listens on LOOP_IN: the input's peak minus
+# the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the outputs (as
+# many each way as the device has). "noout" if the output's meter didn't see the tone (the box muted, no
+# stream, or a driver without the meters).
+loop_gain() {
+    local m p
+    "$B/sinetest" "$DEV" "$LOOP" "$LOOP_IN" 3 >/dev/null 2>&1 &
+    p=$!
+    sleep 1
+    m=$("$B/meters" "$DEV" 1 2>/dev/null)
+    wait "$p" 2>/dev/null
+    echo "$m" | awk -v co="$LOOP" -v ci="$LOOP_IN" '{ sub(/ dB$/, "")
+        if (split($0, h, ", out ") != 2) { print "noout"; exit }
+        sub(/^in /, "", h[1]); split(h[1], in_, " "); split(h[2], out_, " ")
+        i = in_[ci]; o = out_[co]
+        if (o == "" || o == "-inf" || o + 0 < -40) { print "noout"; exit }
+        if (i == "" || i == "-inf") i = -200
+        printf "%.1f\n", i - o }'
+}
+# The loop's gain against the device's ranges, one line: "OK|<detail>", "<what is wrong>|<what to do>", or
+# "SKIP|<why>" if it can't be measured.
+gain_now() {
+    local g lo hi
+    g=$(loop_gain)
+    read -r lo hi <<< "$LOOP_GAIN_CD"
+    if [ "$g" = noout ]; then echo "SKIP|the tone didn't show on the $DEV's output meter (the $DEV muted, or a driver without meters)"
+    elif awk -v g="$g" -v n="$LOOP_GAIN_NONE" 'BEGIN { exit !(g <= n) }'; then
+        echo "no signal through the loopback (gain $g dB)|Connect $LOOPBACK."
+    elif awk -v g="$g" -v l="$lo" 'BEGIN { exit !(g < l) }'; then
+        echo "a weak signal through the loopback (gain $g dB, not $lo to $hi dB)|Check $LOOPBACK."
+    elif [ -n "$LOUD_FIX" ] && awk -v g="$g" -v h="$hi" 'BEGIN { exit !(g > h) }'; then
+        echo "the loopback is louder than it should be (gain $g dB, not $lo to $hi dB)|$LOUD_FIX"
+    else echo "OK|gain $g dB through the loopback (expected $lo to $hi dB)"
+    fi
+}
+# The setup as it is now: what the box reports first, then the loop's gain.
+setup_now() {
+    local r
+    r=$(setup_reported 2>/dev/null)
+    if [ -n "$r" ]; then echo "$r"; else gain_now; fi
+}
+# --check-setup: each problem said once as an instruction, in the shared prompt format, and measured again
+# every few seconds until it's right, for up to WAIT_S.
+check_setup() {
+    local now what fix said="" t0=$SECONDS
+    while :; do
+        now=$(setup_now); what=${now%%|*}; fix=${now#*|}
+        case $what in
+            OK) echo "the setup is right: $fix"; return 0 ;;
+            SKIP) echo "not run: $fix"; return 2 ;;
+        esac
+        if [ "$what" != "$said" ]; then
+            act setup.fix "$fix"; echo "    (found: $what)"; said=$what
+        fi
+        [ $((SECONDS - t0)) -ge $WAIT_S ] && { echo "still $what after $WAIT_S s"; return 1; }
+        sleep 2
+    done
+}
+
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "SL 2 hardware tests, $(date)"
@@ -203,6 +283,11 @@ elif "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>&1 >/dev/null | gre
 else
     echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
 fi
+# --check-setup: only that, then out.
+if [ $SETUP_ONLY = 1 ]; then
+    check_setup
+    exit $?
+fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 # When the person is needed, measured in build/validate-20261208-182033 (2026-12-08): with --loopback, the
 # release package's steps at the box began 2.9 min in and took 5.2 min, of which about 40 s were the 1000 status
@@ -210,7 +295,7 @@ fi
 # The debug build's automatic tests took 4.9 min. Without --loopback the automatic part is shorter, and hasn't
 # been timed.
 if [ $PHYSICAL = 1 ]; then
-    if [ $LOOPBACK = 1 ]; then
+    if [ $WITH_LOOPBACK = 1 ]; then
         echo "The steps at the box come last, in step 3: after about $([ $BUILD = release ] && echo 3 || echo 5) min of automatic tests. They take about 4 min."
     else
         echo "The steps at the box come last, in step 3, after the automatic tests. They take about 4 min."
@@ -310,8 +395,8 @@ echo
 # ---------------------------------------------------------------------------- 2. loopback
 
 echo "  == Step 2. loopback cable ($(date +%H:%M:%S))"
-if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+if [ $WITH_LOOPBACK = 0 ]; then
+    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -329,6 +414,14 @@ else
     if [ $have_volume = 0 ] || ! neutral_volume; then
         echo "   (could not set the output to 0 dB, unmuted: the loopback tests may fail for that reason)"
     fi
+
+    # The loop's gain first: the cable in, and no preamp in the loop.
+    lg=$(gain_now)
+    case ${lg%%|*} in
+        OK) record PASS "loopback gain" "${lg#*|}" ;;
+        SKIP) record SKIP "loopback gain" "${lg#*|}" ;;
+        *) record FAIL "loopback gain" "${lg%%|*}: ${lg#*|}" ;;
+    esac
 
     # Three streams in a row, each starting cleanly and finding all its clicks.
     running "restarts (about 13 s)"

@@ -4,9 +4,10 @@
 # attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
 #   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
 #      AT_BOX_FOR_MIN, of RUN_MIN in all: minutes from a measured run, if any, rounded as docs/PHRASES.md
-#      says), confirmed with ENTER, then the one sudo prompt. Once the tools are built, the setup is checked: what the box reports
-#      of it (setup_reported), and the loop's gain while a tone plays (no cable, or a preamp in the loop);
-#      anything wrong is said as an instruction and measured again until it's right.
+#      says), confirmed with ENTER, then the one sudo prompt. Once the tools are built, hwtest checks the
+#      setup (hwtest.sh --check-setup): what the box reports of it, and the loop's gain while a tone plays
+#      (no cable, or a preamp in the loop); anything wrong is said as an instruction and measured again
+#      until it's right.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
 #   2. The debug build: built and installed (checked against the build), then hwtest with the loopback at the
 #      box's rate and at the other rate, and the extra checks below (stress, rate changes).
@@ -41,22 +42,7 @@ USB_BOOT_BCD=""                              # a bcdDevice meaning no firmware (
 TOOLS="panel apitest latency"                # make targets built first, before the pre-checks
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="44100 48000"                          # the box's rates
-LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"
-LOOP_CH=1                                    # the looped-back channel (Left Deck L), for the setup check
-# The setup check plays sinetest's tone (-8 dB) on LOOP_CH and reads the driver's meters: the loop's gain is
-# the input's peak minus the output's (the output meter reads after the driver's volume, so the volume
-# setting doesn't matter). Measured in build/validate-20261208-182033 (SL 2 on CD, 44.1 kHz, 2026-12-08),
-# hwtest's "level meters": in -8.0, out -8.0 dB, a gain of 0.0 dB; an input with nothing in it read -84 dB
-# or lower. A gain above the CD range means a preamp is in the loop: the SL 2's PHONO.
-LOOP_GAIN_CD="-3 3"                          # the gain through the loopback on CD, in dB: lowest and highest
-LOOP_GAIN_NONE=-40                           # a gain at or below this: no cable
-LOUD_FIX="Set the CD/PHONO switch to CD."    # what to do about a gain above the CD range ("" = nothing: accept it)
-# What the box reports of the setup, if it can: "<what is wrong>|<what to do>", or nothing when it's right.
-# The SL 2 reports its one CD/PHONO switch (sl2panel status: "Deck 1 Input  : PHONO").
-setup_reported() {
-    "$PANEL" status 2>/dev/null | grep -q '^  Deck 1 Input  : PHONO' &&
-        echo "the CD/PHONO switch is on PHONO, which clips the loopback's tones|Set the CD/PHONO switch to CD."
-}
+LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"   # for the prologue
 # When the person is needed, measured in build/validate-20261208-182033 (SL 2, 44.1 kHz, 2026-12-08), in
 # minutes from the run's start: the steps at the box began 14.6 min in (18:35:11, when the release package's
 # hwtest finished its automatic tests), took 5.2 min (to 18:40:23, with a person who was waiting), and the
@@ -262,61 +248,6 @@ check_serato() {
     [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1"; return 1; }
     echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | tr '\n' ' '))"
 }
-# The loop's gain, in dB, while sinetest plays its tone on LOOP_CH and listens on LOOP_IN (LOOP_CH if the
-# device sets none): the input's peak minus the output's, from the driver's meters, whose line gives the
-# inputs and then, after ", out", the outputs (as many each way as the device has). "noout" if the output's
-# meter didn't see the tone (the box muted, no stream, or a driver without the meters).
-loop_gain() {
-    local m p
-    "$B/sinetest" "$BOX" "$LOOP_CH" "${LOOP_IN:-$LOOP_CH}" 3 >/dev/null 2>&1 &
-    p=$!
-    sleep 1
-    m=$("$B/meters" "$BOX" 1 2>/dev/null)
-    wait "$p" 2>/dev/null
-    echo "$m" | awk -v co="$LOOP_CH" -v ci="${LOOP_IN:-$LOOP_CH}" '{ sub(/ dB$/, "")
-        if (split($0, h, ", out ") != 2) { print "noout"; exit }
-        sub(/^in /, "", h[1]); split(h[1], in_, " "); split(h[2], out_, " ")
-        i = in_[ci]; o = out_[co]
-        if (o == "" || o == "-inf" || o + 0 < -40) { print "noout"; exit }
-        if (i == "" || i == "-inf") i = -200
-        printf "%.1f\n", i - o }'
-}
-# The setup as it is now, one line: "OK|<detail>", "<what is wrong>|<what to do>", or "SKIP|<why>" if it
-# can't be measured. What the box reports comes first, then the loop's gain against the device's ranges.
-setup_now() {
-    local r g lo hi
-    r=$(setup_reported 2>/dev/null)
-    [ -n "$r" ] && { echo "$r"; return; }
-    g=$(loop_gain)
-    read -r lo hi <<< "$LOOP_GAIN_CD"
-    if [ "$g" = noout ]; then echo "SKIP|the tone didn't show on the $BOX's output meter (the $BOX muted, or a driver without meters)"
-    elif awk -v g="$g" -v n="$LOOP_GAIN_NONE" 'BEGIN { exit !(g <= n) }'; then
-        echo "no signal through the loopback (gain $g dB)|Connect $LOOPBACK."
-    elif awk -v g="$g" -v l="$lo" 'BEGIN { exit !(g < l) }'; then
-        echo "a weak signal through the loopback (gain $g dB, not $lo to $hi dB)|Check $LOOPBACK."
-    elif [ -n "$LOUD_FIX" ] && awk -v g="$g" -v h="$hi" 'BEGIN { exit !(g > h) }'; then
-        echo "the loopback is louder than it should be (gain $g dB, not $lo to $hi dB)|$LOUD_FIX"
-    else echo "OK|gain $g dB through the loopback (expected $lo to $hi dB)"
-    fi
-}
-# The setup checked, before anything installs: each problem said once as an instruction, in the shared prompt
-# format, and measured again every few seconds until it's right, for up to SETUP_WAIT_S.
-SETUP_WAIT_S=300
-check_setup() {
-    local now what fix said="" t0=$SECONDS
-    while :; do
-        now=$(setup_now); what=${now%%|*}; fix=${now#*|}
-        case $what in
-            OK) echo "the setup is right: $fix"; return 0 ;;
-            SKIP) echo "not run: $fix"; return 2 ;;
-        esac
-        if [ "$what" != "$said" ]; then
-            act validate.setup.fix "$fix" "$SETUP_WAIT_S"; echo "    (found: $what)"; said=$what
-        fi
-        [ $((SECONDS - t0)) -ge $SETUP_WAIT_S ] && { echo "still $what after $SETUP_WAIT_S s"; return 1; }
-        sleep 2
-    done
-}
 
 # ------------------------------------------------------------------------------------------- before anything
 
@@ -383,7 +314,7 @@ capture_start
 build_tools() { make $TOOLS && echo "make $TOOLS: built"; }
 step "tools built" build_tools || STOPPED=1
 if [ -z "${STOPPED:-}" ]; then
-    step "setup checked" check_setup
+    step "setup checked" tools/hwtest.sh --check-setup
     [ $? = 1 ] && { echo "stopping: the setup isn't right"; STOPPED=1; }
 fi
 for c in "${PRE_CHECKS[@]+"${PRE_CHECKS[@]}"}"; do
