@@ -7,6 +7,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 ## [1.4.6] — unreleased
 
 ### Fixed
+- The test kit's waits for a change (connecting the SL 2, Serato opening or quitting) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone.
 - `sl2panel` with no SL 2 on USB says "No SL 2 connected." without calling CoreAudio, so it never waits on a slow coreaudiod or adds to its load; the output and exit code are as before (from the SL 4's 46bb8fa).
 - Playback: a channel whose data from a client isn't audio (not a number, or beyond +24 dBFS) is silenced for that IO buffer, before the volume and the meters, not clipped to a full-scale buzz; the driver logs one line at stream stop if it muted any. Serato DJ Pro 2.5.5, left running across a rate change, has sent such data (seen on the SL 4). `make mixtest` checks it on the host (from the SL 4's 625c48e).
 - The install, uninstall and firmware commands, `README.txt`, `LEEME.txt` and the README say to approve it when macOS asks (with your Mac's password or Touch ID), not to type a password: with Touch ID set up for `sudo`, there is no password to type.

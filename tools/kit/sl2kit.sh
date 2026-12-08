@@ -167,15 +167,17 @@ ask() {
 # wait_until <seconds> <command...>: until the command succeeds, checked each second. 0 when it did, 1 when
 # the time ran out, 2 when the tester typed n to skip.
 wait_until() {
-    local s=$1 t=0 k rc
+    local s=$1 t0=$SECONDS r0 k rc
     shift
-    while [ "$t" -lt "$s" ]; do
+    # The wait is in seconds gone, not turns of the loop: bash 3.2's read returns 1 both when its second runs
+    # out and at the end of its input, and the check itself can take time.
+    while [ $((SECONDS - t0)) -lt "$s" ]; do
         "$@" && return 0
+        r0=$SECONDS
         read -r -t 1 k
         rc=$?
         if [ $rc = 0 ]; then case "$k" in n | N | no | NO) return 2 ;; esac
-        elif [ $rc -le 128 ]; then sleep 1; fi   # no terminal to read: wait the second anyway
-        t=$((t + 1))
+        elif [ $SECONDS = "$r0" ]; then sleep 1; fi   # read returned at once (no terminal to read): wait the second anyway
     done
     return 1
 }
