@@ -26,8 +26,9 @@ echo X.Y.Z > VERSION
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
 
-In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — YYYY-MM-DD`, and put a new, empty
-`## [Unreleased]` above it. Commit this on its own ("Version X.Y.Z").
+In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and put a new, empty
+`## [Unreleased]` above it. The date goes in just before the merge (step 4). Commit this on its own
+("Version X.Y.Z").
 
 ## 3. Build and check the installers
 
@@ -47,7 +48,12 @@ get past their screen clear with no terminal type, end with a closing read that 
 other and every command in its language (check 9); and that the zip is the download layout exactly (one
 folder, `Rane-SL2-Installer`), with each `Español/` command only setting the language and running its English
 twin (check 14). `pkgbuild` prints "write: Permission denied" four times on every build; that is harmless, and the
-package is still built. Before committing the result, check it:
+package is still built.
+
+Go on only if the last line `make package` prints is `check-package: PASS`. Never pipe `make package` through
+`grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
+
+Before committing the result, check it:
 
 ```
 pkgutil --expand-full build/RaneSL2-macOS-Universal.pkg /tmp/pkgcheck
@@ -75,9 +81,26 @@ cp build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip .
 
 ## 4. Test, and raise the pull request
 
-Test the release on hardware as for any change (AGENTS.md, Testing): at least `make hwtest
-ARGS="--loopback"` with the release's driver. The PR description says what was tested and what was not.
-Merge it when it is ready.
+Test the package you committed in step 3 with one validation run (`tools/validate.sh`; `docs/TEST-DESIGN.md`,
+goal 1a). Before it: the box attached and a released package installed once. It starts by listing the setup
+(the loopback cable, Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD), says when the steps at
+the box come and how long the run takes, and waits for ENTER; it then asks for administrator approval once
+and checks the setup.
+
+    make validate ARGS="--package Installer/RaneSL2-macOS-Universal.pkg"
+
+It installs the debug build and runs hwtest at both rates and the extra checks, then installs the package and
+runs hwtest again with the steps at the box last, checks the driver's log, and prints one summary. It must end
+in `PASS`. When the release changes the audio, rate or thru path, add Serato DJ Pro 2.5.5:
+`ARGS="--package Installer/RaneSL2-macOS-Universal.pkg --serato"`. Paste the summary into the PR description:
+it gives the test configuration and what wasn't tested. The run's output and the driver's log stay in
+`build/validate-<date>-<time>/`.
+
+Then run the test kit once from the zip, as a tester would:
+
+    D=$(mktemp -d) && ditto -x -k Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip "$D" && open "$D/Rane-SL2-Installer/Test-Kit.command"
+
+Just before merging, set the version's CHANGELOG date to the day of the merge. Merge it when it is ready.
 
 ## 5. Tag the merge commit and publish the release
 
@@ -114,6 +137,11 @@ gh release create vX.Y.Z -R pepeleedj/Rane-SL2-Macos-ARM-Driver --verify-tag \
     $D/RaneSL2-macOS-Universal.pkg $D/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
+Check that what GitHub serves is what was committed:
+
+    gh release download vX.Y.Z -R pepeleedj/Rane-SL2-Macos-ARM-Driver -D $D/check
+    (cd $D/check && shasum -a 256 *)        # the same two lines as the notes'
+
 The README's download links use `releases/latest/download/<file>`, so they serve the new release as soon as
 it is published; the file names must stay the same.
 
@@ -125,4 +153,4 @@ the package's, and the log shows `SL2Device X.Y.Z (release) AudioServerPlugIn In
 connected.
 
 Installing and uninstalling restart `coreaudiod`, with `AirPlayXPCHelper` (one left running can keep the new
-`coreaudiod` busy: `tools/restart-audio.sh`).
+`coreaudiod` busy: `sudo tools/restart-audio.sh`).

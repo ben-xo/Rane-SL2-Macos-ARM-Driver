@@ -4,7 +4,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
-## [1.4.6] — 2026-12-08
+## [1.4.6] — unreleased
 
 ### Fixed
 - The install, uninstall and firmware commands, `README.txt`, `LEEME.txt` and the README say to approve it when macOS asks (with your Mac's password or Touch ID), not to type a password: with Touch ID set up for `sudo`, there is no password to type.
