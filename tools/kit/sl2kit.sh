@@ -104,8 +104,9 @@ KIT_VERSION=@VERSION@
 HERE=$(cd "$(dirname "$0")" && pwd)
 # The package stamps its version in; run from a checkout, it is VERSION's.
 case $KIT_VERSION in @*@) KIT_VERSION=$(tr -d '[:space:]' < "$HERE/../../VERSION" 2>/dev/null || echo unknown) ;; esac
-STAMP=$(date '+%Y-%m-%d-%H%M%S')
-START=$(date '+%Y-%m-%d %H:%M:%S')
+KIT_T0=$(date +%s)
+STAMP=$(date -r "$KIT_T0" '+%Y-%m-%d-%H%M%S')
+START=$(date -r "$KIT_T0" '+%Y-%m-%d %H:%M:%S')
 NAME=rane-$BOX_SLUG-results-$STAMP
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-$BOX_SLUG-kit.XXXXXX") || exit 1
 OUT=$WORK/$NAME
@@ -115,14 +116,33 @@ BG=                              # a background stream's pid, stopped on exit
 
 # ---------------------------------------------------------------------------- helpers
 
-# record <DONE|FAIL|SKIP> <step> <question IDs> <detail>: one result, printed and kept.
+# record <DONE|FAIL|SKIP> <step> <question IDs> <detail>: one result, printed and kept, and its time in
+# steps.txt: the step's key, its section, its status (done, failed, not-run) and its seconds, as the Sixty-series
+# kit's results.json names them, then its start and end. Its section is the kit's heading for its key's prefix
+# (auto, phys: the automatic checks; guided: the steps for the tester; special: the special setups), so a step
+# skipped early is in its own. A step began at the result before it. A step that prompted the tester (act)
+# counts toward the time at the box: from the first one's start to the last one's end.
+T_MARK=$KIT_T0
+PROMPTED=0
+AT_BOX_T0=; AT_BOX_T1=
 record() {
     printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$RES"
     printf '%-4s  %s (%s): %s\n' "$1" "$2" "$3" "$4"
+    local t st sec; t=$(date +%s)
+    case $1 in DONE) st=done ;; FAIL) st=failed ;; *) st=not-run ;; esac
+    case $2 in guided.*) sec="Steps for the tester" ;; special.*) sec="Special setups" ;; *) sec="Automatic checks" ;; esac
+    [ -f "$OUT/steps.txt" ] || printf 'key\tsection\tstatus\tseconds\tstart\tend\n' > "$OUT/steps.txt"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$2" "$sec" "$st" $((t - T_MARK)) "$(date -r "$T_MARK" +%H:%M:%S)" "$(date -r "$t" +%H:%M:%S)" >> "$OUT/steps.txt"
+    if [ $PROMPTED = 1 ]; then
+        [ -n "$AT_BOX_T0" ] || AT_BOX_T0=$T_MARK
+        AT_BOX_T1=$t; PROMPTED=0
+    fi
+    T_MARK=$t
 }
 # act <id> <wait s> <change|answer> <EN> <ES>: a step's prompt, the instruction first, then its wait and id.
 act() {
     local w
+    PROMPTED=1
     if [ "$UI_LANG" = es ]; then
         if [ "$3" = change ]; then w="espera hasta $2 s el cambio"; else w="espera hasta $2 s tu respuesta"; fi
         printf '>>> %s\n    (%s; %s)\n' "$5" "$w" "$1"
@@ -188,7 +208,23 @@ stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev
 finish() {
     trap - INT TERM
     stop_bg
-    local done fail skip
+    local done fail skip t1 at
+    # The run's times, for tools/timings.sh and the summary: `key value` lines, a time as HH:MM:SS then
+    # seconds since the run's start.
+    t1=$(date +%s)
+    {
+        echo "# the test kit's timings (tools/timings.sh reads them): a time as HH:MM:SS, then seconds since run_start"
+        echo "run_start $START 0"
+        if [ -n "$AT_BOX_T0" ]; then
+            echo "at_box_start $(date -r "$AT_BOX_T0" +%H:%M:%S) $((AT_BOX_T0 - KIT_T0))"
+            echo "at_box_end $(date -r "$AT_BOX_T1" +%H:%M:%S) $((AT_BOX_T1 - KIT_T0))"
+            echo "at_box_seconds $((AT_BOX_T1 - AT_BOX_T0))"
+        fi
+        echo "run_end $(date -r "$t1" +%H:%M:%S) $((t1 - KIT_T0))"
+        echo "run_seconds $((t1 - KIT_T0))"
+        echo "config $BOX_NAME, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
+    } > "$OUT/timings.txt"
+    at=$([ -n "$AT_BOX_T0" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "; %.1f min from the first step for you to the last", s / 60 }')
     done=$(grep -c '^DONE' "$RES" 2>/dev/null); fail=$(grep -c '^FAIL' "$RES" 2>/dev/null); skip=$(grep -c '^SKIP' "$RES" 2>/dev/null)
     {
         printf '\n== Summary\n'
@@ -196,6 +232,7 @@ finish() {
         if [ "${fail:-0}" != 0 ]; then printf 'Failed:\n'; awk -F'\t' '$1 == "FAIL" { print "  " $2 ": " $4 }' "$RES"; fi
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
         printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
+        printf 'Time: %s min in all%s\n' "$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')" "$at"
         printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$BOX_NAME" "$(device_config)" \
             "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
             "$(sysctl -n hw.model 2>/dev/null)"

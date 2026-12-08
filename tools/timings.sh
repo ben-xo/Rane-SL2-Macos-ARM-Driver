@@ -142,7 +142,7 @@ kit_report() {
         $1 == "run_seconds" { printf "  the whole run: %.1f min (%s)\n", $2 / 60, rnd($2) }
         $1 == "at_box_seconds" { printf "  from the first step for the tester to the last: %.1f min (%s)\n", $2 / 60, rnd($2) }
         $1 == "config" { $1 = ""; print "  configuration:" $0 }' "$d/timings.txt"
-    [ -f "$d/steps.txt" ] && awk -F'\t' 'NR > 1 { printf "    %-24s %-8s %-15s %s s\n", $1, $2, $3, $4 }' "$d/steps.txt"
+    [ -f "$d/steps.txt" ] && awk -F'\t' 'NR > 1 { printf "    %-22s %-20s %-8s %4s s\n", $1, $2, $3, $4 }' "$d/steps.txt"
     return 0
 }
 

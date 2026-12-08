@@ -76,6 +76,7 @@ The zip holds:
 - `results.txt`: one line per step (its result, the step's name, the questions it answers, and what was
   seen), then a summary and your setup: the SL 2's firmware and USB link, the driver's version, macOS, and the
   Mac's model;
+- `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
 - the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details, `sl2panel`'s
   status, Serato DJ Pro's version, and the driver's log during the run.
 
@@ -87,6 +88,10 @@ names, or network details. Read the files before you attach them: they are plain
 
 - Each line of `results.txt` is `RESULT<tab>step<tab>question IDs<tab>what was seen`, RESULT being DONE,
   FAIL or SKIP. The IDs are `docs/OPEN-QUESTIONS.md`'s; its "Kit step" column maps each question to its steps.
+- `steps.txt` has each step's `key`, `section`, `status` (done, failed or not-run) and `seconds`, the
+  Sixty-series kit's field names, then its start and end; `timings.txt` has the whole run (`run_seconds`) and
+  the time from the first step for the tester to the last (`at_box_seconds`). `tools/timings.sh <zip>` gives
+  them as the texts write a time (`docs/PHRASES.md`, section 2), for the timings below.
 - An answer becomes a [measured] fact where the question's "Used in" column says, with the configuration from
   the summary, and the question moves to "Answered" there. One tester's answer settles a question about their
   box; "every box" questions (USB-02, FMT-01, FW-01) need several.
