@@ -3,7 +3,7 @@
 # box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
 # attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
 #   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after about AT_BOX_AFTER_MIN
-#      min, for about AT_BOX_FOR_MIN, of about RUN_MIN in all: times from a measured run), confirmed with
+#      min, for about AT_BOX_FOR_MIN, of about RUN_MIN in all: times from a measured run, if any), confirmed with
 #      ENTER, then the one sudo prompt. Once the tools are built, the setup is checked: what the box reports
 #      of it (setup_reported), and the loop's gain while a tone plays (no cable, or a preamp in the loop);
 #      anything wrong is said as an instruction and measured again until it's right.
@@ -246,21 +246,23 @@ check_serato() {
     [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1"; return 1; }
     echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | tr '\n' ' '))"
 }
-# The loop's gain, in dB, while sinetest plays its tone on LOOP_CH: the input's peak minus the output's, from
-# the driver's meters. "noout" if the output's meter didn't see the tone (the box muted, no stream, or a
-# driver without the meters).
+# The loop's gain, in dB, while sinetest plays its tone on LOOP_CH and listens on LOOP_IN (LOOP_CH if the
+# device sets none): the input's peak minus the output's, from the driver's meters, whose line gives the
+# inputs and then, after ", out", the outputs (as many each way as the device has). "noout" if the output's
+# meter didn't see the tone (the box muted, no stream, or a driver without the meters).
 loop_gain() {
     local m p
-    "$B/sinetest" "$BOX" "$LOOP_CH" "$LOOP_CH" 3 >/dev/null 2>&1 &
+    "$B/sinetest" "$BOX" "$LOOP_CH" "${LOOP_IN:-$LOOP_CH}" 3 >/dev/null 2>&1 &
     p=$!
     sleep 1
     m=$("$B/meters" "$BOX" 1 2>/dev/null)
     wait "$p" 2>/dev/null
-    echo "$m" | awk -v ch="$LOOP_CH" '{ gsub(/in |, out | dB/, " "); n = split($0, v, " ")
-        if (n < 2 || n % 2) { print "noout"; exit }
-        i = v[ch]; o = v[n / 2 + ch]
-        if (o == "-inf" || o + 0 < -40) { print "noout"; exit }
-        if (i == "-inf") i = -200
+    echo "$m" | awk -v co="$LOOP_CH" -v ci="${LOOP_IN:-$LOOP_CH}" '{ sub(/ dB$/, "")
+        if (split($0, h, ", out ") != 2) { print "noout"; exit }
+        sub(/^in /, "", h[1]); split(h[1], in_, " "); split(h[2], out_, " ")
+        i = in_[ci]; o = out_[co]
+        if (o == "" || o == "-inf" || o + 0 < -40) { print "noout"; exit }
+        if (i == "" || i == "-inf") i = -200
         printf "%.1f\n", i - o }'
 }
 # The setup as it is now, one line: "OK|<detail>", "<what is wrong>|<what to do>", or "SKIP|<why>" if it
@@ -326,13 +328,19 @@ echo "Run folder: $RUN"
 # hwtest, the package built (unless --package), installed and checked, and the round trip.
 K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + ($(echo $RATES | wc -w) > 1 ? 1 : 0) + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
 echo
-if [ $PHYSICAL = 1 ]; then
+if [ $PHYSICAL = 1 ] && [ -n "$RUN_MIN" ]; then
     echo "When you're needed (times from a measured run): after ENTER below, it asks for administrator approval once,"
     echo "checks the setup, and then works by itself. The steps at the box start after about $AT_BOX_AFTER_MIN min, in"
     echo "step $K (hwtest on the release package), and take about $AT_BOX_FOR_MIN min. The whole run takes about $RUN_MIN min."
-else
+elif [ $PHYSICAL = 1 ]; then
+    echo "When you're needed: after ENTER below, it asks for administrator approval once, checks the setup, and then"
+    echo "works by itself until the steps at the box, in step $K (hwtest on the release package). Not yet timed."
+elif [ -n "$RUN_MIN" ]; then
     echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
     echo "setup, and then works by itself for about $((RUN_MIN - AT_BOX_FOR_MIN)) min (times from a measured run)."
+else
+    echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
+    echo "setup, and then works by itself. Not yet timed."
 fi
 [ $SERATO_STEP = 1 ] && echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
 printf '>>> Connect %s.\n    (press ENTER when it'\''s set up; validate.setup)\n' "$LOOPBACK"
