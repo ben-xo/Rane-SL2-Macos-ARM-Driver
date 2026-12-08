@@ -1,0 +1,207 @@
+#!/bin/bash
+# timings.sh <validate run folder | test kit results (zip or folder) | hwtest timings file> — the times a run
+# measured, each as docs/PHRASES.md, section 2, gives it ("about 17 min", "about 80 s") and with its source, for
+# the texts that give them: validate's device block, hwtest's progress labels, the test kit's maintainer notes.
+#   timings.sh --about <minutes>    one time in that form (validate's prologue)
+#   timings.sh --compare <after> <for> <run> <run folder>
+#                                   validate's Timings block: the run's times against its device block's
+#                                   AT_BOX_AFTER_MIN, AT_BOX_FOR_MIN and RUN_MIN ("" = not yet timed), and a line
+#                                   to paste for each one not yet timed or off by more than a quarter
+# It reads what each tool writes: validate's timings.txt (one line per phase, the steps at the box, the Serato
+# step, the whole run), hwtest's hwtest-timings.txt (its steps, tests, progress labels and steps at the box),
+# and the kit's timings.txt and steps.txt. For a validate run folder from before timings.txt, it finds the same
+# times in validate.txt's lines and the driver's log, and says so.
+# The same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
+set -u
+
+# A time in minutes (decimals allowed) as docs/PHRASES.md, section 2, gives it: "about <N> min", rounded to the
+# nearest, or "about <N> s" under 2 min.
+about() { awk -v m="$1" 'BEGIN { if (m < 2) printf "about %d s\n", m * 60 + 0.5; else printf "about %d min\n", m + 0.5 }'; }
+# Seconds as minutes, to one decimal.
+mins() { awk -v s="$1" 'BEGIN { printf "%.1f\n", s / 60 }'; }
+
+# ------------------------------------------------------------------------------------------- validate's run
+
+# <run folder>: the run's times as "key value" lines, in seconds from the run's start: at_box_start, at_box_end
+# (or at_box_none <why>), serato (its seconds), run, and source <how they were found>.
+validate_times() {
+    local d=$1 stamp t0 s0 end dl
+    if [ -f "$d/timings.txt" ]; then
+        awk '/^at_box_start /{ print "at_box_start " $3 } /^at_box_end /{ print "at_box_end " $3 }
+             /^at_box_none /{ $1 = ""; print "at_box_none" $0 }
+             /^serato_start /{ s = $3 } /^serato_end /{ print "serato " $3 - s } /^run_end /{ print "run " $3 }' "$d/timings.txt"
+        echo "source its timings.txt"
+        return
+    fi
+    # An older run: its start from the folder's name, each phase's from its line in validate.txt, the steps at
+    # the box from the divider before the first prompt at the box to the last "USB connected" in the driver's
+    # log before the next phase (the last replug), the Serato step from its phase, the end from validate.txt's
+    # last change.
+    stamp=$(basename "$d" | grep -oE '[0-9]{8}-[0-9]{6}$') || { echo "source none: no timings.txt, and not a validate-<date>-<time> folder"; return; }
+    grep -qE '^--- (Phase [A-Z]+|[0-9]+)\. [0-9]' "$d/validate.txt" ||
+        { echo "source none: no timings.txt, and validate.txt's lines have no times (a run from before they did)"; return; }
+    t0=$(date -j -f '%Y%m%d-%H%M%S' "$stamp" +%s)
+    s0=$(( 10#${stamp:9:2} * 3600 + 10#${stamp:11:2} * 60 + 10#${stamp:13:2} ))
+    end=$(( $(stat -f %m "$d/validate.txt") - t0 ))
+    dl=$d/driver.log; [ -f "$dl" ] || dl=/dev/null
+    awk -v s0="$s0" -v end="$end" -v dl="$dl" '
+        function off(hms,   a) { split(hms, a, ":"); return (a[1] * 3600 + a[2] * 60 + a[3] - s0 + 86400) % 86400 }
+        FILENAME != dl && /^--- (Phase [A-Z]+|[0-9]+)\. [0-9][0-9]:[0-9][0-9]:[0-9][0-9] / {
+            t = off($0 ~ /^--- Phase/ ? $4 : $3); np++; ps[np] = t
+            if ($0 ~ /Serato/) sp = np
+        }
+        FILENAME != dl && /== (Step [0-9]+|[0-9]+)\. steps at the box \([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\)/ { match($0, /\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\)/); div = off(substr($0, RSTART + 1, 8)) }
+        FILENAME != dl && !started && /\(waits up to .*; phys\./ { started = 1; abs = div; abp = np }
+        FILENAME == dl && / USB connected/ && $2 ~ /^[0-9:.]+/ { nc++; ct[nc] = off(substr($2, 1, 8)) }
+        END {
+            ps[np + 1] = end
+            if (started) {
+                hwend = ps[abp + 1]; abe = ""
+                for (i = 1; i <= nc; i++) if (ct[i] >= abs && ct[i] <= hwend) abe = ct[i]
+                print "at_box_start " abs
+                if (abe != "") print "at_box_end " abe
+                else print "at_box_end " hwend "\nnote the steps at the box end at that hwtest phase'"'"'s end: no \"USB connected\" in the driver'"'"'s log"
+            } else print "at_box_none no prompt at the box in validate.txt"
+            if (sp) print "serato " ps[sp + 1] - ps[sp]
+            print "run " end
+        }' "$d/validate.txt" "$dl"
+    echo "source no timings.txt (an older run): found in validate.txt's phase lines and hwtest's dividers, the driver's log and validate.txt's last change"
+}
+
+# <run folder>: what validate's device block measures, as "<name> <minutes>": AT_BOX_AFTER_MIN, AT_BOX_FOR_MIN,
+# RUN_MIN (the whole run without the Serato step, which the prologue gives apart), and SERATO_MIN.
+device_mins() {
+    validate_times "$1" | awk '
+        $1 == "at_box_start" { a = $2; ha = 1 } $1 == "at_box_end" { e = $2 } $1 == "serato" { s = $2 }
+        $1 == "run" { r = $2 } $1 == "at_box_none" { none = 1 }
+        END {
+            if (ha && !none) { printf "AT_BOX_AFTER_MIN %.1f\nAT_BOX_FOR_MIN %.1f\n", a / 60, (e - a) / 60 }
+            if (r != "") printf "RUN_MIN %.1f\n", (r - s) / 60
+            if (s != "") printf "SERATO_MIN %.1f\n", s / 60
+        }'
+}
+
+# <timings file>: each hwtest run in it: its automatic part, its steps at the box, and its progress labels
+# (each label's stated time against this run's, and what to write where it's not timed or off by more than a
+# quarter).
+hwtest_report() {
+    awk '
+        function rnd(s) { return s < 120 ? sprintf("about %d s", s + 0.5) : sprintf("about %d min", s / 60 + 0.5) }
+        function flush() {
+            if (!label) return
+            printf "  %s:\n", label
+            if (abs != "") printf "    automatic tests before the steps at the box: %.1f min (%s)\n", (abs - st) / 60, rnd(abs - st)
+            if (abs != "" && abe != "") printf "    the steps at the box: %.1f min (%s)\n", (abe - abs) / 60, rnd(abe - abs)
+            if (skipped) print "    the steps at the box: nobody came"
+            for (i = 1; i <= nl; i++) {
+                l = lab[i]; s = ls[i]; said = ""
+                if (match(l, /\(about [0-9]+ (s|min)\)/)) { said = substr(l, RSTART + 7, RLENGTH - 8); n = said + 0; said = (said ~ /min/) ? n * 60 : n }
+                else if (match(l, /\([0-9]+ s\)/)) said = substr(l, RSTART + 1, RLENGTH - 2) + 0
+                if (l ~ /\(not yet timed\)/) flag = "  <- not yet timed: write (" rnd(s) ")"
+                else if (said != "" && (s - said > said / 4 || said - s > said / 4)) flag = "  <- off by more than a quarter: write (" rnd(s) ")"
+                else flag = ""
+                printf "    %s: %d s%s\n", l, s, flag
+            }
+            label = ""; nl = 0; abs = ""; abe = ""; skipped = 0
+        }
+        $1 == "hwtest_start" { flush(); st = $3; label = $0; sub(/^hwtest_start [^ ]+ [^ ]+ /, "", label) }
+        $1 == "at_box_start" { abs = $3 } $1 == "at_box_end" { abe = $3 } $1 == "at_box_skipped" { skipped = 1 }
+        $1 == "running" { nl++; ls[nl] = $2; l = $0; sub(/^running [0-9]+ /, "", l); lab[nl] = l }
+        END { flush() }' "$1"
+}
+
+# <run folder>: validate's run, as the texts give its times.
+validate_report() {
+    local d=$1 src
+    src=$(validate_times "$d" | sed -n 's/^source //p')
+    echo "$d ($src)"
+    validate_times "$d" | awk '$1 == "note" { sub(/^note /, ""); print "  note: " $0 }
+        $1 == "at_box_none" { sub(/^at_box_none /, ""); print "  the steps at the box: not in this run (" $0 ")" }'
+    device_mins "$d" | while read -r k m; do
+        case $k in
+            AT_BOX_AFTER_MIN) w="the steps at the box start after" ;;
+            AT_BOX_FOR_MIN) w="the steps at the box take" ;;
+            RUN_MIN) w="the whole run, without the Serato step" ;;
+            SERATO_MIN) w="the Serato step" ;;
+        esac
+        printf '  %s: %s min (%s)   [%s=%s]\n' "$w" "$m" "$(about "$m")" "$k" "$m"
+    done
+    [ -f "$d/hwtest-timings.txt" ] && hwtest_report "$d/hwtest-timings.txt"
+    return 0
+}
+
+# ---------------------------------------------------------------------------------------------- the kit
+
+# <results folder>: the kit's run, as its maintainer notes give it, and each step's seconds.
+kit_report() {
+    local d=$1
+    echo "$d (the test kit's results)"
+    if [ ! -f "$d/timings.txt" ]; then echo "  no timings.txt: a kit from before it recorded its times"; return 0; fi
+    awk '
+        function rnd(s) { return s < 120 ? sprintf("about %d s", s + 0.5) : sprintf("about %d min", s / 60 + 0.5) }
+        $1 == "run_seconds" { printf "  the whole run: %.1f min (%s)\n", $2 / 60, rnd($2) }
+        $1 == "at_box_seconds" { printf "  from the first step for the tester to the last: %.1f min (%s)\n", $2 / 60, rnd($2) }
+        $1 == "config" { $1 = ""; print "  configuration:" $0 }' "$d/timings.txt"
+    [ -f "$d/steps.txt" ] && awk -F'\t' 'NR > 1 { printf "    %-24s %-8s %-15s %s s\n", $1, $2, $3, $4 }' "$d/steps.txt"
+    return 0
+}
+
+# ---------------------------------------------------------------------------------------------- compare
+
+# <after> <for> <run> <run folder>: validate's Timings block.
+compare() {
+    local want_after=$1 want_for=$2 want_run=$3 d=$4 got
+    got=$(device_mins "$d")
+    echo "Timings (this run; the device block's in brackets; tools/timings.sh $d for more):"
+    printf '%s\n' "$got" | awk -v a="$want_after" -v f="$want_for" -v r="$want_run" -v d="$d" '
+        function show(x) { return x == "" ? "not yet timed" : x }
+        { m[$1] = $2 }
+        END {
+            if ("AT_BOX_AFTER_MIN" in m) printf "  the steps at the box started %s min in [%s] and took %s min [%s]\n", m["AT_BOX_AFTER_MIN"], show(a), m["AT_BOX_FOR_MIN"], show(f)
+            else print "  the steps at the box: not in this run"
+            if ("RUN_MIN" in m) printf "  the whole run took %s min%s [%s]%s\n", m["RUN_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
+            # A value is pasted when it is not yet timed, or off by more than a quarter; RUN_MIN only from a run with
+            # the steps at the box, as the device block measures it.
+            n = 0
+            if ("AT_BOX_AFTER_MIN" in m) {
+                k[++n] = "AT_BOX_AFTER_MIN"; w[n] = a; k[++n] = "AT_BOX_FOR_MIN"; w[n] = f
+                if ("RUN_MIN" in m) { k[++n] = "RUN_MIN"; w[n] = r }
+            }
+            out = ""
+            for (i = 1; i <= n; i++) {
+                x = m[k[i]] + 0; y = w[i] + 0
+                if (w[i] == "" || x - y > y / 4 || y - x > y / 4) out = out sprintf("    %s=%s   # measured in %s\n", k[i], m[k[i]], d)
+            }
+            if (!("AT_BOX_AFTER_MIN" in m)) print "  No device-block lines from a run without the steps at the box."
+            else if (out == "") print "  All within a quarter of the device block'"'"'s: nothing to change."
+            else printf "  To paste into the device block (not yet timed, or off by more than a quarter):\n%s", out
+        }'
+}
+
+# ---------------------------------------------------------------------------------------------- main
+
+case ${1:-} in
+    --about) [ $# = 2 ] || { echo "usage: timings.sh --about <minutes>"; exit 2; }; about "$2"; exit 0 ;;
+    --compare) [ $# = 5 ] || { echo "usage: timings.sh --compare <after> <for> <run> <run folder>"; exit 2; }
+               compare "$2" "$3" "$4" "${5%/}"; exit 0 ;;
+    "" | -h | --help) sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; [ -n "${1:-}" ]; exit $? ;;
+esac
+[ $# = 1 ] || { echo "usage: timings.sh <validate run folder | kit results zip or folder | hwtest timings file>"; exit 2; }
+p=${1%/}
+if [ -f "$p" ] && [ "${p%.zip}" != "$p" ]; then
+    # A results zip: unpacked into a folder of its own, read, then removed.
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/timings.XXXXXX") || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    unzip -q "$p" -d "$tmp" || { echo "timings: can't unzip $p"; exit 1; }
+    r=$(find "$tmp" -name results.txt -maxdepth 3 | head -1)
+    [ -n "$r" ] || { echo "timings: no results.txt in $p"; exit 1; }
+    kit_report "$(dirname "$r")" | sed "1s|^.*(|$p (|"
+elif [ -f "$p" ]; then
+    echo "$p (hwtest's timings)"; hwtest_report "$p"
+elif [ -f "$p/validate.txt" ]; then
+    validate_report "$p"
+elif [ -f "$p/results.txt" ]; then
+    kit_report "$p"
+else
+    echo "timings: $p is not a validate run folder, test kit results or an hwtest timings file"; exit 2
+fi
