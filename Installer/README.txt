@@ -11,13 +11,14 @@ los comandos en español.
 WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
-- Test-Kit.command: to help test the driver with your SL2. Guided,
-  about 10 minutes: automatic checks, a quiet tone and a few short
-  questions. It writes a zip on your Desktop that already holds the
-  diagnostic: attach the zip to the "SL 2 test report" form on GitHub.
-- Diagnostic-Capture.command: for when something's wrong. A few
-  seconds, no questions, one text file on your Desktop: attach it to a
-  Bug report on GitHub. It works before installing too.
+- Test-Kit.command: to help test the driver with your SL2. Guided:
+  automatic checks, a quiet tone and a few short questions (how long it
+  takes is not yet timed on an SL2). It writes a zip on your Desktop
+  that already holds the diagnostic: attach the zip to the "SL 2 test
+  report" form on GitHub.
+- Diagnostic-Capture.command: for when something's wrong. No questions,
+  one text file on your Desktop: attach it to a Bug report on GitHub. It
+  works before installing too.
 - Control-Panel.command opens the SL 2 Control Panel app.
 - Update-Firmware.command updates the SL2's firmware to 2.00, or
   restores an SL2 left in bootloader mode (section 2).
@@ -173,8 +174,8 @@ kit on yours (never before a gig):
 1. Install the driver (section 3), connect the SL2, and keep your mixer's
    levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
-   asks a few short questions (press ENTER alone to skip one). It takes
-   about 10 minutes.
+   asks a few short questions (press ENTER alone to skip one). How long
+   it takes is not yet timed on an SL2.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 2 test
    report" form, attach the zip, and send it:

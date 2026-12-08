@@ -18,7 +18,7 @@ body:
     id: diagnostic
     attributes:
       label: The diagnostic
-      description: Double-click Diagnostic-Capture.command in the download (a few seconds, no questions; it works before installing too), then drag the file it writes to your Desktop into this box.
+      description: Double-click Diagnostic-Capture.command in the download (no questions; it works before installing too), then drag the file it writes to your Desktop into this box.
   - type: input
     id: software
     attributes:

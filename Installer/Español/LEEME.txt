@@ -15,15 +15,15 @@ arriba, en español. El instalador (.pkg) sigue el idioma del Mac.
 ¿CUÁL EJECUTO?
 --------------
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
-- Pruebas.command: para ayudar a probar el driver con tu SL2. Guiado,
-  unos 10 minutos: comprobaciones automáticas, un tono suave y unas
-  preguntas cortas. Deja un zip en tu Escritorio que ya incluye el
-  diagnóstico: adjunta el zip al formulario "SL 2 test report" en
-  GitHub.
+- Pruebas.command: para ayudar a probar el driver con tu SL2. Guiado:
+  comprobaciones automáticas, un tono suave y unas preguntas cortas
+  (cuánto tarda aún no se ha cronometrado en una SL2). Deja un zip en tu
+  Escritorio que ya incluye el diagnóstico: adjunta el zip al formulario
+  "SL 2 test report" en GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
-  inglés): para cuando algo va mal. Unos segundos, sin preguntas, un
-  archivo de texto en tu Escritorio: adjúntalo a un "Bug report" en
-  GitHub. También funciona antes de instalar.
+  inglés): para cuando algo va mal. Sin preguntas, un archivo de texto
+  en tu Escritorio: adjúntalo a un "Bug report" en GitHub. También
+  funciona antes de instalar.
 - Panel-de-Control.command abre la app SL 2 Control Panel.
 - Actualizar-Firmware.command actualiza el firmware de la SL2 a la
   2.00, o recupera una SL2 que ha quedado en modo bootloader
@@ -188,7 +188,7 @@ de pruebas con la tuya (nunca antes de una actuación):
    niveles de tu mezclador.
 2. Haz doble clic en "Pruebas.command". Comprueba el driver por sí solo y
    después te hace unas preguntas cortas (pulsa ENTER sin escribir nada
-   para saltar una). Tarda unos 10 minutos.
+   para saltar una). Cuánto tarda aún no se ha cronometrado en una SL2.
 3. Al final aparece en tu Escritorio un zip con los resultados, y se abre
    una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
    el formulario "SL 2 test report", adjunta el zip y envíalo:
