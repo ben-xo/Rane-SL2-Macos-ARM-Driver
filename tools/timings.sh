@@ -9,8 +9,8 @@
 #                                   to paste for each one not yet timed or off by more than a quarter
 # It reads what each tool writes: validate's timings.txt (one line per phase, the steps at the box, the Serato
 # step, the whole run), hwtest's hwtest-timings.txt (its steps, tests, progress labels and steps at the box),
-# and the kit's timings.txt and steps.txt. For a validate run folder from before timings.txt, it finds the same
-# times in validate.txt's lines and the driver's log, and says so.
+# the kit's timings.txt and steps.txt, and its diagnostic's "== Run time". For a validate run folder from before
+# timings.txt, it finds the same times in validate.txt's lines and the driver's log, and says so.
 # The same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 set -u
 
@@ -132,7 +132,7 @@ validate_report() {
 
 # ---------------------------------------------------------------------------------------------- the kit
 
-# <results folder>: the kit's run, as its maintainer notes give it, and each step's seconds.
+# <results folder>: the kit's run, as its maintainer notes give it, each step's seconds, and the diagnostic's run time.
 kit_report() {
     local d=$1
     echo "$d (the test kit's results)"
@@ -143,6 +143,11 @@ kit_report() {
         $1 == "at_box_seconds" { printf "  from the first step for the tester to the last: %.1f min (%s)\n", $2 / 60, rnd($2) }
         $1 == "config" { $1 = ""; print "  configuration:" $0 }' "$d/timings.txt"
     [ -f "$d/steps.txt" ] && awk -F'\t' 'NR > 1 { printf "    %-22s %-20s %-8s %4s s\n", $1, $2, $3, $4 }' "$d/steps.txt"
+    # The diagnostic's own run time, from its report's "== Run time" section.
+    local f
+    for f in "$d"/rane-*-diagnostic-*.txt; do
+        [ -f "$f" ] && awk '/^== Run time$/ { getline; print "  the diagnostic: " $0 }' "$f"
+    done
     return 0
 }
 

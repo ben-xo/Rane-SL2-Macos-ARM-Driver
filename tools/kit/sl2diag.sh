@@ -182,7 +182,11 @@ section() {   # <title> <probe>
     "$2"
 }
 
+# now: seconds since 1970, to the hundredth (perl's clock; whole seconds from date where there's no perl).
+now() { perl -MTime::HiRes=time -e 'printf "%.2f\n", time' 2>/dev/null || date +%s; }
+
 report() {
+    local t0; t0=$(now)
     printf 'Rane %s diagnostic\ndate: %s\n' "$BOX_NAME" "$(date '+%Y-%m-%d %H:%M')"
     section "The Mac" probe_mac
     section "Installed" probe_installed
@@ -191,6 +195,8 @@ report() {
     section "The driver's host process" probe_host
     section "Serato DJ Pro" probe_serato
     section "The driver's log, ${SINCE:+since }${SINCE:-last 30 minutes}" probe_log
+    # How long this report took to collect, for the times the texts give (docs/PHRASES.md, section 2).
+    printf '\n== Run time\n%s s\n' "$(awk -v a="$t0" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }')"
     printf '\n== end\n'
 }
 
