@@ -58,7 +58,7 @@
 #      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
 #  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
 #      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
-#      UPSTREAM.md, which quote history. Each hit is printed as file:line.
+#      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. Each hit is printed as file:line.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -433,8 +433,10 @@ check_phrases() {
     list=$(sed -n '/^<!-- retired:/,$ s/^- "\(.*\)"$/\1/p' "$ROOT/docs/PHRASES.md")
     if [ -z "$list" ]; then fail "docs/PHRASES.md has no retired list (- \"<text>\" lines after its retired: comment)"; return; fi
     while IFS= read -r phrase; do args+=(-e "$phrase"); done <<< "$list"
-    # Every tracked text file but the three that quote history, searched for all of them at once.
+    # Every tracked text file but those that quote history (UPSTREAM.md at the top or in docs/, wherever a
+    # driver keeps it), searched for all of them at once.
     hits=$(cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
+        ':(exclude)docs/UPSTREAM.md' \
         | xargs -0 grep -HIinF "${args[@]}" -- 2>/dev/null | cut -d: -f1,2 || true)
     if [ -n "$hits" ]; then
         fail "a retired phrase (docs/PHRASES.md) at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places: $(printf '%s\n' "$hits" | tr '\n' ' ')"
