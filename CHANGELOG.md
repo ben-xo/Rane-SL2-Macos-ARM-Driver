@@ -4,6 +4,8 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+## [1.4.6] — 2026-12-08
+
 ### Fixed
 - The Terminal tools in `/usr/local/bin` (`sl2panel`, `sl2dump`, `sl2flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64), as in 1.4.5's package. `check-package.sh` now checks every binary's slices, macOS and signature (check 3).
 - `Install.command` and `Uninstall.command` no longer stop at once, having done nothing, when run with no terminal type (`TERM` unset or `dumb`, as from `sudo` in a script or over `ssh`): their screen clear failed, and they stop on any error. Every command now carries on if the clear fails.
