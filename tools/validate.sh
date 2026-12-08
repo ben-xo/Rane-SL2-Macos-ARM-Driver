@@ -2,9 +2,9 @@
 # validate.sh [--package <pkg>] [--serato] [--no-physical] — a whole validation pass of this checkout on the
 # box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
 # attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
-#   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after about AT_BOX_AFTER_MIN
-#      min, for about AT_BOX_FOR_MIN, of about RUN_MIN in all: times from a measured run, if any), confirmed with
-#      ENTER, then the one sudo prompt. Once the tools are built, the setup is checked: what the box reports
+#   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
+#      AT_BOX_FOR_MIN, of RUN_MIN in all: minutes from a measured run, if any, rounded as docs/PHRASES.md
+#      says), confirmed with ENTER, then the one sudo prompt. Once the tools are built, the setup is checked: what the box reports
 #      of it (setup_reported), and the loop's gain while a tone plays (no cable, or a preamp in the loop);
 #      anything wrong is said as an instruction and measured again until it's right.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
@@ -57,10 +57,10 @@ setup_reported() {
 # When the person is needed, measured in build/validate-20261208-182033 (SL 2, 44.1 kHz, 2026-12-08), in
 # minutes from the run's start: the steps at the box began 14.6 min in (18:35:11, when the release package's
 # hwtest finished its automatic tests), took 5.2 min (to 18:40:23, with a person who was waiting), and the
-# run ended 19.8 min in. Rounded:
-AT_BOX_AFTER_MIN=15
-AT_BOX_FOR_MIN=5
-RUN_MIN=20
+# run ended 19.8 min in. The prologue rounds them (about_min); "" for all three: not yet timed.
+AT_BOX_AFTER_MIN=14.6
+AT_BOX_FOR_MIN=5.2
+RUN_MIN=19.8
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
@@ -111,6 +111,9 @@ wait_box() {   # up to 60 s for the driver to have the box again (after an insta
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 # One instruction for the person at the box, in the shared prompt format (TEST-DESIGN.md, goals 5 and 6).
 act() { printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "$3" "$1"; }
+# A time in minutes (decimals allowed) as docs/PHRASES.md section 2 gives it: "about <N> min", rounded to the
+# nearest, or "about <N> s" under 2 min.
+about_min() { awk -v m="$1" 'BEGIN { if (m < 2) printf "about %d s\n", m * 60 + 0.5; else printf "about %d min\n", m + 0.5 }'; }
 
 RESULTS=()    # "<PASS|FAIL|SKIP> US <step> US <detail>", in order: US (\x1f) can't be in a command, as | can
 US=$'\x1f'
@@ -330,17 +333,18 @@ K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + ($(echo $RATES | 
 echo
 if [ $PHYSICAL = 1 ] && [ -n "$RUN_MIN" ]; then
     echo "When you're needed (times from a measured run): after ENTER below, it asks for administrator approval once,"
-    echo "checks the setup, and then works by itself. The steps at the box start after about $AT_BOX_AFTER_MIN min, in"
-    echo "step $K (hwtest on the release package), and take about $AT_BOX_FOR_MIN min. The whole run takes about $RUN_MIN min."
+    echo "checks the setup, and then works by itself. The steps at the box start after $(about_min "$AT_BOX_AFTER_MIN"), in"
+    echo "step $K (hwtest on the release package), and take $(about_min "$AT_BOX_FOR_MIN"). The whole run takes $(about_min "$RUN_MIN")."
 elif [ $PHYSICAL = 1 ]; then
     echo "When you're needed: after ENTER below, it asks for administrator approval once, checks the setup, and then"
-    echo "works by itself until the steps at the box, in step $K (hwtest on the release package). Not yet timed."
+    echo "works by itself until the steps at the box, in step $K (hwtest on the release package). How long it takes is"
+    echo "not yet timed on this model."
 elif [ -n "$RUN_MIN" ]; then
     echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
-    echo "setup, and then works by itself for about $((RUN_MIN - AT_BOX_FOR_MIN)) min (times from a measured run)."
+    echo "setup, and then works by itself for $(about_min "$(awk -v r="$RUN_MIN" -v f="$AT_BOX_FOR_MIN" 'BEGIN { print r - f }')") (times from a measured run)."
 else
     echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
-    echo "setup, and then works by itself. Not yet timed."
+    echo "setup, and then works by itself. How long it takes is not yet timed on this model."
 fi
 [ $SERATO_STEP = 1 ] && echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
 printf '>>> Connect %s.\n    (press ENTER when it'\''s set up; validate.setup)\n' "$LOOPBACK"
