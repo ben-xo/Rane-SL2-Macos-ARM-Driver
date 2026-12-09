@@ -338,7 +338,7 @@ check_serato() {
     set -- $restores
     [ "$1" = 0 ] || { echo "$1 thru restore(s) while $SERATO was streaming; $who"; return 1; }
     [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1; $who"; return 1; }
-    echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | tr '\n' ' ')); $who"
+    echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | paste -sd' ' -)); $who"
 }
 
 # ------------------------------------------------------------------------------------------- before anything
