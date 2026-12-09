@@ -26,9 +26,9 @@
 #   3. unless --no-physical: steps for a person at the box (where the box sets the rate, set it to its other
 #      rate; flip each input switch the box reports and back; sleep and wake the Mac; unplug and replug while
 #      idle and while a stream runs), all of them last. The loopback cable can stay in. There is no separate
-#      gate: the first step (the rate where the box sets it, else the first input switch) waits up to
-#      HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody does it every step at
-#      the box is skipped. Where the box set the rate, the rate-dependent tests then run again at the new
+#      gate: the first step that runs (the rate where the box sets it, else the first input switch, else the
+#      sleep, else the idle unplug) waits up to HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box,
+#      and if nobody does it every step at the box is skipped. Where the box set the rate, the rate-dependent tests then run again at the new
 #      rate, with nobody needed, and the run ends at that rate. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
 #      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
 #      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run from the
@@ -960,11 +960,18 @@ step_mark 3 "steps at the box"
 PHYSICAL_TESTS=("after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS=("input switches reported" "${PHYSICAL_TESTS[@]}")
 [ $RATE_CONTROL = box ] && PHYSICAL_TESTS=("the rate set at the box followed" "${PHYSICAL_TESTS[@]}")
-# gate_missed <control>: nobody came to the box, so every step there is skipped.
+# There is no separate gate: the first step at the box that runs waits GATE_S for someone to walk there
+# (step_wait), every later one WAIT_S. gate_missed <what wasn't seen>: nobody came, so every step at the box not
+# yet recorded is skipped, and the rest don't run (nobody=1).
+nobody=0
+step_wait() { [ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S"; }
 gate_missed() {
+    local t r
     tm "at_box_skipped nobody at the box"
+    nobody=1
     for t in "${PHYSICAL_TESTS[@]}"; do
-        record SKIP "$t" "nobody at the box: no $1 change seen within ${GATE_S} s"
+        for r in ${RESULTS[@]+"${RESULTS[@]}"}; do case "$r" in *"|$t|"*) continue 2 ;; esac; done
+        record SKIP "$t" "nobody at the box: $1 seen within ${GATE_S} s"
     done
 }
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check while unplugged")
@@ -994,21 +1001,21 @@ else
                 record FAIL "the rate set at the box followed" "the box went to $new Hz, but the driver didn't follow within 30 s (driver at $(rate_now || :) Hz)"
             fi
         else
-            gate_missed "$RATE_SWITCH"
+            gate_missed "no $RATE_SWITCH change"
         fi
     fi
     # The input switches (the device block's switch table): the status must follow each both ways, and only
     # that switch's once it has settled (the boxes don't debounce their switches: on an SL 3, flipping one made
     # its neighbour read PHONO for about 0.2 s). Each ends where it started. A flip not seen is a SKIP; another
-    # switch moving is a FAIL.
-    # It ends where it started. Where the rate step came first, it waits as a step; otherwise it is the gate.
-    if [ $RATE_CONTROL != box ] || { [ $at_box = 1 ] && [ "$SWITCHES_REPORTED" -gt 0 ]; }; then
+    # switch moving is a FAIL. Where the rate step came first, the first flip waits as a step; otherwise it is the
+    # gate.
+    if [ "$SWITCHES_REPORTED" -gt 0 ] && [ $nobody = 0 ]; then
         switch_at() { [ "$(switch_pos "$1")" = "$2" ]; }
         others_pos() { local i; for i in $(seq "$SWITCHES_REPORTED"); do [ "$i" = "$1" ] || printf '%s ' "$(switch_pos "$i")"; done; }
         moved=""; missed=""; names=""
         for n in $(seq "$SWITCHES_REPORTED"); do
             name=$(switch_name "$n"); names="$names, the $name"
-            gate=$([ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S")
+            gate=$(step_wait)
             first=$(switch_at "$n" $SW_B && echo $SW_A || echo $SW_B)
             second=$([ $first = $SW_B ] && echo $SW_A || echo $SW_B)
             before=$(others_pos "$n")
@@ -1028,7 +1035,7 @@ else
             fi
         done
         if [ $at_box = 0 ]; then
-            gate_missed "$(switch_name 1)"
+            gate_missed "no $(switch_name 1) change"
         elif [ -n "$moved" ]; then
             record FAIL "input switches reported" "${moved#; }${missed:+ (also: ${missed#; })}"
         elif [ -n "$missed" ]; then
@@ -1039,31 +1046,35 @@ else
     fi
 fi
 
-if [ $at_box = 1 ]; then
+if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The Mac sleeping and waking, with nothing playing: the box is suspended with the Mac and resumed
     # after it. 8 s after the wake every deck with thru must be on it and the box's own rate (the panel's
     # Box Rate) the driver's: the driver's settle check puts them back if the box lost them
     # (and logs it). The sleep and the full wake are read from the power management log (pmset -g log):
     # a short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake
-    # soon after it sleeps, before the user wakes it.
+    # soon after it sleeps, before the user wakes it. With no rate or switch at the box before it, it is the gate.
     if pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
         record SKIP "after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
     else
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)
         start=$(now)
-        act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it."
-        # Read the power log every 2 s for up to WAIT_S seconds gone: each read takes a while, so the time is
-        # counted, not the turns. A sleep longer than the wait still gets its read after the wake.
+        w=$(step_wait)
+        act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it." "$w"
+        # Read the power log every 2 s for up to w seconds gone: each read takes a while, so the time is counted,
+        # not the turns. A sleep longer than the wait still gets its read after the wake.
         slept=0; t0=$SECONDS
-        while [ $((SECONDS - t0)) -lt "$WAIT_S" ]; do
+        while [ $((SECONDS - t0)) -lt "$w" ]; do
             sleep 2; ev=$(pm_events)
             # A sleep since the prompt, and the last event since then a full wake.
             if [ "$(echo "$ev" | grep -c Sleep)" -gt "$sleeps0" ] && [ "$(echo "$ev" | tail -1)" = "Wake " ]; then slept=1; break; fi
         done
-        if [ $slept = 0 ]; then
-            record SKIP "after the Mac sleeps" "no sleep and wake seen within ${WAIT_S} s"
+        if [ $slept = 0 ] && [ $at_box = 0 ]; then
+            gate_missed "no sleep and wake"
+        elif [ $slept = 0 ]; then
+            record SKIP "after the Mac sleeps" "no sleep and wake seen within ${w} s"
         else
+            [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
             sleep 8   # the driver's settle check runs 4 s after the wake
             want=$(rate_now); box=$(box_rate)
             if [ -n "$LOG_WOKE" ]; then fixed=$(driver_log_since "$start" "$LOG_WOKE" | head -2 | tr '\n' ';')
@@ -1076,6 +1087,9 @@ if [ $at_box = 1 ]; then
         fi
     fi
 
+fi
+
+if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # Unplug and replug with nothing playing: the device goes, comes back, and puts every deck with thru
     # on it. The output volume, set to -20 dB (channels at 0 dB) and muted first, comes back
     # the same. (That shows the settings survive a replug; it can't show who kept them, since the
@@ -1090,13 +1104,18 @@ if [ $at_box = 1 ]; then
     fi
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
-    act phys.replug.idle.unplug "Unplug the USB cable from the $DEV's USB socket."
-    if ! wait_until "the box to leave USB" not on_usb; then
+    # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
+    w=$(step_wait)
+    act phys.replug.idle.unplug "Unplug the USB cable from the $DEV's USB socket." "$w"
+    if ! WAIT_S=$w wait_until "the box to leave USB" not on_usb && [ $at_box = 0 ]; then
+        gate_missed "no unplug"
+    elif on_usb; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "settings survive a replug" "not unplugged within ${WAIT_S} s"
         reads_skip="not unplugged within ${WAIT_S} s"
         [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
+        [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
         # The device's own check that needs the box gone, while it surely is (before the replug prompt). It may
         # run a flasher (review lens 40), so only with no Rane device on USB, by the attached-device guard, which
         # also stops when the USB tree can't be read. This box has left, so a trip isn't the driver's failure.
@@ -1147,7 +1166,9 @@ if [ $at_box = 1 ]; then
         fi
     fi
     [ $have_volume = 1 ] && restore_volume
+fi
 
+if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # Unplug while a stream runs (a silent, input-only one) and replug: the driver's host process and
     # coreaudiod survive (the host is the one a crash in the driver restarts: tools/latency/driver-host.sh),
     # the driver ends the stream cleanly, and a new stream starts after the replug. With thru, the driver
