@@ -198,19 +198,30 @@ log_since() {
         t = substr($1 " " $2, 1, 26); if (substr(t, 1, 19) < s) next; m = $0; sub(/.*\] \[[A-Z0-9]+\] /, "", m); print t "  " m }'
 }
 
-# The debug install: the installed binary is the build's, signatures stripped (install-*.sh signs it). The build's
-# copy is signed the same way first: signing a slice the linker left unsigned (x86_64) can grow its __LINKEDIT,
-# and stripping the signature doesn't shrink it back, so an unsigned build and its signed install would differ.
+# build_id <binary>: per slice, "<arch> <LC_UUID> <md5 of its __TEXT sections>": what identifies a build. Signing
+# rewrites the header's load commands and __LINKEDIT (whose vmsize can grow a page), never __TEXT's sections or
+# the UUID the linker gave it, so a build and its signed install give the same lines, and another build doesn't.
+build_id() {
+    local a sects s
+    for a in $(lipo -archs "$1" 2>/dev/null); do
+        sects=$(otool -arch "$a" -l "$1" | awk '/^ *sectname / { s = $2; next } /^ *segname / { if (s != "" && $2 == "__TEXT") print s; s = "" }')
+        printf '%s %s %s\n' "$a" "$(otool -arch "$a" -l "$1" | awk '/cmd LC_UUID/ { getline; getline; print $2; exit }')" \
+            "$(for s in $sects; do otool -arch "$a" -X -s __TEXT "$s" "$1"; done | md5 -q)"
+    done
+}
+# The debug install: the installed binary is this build, by build_id, and the panel says DEBUG.
 check_debug_install() {
-    local inst="/Library/Audio/Plug-Ins/HAL/$BUNDLE/Contents/MacOS/$DRIVER"
-    cp "$DRIVER" "$RUN/built.bin" && cp "$inst" "$RUN/installed.bin" || { echo "could not read $inst"; return 1; }
-    codesign --force --sign - "$RUN/built.bin" 2>/dev/null
-    codesign --remove-signature "$RUN/built.bin" 2>/dev/null; codesign --remove-signature "$RUN/installed.bin" 2>/dev/null
-    if ! cmp -s "$RUN/built.bin" "$RUN/installed.bin"; then echo "the installed $DRIVER isn't this build"; return 1; fi
-    rm -f "$RUN/built.bin" "$RUN/installed.bin"
-    local b; b=$(panel_field 'Driver Build')
+    local inst="/Library/Audio/Plug-Ins/HAL/$BUNDLE/Contents/MacOS/$DRIVER" want got b
+    [ -r "$inst" ] || { echo "could not read $inst"; return 1; }
+    want=$(build_id "$DRIVER"); got=$(build_id "$inst")
+    [ -n "$want" ] || { echo "could not read the build's slices ($DRIVER)"; return 1; }
+    if [ "$want" != "$got" ]; then
+        echo "the installed $DRIVER isn't this build: built $(echo "$want" | awk '{ printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 }'); installed $(echo "$got" | awk '{ printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 }')"
+        return 1
+    fi
+    b=$(panel_field 'Driver Build')
     [ "$b" = DEBUG ] || { echo "the panel says the driver is a $b build, not DEBUG"; return 1; }
-    echo "the installed $DRIVER is this build (signatures stripped); the panel says DEBUG"
+    echo "the installed $DRIVER is this build (UUIDs match); the panel says DEBUG"
 }
 # The package install: pkgutil's version, the driver's "(release)" log line, and every file of the payload
 # installed as it is in the package.
