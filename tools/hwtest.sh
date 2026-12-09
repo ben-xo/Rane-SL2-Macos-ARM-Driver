@@ -24,9 +24,9 @@
 #      So one run covers every rate. Then, in a debug build, with or without the cable: streams stopped
 #      under stress (tools/latency/stopstress.sh);
 #   3. unless --no-physical: steps for a person at the box (where the box sets the rate, set it to its other
-#      rate; flip an input switch the box reports and back; sleep and wake the Mac; unplug and replug while
+#      rate; flip each input switch the box reports and back; sleep and wake the Mac; unplug and replug while
 #      idle and while a stream runs), all of them last. The loopback cable can stay in. There is no separate
-#      gate: the first step (the rate where the box sets it, else the input switch) waits up to
+#      gate: the first step (the rate where the box sets it, else the first input switch) waits up to
 #      HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody does it every step at
 #      the box is skipped. Where the box set the rate, the rate-dependent tests then run again at the new
 #      rate, with nobody needed, and the run ends at that rate. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
@@ -85,8 +85,7 @@ NCH_OUT=4                           # output channels
 NDECKS_THRU=2                       # decks with analogue thru
 VOLUME=yes                          # the driver has an output volume and mute (volctl)
 SWITCHES_REPORTED=1                 # input switches the box reports: the one CD/PHONO switch, for both decks
-SWITCH_NAME="CD/PHONO switch"       # that switch, as printed on the box
-SWITCH_POSITIONS="LINE PHONO"       # its positions, as the panel reports them: the loopback's first
+SWITCH_POSITIONS="LINE PHONO"       # their positions, as the panel reports them: the loopback's first
 # The loopback, from SL_LOOP_CH, a channel number (1 = Left Deck L, the default): LOOP_OUT, the output the tests
 # play into, and LOOP_IN, the input it comes back on, the same channel on the SL 2. The body passes them to the
 # latency scripts as SL_LOOP_OUT and SL_LOOP_IN.
@@ -135,10 +134,20 @@ T_STOPS="70 s"                      # streams stopped under stress (build/valida
                                     # 71 s and 70 s, as validate's extra check)
 T_READS="40 s"                      # 1000 status reads
 
-# The input switch's position: switch_is <position> (one of SWITCH_POSITIONS), from the panel's status
-# ("Deck 1 Input  : PHONO"), and switch_label <position>: the position as printed on the box.
-switch_is() { field 'Deck 1 Input' | grep -q "^$1"; }
+# The input switches, numbered 1 to SWITCHES_REPORTED, for the steps at the box:
+#   switch_pos <n>          its position, as the panel reports it (one of SWITCH_POSITIONS);
+#   switch_name <n>         the switch, as printed on the box;
+#   switch_label <position> the position, as printed on the box;
+#   switch_flip <n> <position> [wait], switch_back <n> <position>: its prompts, each act's step id a literal
+#                           (check-package check 11 reads them).
+# The SL 2 has one, for both decks ("Deck 1 Input  : PHONO"). switch_is <position> is that switch, for the
+# loopback's setup.
+switch_pos() { field 'Deck 1 Input' | grep -oE '^(LINE|PHONO)'; }
+switch_name() { echo "CD/PHONO switch"; }
 switch_label() { [ "$1" = LINE ] && echo CD || echo PHONO; }
+switch_flip() { act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label "$2")." "${3:-}"; }
+switch_back() { act phys.switch.back "Flip it back to $(switch_label "$2")."; }
+switch_is() { [ "$(switch_pos 1)" = "$1" ]; }
 # The box in its bootloader (bcdDevice 0x0000) or running Rane's bootstrap (which answers 1.02), so it has no
 # audio: as the driver reports it, or, for a box in its bootloader when the driver doesn't publish a device, as
 # the USB registry shows it (USB_ID, bcdDevice 0). It says so, and how to restore the firmware.
@@ -931,25 +940,44 @@ else
             gate_missed "$RATE_SWITCH"
         fi
     fi
-    # The input switch (SWITCH_NAME; the panel reports SWITCH_POSITIONS): the status must follow it both ways.
+    # The input switches (the device block's switch table): the status must follow each both ways, and only
+    # that switch's once it has settled (the boxes don't debounce their switches: on an SL 3, flipping one made
+    # its neighbour read PHONO for about 0.2 s). Each ends where it started. A flip not seen is a SKIP; another
+    # switch moving is a FAIL.
     # It ends where it started. Where the rate step came first, it waits as a step; otherwise it is the gate.
     if [ $RATE_CONTROL != box ] || { [ $at_box = 1 ] && [ "$SWITCHES_REPORTED" -gt 0 ]; }; then
-        gate=$([ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S")
-        first=$(switch_is $SW_B && echo $SW_A || echo $SW_B)
-        second=$([ $first = $SW_B ] && echo $SW_A || echo $SW_B)
-        act phys.switch.flip "Flip the $SWITCH_NAME to $(switch_label $first)." "$gate"
-        if WAIT_S=$gate wait_until "the switch on $first" switch_is $first; then
-            [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
-            act phys.switch.back "Flip it back to $(switch_label $second)."
-            if wait_until "the switch on $second" switch_is $second; then
-                record PASS "input switches reported" "the $SWITCH_NAME"
+        switch_at() { [ "$(switch_pos "$1")" = "$2" ]; }
+        others_pos() { local i; for i in $(seq "$SWITCHES_REPORTED"); do [ "$i" = "$1" ] || printf '%s ' "$(switch_pos "$i")"; done; }
+        moved=""; missed=""; names=""
+        for n in $(seq "$SWITCHES_REPORTED"); do
+            name=$(switch_name "$n"); names="$names, the $name"
+            gate=$([ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S")
+            first=$(switch_at "$n" $SW_B && echo $SW_A || echo $SW_B)
+            second=$([ $first = $SW_B ] && echo $SW_A || echo $SW_B)
+            before=$(others_pos "$n")
+            switch_flip "$n" $first "$gate"
+            if WAIT_S=$gate wait_until "the $name on $first" switch_at "$n" $first; then
+                [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
+                # Settled: a neighbour can read wrong for a moment while a switch moves.
+                [ "$SWITCHES_REPORTED" = 1 ] || sleep 1
+                [ "$(others_pos "$n")" = "$before" ] || moved="$moved; the $name moved another switch"
+                switch_back "$n" $second
+                wait_until "the $name on $second" switch_at "$n" $second ||
+                    missed="$missed; the $name: not seen back on $(switch_label $second) within ${WAIT_S} s"
+            elif [ $at_box = 0 ]; then
+                break   # nobody at the box
             else
-                record SKIP "input switches reported" "the $SWITCH_NAME: not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
+                missed="$missed; the $name: no change seen within ${gate} s"
             fi
-        elif [ $at_box = 1 ]; then
-            record SKIP "input switches reported" "the $SWITCH_NAME: no change seen within ${gate} s"
+        done
+        if [ $at_box = 0 ]; then
+            gate_missed "$(switch_name 1)"
+        elif [ -n "$moved" ]; then
+            record FAIL "input switches reported" "${moved#; }${missed:+ (also: ${missed#; })}"
+        elif [ -n "$missed" ]; then
+            record SKIP "input switches reported" "${missed#; }: not flipped, or not reported"
         else
-            gate_missed "$SWITCH_NAME"
+            record PASS "input switches reported" "${names#, }"
         fi
     fi
 fi
