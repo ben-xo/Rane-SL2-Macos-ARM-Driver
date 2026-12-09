@@ -33,6 +33,10 @@
 #      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run (a device's
 #      own check that needs the box gone, e.g. a tool that must say there is no box); exit 0 is a PASS.
 #
+# The driver's log streams to a file beside the run's log for the whole run, synced to disk every second, so a
+# crash, even of the Mac, can't take more than its last lines; the checks read the driver's lines from there.
+# Under validate, which streams it for its whole run, hwtest reads validate's (HWTEST_DRIVER_LOG) instead.
+#
 # Every instruction for a person is two lines, in the format shared by the SL and Sixty test scripts: the
 # instruction first, `>>> <text>`, then `    (waits up to <n> s for the change; <id>)`, where <id> is a
 # stable step id (e.g. phys.replug.idle.unplug) for a watcher to grep. Both lines are printed at once.
@@ -54,6 +58,12 @@ UNIT=box                            # what the texts call it: box or mixer
 TAG=sl2                             # the start of this script's file names: its log, its scratch files
 SUBSYS=com.rane.sl2                 # the driver's os_log subsystem
 LOG_TAG=SL2                         # the driver's log lines start "[<LOG_TAG>] "
+# The driver's log lines the checks look for that aren't the same in every driver, as extended regular
+# expressions; "" where the driver doesn't log one, and its check then says "not checked", never PASS.
+LOG_ASSUMPTION='capture: assumption broken'                    # a capture packet not laid out as the driver assumes
+LOG_DISCONNECT_STOP='Streaming stopped \(box disconnected\)'   # a stream ended by an unplug
+LOG_ROUTED='routed [0-9]+ ms after the box appeared'           # the decks routed again after a replug
+LOG_WOKE='After the Mac woke'                                  # the driver's check of the box after a wake
 DRIVER_BUNDLE=SL2Device.driver      # its host process is "Core Audio Driver (SL2Device.driver)"
 DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/SL2Device   # the installed driver
 PANEL="$ROOT/sl2panel"              # the status tool: "  <name> : <value>" lines (status, safety)
@@ -271,10 +281,13 @@ on_usb() {
         v == vid && p == pid && (boot == "0" ? b == 0 : b > 0) { f = 1 } END { exit !f }'
 }
 
-driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
+driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then, from the streamed file
     sleep 1
-    /usr/bin/log show --start "$1" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-        | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
+    if [ -s "$DRVLOG" ]; then
+        awk -v t="$1" '/^[0-9][0-9][0-9][0-9]-/ && substr($0, 1, 19) >= t' "$DRVLOG"
+    else   # the stream didn't start: the system log instead
+        /usr/bin/log show --start "$1" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null
+    fi | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -443,6 +456,20 @@ fi
 if [ $SETUP_ONLY = 1 ]; then
     check_setup
     exit $?
+fi
+# The driver's log, streamed to a file for the whole run with a sync every second (docs/TEST-DESIGN.md, goal 12),
+# beside the run's log; under validate, validate's stream (HWTEST_DRIVER_LOG). A watcher stops the stream once
+# this script has ended, however it ends.
+if [ -n "${HWTEST_DRIVER_LOG:-}" ]; then
+    DRVLOG=$HWTEST_DRIVER_LOG
+    echo "driver log: $DRVLOG (validate's)"
+else
+    DRVLOG="${LOG%.log}-driver.log"
+    /usr/bin/log stream --level debug --predicate "subsystem == \"$SUBSYS\"" > "$DRVLOG" 2>&1 </dev/null &
+    DRVLOG_PID=$!
+    ( while kill -0 $$ 2>/dev/null; do sync; sleep 1; done; kill $DRVLOG_PID 2>/dev/null; sync ) >/dev/null 2>&1 &
+    disown $DRVLOG_PID $!   # stopped by the watcher, without bash reporting them as killed
+    echo "driver log: $DRVLOG"
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 # When the person is needed (AT_BOX_*, in the device block).
@@ -905,7 +932,8 @@ if [ $at_box = 1 ]; then
         else
             sleep 8   # the driver's settle check runs 4 s after the wake
             want=$(rate_now); box=$(box_rate)
-            fixed=$(driver_log_since "$start" 'After the Mac woke' | head -2 | tr '\n' ';')
+            if [ -n "$LOG_WOKE" ]; then fixed=$(driver_log_since "$start" "$LOG_WOKE" | head -2 | tr '\n' ';')
+            else fixed="the driver's check after the wake not checked: the $DEV driver doesn't log it"; fi
             if both_thru && [ -n "$box" ] && [ "$box" = "$want" ]; then
                 record PASS "after the Mac sleeps" "both decks on thru, box at $box Hz; ${fixed:-the box kept both}"
             else
@@ -1003,14 +1031,15 @@ if [ $at_box = 1 ]; then
                 back=$?
                 # A new stream after the replug.
                 "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
-                ended=$(driver_log_since "$start" 'Streaming stopped \(box disconnected\)' | head -1)
+                if [ -n "$LOG_DISCONNECT_STOP" ]; then ended=$(driver_log_since "$start" "$LOG_DISCONNECT_STOP" | head -1)
+                else ended="not checked: the $DEV driver doesn't log it"; fi
                 started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
                 kept=$(driver_log_since "$start" 'Decks routed as before the unplug' | head -1)
                 fell=$(driver_log_since "$start" 'No stream restarted within' | head -1)
                 host2=$(host_pid)
                 if [ $back = 0 ] && [ -n "$host" ] && [ "$host2" = "$host" ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] &&
                    [ -n "$ended" ] && [ "$started" -ge 2 ] && [ -n "$kept" ] && [ -n "$fell" ]; then
-                    record PASS "unplug and replug, mid-stream" "routing kept, then thru with no client back; driver host pid $host kept"
+                    record PASS "unplug and replug, mid-stream" "routing kept, then thru with no client back; driver host pid $host kept$([ -n "$LOG_DISCONNECT_STOP" ] || echo "; the stream's end $ended")"
                 else
                     record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started, routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}"
                 fi
@@ -1099,6 +1128,7 @@ if [ ${#UNTIMED[@]} -gt 0 ]; then
 fi
 echo "Configuration: $CONFIG"
 echo "Log: $LOG"
+echo "Driver log: $DRVLOG"
 echo "Timings: $TIMINGS"
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $([ $fail = 0 ] && echo 0 || echo 1)

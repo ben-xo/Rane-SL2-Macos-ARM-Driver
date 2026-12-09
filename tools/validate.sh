@@ -75,6 +75,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# The driver's log lines the checks look for (LOG_*), as hwtest's device block declares them, so they are declared
+# once; "" where the driver doesn't log one.
+eval "$(sed -n '/^# =====/,/^# =====/p' "$ROOT/tools/hwtest.sh" | grep -E '^LOG_[A-Z_]+=')"
+: "${LOG_ASSUMPTION?the device block of tools/hwtest.sh sets no LOG_ASSUMPTION}" "${LOG_ROUTED?the device block of tools/hwtest.sh sets no LOG_ROUTED}"
 cd "$ROOT" || exit 2
 [ -n "$PACKAGE" ] && PACKAGE=$(cd "$(dirname "$PACKAGE")" && pwd)/$(basename "$PACKAGE")
 B=tools/latency/bin
@@ -172,7 +176,8 @@ at_box_times() {
 # to the run folder, under its label.
 hwtest_step() {
     local label=$1; shift
-    HWTEST_TIMINGS="$RUN/hwtest-timings.txt" HWTEST_LABEL="hwtest, $label" step "hwtest, $label" tools/hwtest.sh "$@"
+    HWTEST_TIMINGS="$RUN/hwtest-timings.txt" HWTEST_DRIVER_LOG="$RUN/driver.log" HWTEST_LABEL="hwtest, $label" \
+        step "hwtest, $label" tools/hwtest.sh "$@"
     local rc=$?
     local counts; counts=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "$LAST_OUT" | tail -1)
     [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || { [ $rc = 2 ] && echo SKIP || echo FAIL; } )${US}hwtest, $label$US$counts"
@@ -256,16 +261,27 @@ check_rtlat() {
         { echo "not every click found"; return 1; }
     echo "$(echo "$out" | grep -oE 'DVS round trip est\. [0-9.]+ ms' | tail -1) (reference $RTLAT_REF)"
 }
-# The driver's log over the whole run: no broken data assumption; what each stop left behind, by
-# tools/stoplog.sh's rule (shared with tools/latency/restartcheck.sh); and the replug routing times.
+# The driver's log over the whole run: no broken data assumption (LOG_ASSUMPTION); what each stop left behind, by
+# tools/stoplog.sh's rule (shared with tools/latency/restartcheck.sh); and the replug routing times (LOG_ROUTED).
+# A line the driver doesn't log is "not checked".
 check_driver_log() {
-    local L="$RUN/driver.log" n stops r
+    local L="$RUN/driver.log" n a stops r
     [ -s "$L" ] || { echo "the driver's log is empty"; return 1; }
-    n=$(grep -c 'capture: assumption broken' "$L")
-    [ "$n" = 0 ] || { echo "$n 'assumption broken' line(s)"; return 1; }
+    if [ -n "$LOG_ASSUMPTION" ]; then
+        n=$(grep -cE "$LOG_ASSUMPTION" "$L")
+        [ "$n" = 0 ] || { echo "$n 'assumption broken' line(s)"; return 1; }
+        a="no broken assumption"
+    else
+        a="broken assumption not checked: the $BOX driver doesn't log it"
+    fi
     stops=$("$ROOT/tools/stoplog.sh" "$L") || { echo "$stops"; return 1; }
-    r=$(grep -oE 'routed [0-9]+ ms after the box appeared' "$L" | sed 's/routed //; s/ after the box appeared//' | paste -sd' ' -)
-    echo "no broken assumption; $stops; replug routing: ${r:-none logged}"
+    if [ -n "$LOG_ROUTED" ]; then
+        r=$(grep -oE "$LOG_ROUTED" "$L" | grep -oE '[0-9]+ ms' | paste -sd' ' -)
+        r="replug routing: ${r:-none logged}"
+    else
+        r="replug routing not checked: the $BOX driver doesn't log it"
+    fi
+    echo "$a; $stops; $r"
 }
 # Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
 # versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or

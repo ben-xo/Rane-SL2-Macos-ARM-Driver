@@ -101,7 +101,8 @@ A release build logs only connects, disconnects, stream starts and stops, rate c
 the box has more than one rate), retries, refusals and errors. A debug build logs much more.
 
 During a hardware run, stream the log to a file with a periodic sync, so a kernel panic can't take the last
-seconds with it. `make validate` does this itself. For anything else, in one terminal:
+seconds with it. `make validate` and `make hwtest` do this themselves (hwtest names its file when it starts and
+again at the end). For anything else, in one terminal:
 
 ```
 script -q -F sl2.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl2"'
