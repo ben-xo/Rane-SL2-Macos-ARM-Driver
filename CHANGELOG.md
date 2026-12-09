@@ -14,6 +14,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
   - "thru and rate after the Mac sleeps" → "after the Mac sleeps"
   - "volume and mute survive a replug" → "settings survive a replug"
   - "check with the box unplugged" → "check while unplugged"
+- `tools/hwtest.sh` has a device block, between two `# ====` rules at its top, as `tools/validate.sh` has: the SL 2's names, USB IDs, channel and deck counts, its CD/PHONO switch and the times its header gives, with hooks for a device's own tests. The tests and their results are unchanged.
 
 ## [1.4.6] — 2026-12-09
 

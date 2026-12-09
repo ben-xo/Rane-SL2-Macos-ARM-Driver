@@ -367,7 +367,7 @@ hwtest_record_names() {
         done
     # $t: the quoted strings of every `for t in "..."` list and of PHYSICAL_TESTS.
     { grep -E '^ *for t in "[^$]' "$h" | sed -E 's/^ *for t in //; s/; *do.*$//'
-      grep -E 'PHYSICAL_TESTS\+?=\(' "$h" | sed -E 's/.*PHYSICAL_TESTS\+?=\(//; s/\).*$//'; } | grep -oE '"[^"]+"' | tr -d '"'
+      grep -E 'PHYSICAL_TESTS\+?=\(' "$h" | sed -E 's/.*PHYSICAL_TESTS\+?=\(//; s/\).*$//'; } | grep -oE '"[^"$]+"' | tr -d '"'
     # $name: its assignments.
     sed -nE 's/^ *name="([^"$]+)" *$/\1/p' "$h"
 }

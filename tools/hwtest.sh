@@ -1,23 +1,23 @@
 #!/bin/bash
-# hwtest.sh [--loopback] [--no-physical] | --check-setup — the SL 2 hardware tests in one run, with a PASS /
+# hwtest.sh [--loopback] [--no-physical] | --check-setup — the device's hardware tests in one run, with a PASS /
 # FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
 # --check-setup checks only the loopback's setup and exits (validate runs it before it installs anything):
-# what the box reports of it (the CD/PHONO switch), then the loop's gain while a tone plays; anything wrong is
-# said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong after HWTEST_WAIT,
-# 2 not run (it can't be measured, or no box).
+# what the box reports of it (setup_reported, in the device block), then the loop's gain while a tone plays;
+# anything wrong is said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong
+# after HWTEST_WAIT, 2 not run (it can't be measured, or no box).
 #
 # The tests run in the order that needs the fewest physical steps:
-#   1. with the box attached, nothing else: driver status, SL2Api as Serato calls it (both slices),
-#      sample-rate switching, the decks held on USB audio across a stream stopped and restarted within
-#      the driver's wait, the input safety offset setting, and the early capture read working;
-#   2. with --loopback (a cable from Left Deck Out L to Left Deck In L, or the channel in SL_LOOP_CH;
-#      the tests play clicks and a
-#      loud tone into that output, so pass it only when the cable is in): the loopback's gain (the cable
-#      in, and no preamp in the loop), restarts, no stale audio at
-#      stream start, a glitch test, the other sample rate, IO buffer sizes, the output volume and mute, the level meters, and in a debug build (installed with
-#      make install DEBUG=1) the glitch test under load, the early capture read and the fault hooks;
-#   3. unless --no-physical: steps for a person at the box (flip the CD/PHONO switch and back, sleep
-#      and wake the Mac, unplug and replug while idle and while a stream runs), all of them last. The
+#   1. with the box attached, nothing else: driver status, the Api framework as Serato calls it (both
+#      slices), sample-rate switching, the decks held on USB audio across a stream stopped and restarted
+#      within the driver's wait, the input safety offset setting, and the early capture read working;
+#   2. with --loopback (LOOPBACK, in the device block, or the channel in SL_LOOP_CH; the tests play clicks
+#      and a loud tone into that output, so pass it only when the cable is in): the loopback's gain (the
+#      cable in, and no preamp in the loop), restarts, no stale audio at stream start, a glitch test, the
+#      other sample rate, IO buffer sizes, the output volume and mute, the level meters, and in a debug build
+#      (installed with make install DEBUG=1) the glitch test under load, the early capture read and the fault
+#      hooks;
+#   3. unless --no-physical: steps for a person at the box (flip an input switch the box reports and back,
+#      sleep and wake the Mac, unplug and replug while idle and while a stream runs), all of them last. The
 #      loopback cable can stay in. There is no separate gate: the first step, the switch, waits up to
 #      HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody flips it every step
 #      at the box is skipped. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
@@ -28,7 +28,7 @@
 # Every instruction for a person is two lines, in the format shared by the SL and Sixty test scripts: the
 # instruction first, `>>> <text>`, then `    (waits up to <n> s for the change; <id>)`, where <id> is a
 # stable step id (e.g. phys.replug.idle.unplug) for a watcher to grep. Both lines are printed at once.
-# Instructions name each switch and socket by the text printed on the SL 2 (CD/PHONO, USB).
+# Instructions name each switch and socket by the text printed on the device (the device block's names).
 #
 # The summary at the end gives the counts, each failure with its reason, what wasn't tested and why (each
 # SKIP), and the test configuration, ready to paste.
@@ -37,11 +37,31 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/tools/latency/bin"
-PANEL="$ROOT/sl2panel"
-APITEST="$ROOT/sl2apitest"
-DEV="SL 2"
-SUBSYS=com.rane.sl2
+
+# ============================================================================================================
+# The device: everything here is particular to the SL 2. The rest of this file is the same in the SL 2, SL 3,
+# SL 4 and Sixty-series drivers.
+DEV="SL 2"                          # the CoreAudio device's name, as the latency tools find it; and in the texts
+UNIT=box                            # what the texts call it: box or mixer
+TAG=sl2                             # the start of this script's file names: its log, its scratch files
+SUBSYS=com.rane.sl2                 # the driver's os_log subsystem
+LOG_TAG=SL2                         # the driver's log lines start "[<LOG_TAG>] "
 DRIVER_BUNDLE=SL2Device.driver      # its host process is "Core Audio Driver (SL2Device.driver)"
+DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/SL2Device   # the installed driver
+PANEL="$ROOT/sl2panel"              # the status tool: "  <name> : <value>" lines (status, safety)
+PANEL_LIVE='Box Rate'               # a status line the panel prints only when the box answers a live HID command
+APITEST="$ROOT/sl2apitest"          # the Api framework, called as Serato DJ Pro 2.5.5 calls it
+API_NAMES=SL2Api                    # the Api framework it loads, named in the results' detail
+DBG="$B/sl2dbg"                     # the driver's debug commands: a debug build accepts them, a release refuses
+USB_ID="7365 19"                    # the box's USB vendor and product, decimal (1CC5:0013)
+FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running firmware (1.02: Rane's loader)
+NCH_IN=4                            # input channels
+NCH_OUT=4                           # output channels
+NDECKS_THRU=2                       # decks with analogue thru
+VOLUME=yes                          # the driver has an output volume and mute (volctl)
+SWITCHES_REPORTED=1                 # input switches the box reports: the one CD/PHONO switch, for both decks
+SWITCH_NAME="CD/PHONO switch"       # that switch, as printed on the box
+SWITCH_POSITIONS="LINE PHONO"       # its positions, as the panel reports them: the loopback's first
 LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Left deck L (the latency scripts read it too)
 LOOP_IN=$LOOP                       # the channel it comes back on: the same one on the SL 2
 LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"
@@ -54,10 +74,55 @@ LOOP_GAIN_CD="-3 3"                 # the gain through the loopback on CD, in dB
 LOOP_GAIN_NONE=-40                  # a gain at or below this: no cable
 LOUD_FIX="Set the CD/PHONO switch to CD."   # what to do about a gain above the CD range ("" = nothing: accept it)
 OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
+# When the person is needed, with --loopback: the release package's steps at the box began 2.9 min in
+# (build/validate-20261208-182033, 2026-12-08; 3.0 min in build/validate-20261209-112025) and took 1.2 min, from
+# the first change made there to the end of the last step (build/validate-20261209-112025, 2026-12-09). The debug
+# build's automatic tests took 4.9 min (build/validate-20261208-182033). Without --loopback the automatic part is
+# shorter, and hasn't been timed.
+AT_BOX_AFTER_MIN_RELEASE=3          # minutes of automatic tests before the steps at the box: a release build
+AT_BOX_AFTER_MIN_DEBUG=5            # and a debug one
+AT_BOX_TAKES="72 s"                 # how long the steps at the box take
+
+# The input switch's position: switch_is <position> (one of SWITCH_POSITIONS), from the panel's status
+# ("Deck 1 Input  : PHONO"), and switch_label <position>: the position as printed on the box.
+switch_is() { field 'Deck 1 Input' | grep -q "^$1"; }
+switch_label() { [ "$1" = LINE ] && echo CD || echo PHONO; }
+# The box in its bootloader (bcdDevice 0x0000) or running Rane's bootstrap (which answers 1.02), so it has no
+# audio: as the driver reports it, or, for a box in its bootloader when the driver doesn't publish a device, as
+# the USB registry shows it (USB_ID, bcdDevice 0). It says so, and how to restore the firmware.
+not_testable() {
+    if status | grep -qE 'NOT LOADED|NOT RUNNING' || on_usb 0; then
+        echo "The SL 2 is in its bootloader, or running Rane's firmware loader: it has no audio until its firmware"
+        echo "is restored (Installer/Update-Firmware.command, or tools/firmware). Not running the tests."
+        return 0
+    fi
+    return 1
+}
+# What the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or nothing when it's
+# right; always status 0. The SL 2 reports its one CD/PHONO switch.
+setup_reported() {
+    if switch_is PHONO; then echo "the CD/PHONO switch is on PHONO, which clips the loopback's tones|Set the CD/PHONO switch to CD."; fi
+}
+# Before the loopback tests: the setup they need, held while they run. The line-level loopback signal clips the
+# phono preamp: wait for the switch to be on LINE, and to stay there for 2 s (the box doesn't debounce the
+# switch, so it can flicker while it moves).
+setup_hold() {
+    line_steady() { switch_is LINE && sleep 2 && switch_is LINE; }
+    if ! switch_is LINE; then
+        act setup.switch.cd "Set the CD/PHONO switch on the box to CD, then leave it alone until the loopback tests have finished."
+        wait_until "the switch steady on LINE" line_steady
+    fi
+}
+# The device's own tests: on the box alone (step 1), with the loopback (step 2), and at the box (step 3). None
+# for the SL 2.
+dev_box_tests() { :; }
+dev_loop_tests() { :; }
+dev_phys_tests() { :; }
+# ============================================================================================================
+
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
 UNPLUGGED_HOOK=${HWTEST_UNPLUGGED_HOOK:-}   # run while the box is unplugged in the idle replug (exit 0 = PASS)
-PANEL_LIVE='Box Rate'               # a status line sl2panel prints only when the box answers a live HID command
 
 WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
 for a in "$@"; do
@@ -69,7 +134,7 @@ for a in "$@"; do
     esac
 done
 
-LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/sl2-hwtest-$(date +%Y%m%d-%H%M%S).log"
+LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/$TAG-hwtest-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee "$LOG") 2>&1
 # The timings, for tools/timings.sh: `key value` lines, a time as HH:MM:SS then seconds since 1970. Beside the
 # log, or where validate says (HWTEST_TIMINGS, its run folder, which holds every hwtest run it makes).
@@ -129,17 +194,8 @@ at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
 
 status() { "$PANEL" status 2>&1; }
 connected() { status | grep -q 'USB Connected : YES'; }
-field() {    # the value of an sl2panel status line, e.g. field 'Sample Rate'
+field() {    # the value of a panel status line, e.g. field 'Sample Rate'
     status | sed -nE "s/^  $1 *: *//p" | head -1
-}
-
-# The box in its bootloader (bcdDevice 0x0000) or running Rane's bootstrap (which answers 1.02): as the
-# driver reports it, or, for a box in its bootloader when the driver doesn't publish a device, as the USB
-# registry shows it (1CC5 = 7365, 0013 = 19, bcdDevice 0).
-boot_mode() {
-    status | grep -qE 'NOT LOADED|NOT RUNNING' && return 0
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk '/\+-o /{ v = 0; p = 0; b = -1 } /"idVendor" = /{ v = $NF }
-        /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } v == 7365 && p == 19 && b == 0 { f = 1 } END { exit !f }'
 }
 
 wait_until() {   # <description> <command...>: check every half second, up to WAIT_S seconds
@@ -168,19 +224,19 @@ running() {
 act() {
     printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "${3:-$WAIT_S}" "$1"
 }
-# The CD/PHONO switch's position as printed on the box, from sl2panel's LINE / PHONO.
-switch_label() { [ "$1" = LINE ] && echo CD || echo PHONO; }
-# The box on USB with its firmware running (1CC5:0013 = 7365:19, bcdDevice not 0), from the USB registry:
-# whether someone has unplugged or replugged it, seen without the driver.
+# on_usb [0]: the box on USB with its firmware running (USB_ID, bcdDevice not 0), from the USB registry: whether
+# someone has unplugged or replugged it, seen without the driver. With 0: the box in its bootloader (bcdDevice 0).
 on_usb() {
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk '/\+-o /{ v = 0; p = 0; b = -1 } /"idVendor" = /{ v = $NF }
-        /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } v == 7365 && p == 19 && b > 0 { f = 1 } END { exit !f }'
+    local vid pid; read -r vid pid <<< "$USB_ID"
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v vid="$vid" -v pid="$pid" -v boot="${1:-}" '/\+-o /{ v = 0; p = 0; b = -1 }
+        /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF }
+        v == vid && p == pid && (boot == "0" ? b == 0 : b > 0) { f = 1 } END { exit !f }'
 }
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
     sleep 1
     /usr/bin/log show --start "$1" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-        | grep -E "$2" | sed -E 's/.*\] \[SL2\] //'
+        | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -201,7 +257,7 @@ neutral_volume() {   # the main volume and every channel at 0 dB, unmuted; fails
     local ch ok=0
     "$B/volctl" "$DEV" unmute >/dev/null || ok=1
     "$B/volctl" "$DEV" 0 >/dev/null || ok=1
-    for ch in 1 2 3 4; do "$B/volctl" "$DEV" 0 $ch >/dev/null || ok=1; done
+    for ch in $(seq "$NCH_OUT"); do "$B/volctl" "$DEV" 0 $ch >/dev/null || ok=1; done
     return $ok
 }
 restore_volume() {
@@ -230,14 +286,9 @@ restore_volume() {
 
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
-both_thru() { [ "$(thru_count)" = 2 ]; }
-input_is() { field 'Deck 1 Input' | grep -q "^$1"; }
-
-# What the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or nothing when it's
-# right; always status 0. The SL 2 reports its one CD/PHONO switch (sl2panel status: "Deck 1 Input  : PHONO").
-setup_reported() {
-    if input_is PHONO; then echo "the CD/PHONO switch is on PHONO, which clips the loopback's tones|Set the CD/PHONO switch to CD."; fi
-}
+both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it
+# The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
+VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
 # The loop's gain, in dB, while sinetest plays its tone on LOOP and listens on LOOP_IN: the input's peak minus
 # the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the outputs (as
 # many each way as the device has). "noout" if the output's meter didn't see the tone (the box muted, no
@@ -302,36 +353,32 @@ check_setup() {
 
 # ---------------------------------------------------------------------------- 0. preconditions
 
-echo "SL 2 hardware tests, $(date)"
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sl2dbg" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
+echo "$DEV hardware tests, $(date)"
+for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
-# Mac (docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts.
-DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device
+# Mac (the SL 2's docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts.
 if ! "$ROOT/tools/check-txlists.sh" "$DRIVER_BIN"; then
     echo "The installed driver's transaction lists can cross a memory page, which can panic the Mac:"
     echo "install a driver built from this tree (make install). Not running the tests."
     exit 2
 fi
-# A box in its bootloader, or running Rane's bootstrap, has no audio: nothing here can run until its
-# firmware is restored.
-if boot_mode; then
-    echo "The SL 2 is in its bootloader, or running Rane's firmware loader: it has no audio until its firmware"
-    echo "is restored (Installer/Update-Firmware.command, or tools/firmware). Not running the tests."
+# A box that can't be tested (in its bootloader, say): nothing here can run until that is put right.
+if not_testable; then
     "$PANEL" status
     exit 2
 fi
 if ! connected; then
-    echo "No SL 2 connected (or the driver isn't loaded): connect the box and run again."
+    echo "No $DEV connected (or the driver isn't loaded): connect the $UNIT and run again."
     "$PANEL" status
     exit 2
 fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
-if "$B/sl2dbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
+if "$DBG" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
 tm "build $BUILD"
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number')"
-CONFIG="SL 2, firmware $(field 'Firmware Ver'), $(field 'Sample Rate'), $(field 'USB Link') link, USB hubs $(field 'USB Hubs'), $BUILD driver, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
+CONFIG="$DEV, firmware $(field 'Firmware Ver'), $(field 'Sample Rate'), $(field 'USB Link') link, USB hubs $(field 'USB Hubs'), $BUILD driver, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
 # The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
 # "Core Audio Driver" process, or coreaudiod on a macOS that runs none (tools/latency/driver-host.sh).
 hp=$(host_pid)
@@ -348,16 +395,12 @@ if [ $SETUP_ONLY = 1 ]; then
     exit $?
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
-# When the person is needed, with --loopback: the release package's steps at the box began 2.9 min in
-# (build/validate-20261208-182033, 2026-12-08; 3.0 min in build/validate-20261209-112025) and took 1.2 min, from
-# the first change made there to the end of the last step (build/validate-20261209-112025, 2026-12-09). The debug
-# build's automatic tests took 4.9 min (build/validate-20261208-182033). Without --loopback the automatic part is
-# shorter, and hasn't been timed.
+# When the person is needed (AT_BOX_*, in the device block).
 if [ $PHYSICAL = 1 ]; then
     if [ $WITH_LOOPBACK = 1 ]; then
-        echo "The steps at the box come last, in step 3: after about $([ $BUILD = release ] && echo 3 || echo 5) min of automatic tests. They take about 72 s."
+        echo "The steps at the box come last, in step 3: after about $([ $BUILD = release ] && echo $AT_BOX_AFTER_MIN_RELEASE || echo $AT_BOX_AFTER_MIN_DEBUG) min of automatic tests. They take about $AT_BOX_TAKES."
     else
-        echo "The steps at the box come last, in step 3, after the automatic tests. They take about 72 s."
+        echo "The steps at the box come last, in step 3, after the automatic tests. They take about $AT_BOX_TAKES."
     fi
 fi
 echo
@@ -370,21 +413,22 @@ step_mark 1 "box attached, nothing else"
 # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
 # number, not in bootloader mode, on a high-speed link.
 fw=$(field 'Firmware Ver'); serial=$(field 'Serial Number'); link=$(field 'USB Link')
-if [ -n "$fw" ] && [ "$fw" != "0.00" ] && [ "$fw" != "1.02" ] && [ -n "$serial" ] && [ "$serial" != "N/A" ] &&
+if [ -n "$fw" ] && ! printf '%s\n' $FW_NOT_RUNNING | grep -qxF "$fw" && [ -n "$serial" ] && [ "$serial" != "N/A" ] &&
    [ "$link" = "high speed" ]; then
     record PASS "status" "firmware $fw, serial $serial, $link"
 else
     record FAIL "status" "firmware '$fw', serial '$serial', link '$link'"
 fi
 
-# SL2Api the way Serato DJ Pro 2.5.5 calls it: natively, and the x86_64 slice Serato loads. The record is the
-# Api framework's, the same in every driver; the detail names this one.
-if "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, arm64" "SL2Api"; else record FAIL "Api framework, arm64" "SL2Api: run ./sl2apitest"; fi
+# The Api framework the way Serato calls it: natively, and the x86_64 slice Serato loads. The record is the
+# same in every driver; the detail names this one (API_NAMES).
+api=${APITEST##*/}
+if "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, arm64" "$API_NAMES"; else record FAIL "Api framework, arm64" "$API_NAMES: run ./$api"; fi
 if arch -x86_64 /usr/bin/true 2>/dev/null; then
-    if arch -x86_64 "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, x86_64 (Rosetta)" "SL2Api"
-    else record FAIL "Api framework, x86_64 (Rosetta)" "SL2Api: run arch -x86_64 ./sl2apitest"; fi
+    if arch -x86_64 "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, x86_64 (Rosetta)" "$API_NAMES"
+    else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES: run arch -x86_64 ./$api"; fi
 else
-    record SKIP "Api framework, x86_64 (Rosetta)" "SL2Api: Rosetta not installed"
+    record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
 fi
 
 # Sample-rate switching: to the other rate and back, the driver's status following each time.
@@ -400,17 +444,17 @@ done
 # A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
 # 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
 # thru between the two streams, and go back on thru once the wait has passed with nothing streaming.
-# The routing is read back throughout the two streams (the driver's status, as fast as sl2panel
+# The routing is read back throughout the two streams (the driver's status, as fast as the panel
 # answers), and the driver's log must show the one thru restore only after the second stream.
 start=$(now)
-samples="${TMPDIR:-/tmp}/sl2-hwtest-routing.txt"; : > "$samples"
-"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1 &
+samples="${TMPDIR:-/tmp}/$TAG-hwtest-routing.txt"; : > "$samples"
+"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1 &
 first=$!
 sleep 1.5   # the first stream running, its decks on USB audio
 ( while :; do thru_count >> "$samples"; sleep 0.02; done ) &
 poll=$!
 wait $first
-"$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1
+"$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
 kill $poll 2>/dev/null; wait $poll 2>/dev/null
 n=$(grep -c . "$samples"); on_thru=$(grep -vc '^0$' "$samples")
 WAIT_S=5 wait_until "both decks on thru after the wait" both_thru; back=$?
@@ -425,10 +469,10 @@ fi
 
 # The input safety offset setting: set 2 ms with nothing streaming, and the driver must set the device
 # up again with it (the status reports what CoreAudio is using); then put the setting back.
-# sl2panel prints the setting exactly (to the microsecond), so it is put back exactly.
+# The panel prints the setting exactly (to the microsecond), so it is put back exactly.
 orig_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)
 if [ -z "$orig_ms" ]; then
-    record FAIL "input safety offset setting" "sl2panel safety: no setting"
+    record FAIL "input safety offset setting" "${PANEL##*/} safety: no setting"
 else
     ok=1
     "$PANEL" safety 2 >/dev/null || ok=0
@@ -443,7 +487,7 @@ fi
 # must judge it working, and no input must have dropped out during it (the dropout count runs from
 # when the box connected, so compare before and after).
 drops0=$(field 'Input Dropouts')
-"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1
+"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
 er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
 drops=$(( ${drops1:-0} - ${drops0:-0} ))
 if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
@@ -451,6 +495,7 @@ if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
 else
     record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
 fi
+dev_box_tests
 echo
 
 # ---------------------------------------------------------------------------- 2. loopback
@@ -462,13 +507,8 @@ if [ $WITH_LOOPBACK = 0 ]; then
         record SKIP "$t" "no --loopback"
     done
 else
-    # The line-level loopback signal clips the phono preamp: wait for the switch to be on LINE, and to
-    # stay there for 2 s (the box doesn't debounce the switch, so it can flicker while it moves).
-    line_steady() { input_is LINE && sleep 2 && input_is LINE; }
-    if ! input_is LINE; then
-        act setup.switch.cd "Set the CD/PHONO switch on the box to CD, then leave it alone until the loopback tests have finished."
-        wait_until "the switch steady on LINE" line_steady
-    fi
+    # The setup the loopback tests need (setup_hold, in the device block), held while they run.
+    setup_hold
 
     # Every test here plays at full level: the user's output volume and mute are saved, set to 0 dB
     # and unmuted for the section, and put back at its end (by a trap if the script is interrupted).
@@ -559,7 +599,9 @@ else
     # frame or two later: it finds a click at a fixed threshold, which the converters' pre-ringing
     # crosses sooner on a loud click. So only levels are checked here; the restart test above covers
     # the round trip.)
-    if [ $have_volume = 1 ]; then
+    if [ $VOLUME = no ]; then
+        :
+    elif [ $have_volume = 1 ]; then
         running "output volume and mute (about 22 s)"
         peak() { grep -oE 'peak [0-9.]+' | tail -1 | grep -oE '[0-9.]+$'; }
         db() { awk -v r="$1" -v a="$2" 'BEGIN { if (r > 0 && a > 0) printf "%.1f", 20 * log(a / r) / log(10); else print "none" }'; }
@@ -577,7 +619,7 @@ else
         detail="channel $LOOP at -20 dB: $ch1 dB; channel $OTHER at -20 dB: channel $LOOP $ch2 dB; volume keys: $main dB ($keys); muted: $muted/3 clicks gone"
         if echo "$full" | grep -q '(3/3 clicks)' && [ "$muted" = 3 ] &&
            awk -v a="$ch1" -v b="$ch2" -v c="$main" 'BEGIN { exit !(a > -21 && a < -19 && b > -0.5 && b < 0.5 && c > -21 && c < -19) }' &&
-           echo "$keys" | grep -qE '^volume -20(\.[0-9]*)? dB, channels 0 0 0 0 dB'; then
+           echo "$keys" | grep -qE "^volume -20(\\.[0-9]*)? dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB"; then
             record PASS "output volume and mute" "$detail"
         else
             record FAIL "output volume and mute" "$detail"
@@ -586,7 +628,7 @@ else
         record FAIL "output volume and mute" "the driver has no output volume controls (volctl)"
     fi
 
-    # The level meters ('sl2m', which the control panel shows): while sinetest plays its 0.4 tone
+    # The level meters (which the control panel shows): while sinetest plays its 0.4 tone
     # (-8 dB) on the looped-back output, that output must read -8 dB +-1, its input must clearly get it
     # (the loopback), and the other outputs, which nothing plays to, must be silent.
     "$B/sinetest" "$DEV" $LOOP $LOOP 4 128 >/dev/null 2>&1 &
@@ -594,11 +636,11 @@ else
     sleep 1.5
     m=$("$B/meters" "$DEV" 1.5)
     wait $sine
-    if awk -v m="$m" -v lp=$LOOP 'BEGIN {
+    if awk -v m="$m" -v lp=$LOOP -v ni="$NCH_IN" -v no="$NCH_OUT" 'BEGIN {
             gsub(/in |, out | dB/, " ", m); n = split(m, v, " ")
-            if (n != 8) exit 1
-            for (i = 5; i <= 8; i++) if (i != 4 + lp && v[i] != "-inf" && v[i] + 0 > -60) exit 1
-            exit !(v[4 + lp] + 0 > -9 && v[4 + lp] + 0 < -7 && v[lp] != "-inf" && v[lp] + 0 > -20) }'; then
+            if (n != ni + no) exit 1
+            for (i = ni + 1; i <= ni + no; i++) if (i != ni + lp && v[i] != "-inf" && v[i] + 0 > -60) exit 1
+            exit !(v[ni + lp] + 0 > -9 && v[ni + lp] + 0 < -7 && v[lp] != "-inf" && v[lp] + 0 > -20) }'; then
         record PASS "level meters" "$m"
     else
         record FAIL "level meters" "${m:-no reading}"
@@ -642,7 +684,7 @@ else
     if [ $BUILD = debug ]; then
         running "early capture read under a 20 ms stall (about 17 s)"
         start=$(now)
-        ( sleep 3; "$B/sl2dbg" stall 20 >/dev/null ) &
+        ( sleep 3; "$DBG" stall 20 >/dev/null ) &
         sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 64 | grep RESULT); wait
         er=$(driver_log_since "$start" 'DBG early read result' | head -1)
         gap=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
@@ -661,9 +703,9 @@ else
     # alone; setting the setting again has the next stream judge it afresh.
     if [ $BUILD = debug ]; then
         set_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)
-        "$B/sl2dbg" noearly 1 >/dev/null
+        "$DBG" noearly 1 >/dev/null
         "$B/sinetest" "$DEV" $LOOP $LOOP 3 64 >/dev/null 2>&1
-        "$B/sl2dbg" noearly 0 >/dev/null
+        "$DBG" noearly 0 >/dev/null
         er=$(field 'Early Read'); safety=$(field 'Input Safety')
         "$PANEL" safety "$set_ms" >/dev/null
         WAIT_S=5 wait_until "the judgement cleared" sh -c "'$PANEL' status | grep -q 'Early Read    : not judged yet'"; cleared=$?
@@ -682,7 +724,7 @@ else
         running "fault hooks: a USB stall, errored capture packets (about 25 s)"
         for hook in "stall 100" "errpkts 20"; do
             start=$(now)
-            ( sleep 3; "$B/sl2dbg" $hook >/dev/null ) &
+            ( sleep 3; "$DBG" $hook >/dev/null ) &
             sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 128 | grep RESULT); wait
             starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
             if [ "$hook" = "stall 100" ]; then
@@ -709,6 +751,7 @@ else
         record SKIP "fault hook: USB stall" "release build (make install DEBUG=1)"
         record SKIP "fault hook: errored capture packets" "release build (make install DEBUG=1)"
     fi
+    dev_loop_tests
     [ $have_volume = 1 ] && restore_volume
 fi
 echo
@@ -717,40 +760,42 @@ echo
 
 echo "  == Step 3. steps at the box ($(date +%H:%M:%S))"
 step_mark 3 "steps at the box"
-PHYSICAL_TESTS=("input switches reported" "after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
+PHYSICAL_TESTS=("after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
+[ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS=("input switches reported" "${PHYSICAL_TESTS[@]}")
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check while unplugged")
+read -r SW_A SW_B <<< "$SWITCH_POSITIONS"
 at_box=0
 if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
 else
-    # The CD/PHONO switch (sl2panel reports it as LINE / PHONO): the status must follow it both ways. It
-    # ends where it started. It is also the gate: it waits long enough for someone to walk to the box, and
+    # The input switch (SWITCH_NAME; the panel reports SWITCH_POSITIONS): the status must follow it both ways.
+    # It ends where it started. It is also the gate: it waits long enough for someone to walk to the box, and
     # if nobody flips it, every step at the box is skipped with that reason.
-    first=$(input_is PHONO && echo LINE || echo PHONO)
-    second=$([ $first = PHONO ] && echo LINE || echo PHONO)
+    first=$(switch_is $SW_B && echo $SW_A || echo $SW_B)
+    second=$([ $first = $SW_B ] && echo $SW_A || echo $SW_B)
     at_box_mark prompt
-    act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label $first)." "$GATE_S"
-    if WAIT_S=$GATE_S wait_until "the switch on $first" input_is $first; then
+    act phys.switch.flip "Flip the $SWITCH_NAME to $(switch_label $first)." "$GATE_S"
+    if WAIT_S=$GATE_S wait_until "the switch on $first" switch_is $first; then
         at_box_mark start
         at_box=1
         act phys.switch.back "Flip it back to $(switch_label $second)."
-        if wait_until "the switch on $second" input_is $second; then
-            record PASS "input switches reported" "the CD/PHONO switch"
+        if wait_until "the switch on $second" switch_is $second; then
+            record PASS "input switches reported" "the $SWITCH_NAME"
         else
-            record SKIP "input switches reported" "the CD/PHONO switch: not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
+            record SKIP "input switches reported" "the $SWITCH_NAME: not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
         fi
     else
         tm "at_box_skipped nobody at the box"
         for t in "${PHYSICAL_TESTS[@]}"; do
-            record SKIP "$t" "nobody at the box: no CD/PHONO switch change seen within ${GATE_S} s"
+            record SKIP "$t" "nobody at the box: no $SWITCH_NAME change seen within ${GATE_S} s"
         done
     fi
 fi
 
 if [ $at_box = 1 ]; then
     # The Mac sleeping and waking, with nothing playing: the box is suspended with the Mac and resumed
-    # after it. 8 s after the wake both decks must be on thru and the box's own rate (0x30,
-    # sl2panel's Box Rate) the driver's: the driver's settle check puts them back if the box lost them
+    # after it. 8 s after the wake every deck must be on thru and the box's own rate (the panel's
+    # Box Rate) the driver's: the driver's settle check puts them back if the box lost them
     # (and logs it). The sleep and the full wake are read from the power management log (pmset -g log):
     # a short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake
     # soon after it sleeps, before the user wakes it.
@@ -778,12 +823,12 @@ if [ $at_box = 1 ]; then
             if both_thru && [ -n "$box" ] && [ "$box" = "$want" ]; then
                 record PASS "after the Mac sleeps" "both decks on thru, box at $box Hz; ${fixed:-the box kept both}"
             else
-                record FAIL "after the Mac sleeps" "thru on $(status | grep -c 'Mode: ANALOG THRU')/2 decks, box at ${box:-?} Hz, driver at ${want:-?} Hz"
+                record FAIL "after the Mac sleeps" "thru on $(thru_count)/$NDECKS_THRU decks, box at ${box:-?} Hz, driver at ${want:-?} Hz"
             fi
         fi
     fi
 
-    # Unplug and replug with nothing playing: the device goes, comes back, and puts both decks on
+    # Unplug and replug with nothing playing: the device goes, comes back, and puts every deck on
     # analogue thru. The output volume, set to -20 dB (channels at 0 dB) and muted first, comes back
     # the same. (That shows the settings survive a replug; it can't show who kept them, since the
     # driver's own copy outlives the unplug too. The HAL restores a device's controls whenever it is
@@ -797,7 +842,7 @@ if [ $at_box = 1 ]; then
     fi
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
-    act phys.replug.idle.unplug "Unplug the USB cable from the SL 2's USB socket."
+    act phys.replug.idle.unplug "Unplug the USB cable from the $DEV's USB socket."
     if ! wait_until "the box to leave USB" not on_usb; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "settings survive a replug" "not unplugged within ${WAIT_S} s"
@@ -815,7 +860,7 @@ if [ $at_box = 1 ]; then
             record SKIP "settings survive a replug" "the driver didn't see the unplug"
             reads_skip="the driver didn't see the unplug"
         else
-            act phys.replug.idle.plug "Plug it back into the SL 2's USB socket."
+            act phys.replug.idle.plug "Plug it back into the $DEV's USB socket."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "settings survive a replug" "not plugged back in within ${WAIT_S} s"
@@ -824,7 +869,7 @@ if [ $at_box = 1 ]; then
                 record PASS "unplug and replug, idle"
                 if [ $have_volume = 1 ]; then
                     vol=$("$B/volctl" "$DEV")
-                    [ "$vol" = "volume -20 dB, channels 0 0 0 0 dB, mute 1" ] && record PASS "settings survive a replug" "volume and mute: $vol" \
+                    [ "$vol" = "$VOL_SET" ] && record PASS "settings survive a replug" "volume and mute: $vol" \
                         || record FAIL "settings survive a replug" "volume and mute: $vol"
                 else
                     record SKIP "settings survive a replug" "the driver has no output volume controls"
@@ -832,7 +877,7 @@ if [ $at_box = 1 ]; then
                 # The driver host after the idle replug, for the status reads after the last step.
                 h0=$(host_pid)
             else
-                record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(status | grep -c 'Mode: ANALOG THRU')/2 decks on thru" || echo "hadn't reconnected it")"
+                record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(thru_count)/$NDECKS_THRU decks on thru" || echo "hadn't reconnected it")"
                 record SKIP "settings survive a replug" "the box did not come back"
                 reads_skip="the box did not come back"
             fi
@@ -853,17 +898,17 @@ if [ $at_box = 1 ]; then
         host=$(host_pid)
         start=$(now)
         # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
-        "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1 &
+        "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1 &
         rec=$!
         sleep 2
-        act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the SL 2's USB socket."
+        act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the $DEV's USB socket."
         if ! wait_until "the box to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
             reads_skip=${reads_skip:-"the mid-stream unplug wasn't done within ${WAIT_S} s"}
         else
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
-            act phys.replug.stream.plug "Plug it back into the SL 2's USB socket."
+            act phys.replug.stream.plug "Plug it back into the $DEV's USB socket."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
                 reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
@@ -871,7 +916,7 @@ if [ $at_box = 1 ]; then
                 WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru
                 back=$?
                 # A new stream after the replug.
-                "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/sl2-hwtest-chrec.wav" >/dev/null 2>&1
+                "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
                 ended=$(driver_log_since "$start" 'Streaming stopped \(box disconnected\)' | head -1)
                 started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
                 kept=$(driver_log_since "$start" 'Decks routed as before the unplug' | head -1)
@@ -887,8 +932,10 @@ if [ $at_box = 1 ]; then
         fi
     fi
 
+    dev_phys_tests
+
     # The steps at the box are over (nothing waits on this line). Then the HID side after both replugs, which
-    # needs nobody: 1000 status reads, each a live HID command through the driver (sl2panel prints PANEL_LIVE
+    # needs nobody: 1000 status reads, each a live HID command through the driver (the panel prints PANEL_LIVE
     # only when the box answers it), with the driver host the same as after the idle replug (h0).
     echo ">>> That's all the steps at the box."
     at_box_mark end
