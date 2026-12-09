@@ -237,20 +237,40 @@ check_rtlat() {
         { echo "not every click found"; return 1; }
     echo "$(echo "$out" | grep -oE 'DVS round trip est\. [0-9.]+ ms' | tail -1) (reference $RTLAT_REF)"
 }
-# The driver's log over the whole run: no broken data assumption, every stop with the box attached left nothing
-# queued after its second abort (debug builds log it; a stop with the box gone may), and the replug routing times.
+# The driver's log over the whole run: no broken data assumption; no failed abort with the box attached (one after
+# "USB disconnected", in that stop, is expected); every transfer a debug stop found queued after its second abort
+# completed within LATE_MAX_MS of the release ("completed N ms after the release"), none still queued at the next
+# stream's start (a stop with the box gone is exempt); and the replug routing times. A log without the completion
+# lines (a build before them) fails any count after the second abort, as it has nothing to show it drained.
+LATE_MAX_MS=30   # the top of the completion-delivery stalls (AGENTS.md, "Platform lessons")
 check_driver_log() {
-    local L="$RUN/driver.log" n total bad r
+    local L="$RUN/driver.log" n total abortfail undrained still slow slowmax late latemax r why=
     [ -s "$L" ] || { echo "the driver's log is empty"; return 1; }
     n=$(grep -c 'capture: assumption broken' "$L")
     [ "$n" = 0 ] || { echo "$n 'assumption broken' line(s)"; return 1; }
-    read -r total bad < <(grep -E 'after the second abort|Streaming stopped|Streaming started' "$L" | awk '
-        function settle(next_line) { if (pend == "") return; if (pend > 0 && next_line !~ /Streaming stopped \(box disconnected\)/) bad++; pend = "" }
-        /after the second abort/ { settle(""); match($0, /DBG stop: [0-9]+ transfer/); pend = substr($0, RSTART + 10, RLENGTH - 19) + 0; total++; next }
-        { settle($0) } END { settle(""); print total + 0, bad + 0 }')
-    [ "$bad" = 0 ] || { echo "$bad of $total stops left a transfer queued with the box attached"; return 1; }
+    # Each stop, from the lines that tell its story: the box gone (gone), a count after the second abort waiting
+    # for its completion (pend, and pgone for that stop's box), then that completion, a "still" line at the next
+    # start, or the next start with neither.
+    read -r total abortfail undrained still slow slowmax late latemax < <(grep -E 'after the second abort|queued transfer completed|DBG stop: still|abort failed|USB disconnected|Streaming stopped|Streaming started' "$L" | awk -v max_ms="$LATE_MAX_MS" '
+        function settle() { if (pend > 0 && !pgone) undrained++; pend = 0 }
+        /Streaming started/ { settle(); gone = 0; next }
+        /USB disconnected/ { gone = 1; next }
+        /Streaming stopped \(box disconnected\)/ { gone = 1; if (pend > 0) pgone = 1; next }
+        /abort failed/ { if (!gone) abortfail++; next }
+        /after the second abort/ { settle(); total++; match($0, /DBG stop: [0-9]+ transfer/); n = substr($0, RSTART + 10) + 0
+            if (n > 0) { pend = n; pgone = gone }; next }
+        /queued transfer completed/ { if (pend > 0 && !pgone) { ms = 0; if (match($0, /completed [0-9.]+ ms/)) ms = substr($0, RSTART + 10) + 0
+                if (ms > max_ms) { slow++; if (ms > slowmax) slowmax = ms } else { late++; if (ms > latemax) latemax = ms } }
+            pend = 0; next }
+        /DBG stop: still/ { if (!(pend > 0 && pgone)) still++; pend = 0; next }
+        END { settle(); printf "%d %d %d %d %d %.1f %d %.1f\n", total, abortfail, undrained, still, slow, slowmax, late, latemax }')
+    [ "$abortfail" = 0 ] || why="$why; $abortfail failed abort(s) with the box attached"
+    [ "$undrained" = 0 ] || why="$why; $undrained of $total stops left a transfer queued with the box attached"
+    [ "$still" = 0 ] || why="$why; $still stop(s) still had transfers queued at the next stream's start"
+    [ "$slow" = 0 ] || why="$why; $slow stop(s) delivered a completion later than $LATE_MAX_MS ms (max $slowmax ms)"
+    [ -z "$why" ] || { echo "${why#; }"; return 1; }
     r=$(grep -oE 'routed [0-9]+ ms after the box appeared' "$L" | sed 's/routed //; s/ after the box appeared//' | tr '\n' ' ')
-    echo "no broken assumption; $total debug stops checked, none left a transfer with the box attached; replug routing: ${r:-none logged}"
+    echo "no broken assumption; $total debug stops checked, none left a transfer with the box attached$([ "$late" = 0 ] || echo "; $late stop(s) delivered a completion late (max $latemax ms), none failed"); replug routing: ${r:-none logged}"
 }
 # Serato DJ Pro 2.5.5: opened, played and quit by the person; then the log over that time must show the decks
 # kept off thru while it streamed (no restore before its last stop) and one restore about 1 s after that stop.
