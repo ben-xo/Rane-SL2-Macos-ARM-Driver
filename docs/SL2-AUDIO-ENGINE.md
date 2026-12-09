@@ -1014,13 +1014,16 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
 86. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to
     tell the two causes apart.
     - Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the second abort",
-      every transfer of the stream (64 capture, 128 playback). Seen on the SL 3, whose stop path is the same: about
-      1 stop in 1,100 across its runs, always at the end of dptest's loaded stream, in v1.4.3 too. The next
-      stop counted 0, so the transfers did complete, later [measured: the SL 3's driver logs].
+      every transfer of the stream (64 capture, 128 playback). Seen on the SL 3, whose stop path is the same:
+      once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run, and
+      1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs. The stop path is the same in v1.4.3. The
+      next stop counted 0, so the transfers did complete, later [measured: the SL 3's driver logs].
     - Cause, not yet known. Two candidates:
       - The kernel delivered the aborted transfers' completions to the USB queue late, after the release
-        block had run: completion delivery stalls for 5–30 ms whatever the priority ("Platform facts worth
-        knowing"). The more likely, as the next stop counted 0 [inferred].
+        block had run: completion delivery stalls for 5–30 ms whatever the priority (`AGENTS.md`, "Platform
+        lessons"). Of that range, 5–11 ms about once a minute was measured here, and up to 30 ms under load is
+        other projects' report ("Completion latency", above); this stop came under dptest's load. The more
+        likely, as the next stop counted 0 [inferred].
       - An abort returned early, without aborting. It can't be ruled out: both aborts passed `error:nil`, so
         a refused abort went unseen.
     - Diagnostics, no change to behaviour:
@@ -1037,6 +1040,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers.
       The stop itself can't be produced on demand; the lines are read from the next runs' driver logs
       (`tools/latency/restartcheck.sh`, `make validate`).
+    - `269d7c4`.
 
 ## Testing
 
