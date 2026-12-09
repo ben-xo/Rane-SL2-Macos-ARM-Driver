@@ -41,7 +41,8 @@
 #      box. The test kit's
 #      act() (tools/kit/sl2kit.sh), the same in English and Spanish, and its waits 300 s by default. hwtest's
 #      record(), the kit's record() and validate's result() return 0, with and without a progress label open, so
-#      a caller's `cond && record PASS ... || record FAIL ...` records one result, not two.
+#      a caller's `cond && record PASS ... || record FAIL ...` records one result, not two; and validate's summary
+#      prints a hwtest result whose detail holds a "|" (a command) whole, in "Failed:" and "Not tested:".
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -365,8 +366,15 @@ check_recorders() {
           { true && result PASS v || result FAIL v; } >/dev/null
           printf '%s\n' "${RESULTS[@]}" | tr "$US" '|')
     [ "$out" = "PASS|v|" ] || fail "validate's result() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
+    # validate's summary, from hwtest-results.txt's lines: a detail with a "|" in it, failed and skipped.
+    printf '%s\n' "FAIL|check with the box unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
+        "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
+    out=$(RUN=$tmp; US=$'\x1f'; RESULTS=("PASS${US}tools built${US}"); fail=0; SERATO=Serato; SERATO_STEP=1
+          eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
+    want=$'Failed:\n  hwtest (debug build, 48000 Hz), check with the box unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
+    [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole: $(printf '%s' "$out" | tr '\n' '/')"
     rm -rf "$tmp"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole"; fi
 }
 check_recorders
 

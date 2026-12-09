@@ -168,7 +168,9 @@ hwtest_step() {
     local rc=$?
     local counts; counts=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "$LAST_OUT" | tail -1)
     [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || { [ $rc = 2 ] && echo SKIP || echo FAIL; } )${US}hwtest, $label$US$counts"
-    # Each test's result, before hwtest's own summary, for the summary's "not tested" (tests skipped in every run).
+    # Each test's result, before hwtest's own summary, for the summary's "not tested" (tests skipped in every run):
+    # `<status>|<test>|<detail>|<run>`. Only the detail can hold a "|" (a command in it), so readers take the run
+    # from the last field and the detail from the fields between (hwtest_detail).
     awk -v run="$label" '/^ *== summary/{ exit } /^(PASS|FAIL|SKIP)  /{ s = $1; t = substr($0, 7); d = ""
         i = index(t, "  ("); if (i) { d = substr(t, i + 3); sub(/\)$/, "", d); t = substr(t, 1, i - 1) }
         print s "|" t "|" d "|" run }' "$LAST_OUT" >> "$RUN/hwtest-results.txt"
@@ -419,15 +421,17 @@ done
 echo
 echo "$pass passed, $fail failed, $skip not run (steps; hwtest's own counts are on its lines)."
 H="$RUN/hwtest-results.txt"
+# An awk function for hwtest-results.txt's lines: the detail, fields 3 to the one before the last, joined again.
+HWTEST_DETAIL='function hwtest_detail(   d, i) { d = $3; for (i = 4; i < NF; i++) d = d "|" $i; return d }'
 if [ $fail -gt 0 ] || grep -q '^FAIL|' "$H" 2>/dev/null; then
     echo "Failed:"
     for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done
-    [ -f "$H" ] && awk -F'|' '$1 == "FAIL" { print "  hwtest (" $4 "), " $2 ": " $3 }' "$H"
+    [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' $1 == "FAIL" { print "  hwtest (" $NF "), " $2 ": " hwtest_detail() }' "$H"
 fi
 # Not tested: steps that didn't run, and hwtest's tests that were skipped in every run that had them.
 nt=$( { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done
-        [ -f "$H" ] && awk -F'|' '{ seen[$2] = 1; if ($1 != "SKIP") ran[$2] = 1
-                else if (!index(why[$2], $3)) why[$2] = why[$2] (why[$2] == "" ? "" : "; ") $3 }
+        [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' { seen[$2] = 1; if ($1 != "SKIP") ran[$2] = 1
+                else if (!index(why[$2], d = hwtest_detail())) why[$2] = why[$2] (why[$2] == "" ? "" : "; ") d }
             END { for (t in seen) if (!ran[t]) print "  " t ": " why[t] }' "$H" | sort; } )
 if [ -z "$SERATO" ]; then nt="$nt
   Serato: no Serato step for this device"
