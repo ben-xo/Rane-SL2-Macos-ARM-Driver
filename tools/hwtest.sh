@@ -1,6 +1,6 @@
 #!/bin/bash
-# hwtest.sh [--loopback] [--no-physical] | --check-setup — the device's hardware tests in one run, with a PASS /
-# FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
+# hwtest.sh [--loopback] [--no-physical] | --check-setup | --help — the device's hardware tests in one run, with a
+# PASS / FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
 # --check-setup checks only the loopback's setup and exits (validate runs it before it installs anything):
 # what the box reports of it (setup_reported, in the device block), then the loop's gain while a tone plays;
 # anything wrong is said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong
@@ -173,12 +173,15 @@ GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: 
 UNPLUGGED_HOOK=${HWTEST_UNPLUGGED_HOOK:-}   # run while the box is unplugged in the idle replug (exit 0 = PASS)
 
 WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
+usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup | --help"; }
 for a in "$@"; do
     case "$a" in
         --loopback) WITH_LOOPBACK=1 ;;
         --no-physical) PHYSICAL=0 ;;
         --check-setup) SETUP_ONLY=1 ;;
-        *) echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup"; exit 2 ;;
+        # --help: the header comment above, without its comment marks.
+        --help|-h) sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) usage; exit 2 ;;
     esac
 done
 
