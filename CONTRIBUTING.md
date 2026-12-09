@@ -157,8 +157,8 @@ takes, and waits for Return. It then asks for administrator approval once, check
 box reports, then a tone through the loopback), and:
 
 - streams the driver's log to disk, with a periodic sync;
-- builds and installs the debug build, and runs hwtest at the box's rate (and at the other rate, where the Mac
-  can set it) and the device's extra checks, if it has any;
+- builds and installs the debug build, and runs hwtest (which runs its rate-dependent tests at each of the box's
+  rates itself) and the device's extra checks, if it has any;
 - builds this checkout's release package, installs it, measures the round trip, and runs hwtest with the steps
   at the box last;
 - checks the driver's log, and prints one summary to paste into the pull request.

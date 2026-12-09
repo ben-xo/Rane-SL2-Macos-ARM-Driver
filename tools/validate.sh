@@ -9,8 +9,8 @@
 #      (no cable, or a preamp in the loop); anything wrong is said as an instruction and measured again
 #      until it's right.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
-#   2. The debug build: built and installed (checked against the build), then hwtest with the loopback at the
-#      box's rate and at the other rate, and the extra checks below (stress, rate changes).
+#   2. The debug build: built and installed (checked against the build), then hwtest with the loopback (it
+#      runs its rate-dependent tests at each of the box's rates itself), and the extra checks below.
 #   3. The release package: built by make package unless --package names one, installed, and checked
 #      (pkgutil's version, the driver's "(release)" log line, every installed file against the payload).
 #      Then the round-trip latency, and hwtest with the loopback and, unless --no-physical, the steps at the
@@ -44,17 +44,14 @@ USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice
 USB_BOOT_BCD=""                              # a bcdDevice meaning no firmware (an updater's), if not 0; none here
 TOOLS="panel apitest latency"                # make targets built first, before the pre-checks
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
-RATES="44100 48000"                          # the box's rates
 LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"   # for the prologue
-# When the person is needed, in minutes from the run's start. AT_BOX_AFTER_MIN and RUN_MIN measured in
-# build/validate-20261208-182033 (SL 2, 44.1 kHz, 2026-12-08): the steps at the box began 14.6 min in (18:35:11,
-# when the release package's hwtest finished its automatic tests), and the run ended 19.8 min in.
+# When the person is needed, in minutes from the run's start. AT_BOX_AFTER_MIN and RUN_MIN: not yet timed.
 # AT_BOX_FOR_MIN measured in build/validate-20261209-112025 (SL 2, 44.1 kHz, 2026-12-09): 1.2 min from the first
-# change made at the box (11:39:56) to the end of the last step (11:41:07); that run's other two, 15.0 and 16.9 min,
-# are within a quarter of these. The prologue rounds them (about_min); "" for all three: not yet timed.
-AT_BOX_AFTER_MIN=14.6
+# change made at the box (11:39:56) to the end of the last step (11:41:07).
+# The prologue rounds them (about_min); "": not yet timed.
+AT_BOX_AFTER_MIN=""
 AT_BOX_FOR_MIN=1.2
-RUN_MIN=19.8
+RUN_MIN=""
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
@@ -366,9 +363,9 @@ echo "Run folder: $RUN"
 # The prologue: when the person is needed (times from the measured run in the device block), then the setup,
 # confirmed with Return: the run's one wait for a key, since it confirms the setup (the steps at the box wait
 # for their changes). The release package's hwtest is phase K (its letter) when every step runs: the tools, the
-# pre-checks, the setup, the debug build installed and checked, its hwtest, the extra checks, its other-rate
-# hwtest, the package built (unless --package), installed and checked, and the round trip.
-K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + ($(echo $RATES | wc -w) > 1 ? 1 : 0) + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
+# pre-checks, the setup, the debug build installed and checked, its hwtest, the extra checks, the package built
+# (unless --package), installed and checked, and the round trip.
+K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
 echo
 if [ $PHYSICAL = 1 ] && [ -n "$RUN_MIN" ]; then
     echo "When you're needed (times from a measured run): after Return below, it asks for administrator approval once,"
@@ -394,9 +391,7 @@ sudo -k
 sudo -v || { echo "not run: sudo is needed to install the driver"; exit 2; }
 ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
 SUDO_PID=$!
-ORIG_RATE=""
 cleanup() {
-    [ -n "$ORIG_RATE" ] && "$B/setrate" "$BOX" "$ORIG_RATE" >/dev/null 2>&1
     capture_stop
     kill "$SUDO_PID" 2>/dev/null; wait "$SUDO_PID" 2>/dev/null; sudo -k
 }
@@ -422,20 +417,8 @@ if [ -z "${STOPPED:-}" ]; then
     echo "== the debug build"
     if step "debug build installed" bash -c "make install DEBUG=1" && wait_box; then
         step "debug install checked" check_debug_install
-        ORIG_RATE=$("$B/setrate" "$BOX" 2>/dev/null | grep -oE '[0-9]{5,6}' | head -1)
-        hwtest_step "debug build, ${ORIG_RATE:-?} Hz" --loopback --no-physical
+        hwtest_step "debug build" --loopback --no-physical
         for c in "${EXTRA_CHECKS[@]+"${EXTRA_CHECKS[@]}"}"; do step "$c" bash -c "$c"; done
-        # The other rate: the same hwtest pass there, then the rate put back.
-        other=$(for r in $RATES; do [ "$r" != "$ORIG_RATE" ] && echo "$r"; done | head -1)
-        if [ "$(echo $RATES | wc -w | tr -d ' ')" = 1 ]; then
-            echo "(the box has one rate, $RATES Hz: no other-rate pass)"
-        elif [ -n "$other" ] && "$B/setrate" "$BOX" "$other" >/dev/null 2>&1; then
-            hwtest_step "debug build, $other Hz" --loopback --no-physical
-            "$B/setrate" "$BOX" "$ORIG_RATE" >/dev/null 2>&1
-        else
-            # A counted step, so the phases' letters (and the prologue's K) don't depend on the box.
-            step "hwtest, debug build, the other rate" bash -c 'echo "not run: could not set the other rate"; exit 2'
-        fi
     else
         result FAIL "debug build installed" "the box didn't come back within 60 s of the install"
     fi

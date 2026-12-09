@@ -1057,10 +1057,10 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and
 ends with a PASS / FAIL / SKIP summary (`ARGS="--loopback"` with the loopback cable in). It covers the
 status, SL2Api as Serato calls it, rate switching, the input safety offset setting, the early capture
-read working (no cable needed), restarts, no stale audio at stream start (at both rates), glitches (idle
-and loaded), the other sample rate, IO buffer sizes from 32 to 512 frames at both rates, the output volume and mute (and
-that they survive a replug), the level meters, the capture packet sizes, the early capture read, the fault
-hooks, the LINE/PHONO report, thru and the box's rate after the Mac sleeps, and unplug and replug while
+read working (no cable needed); at each rate, set in turn: restarts, no stale audio at stream start,
+glitches (idle and loaded), IO buffer sizes from 32 to 512 frames, the capture packet sizes, the early
+capture read and the fault hooks; then the output volume and mute (and that they survive a replug), the
+level meters, the LINE/PHONO report, thru and the box's rate after the Mac sleeps, and unplug and replug while
 idle and mid-stream.
 
 The tools are in `tools/latency/` (build them with `make latency`). Its README covers the loopback setup,

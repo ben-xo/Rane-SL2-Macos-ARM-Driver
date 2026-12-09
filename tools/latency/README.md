@@ -44,11 +44,12 @@ fewest physical steps:
    both slices), and sample-rate switching;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
    into Left Deck Out): the loopback's gain (a tone through the cable, read on the driver's meters: no cable,
-   or the CD/PHONO switch on PHONO, fails it), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch
-   test, the other sample rate, IO buffer sizes from 32 to 512 frames at both rates (recording the round trip at each),
-   the output volume and mute (it puts your volume and mute back afterwards), the level meters, and with
-   a debug build `dptest.sh`, the capture packet sizes at both rates and the `sl2dbg` fault hooks (a USB
-   stall, errored capture packets);
+   or the CD/PHONO switch on PHONO, fails it); then at each of the box's rates, which hwtest sets in turn and
+   puts back after: `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test, IO
+   buffer sizes from 32 to 512 frames (recording the round trip at each), and with a debug build `dptest.sh`,
+   the capture packet sizes, the early capture read and the `sl2dbg` fault hooks (a USB stall, errored
+   capture packets); then once the output volume and mute (it puts your volume and mute back afterwards)
+   and the level meters;
 3. steps for someone at the box: flipping the CD/PHONO switch and back, sleeping and waking the Mac (both
    decks must be back on thru and the box at the driver's rate), and unplugging and replugging while idle
    and while a (silent) stream runs. They all come last, and the loopback cable can stay in. There is no

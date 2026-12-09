@@ -1,7 +1,7 @@
 # tools/hwtest-tests.txt: every name hwtest records a result under, the same in all four Rane drivers, in the order
 # hwtest runs them. tools/check-package.sh, check 11, fails if hwtest records a name that isn't here, or builds one
-# from a variable whose values aren't here. A result's detail says what this name leaves out (a rate, the Api's
-# name).
+# from a variable whose values aren't here. A result's detail says what this name leaves out (the Api's name, a
+# switch); a test that runs at each rate records once per rate, its detail starting "<rate> Hz: ".
 #
 # A line: <record name> <capability>. The name is everything before the last space; the capability says what a
 # device needs for the test to run:
@@ -37,21 +37,20 @@ beat clock box-hook
 thru switching thru-panel
 thru held across a stream restart thru
 loopback gain loopback
+input peaks loopback-stream
 restarts loopback
 no stale audio at stream start loopback
-input peaks loopback-stream
 glitch test, 30 s, no heartbeat loopback
-glitch test idle + loaded (dptest) loopback
-the other sample rate loopback
+glitch test idle + loaded (dptest) loopback-debug
 IO buffer sizes loopback
-output volume and mute loopback-volume
-level meters loopback
 capture packet sizes loopback-debug
 capture pad byte is 0 debug-pad
 early capture read loopback-debug
-early read reported not working loopback-debug
 fault hook: USB stall loopback-debug
 fault hook: errored capture packets loopback-debug
+output volume and mute loopback-volume
+level meters loopback
+early read reported not working loopback-debug
 stops under stress debug
 input switches reported at-box-switches
 the rate set at the box followed at-box-rate

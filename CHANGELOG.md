@@ -16,6 +16,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
   - "check with the box unplugged" → "check while unplugged"
 - `tools/hwtest.sh` has a device block, between two `# ====` rules at its top, as `tools/validate.sh` has: the SL 2's names, USB IDs, channel and deck counts, its CD/PHONO switch and the times its header gives, with hooks for a device's own tests. The tests and their results are unchanged.
 - `tools/hwtest.sh`'s progress labels take their times from the device block (`T_RESTARTS` and the rest, with where each was measured), and say "(not yet timed)" where a key is empty.
+- `make hwtest` tests every rate by itself: it sets each of the box's rates in turn and runs the tests that depend on the rate at each (restarts, stale audio at stream start, the glitch tests, IO buffer sizes, and in a debug build the capture packet sizes, the early capture read and the fault hooks), each result's detail starting with its rate, then puts back the rate it found. Its "the other sample rate" test is gone, and `make validate` no longer runs a second debug hwtest at the other rate.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.

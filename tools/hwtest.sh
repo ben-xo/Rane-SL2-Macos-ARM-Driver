@@ -8,15 +8,18 @@
 #
 # The tests run in the order that needs the fewest physical steps:
 #   1. with the box attached, nothing else: driver status, the Api framework as Serato calls it (both
-#      slices), sample-rate switching, the decks held on USB audio across a stream stopped and restarted
-#      within the driver's wait, the input safety offset setting, and the early capture read working;
+#      slices), sample-rate switching (a rate the host sets: each of RATES and back), the decks held on USB
+#      audio across a stream stopped and restarted within the driver's wait, the input safety offset setting,
+#      and the early capture read working;
 #   2. with --loopback (LOOP_OUT to LOOP_IN, from the device's setting, described by loop_describe in the
 #      device block; the tests play clicks and a loud tone into that output, so pass it only when the cable
 #      is in): the loopback's gain (the
-#      cable in, and no preamp in the loop), restarts, no stale audio at stream start, a glitch test, the
-#      other sample rate, IO buffer sizes, the output volume and mute, the level meters, and in a debug build
-#      (installed with make install DEBUG=1) the glitch test under load, the early capture read and the fault
-#      hooks;
+#      cable in, and no preamp in the loop); then at each of the device's rates (RATES), each set in turn and
+#      the rate it was found at put back after: restarts, no stale audio at stream start, a glitch test, IO
+#      buffer sizes, and in a debug build (installed with make install DEBUG=1) the glitch test under load,
+#      the capture packet sizes, the early capture read and the fault hooks; then once: the output volume and
+#      mute, the level meters, and in a debug build the early read reported not working. So one run covers
+#      every rate;
 #   3. unless --no-physical: steps for a person at the box (flip an input switch the box reports and back,
 #      sleep and wake the Mac, unplug and replug while idle and while a stream runs), all of them last. The
 #      loopback cable can stay in. There is no separate gate: the first step, the switch, waits up to
@@ -56,6 +59,8 @@ API_NAMES=SL2Api                    # the Api framework it loads, named in the r
 DBG="$B/sl2dbg"                     # the driver's debug commands: a debug build accepts them, a release refuses
 USB_ID="7365 19"                    # the box's USB vendor and product, decimal (1CC5:0013)
 FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running firmware (1.02: Rane's loader)
+RATES="44100 48000"                 # the device's rates
+RATE_CONTROL=host                   # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
 NCH_IN=4                            # input channels
 NCH_OUT=4                           # output channels
 NDECKS_THRU=2                       # decks with analogue thru
@@ -87,27 +92,26 @@ loop_describe() {
 LOOP_GAIN_CD="-3 3"                 # the gain through the loopback on CD, in dB: lowest and highest
 LOOP_GAIN_NONE=-40                  # a gain at or below this: no cable
 OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 ))   # the other side of the same deck, which nothing plays to
-# When the person is needed, with --loopback: the release package's steps at the box began 2.9 min in
-# (build/validate-20261208-182033, 2026-12-08; 3.0 min in build/validate-20261209-112025) and took 1.2 min, from
-# the first change made there to the end of the last step (build/validate-20261209-112025, 2026-12-09). The debug
-# build's automatic tests took 4.9 min (build/validate-20261208-182033). Without --loopback the automatic part is
-# shorter, and hasn't been timed.
-AT_BOX_AFTER_MIN_RELEASE=3          # minutes of automatic tests before the steps at the box: a release build
-AT_BOX_AFTER_MIN_DEBUG=5            # and a debug one
-AT_BOX_TAKES="72 s"                 # how long the steps at the box take
-# The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed. Measured in the driver's log of
-# build/validate-20261208-182033 (8 Dec 2026, an SL 2 on 1.4.6), the same within a second or two in its three
-# hwtest passes; T_VOLUME and T_EARLY from build/validate-20261209-112025's hwtest timings (9 Dec 2026, 22 s and
-# 17 s in each pass, as in build/validate-20261209-103356).
-T_RESTARTS="13 s"                   # restarts
-T_STALE="21 s"                      # stale audio at stream start, at 2 rates
-T_DPTEST="65 s"                     # glitch test idle and under memory load
-T_OTHER_RATE="15 s"                 # the other sample rate
-T_IO_SIZES="1 min"                  # IO buffer sizes, 7 sizes at 2 rates
+# When the person is needed, with --loopback ("" = not yet timed): the minutes of automatic tests before the
+# steps at the box, in a release and a debug build, since the rate-dependent tests run at each rate; and how long
+# the steps at the box take, 1.2 min from the first change made there to the end of the last step
+# (build/validate-20261209-112025, 2026-12-09).
+AT_BOX_AFTER_MIN_RELEASE=""
+AT_BOX_AFTER_MIN_DEBUG=""
+AT_BOX_TAKES="72 s"
+# The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed; those run at each rate are one
+# rate's. Measured in the driver's log of build/validate-20261208-182033 (8 Dec 2026, an SL 2 on 1.4.6, at
+# 44.1 kHz), the same within a second or two in its three hwtest passes; T_VOLUME and T_EARLY from
+# build/validate-20261209-112025's hwtest timings (9 Dec 2026, 22 s and 17 s in each pass, as in
+# build/validate-20261209-103356).
+T_RESTARTS="13 s"                   # restarts, at one rate
+T_STALE=""                          # stale audio at stream start, at one rate
+T_DPTEST="65 s"                     # glitch test idle and under memory load, at one rate
+T_IO_SIZES=""                       # IO buffer sizes, 7 sizes, at one rate
 T_VOLUME="22 s"                     # output volume and mute
-T_PACKETS="11 s"                    # capture packet sizes at 2 rates
-T_EARLY="17 s"                      # early capture read under a 20 ms stall
-T_FAULTS="25 s"                     # fault hooks: a USB stall, errored capture packets
+T_PACKETS=""                        # capture packet sizes, at one rate
+T_EARLY="17 s"                      # early capture read under a 20 ms stall, at one rate
+T_FAULTS="25 s"                     # fault hooks: a USB stall, errored capture packets, at one rate
 T_READS="40 s"                      # 1000 status reads
 
 # The input switch's position: switch_is <position> (one of SWITCH_POSITIONS), from the panel's status
@@ -316,6 +320,14 @@ restore_volume() {
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
 both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it
+# rate_order: the rates the rate-dependent tests run at, the one the device was found at (orig) first, then the
+# others in RATES. set_rate <rate>: the rate set, and the driver's status following within 10 s.
+rate_order() { echo "$orig"; for r in $RATES; do [ "$r" = "$orig" ] || echo "$r"; done; }
+set_rate() {
+    "$B/setrate" "$DEV" "$1" >/dev/null &&
+        WAIT_S=10 wait_until "the driver to report $1 Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $1 Hz'" &&
+        sleep 1
+}
 # The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
 VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
 # The loop's gain, in dB, while sinetest plays its tone on LOOP_OUT and listens on LOOP_IN: the input's peak minus
@@ -426,8 +438,9 @@ fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 # When the person is needed (AT_BOX_*, in the device block).
 if [ $PHYSICAL = 1 ]; then
-    if [ $WITH_LOOPBACK = 1 ]; then
-        echo "The steps at the box come last, in step 3: after about $([ $BUILD = release ] && echo $AT_BOX_AFTER_MIN_RELEASE || echo $AT_BOX_AFTER_MIN_DEBUG) min of automatic tests. They take about $AT_BOX_TAKES."
+    after=$([ $BUILD = release ] && echo "$AT_BOX_AFTER_MIN_RELEASE" || echo "$AT_BOX_AFTER_MIN_DEBUG")
+    if [ $WITH_LOOPBACK = 1 ] && [ -n "$after" ]; then
+        echo "The steps at the box come last, in step 3: after about $after min of automatic tests. They take about $AT_BOX_TAKES."
     else
         echo "The steps at the box come last, in step 3, after the automatic tests. They take about $AT_BOX_TAKES."
     fi
@@ -460,15 +473,22 @@ else
     record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
 fi
 
-# Sample-rate switching: to the other rate and back, the driver's status following each time.
-orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5}' | head -1); orig=${orig:-44100}
-other=$([ "$orig" = 48000 ] && echo 44100 || echo 48000)
-ok=1
-for r in $other $orig; do
-    "$B/setrate" "$DEV" "$r" >/dev/null
-    wait_until "the driver to report $r Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $r Hz'" || ok=0
-done
-[ $ok = 1 ] && record PASS "sample rate" "$orig -> $other -> $orig Hz" || record FAIL "sample rate" "$orig -> $other -> $orig Hz: the driver's status didn't follow"
+# The rate the device is at, which hwtest ends at. Where the host sets the rate, sample-rate switching: to each
+# other rate and back, the driver's status following each time. Where the rate is fixed: the driver reports it.
+orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); orig=${orig:-${RATES%% *}}
+case $RATE_CONTROL in
+    host)
+        ok=1; path=$orig
+        for r in $(rate_order | tail -n +2) $orig; do
+            "$B/setrate" "$DEV" "$r" >/dev/null
+            wait_until "the driver to report $r Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $r Hz'" || ok=0
+            path="$path -> $r"
+        done
+        [ $ok = 1 ] && record PASS "sample rate" "$path Hz" || record FAIL "sample rate" "$path Hz: the driver's status didn't follow" ;;
+    fixed)
+        [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
+            || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
+esac
 
 # A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
 # 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
@@ -532,7 +552,7 @@ echo
 echo "  == Step 2. loopback cable ($(date +%H:%M:%S))"
 step_mark 2 "loopback cable"
 if [ $WITH_LOOPBACK = 0 ]; then
-    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -554,59 +574,40 @@ else
         *) record FAIL "loopback gain" "${lg%%|*}: ${lg#*|}" ;;
     esac
 
-    # Three streams in a row, each starting cleanly and finding all its clicks.
-    running "restarts $(about "$T_RESTARTS")"
-    if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts"
-    else record FAIL "restarts" "run tools/latency/restartcheck.sh"; fi
+    # rate_tests <rate>: the loopback tests whose result depends on the rate, at that rate (already set). Each
+    # result's detail starts with the rate.
+    rate_tests() {
+        local r=$1 out ok detail raw lat rt buf line h odd start sine er gap diff short margin hook starts seen sc balanced name
+        # Three streams in a row, each starting cleanly and finding all its clicks.
+        running "restarts, $r Hz $(about "$T_RESTARTS")"
+        if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts" "$r Hz"
+        else record FAIL "restarts" "$r Hz: run tools/latency/restartcheck.sh"; fi
 
-    # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
-    # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
-    # At each rate, since the driver's packet-size window differs between them.
-    running "stale audio at stream start, at 2 rates $(about "$T_STALE")"
-    ok=1; detail=""
-    for r in 44100 48000; do
-        "$B/setrate" "$DEV" $r >/dev/null; sleep 1
+        # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
+        # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
+        running "stale audio at stream start, $r Hz $(about "$T_STALE")"
         out=$("$B/startcheck" "$DEV" $LOOP_OUT 10 | grep RESULT)
-        detail="$detail $((r / 1000))k: ${out#RESULT: };"
-        echo "$out" | grep -q 'RESULT: 0 of' || ok=0
-    done
-    "$B/setrate" "$DEV" "$orig" >/dev/null
-    [ $ok = 1 ] && record PASS "no stale audio at stream start" "$detail" \
-        || record FAIL "no stale audio at stream start" "$detail"
+        echo "$out" | grep -q 'RESULT: 0 of' && record PASS "no stale audio at stream start" "$r Hz: ${out#RESULT: }" \
+            || record FAIL "no stale audio at stream start" "$r Hz: ${out#RESULT: }"
 
-    # A 30 s glitch test with the Mac idle.
-    running "glitch test (30 s)"
-    out=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 30 128 | grep RESULT)
-    echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s, no heartbeat" || record FAIL "glitch test, 30 s, no heartbeat" "$out"
+        # A 30 s glitch test with the Mac idle.
+        running "glitch test, $r Hz (30 s)"
+        out=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 30 128 | grep RESULT)
+        echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s, no heartbeat" "$r Hz" \
+            || record FAIL "glitch test, 30 s, no heartbeat" "$r Hz: $out"
 
-    # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
-    # a debug build only.
-    if [ $BUILD = debug ]; then
-        running "glitch test idle and under memory load $(about "$T_DPTEST")"
-        if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)"
-        else record FAIL "glitch test idle + loaded (dptest)" "run tools/latency/dptest.sh 30"; fi
-    else
-        record SKIP "glitch test idle + loaded (dptest)" "release build (make install DEBUG=1)"
-    fi
+        # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
+        # a debug build only.
+        if [ $BUILD = debug ]; then
+            running "glitch test idle and under memory load, $r Hz $(about "$T_DPTEST")"
+            if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)" "$r Hz"
+            else record FAIL "glitch test idle + loaded (dptest)" "$r Hz: run tools/latency/dptest.sh 30"; fi
+        fi
 
-    # The other sample rate: every click found, and a clean 10 s glitch test.
-    running "the other sample rate $(about "$T_OTHER_RATE")"
-    "$B/setrate" "$DEV" $other >/dev/null; sleep 1
-    lat=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 4 128 | grep -E 'mean|not found' | head -1)
-    sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT)
-    "$B/setrate" "$DEV" "$orig" >/dev/null
-    if echo "$lat" | grep -q '(4/4 clicks)' && echo "$sine" | grep -q 'RESULT: 0 glitches, 0 level drops'; then
-        record PASS "the other sample rate" "$other Hz: $(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+ ms')"
-    else
-        record FAIL "the other sample rate" "$other Hz: $lat / $sine"
-    fi
-
-    # IO buffer sizes, at both rates: every click found at each, and the round trip measured (45 is
-    # 1 ms at 44.1 kHz). Records what each size gives.
-    running "IO buffer sizes, 7 sizes at 2 rates $(about "$T_IO_SIZES")"
-    ok=1; detail=""; raw="$KEEP-io-buffer-sizes.txt"; : > "$raw"
-    for r in 44100 48000; do
-        "$B/setrate" "$DEV" $r >/dev/null; sleep 1
+        # IO buffer sizes: every click found at each, and the round trip measured (45 is 1 ms at 44.1 kHz).
+        # Records what each size gives.
+        running "IO buffer sizes, 7 sizes, $r Hz $(about "$T_IO_SIZES")"
+        ok=1; detail=""; raw="$KEEP-io-buffer-sizes-$r.txt"; : > "$raw"
         for buf in 32 45 48 64 128 256 512; do
             # rtlat's whole output kept for each size, then its result line read from it.
             out=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 4 $buf 2>&1)
@@ -614,11 +615,101 @@ else
             lat=$(echo "$out" | grep -E 'mean|not found' | head -1)
             rt=$(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+' | grep -oE '[0-9.]+$')
             echo "$lat" | grep -q '(4/4 clicks)' || { ok=0; rt="FAIL"; }
-            detail="$detail $((r / 1000))k/$buf:${rt:-?}"
+            detail="$detail $buf:${rt:-?}"
         done
+        [ $ok = 1 ] && record PASS "IO buffer sizes" "$r Hz, round trip ms:$detail" \
+            || record FAIL "IO buffer sizes" "$r Hz, round trip ms:$detail; rtlat's output: $raw"
+
+        [ $BUILD = debug ] || return 0
+        # The box's capture packet sizes (debug build): how many frames each microframe's packet carries. The
+        # playback packet sizes are steered to match them (implicit feedback), so they must be the ones expected:
+        # the rate's frames per microframe (8000 a second), both whole numbers around it where it isn't one (5
+        # and 6 at 44.1 kHz, 5.5125 on average); where it is one (6 at 48 kHz), that size, allowing the odd one
+        # either side where the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them. No
+        # packet may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first transfer
+        # isn't counted): the driver fills each with silence, an input dropout.
+        running "capture packet sizes, $r Hz $(about "$T_PACKETS")"
+        start=$(now)
+        "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 3 128 >/dev/null 2>&1
+        line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
+        h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
+        odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
+        if [ "$odd" = 0 ] && awk -v h="$h" -v r="$r" 'BEGIN { f = r / 8000; n = split(h, kv, " ")
+                if (f != int(f)) { lo = int(f); exit !(n == 2 && kv[1] ~ ("^" lo ":[0-9]+$") && kv[2] ~ ("^" (lo + 1) ":[0-9]+$")) }
+                main = 0; other = 0
+                for (i = 1; i <= n; i++) { split(kv[i], p, ":")
+                    if (p[1] == f) main += p[2]; else if (p[1] == f - 1 || p[1] == f + 1) other += p[2]; else exit 1 }
+                exit !(main > 0 && other <= (main + other) / 100) }'; then
+            record PASS "capture packet sizes" "$r Hz: ${h:-none}, not live ${odd:-?}"
+        else
+            record FAIL "capture packet sizes" "$r Hz: ${h:-none}, not live ${odd:-?}"
+        fi
+
+        # The early capture read (debug build): a 20 ms stall in USB completion delivery, 3 s into a 10 s
+        # glitch test at a 64-frame buffer, must make no gap (ReadInput takes the packets from the queued
+        # buffers, not from the late completions), and the driver's early-read counters must show no frame
+        # placed differently from the completion and none missing when ReadInput asked for it.
+        running "early capture read under a 20 ms stall, $r Hz $(about "$T_EARLY")"
+        start=$(now)
+        ( sleep 3; "$DBG" stall 20 >/dev/null ) &
+        sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 | grep RESULT); wait
+        er=$(driver_log_since "$start" 'DBG early read result' | head -1)
+        gap=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
+        diff=$(echo "$er" | grep -oE 'completion found [0-9]+ different' | grep -oE '[0-9]+')
+        short=$(echo "$er" | grep -oE 'SILENCE \(not captured yet\) [0-9]+' | grep -oE '[0-9]+$')
+        margin=$(echo "$er" | grep -oE 'least margin -?[0-9.]+ ms')
+        if echo "$sine" | grep -q ' 0 glitches' && [ -z "$gap" ] && [ "${diff:-x}" = 0 ] && [ "${short:-x}" = 0 ]; then
+            record PASS "early capture read" "$r Hz: 20 ms stall, no gap; $margin"
+        else
+            record FAIL "early capture read" "$r Hz: result '$sine', different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}"
+        fi
+
+        # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 100 ms stall in USB
+        # completion delivery (the driver must fill the gap with silence and log it) and 20 errored
+        # capture packets (the driver must take them, and playback must stay matched to capture: sent -
+        # captured within +-2 frames at the end). Either way the stream runs to the end, never restarted.
+        running "fault hooks: a USB stall, errored capture packets, $r Hz $(about "$T_FAULTS")"
+        for hook in "stall 100" "errpkts 20"; do
+            start=$(now)
+            ( sleep 3; "$DBG" $hook >/dev/null ) &
+            sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT); wait
+            starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
+            if [ "$hook" = "stall 100" ]; then
+                name="fault hook: USB stall"
+                seen=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
+                balanced=1
+            else
+                name="fault hook: errored capture packets"
+                seen=$(driver_log_since "$start" 'capture packets treated as errored' | head -1)
+                sc=$(driver_log_since "$start" 'dp result' | grep -oE 'sent-captured now -?[0-9.]+' | head -1 | grep -oE '[-0-9.]+$')
+                balanced=$(awk -v v="${sc:-99}" 'BEGIN { print (v >= -2 && v <= 2) ? 1 : 0 }')
+                seen="$seen; sent-captured ${sc:-?}"
+            fi
+            if [ -n "$sine" ] && [ -n "${seen%%;*}" ] && [ "$balanced" = 1 ] && [ "$starts" -le 1 ]; then
+                record PASS "$name" "$r Hz: $seen"
+            else
+                record FAIL "$name" "$r Hz: result '$sine', log '$seen', $starts stream starts"
+            fi
+        done
+    }
+
+    # The rate-dependent tests at each rate the device has (rate_order: the rate it was found at first, then
+    # the others), and the rate put back where it was found. A rate the driver doesn't report fails them there.
+    for r in $(rate_order); do
+        if set_rate "$r"; then
+            rate_tests "$r"
+        else
+            for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "IO buffer sizes"; do
+                record FAIL "$t" "$r Hz: the driver didn't report the rate within 10 s"
+            done
+        fi
     done
-    "$B/setrate" "$DEV" "$orig" >/dev/null
-    [ $ok = 1 ] && record PASS "IO buffer sizes" "round trip ms:$detail" || record FAIL "IO buffer sizes" "round trip ms:$detail; rtlat's output: $raw"
+    set_rate "$orig" || echo "      could not put the rate back to $orig Hz: set it in Audio MIDI Setup"
+    if [ $BUILD = release ]; then
+        for t in "glitch test idle + loaded (dptest)" "capture packet sizes" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets"; do
+            record SKIP "$t" "release build (make install DEBUG=1)"
+        done
+    fi
 
     # Output volume. With everything at 0 dB every click is found at full level; the looped-back channel at
     # -20 dB brings them down 20 dB; the other channel of its deck at -20 dB leaves it alone; the virtual main volume (the
@@ -675,58 +766,6 @@ else
         record FAIL "level meters" "${m:-no reading}"
     fi
 
-    # The box's capture packet sizes (debug build), at each rate: how many frames each microframe's
-    # packet carries. The playback packet sizes are steered to match them (implicit feedback), so they
-    # must be the ones expected: 5 and 6 at 44.1 kHz (5.5125 on average); 6 at 48 kHz, allowing the odd
-    # 5 or 7 where the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them. No packet
-    # may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first transfer isn't
-    # counted): the driver fills each with silence, an input dropout.
-    if [ $BUILD = debug ]; then
-        running "capture packet sizes at 2 rates $(about "$T_PACKETS")"
-        ok=1; detail=""
-        for r in 44100 48000; do
-            "$B/setrate" "$DEV" $r >/dev/null; sleep 1
-            start=$(now)
-            "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 3 128 >/dev/null 2>&1
-            line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
-            h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
-            odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
-            detail="$detail $((r / 1000))k:${h:-none}, not live ${odd:-?};"
-            [ "$odd" = 0 ] || ok=0
-            if [ $r = 44100 ]; then
-                echo "$h" | grep -qE '^5:[0-9]+ 6:[0-9]+$' || ok=0
-            else
-                awk -v h="$h" 'BEGIN { n = split(h, kv, " "); six = 0; other = 0
-                    for (i = 1; i <= n; i++) { split(kv[i], p, ":")
-                        if (p[1] == 6) six += p[2]; else if (p[1] == 5 || p[1] == 7) other += p[2]; else exit 1 }
-                    exit !(six > 0 && other <= (six + other) / 100) }' || ok=0
-            fi
-        done
-        "$B/setrate" "$DEV" "$orig" >/dev/null
-        [ $ok = 1 ] && record PASS "capture packet sizes" "$detail" || record FAIL "capture packet sizes" "$detail"
-    fi
-
-    # The early capture read (debug build): a 20 ms stall in USB completion delivery, 3 s into a 10 s
-    # glitch test at a 64-frame buffer, must make no gap (ReadInput takes the packets from the queued
-    # buffers, not from the late completions), and the driver's early-read counters must show no frame
-    # placed differently from the completion and none missing when ReadInput asked for it.
-    if [ $BUILD = debug ]; then
-        running "early capture read under a 20 ms stall $(about "$T_EARLY")"
-        start=$(now)
-        ( sleep 3; "$DBG" stall 20 >/dev/null ) &
-        sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 | grep RESULT); wait
-        er=$(driver_log_since "$start" 'DBG early read result' | head -1)
-        gap=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
-        diff=$(echo "$er" | grep -oE 'completion found [0-9]+ different' | grep -oE '[0-9]+')
-        short=$(echo "$er" | grep -oE 'SILENCE \(not captured yet\) [0-9]+' | grep -oE '[0-9]+$')
-        margin=$(echo "$er" | grep -oE 'least margin -?[0-9.]+ ms')
-        if echo "$sine" | grep -q ' 0 glitches' && [ -z "$gap" ] && [ "${diff:-x}" = 0 ] && [ "${short:-x}" = 0 ]; then
-            record PASS "early capture read" "20 ms stall, no gap; $margin"
-        else
-            record FAIL "early capture read" "result '$sine', different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}"
-        fi
-    fi
-
     # The early read reported not working (debug build): with the early reader switched off (as on a
     # Mac where it can't work), a stream must judge it not working, and leave the input safety offset
     # alone; setting the setting again has the next stream judge it afresh.
@@ -743,43 +782,10 @@ else
         else
             record FAIL "early read reported not working" "early read '$er', offset '$safety', cleared $([ $cleared = 0 ] && echo yes || echo no)"
         fi
+    else
+        record SKIP "early read reported not working" "release build (make install DEBUG=1)"
     fi
 
-    # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 100 ms stall in USB
-    # completion delivery (the driver must fill the gap with silence and log it) and 20 errored
-    # capture packets (the driver must take them, and playback must stay matched to capture: sent -
-    # captured within +-2 frames at the end). Either way the stream runs to the end, never restarted.
-    if [ $BUILD = debug ]; then
-        running "fault hooks: a USB stall, errored capture packets $(about "$T_FAULTS")"
-        for hook in "stall 100" "errpkts 20"; do
-            start=$(now)
-            ( sleep 3; "$DBG" $hook >/dev/null ) &
-            sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT); wait
-            starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
-            if [ "$hook" = "stall 100" ]; then
-                name="fault hook: USB stall"
-                seen=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
-                balanced=1
-            else
-                name="fault hook: errored capture packets"
-                seen=$(driver_log_since "$start" 'capture packets treated as errored' | head -1)
-                sc=$(driver_log_since "$start" 'dp result' | grep -oE 'sent-captured now -?[0-9.]+' | head -1 | grep -oE '[-0-9.]+$')
-                balanced=$(awk -v v="${sc:-99}" 'BEGIN { print (v >= -2 && v <= 2) ? 1 : 0 }')
-                seen="$seen; sent-captured ${sc:-?}"
-            fi
-            if [ -n "$sine" ] && [ -n "${seen%%;*}" ] && [ "$balanced" = 1 ] && [ "$starts" -le 1 ]; then
-                record PASS "$name" "$seen"
-            else
-                record FAIL "$name" "result '$sine', log '$seen', $starts stream starts"
-            fi
-        done
-    else
-        record SKIP "capture packet sizes" "release build (make install DEBUG=1)"
-        record SKIP "early capture read" "release build (make install DEBUG=1)"
-        record SKIP "early read reported not working" "release build (make install DEBUG=1)"
-        record SKIP "fault hook: USB stall" "release build (make install DEBUG=1)"
-        record SKIP "fault hook: errored capture packets" "release build (make install DEBUG=1)"
-    fi
     dev_loop_tests
     [ $have_volume = 1 ] && restore_volume
 fi
