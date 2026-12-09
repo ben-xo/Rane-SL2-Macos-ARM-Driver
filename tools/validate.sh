@@ -55,7 +55,7 @@ RUN_MIN=""
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
-EXTRA_CHECKS=("tools/latency/stopstress.sh" "tools/latency/ratechange-thru.sh")   # commands, after the debug hwtest
+EXTRA_CHECKS=("tools/latency/ratechange-thru.sh")   # commands, after the debug hwtest
 UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
 RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"

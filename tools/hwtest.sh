@@ -21,7 +21,8 @@
 #      fault hooks. Where the host sets the rate they run at each of RATES, the rate found put back after;
 #      where the box sets it, at the rate found, and again in step 3 at the rate set there. Then once: the
 #      output volume and mute, the level meters, and in a debug build the early read reported not working.
-#      So one run covers every rate;
+#      So one run covers every rate. Then, in a debug build, with or without the cable: streams stopped
+#      under stress (tools/latency/stopstress.sh);
 #   3. unless --no-physical: steps for a person at the box (where the box sets the rate, set it to its other
 #      rate; flip an input switch the box reports and back; sleep and wake the Mac; unplug and replug while
 #      idle and while a stream runs), all of them last. The loopback cable can stay in. There is no separate
@@ -127,6 +128,8 @@ T_VOLUME="22 s"                     # output volume and mute
 T_PACKETS=""                        # capture packet sizes, at one rate
 T_EARLY="17 s"                      # early capture read under a 20 ms stall, at one rate
 T_FAULTS="25 s"                     # fault hooks: a USB stall, errored capture packets, at one rate
+T_STOPS="70 s"                      # streams stopped under stress (build/validate-20261209-103356 and -112025:
+                                    # 71 s and 70 s, as validate's extra check)
 T_READS="40 s"                      # 1000 status reads
 
 # The input switch's position: switch_is <position> (one of SWITCH_POSITIONS), from the panel's status
@@ -854,6 +857,20 @@ else
 
     dev_loop_tests
     [ $have_volume = 1 ] && restore_volume
+fi
+
+# Streams stopped while the early capture read runs (debug build; no cable needed): stopstress.sh's 50 short
+# capture streams, each stopped after a 20 ms USB stall, the driver's host process surviving every one.
+if [ $BUILD = debug ]; then
+    running "streams stopped under stress, 50 $(about "$T_STOPS")"
+    out=$(SL_DEVICE="$DEV" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_DBG_TOOL="$DBG" "$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
+    case $rc in
+        0) record PASS "stops under stress" "$(echo "$out" | head -1)" ;;
+        2) record SKIP "stops under stress" "$(echo "$out" | head -1)" ;;
+        *) record FAIL "stops under stress" "$(echo "$out" | head -1)" ;;
+    esac
+else
+    record SKIP "stops under stress" "release build (make install DEBUG=1)"
 fi
 echo
 
