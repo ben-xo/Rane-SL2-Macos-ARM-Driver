@@ -87,7 +87,9 @@ record() {   # <PASS|FAIL|SKIP> <test> [detail]
     local t; t=$(date +%s)
     tm "test $((t - T_MARK)) $1 $2"
     T_MARK=$t
-    [ -n "$RUN_LABEL" ] && RUN_END=$t
+    [ -z "$RUN_LABEL" ] || RUN_END=$t
+    # Always 0: callers write `cond && record PASS ... || record FAIL ...`, which would record both on a 1.
+    return 0
 }
 
 # The timings (TIMINGS, above): one line each.
@@ -226,9 +228,9 @@ both_thru() { [ "$(thru_count)" = 2 ]; }
 input_is() { field 'Deck 1 Input' | grep -q "^$1"; }
 
 # What the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or nothing when it's
-# right. The SL 2 reports its one CD/PHONO switch (sl2panel status: "Deck 1 Input  : PHONO").
+# right; always status 0. The SL 2 reports its one CD/PHONO switch (sl2panel status: "Deck 1 Input  : PHONO").
 setup_reported() {
-    input_is PHONO && echo "the CD/PHONO switch is on PHONO, which clips the loopback's tones|Set the CD/PHONO switch to CD."
+    if input_is PHONO; then echo "the CD/PHONO switch is on PHONO, which clips the loopback's tones|Set the CD/PHONO switch to CD."; fi
 }
 # The loop's gain, in dB, while sinetest plays its tone on LOOP and listens on LOOP_IN: the input's peak minus
 # the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the outputs (as
