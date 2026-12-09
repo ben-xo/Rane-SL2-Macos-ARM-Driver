@@ -84,6 +84,7 @@ NCH_IN=4                            # input channels
 NCH_OUT=4                           # output channels
 NDECKS_THRU=2                       # decks with analogue thru
 VOLUME=yes                          # the driver has an output volume and mute (volctl)
+PAD_BYTE=yes                        # each capture sample has a pad byte the box writes as 0 (the debug build counts)
 SWITCHES_REPORTED=1                 # input switches the box reports: the one CD/PHONO switch, for both decks
 SWITCH_POSITIONS="LINE PHONO"       # their positions, as the panel reports them: the loopback's first
 # The loopback, from SL_LOOP_CH, a channel number (1 = Left Deck L, the default): LOOP_OUT, the output the tests
@@ -656,7 +657,7 @@ echo
 echo "  == Step 2. loopback cable ($(date +%H:%M:%S))"
 step_mark 2 "loopback cable"
 if [ $WITH_LOOPBACK = 0 ]; then
-    for t in "loopback gain" "input peaks" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
+    for t in "loopback gain" "input peaks" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "capture pad byte is 0" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -771,6 +772,20 @@ else
         else
             record FAIL "capture packet sizes" "$r Hz: ${h:-none}, not live ${odd:-?}"
         fi
+        # The same stream's pad bytes (the low byte of each 32-bit capture sample, under the 24 bits of audio; the
+        # tone makes the audio bytes non-zero): the box must write every one as 0. A device whose samples have no
+        # pad byte (PAD_BYTE no) skips it.
+        if [ "$PAD_BYTE" != yes ]; then
+            record SKIP "capture pad byte is 0" "$r Hz: the $DEV's capture samples have no pad byte"
+        else
+            padnz=$(echo "$line" | sed -nE 's/.*\| pad byte not 0: ([0-9]+) of ([0-9]+) samples.*/\1/p')
+            padn=$(echo "$line" | sed -nE 's/.*\| pad byte not 0: ([0-9]+) of ([0-9]+) samples.*/\2/p')
+            if [ "$padnz" = 0 ] && [ "${padn:-0}" -gt 0 ]; then
+                record PASS "capture pad byte is 0" "$r Hz: $padn samples"
+            else
+                record FAIL "capture pad byte is 0" "$r Hz: ${padnz:-?} of ${padn:-?} samples not 0"
+            fi
+        fi
 
         # The early capture read (debug build): a 20 ms stall in USB completion delivery, 3 s into a 10 s
         # glitch test at a 64-frame buffer, must make no gap (ReadInput takes the packets from the queued
@@ -839,7 +854,7 @@ else
         rate_tests "$orig"
     fi
     if [ $BUILD = release ]; then
-        for t in "glitch test idle + loaded (dptest)" "capture packet sizes" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets"; do
+        for t in "glitch test idle + loaded (dptest)" "capture packet sizes" "capture pad byte is 0" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets"; do
             record SKIP "$t" "release build (make install DEBUG=1)"
         done
     fi

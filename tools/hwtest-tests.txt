@@ -16,7 +16,7 @@
 #   loopback-volume  the same, and the driver's output volume (VOLUME)
 #   loopback-debug   the same, and a debug build
 #   debug            a debug build
-#   debug-pad        a debug build, and a capture pad byte (PAD_BYTE)
+#   debug-pad        the loopback and a debug build, and a capture pad byte (PAD_BYTE)
 #   at-box           the steps at the box
 #   at-box-switches  the same, and input switches the box reports (SWITCHES_REPORTED > 0)
 #   at-box-rate      the same, and the rate set at the box (RATE_CONTROL box)
