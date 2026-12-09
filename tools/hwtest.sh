@@ -346,7 +346,9 @@ restore_volume() {
 
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
-both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it
+both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it (none to check without thru)
+# The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
+thru_said() { case $NDECKS_THRU in 0) ;; 2) echo "both decks on thru, " ;; *) echo "all $NDECKS_THRU decks on thru, " ;; esac; }
 # rate_order: the rates the rate-dependent tests run at, the one the device was found at (orig) first, then the
 # others in RATES. set_rate <rate>: the rate set, and the driver's status following within 10 s.
 rate_order() { echo "$orig"; for r in $RATES; do [ "$r" = "$orig" ] || echo "$r"; done; }
@@ -556,11 +558,18 @@ case $RATE_CONTROL in
             || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
 esac
 
+# The thru tests read the driver's thru lines as they are ("Analogue thru restored", "Decks routed as before
+# the unplug", "No stream restarted within"), not through LOG_* keys: every driver with thru logs them. A device
+# without thru (NDECKS_THRU=0) skips the tests and the parts of the steps at the box that read them.
+#
 # A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
 # 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
 # thru between the two streams, and go back on thru once the wait has passed with nothing streaming.
 # The routing is read back throughout the two streams (the driver's status, as fast as the panel
 # answers), and the driver's log must show the one thru restore only after the second stream.
+if [ "$NDECKS_THRU" = 0 ]; then
+    record SKIP "thru held across a stream restart" "the $DEV has no analogue thru"
+else
 start=$(now)
 samples="${TMPDIR:-/tmp}/$TAG-hwtest-routing.txt"; : > "$samples"
 "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1 &
@@ -580,6 +589,7 @@ if [ "$n" -gt 0 ] && [ "$on_thru" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ] && 
     record PASS "thru held across a stream restart" "$n routing reads during the two streams, none on thru; thru restored once, after the second"
 else
     record FAIL "thru held across a stream restart" "$on_thru of $n routing reads on thru; thru restored $nrest time(s), last driver line: ${lastline:-none}; thru after the wait: $([ $back = 0 ] && echo yes || echo no)"
+fi
 fi
 
 # The input safety offset setting: set 2 ms with nothing streaming, and the driver must set the device
@@ -946,7 +956,7 @@ fi
 
 if [ $at_box = 1 ]; then
     # The Mac sleeping and waking, with nothing playing: the box is suspended with the Mac and resumed
-    # after it. 8 s after the wake every deck must be on thru and the box's own rate (the panel's
+    # after it. 8 s after the wake every deck with thru must be on it and the box's own rate (the panel's
     # Box Rate) the driver's: the driver's settle check puts them back if the box lost them
     # (and logs it). The sleep and the full wake are read from the power management log (pmset -g log):
     # a short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake
@@ -974,15 +984,15 @@ if [ $at_box = 1 ]; then
             if [ -n "$LOG_WOKE" ]; then fixed=$(driver_log_since "$start" "$LOG_WOKE" | head -2 | tr '\n' ';')
             else fixed="the driver's check after the wake not checked: the $DEV driver doesn't log it"; fi
             if both_thru && [ -n "$box" ] && [ "$box" = "$want" ]; then
-                record PASS "after the Mac sleeps" "both decks on thru, box at $box Hz; ${fixed:-the box kept both}"
+                record PASS "after the Mac sleeps" "$(thru_said)box at $box Hz; ${fixed:-the box kept $([ "$NDECKS_THRU" = 0 ] && echo its rate || echo both)}"
             else
-                record FAIL "after the Mac sleeps" "thru on $(thru_count)/$NDECKS_THRU decks, box at ${box:-?} Hz, driver at ${want:-?} Hz"
+                record FAIL "after the Mac sleeps" "$([ "$NDECKS_THRU" = 0 ] || echo "thru on $(thru_count)/$NDECKS_THRU decks, ")box at ${box:-?} Hz, driver at ${want:-?} Hz"
             fi
         fi
     fi
 
-    # Unplug and replug with nothing playing: the device goes, comes back, and puts every deck on
-    # analogue thru. The output volume, set to -20 dB (channels at 0 dB) and muted first, comes back
+    # Unplug and replug with nothing playing: the device goes, comes back, and puts every deck with thru
+    # on it. The output volume, set to -20 dB (channels at 0 dB) and muted first, comes back
     # the same. (That shows the settings survive a replug; it can't show who kept them, since the
     # driver's own copy outlives the unplug too. The HAL restores a device's controls whenever it is
     # published.) The user's own setting is put back afterwards. The unplug and the replug are seen on
@@ -1033,7 +1043,7 @@ if [ $at_box = 1 ]; then
                 record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "settings survive a replug" "not plugged back in within ${WAIT_S} s"
                 reads_skip="not plugged back in within ${WAIT_S} s"
-            elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru; then
+            elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
                 record PASS "unplug and replug, idle"
                 if [ $have_volume = 1 ]; then
                     vol=$("$B/volctl" "$DEV")
@@ -1055,9 +1065,10 @@ if [ $at_box = 1 ]; then
 
     # Unplug while a stream runs (a silent, input-only one) and replug: the driver's host process and
     # coreaudiod survive (the host is the one a crash in the driver restarts: tools/latency/driver-host.sh),
-    # the driver ends the stream cleanly, routes the decks as they were during the stream (USB audio) while
-    # it waits for the client to come back, puts them back on thru when none does within 5 s, and a new
-    # stream starts after the replug. As above, the unplug and the replug are seen on USB.
+    # the driver ends the stream cleanly, and a new stream starts after the replug. With thru, the driver
+    # also routes the decks as they were during the stream (USB audio) while it waits for the client to come
+    # back, and puts them back on thru when none does within 5 s. As above, the unplug and the replug are
+    # seen on USB.
     if ! on_usb; then
         record SKIP "unplug and replug, mid-stream" "the box isn't attached (not plugged back in after the last step)"
         reads_skip=${reads_skip:-"the box isn't attached"}
@@ -1081,21 +1092,24 @@ if [ $at_box = 1 ]; then
                 record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
                 reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
             else
-                WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru
+                WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru
                 back=$?
                 # A new stream after the replug.
                 "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
                 if [ -n "$LOG_DISCONNECT_STOP" ]; then ended=$(driver_log_since "$start" "$LOG_DISCONNECT_STOP" | head -1)
                 else ended="not checked: the $DEV driver doesn't log it"; fi
                 started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
-                kept=$(driver_log_since "$start" 'Decks routed as before the unplug' | head -1)
-                fell=$(driver_log_since "$start" 'No stream restarted within' | head -1)
+                if [ "$NDECKS_THRU" = 0 ]; then kept="no thru"; fell="no thru"
+                else
+                    kept=$(driver_log_since "$start" 'Decks routed as before the unplug' | head -1)
+                    fell=$(driver_log_since "$start" 'No stream restarted within' | head -1)
+                fi
                 host2=$(host_pid)
                 if [ $back = 0 ] && [ -n "$host" ] && [ "$host2" = "$host" ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] &&
                    [ -n "$ended" ] && [ "$started" -ge 2 ] && [ -n "$kept" ] && [ -n "$fell" ]; then
-                    record PASS "unplug and replug, mid-stream" "routing kept, then thru with no client back; driver host pid $host kept$([ -n "$LOG_DISCONNECT_STOP" ] || echo "; the stream's end $ended")"
+                    record PASS "unplug and replug, mid-stream" "$([ "$NDECKS_THRU" = 0 ] && echo "stream ended, a new one started after the replug" || echo "routing kept, then thru with no client back"); driver host pid $host kept$([ -n "$LOG_DISCONNECT_STOP" ] || echo "; the stream's end $ended")"
                 else
-                    record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started, routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}"
+                    record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started$([ "$NDECKS_THRU" = 0 ] || echo ", routing kept: ${kept:+yes}, thru after 5 s: ${fell:+yes}")"
                 fi
             fi
         fi
