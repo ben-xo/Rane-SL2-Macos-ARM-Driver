@@ -95,6 +95,20 @@ OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 ))   # the other side of th
 AT_BOX_AFTER_MIN_RELEASE=3          # minutes of automatic tests before the steps at the box: a release build
 AT_BOX_AFTER_MIN_DEBUG=5            # and a debug one
 AT_BOX_TAKES="72 s"                 # how long the steps at the box take
+# The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed. Measured in the driver's log of
+# build/validate-20261208-182033 (8 Dec 2026, an SL 2 on 1.4.6), the same within a second or two in its three
+# hwtest passes; T_VOLUME and T_EARLY from build/validate-20261209-112025's hwtest timings (9 Dec 2026, 22 s and
+# 17 s in each pass, as in build/validate-20261209-103356).
+T_RESTARTS="13 s"                   # restarts
+T_STALE="21 s"                      # stale audio at stream start, at 2 rates
+T_DPTEST="65 s"                     # glitch test idle and under memory load
+T_OTHER_RATE="15 s"                 # the other sample rate
+T_IO_SIZES="1 min"                  # IO buffer sizes, 7 sizes at 2 rates
+T_VOLUME="22 s"                     # output volume and mute
+T_PACKETS="11 s"                    # capture packet sizes at 2 rates
+T_EARLY="17 s"                      # early capture read under a 20 ms stall
+T_FAULTS="25 s"                     # fault hooks: a USB stall, errored capture packets
+T_READS="40 s"                      # 1000 status reads
 
 # The input switch's position: switch_is <position> (one of SWITCH_POSITIONS), from the panel's status
 # ("Deck 1 Input  : PHONO"), and switch_label <position>: the position as printed on the box.
@@ -181,14 +195,14 @@ clock() { date -r "$1" +%H:%M:%S; }   # <seconds since 1970>: HH:MM:SS
 T_MARK=$T_START          # the last result's time, or the step's start
 STEP_N=; STEP_NAME=; STEP_T0=
 RUN_LABEL=; RUN_T0=; RUN_END=
-UNTIMED=()               # "<seconds>|<label>": the progress labels that say "(not yet timed)", as measured
+UNTIMED=()               # "<seconds>|<label>": the progress labels not yet timed (UNTIMED_LABEL), as measured
 # The open progress label's seconds, from the label to its block's last result, and a label that says
-# "(not yet timed)" kept for the summary.
+# not yet timed kept for the summary.
 label_end() {
     [ -n "$RUN_LABEL" ] || return 0
     local secs=$(( ${RUN_END:-$RUN_T0} - RUN_T0 ))
     tm "running $secs $RUN_LABEL"
-    case $RUN_LABEL in *"(not yet timed)"*) UNTIMED+=("$secs|$RUN_LABEL") ;; esac
+    case $RUN_LABEL in *"$UNTIMED_LABEL"*) UNTIMED+=("$secs|$RUN_LABEL") ;; esac
     RUN_LABEL=
 }
 # step_mark <n> <name>: after a step's divider, the step before it ends and this one starts.
@@ -229,10 +243,10 @@ running() {
     RUN_LABEL=$1; RUN_T0=$(date +%s); RUN_END=
     echo "      ... $1"
 }
-# The times in its labels are measured: the driver's log of build/validate-20261208-182033 (8 Dec 2026, an SL 2
-# on 1.4.6), the same within a second or two in its three hwtest passes; "output volume and mute" and "early
-# capture read under a 20 ms stall" from build/validate-20261209-112025's hwtest timings (9 Dec 2026, 22 s and
-# 17 s in each pass, as in build/validate-20261209-103356). A test not yet timed has no time.
+# about <time>: a progress label's time, from the device block's T_* keys: "(about <time>)", or UNTIMED_LABEL for
+# "" (docs/PHRASES.md, section 2), which the summary lists with this run's time.
+UNTIMED_LABEL="(not yet timed)"
+about() { if [ -n "$1" ]; then echo "(about $1)"; else echo "$UNTIMED_LABEL"; fi; }
 # <id> <instruction> [seconds]: one instruction for the person at the box, in the shared prompt format: the
 # instruction first, then its wait and step id on the next line. One printf, so both lines go out whole and
 # at once.
@@ -541,14 +555,14 @@ else
     esac
 
     # Three streams in a row, each starting cleanly and finding all its clicks.
-    running "restarts (about 13 s)"
+    running "restarts $(about "$T_RESTARTS")"
     if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts"
     else record FAIL "restarts" "run tools/latency/restartcheck.sh"; fi
 
     # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
     # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
     # At each rate, since the driver's packet-size window differs between them.
-    running "stale audio at stream start, at 2 rates (about 21 s)"
+    running "stale audio at stream start, at 2 rates $(about "$T_STALE")"
     ok=1; detail=""
     for r in 44100 48000; do
         "$B/setrate" "$DEV" $r >/dev/null; sleep 1
@@ -568,7 +582,7 @@ else
     # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
     # a debug build only.
     if [ $BUILD = debug ]; then
-        running "glitch test idle and under memory load (about 65 s)"
+        running "glitch test idle and under memory load $(about "$T_DPTEST")"
         if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)"
         else record FAIL "glitch test idle + loaded (dptest)" "run tools/latency/dptest.sh 30"; fi
     else
@@ -576,7 +590,7 @@ else
     fi
 
     # The other sample rate: every click found, and a clean 10 s glitch test.
-    running "the other sample rate (about 15 s)"
+    running "the other sample rate $(about "$T_OTHER_RATE")"
     "$B/setrate" "$DEV" $other >/dev/null; sleep 1
     lat=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 4 128 | grep -E 'mean|not found' | head -1)
     sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT)
@@ -589,7 +603,7 @@ else
 
     # IO buffer sizes, at both rates: every click found at each, and the round trip measured (45 is
     # 1 ms at 44.1 kHz). Records what each size gives.
-    running "IO buffer sizes, 7 sizes at 2 rates (about 1 min)"
+    running "IO buffer sizes, 7 sizes at 2 rates $(about "$T_IO_SIZES")"
     ok=1; detail=""; raw="$KEEP-io-buffer-sizes.txt"; : > "$raw"
     for r in 44100 48000; do
         "$B/setrate" "$DEV" $r >/dev/null; sleep 1
@@ -617,7 +631,7 @@ else
     if [ $VOLUME = no ]; then
         :
     elif [ $have_volume = 1 ]; then
-        running "output volume and mute (about 22 s)"
+        running "output volume and mute $(about "$T_VOLUME")"
         peak() { grep -oE 'peak [0-9.]+' | tail -1 | grep -oE '[0-9.]+$'; }
         db() { awk -v r="$1" -v a="$2" 'BEGIN { if (r > 0 && a > 0) printf "%.1f", 20 * log(a / r) / log(10); else print "none" }'; }
         full=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 3 128); ref=$(echo "$full" | peak)
@@ -668,7 +682,7 @@ else
     # may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first transfer isn't
     # counted): the driver fills each with silence, an input dropout.
     if [ $BUILD = debug ]; then
-        running "capture packet sizes at 2 rates (about 11 s)"
+        running "capture packet sizes at 2 rates $(about "$T_PACKETS")"
         ok=1; detail=""
         for r in 44100 48000; do
             "$B/setrate" "$DEV" $r >/dev/null; sleep 1
@@ -697,7 +711,7 @@ else
     # buffers, not from the late completions), and the driver's early-read counters must show no frame
     # placed differently from the completion and none missing when ReadInput asked for it.
     if [ $BUILD = debug ]; then
-        running "early capture read under a 20 ms stall (about 17 s)"
+        running "early capture read under a 20 ms stall $(about "$T_EARLY")"
         start=$(now)
         ( sleep 3; "$DBG" stall 20 >/dev/null ) &
         sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 | grep RESULT); wait
@@ -736,7 +750,7 @@ else
     # capture packets (the driver must take them, and playback must stay matched to capture: sent -
     # captured within +-2 frames at the end). Either way the stream runs to the end, never restarted.
     if [ $BUILD = debug ]; then
-        running "fault hooks: a USB stall, errored capture packets (about 25 s)"
+        running "fault hooks: a USB stall, errored capture packets $(about "$T_FAULTS")"
         for hook in "stall 100" "errpkts 20"; do
             start=$(now)
             ( sleep 3; "$DBG" $hook >/dev/null ) &
@@ -959,7 +973,7 @@ if [ $at_box = 1 ]; then
     elif ! WAIT_S=30 wait_until "the box to return" connected; then
         record SKIP "status reads after a replug" "the box isn't back after the mid-stream replug"
     else
-        running "1000 status reads (about 40 s)"
+        running "1000 status reads $(about "$T_READS")"
         bad=0
         for i in $(seq 1000); do status | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
         h1=$(host_pid)
@@ -1001,10 +1015,10 @@ if [ $skip -gt 0 ]; then
         [ "$s" = SKIP ] && printf '  %s: %s\n' "$name" "${detail:-no reason recorded}"
     done
 fi
-# Tests whose progress label says "(not yet timed)": what this run measured, for the label (docs/PHRASES.md,
-# section 2).
+# Tests whose progress label is not yet timed: what this run measured, for the device block's T_* key
+# (docs/PHRASES.md, section 2).
 if [ ${#UNTIMED[@]} -gt 0 ]; then
-    echo "Timed in this run (their labels say \"(not yet timed)\"):"
+    echo "Timed in this run (their labels say \"$UNTIMED_LABEL\"):"
     for u in "${UNTIMED[@]}"; do printf '  %s: %s s\n' "${u#*|}" "${u%%|*}"; done
 fi
 echo "Configuration: $CONFIG"
