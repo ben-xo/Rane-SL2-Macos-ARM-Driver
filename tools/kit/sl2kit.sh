@@ -68,16 +68,28 @@ device_auto() {
 }
 # The box's own guided steps: Serato DJ Pro 2.5.5's deck modes at launch (SERATO-01, issue #56).
 device_guided() {
-    local ver p="/Applications/Serato DJ Pro.app/Contents/Info.plist" t0 seen
-    ver=$(plutil -extract CFBundleShortVersionString raw -o - "$p" 2>/dev/null)
-    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro 2.5.5 isn't installed"; return; fi
-    if pgrep -x "Serato DJ Pro" >/dev/null 2>&1; then
+    local copies c name ver t0 seen
+    # The copy of 2.5.5, by bundle ID (serato_copies), whatever its name; none: say so, with the versions found.
+    copies=$(serato_copies)
+    c=$(serato_pick "$copies" 2.5.5)
+    if [ -z "$c" ]; then
+        record SKIP guided.serato SERATO-01 "no copy of Serato DJ Pro 2.5.5 on this Mac$([ -z "$copies" ] ||
+            printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"
+        return
+    fi
+    name=$(basename "$c" .app)
+    # Any copy already running quits first, so the launch is seen.
+    if running "$SERATO_EXE"; then
         act guided.serato.quit "$WAIT_S" change "Quit Serato DJ Pro. Or type n to skip the Serato step." \
             "Cierra Serato DJ Pro. O escribe n para saltar el paso de Serato."
-        if ! wait_until "$WAIT_S" not_running "Serato DJ Pro"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi
+        if ! wait_until "$WAIT_S" not_running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi
     fi
-    act guided.serato.open "$WAIT_S" change "Open Serato DJ Pro. Or type n to skip." "Abre Serato DJ Pro. O escribe n para saltar."
-    if ! wait_until "$WAIT_S" running "Serato DJ Pro"; then record SKIP guided.serato SERATO-01 "Serato not opened"; return; fi
+    # Open the 2.5.5 copy, by its name; another version opened answers nothing for SERATO-01.
+    act guided.serato.open "$WAIT_S" change "Open $name $(serato_from "$c" en). Or type n to skip." \
+        "Abre $name $(serato_from "$c" es). O escribe n para saltar."
+    if ! wait_until "$WAIT_S" running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not opened"; return; fi
+    ver=$(serato_running | cut -f1)
+    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
     t0=$(now)
     ask guided.serato "When Serato's decks appear, type what each shows, the left deck then the right: REL, ABS, INT or THRU (for example: rel thru)." \
         "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el izquierdo y luego el derecho: REL, ABS, INT o THRU (por ejemplo: rel thru)."
@@ -191,6 +203,45 @@ ver_ge() {   # <a> <b>: a is b or later (x.y.z)
 }
 running() { pgrep -x "$1" >/dev/null 2>&1; }
 not_running() { ! running "$1"; }
+# Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
+# versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
+# in a folder there) what it hasn't. serato_copies prints "<version><TAB><path>" for each copy; serato_running the
+# same for the copy running, from its process (1: none). serato_pick chooses a version's copy, and serato_from says
+# where it is, for a prompt. The same in the kit (sl2kit.sh), its diagnostic (sl2diag.sh) and tools/validate.sh.
+SERATO_ID=com.serato.seratodj
+SERATO_EXE="Serato DJ Pro"
+SERATO_DIRS=("/Applications" "$HOME/Applications")
+serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+serato_copies() {
+    local a
+    { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
+      find "${SERATO_DIRS[@]}" -maxdepth 2 -name '*.app' -type d -prune 2>/dev/null; } | sort -u |
+    while IFS= read -r a; do
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"
+    done
+    return 0
+}
+serato_running() {
+    local p a
+    for p in $(pgrep -x "$SERATO_EXE" 2>/dev/null); do
+        a=$(ps -o comm= -p "$p" 2>/dev/null); a=${a%%.app/Contents/MacOS/*}.app
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"; return 0
+    done
+    return 1
+}
+serato_pick() {   # <serato_copies' lines> <version>: that version's copy, one in an Applications folder first
+    printf '%s\n' "$1" | awk -F'\t' -v v="$2" -v h="$HOME/Applications/" '$1 == v {
+        if (index($2, "/Applications/") == 1 || index($2, h) == 1) { print $2; f = 1; exit } if (o == "") o = $2 }
+        END { if (!f && o != "") print o }'
+}
+serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applications), else "from <its folder>"
+    local d; d=$(dirname "$1")
+    case $d in "$HOME"/*) d="~${d#"$HOME"}" ;; esac
+    case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
+        *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
+}
 # The box on USB with its firmware running, from the USB registry: by bcdDevice > 0, or (USB_FIRMWARE=name)
 # by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID's vendor and product pairs.
 on_usb() {
