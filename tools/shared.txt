@@ -40,7 +40,7 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     4caf159b4ac798af7865e56c668cf0d8 all
+tools/validate.sh                                  body     fe4a41980609881b654d4d19b7eba54c all
 tools/kit/BOXkit.sh                                body     211e3e63dce3e8bcbcd3222acd8f79bd sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RATES RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS UNPLUGGED_HOOK USB_BOOT_BCD USB_FIRMWARE USB_ID

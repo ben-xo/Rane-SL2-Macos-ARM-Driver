@@ -267,7 +267,7 @@ check_driver_log() {
     n=$(grep -c 'capture: assumption broken' "$L")
     [ "$n" = 0 ] || { echo "$n 'assumption broken' line(s)"; return 1; }
     stops=$("$ROOT/tools/stoplog.sh" "$L") || { echo "$stops"; return 1; }
-    r=$(grep -oE 'routed [0-9]+ ms after the box appeared' "$L" | sed 's/routed //; s/ after the box appeared//' | tr '\n' ' ')
+    r=$(grep -oE 'routed [0-9]+ ms after the box appeared' "$L" | sed 's/routed //; s/ after the box appeared//' | paste -sd' ' -)
     echo "no broken assumption; $stops; replug routing: ${r:-none logged}"
 }
 # Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
