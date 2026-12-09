@@ -7,9 +7,10 @@ with no glitches under load. See `docs/SL2-AUDIO-ENGINE.md`.
 
 They are written for the SL 2 driver, but they are a model for testing the SL 3 and SL 4 drivers. The
 measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take the
-device name, the driver's log subsystem and the looped-back channel (`SL_LOOP_CH`, default 1) from
-environment variables, and `restartcheck.sh` the driver's bundle too (the other tools take the device
-name and channels as arguments):
+device name, the driver's log subsystem and the loopback from environment variables: `SL_LOOP_OUT` and
+`SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets; or `SL_LOOP_CH`,
+one channel for both (default 1). `restartcheck.sh` takes the driver's bundle too (the other tools take the
+device name and channels as arguments):
 
 ```
 SL_DEVICE="SL 3" SL_LOG_SUBSYSTEM=com.rane.sl3 SL_LOOP_CH=3 SL_DRIVER_BUNDLE=SL3Device.driver tools/latency/restartcheck.sh

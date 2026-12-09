@@ -8,7 +8,8 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-SL 2}                       # CoreAudio device name (substring)
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl2}     # the driver's os_log subsystem
-LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Left deck L (Out to In)
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Left deck L (hwtest sets it)
+LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the same channel, unless set
 SECS=${1:?usage: dptest.sh <seconds>}
 LOADOUT=$(mktemp -t dptest-memload)
 trap 'rm -f "$LOADOUT"' EXIT
@@ -26,7 +27,7 @@ for load in idle loaded; do
     echo "=== $load, $SECS s"
 
     # The glitch test itself.
-    out=$("$B/sinetest" "$DEV" "$LOOP" "$LOOP" "$SECS" 128)
+    out=$("$B/sinetest" "$DEV" "$LOOP_OUT" "$LOOP_IN" "$SECS" 128)
     echo "$out" | grep -E 'RESULT|glitch at|level drop|not found' | head -8
     echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' || fail=1
     # Stop the load, and say how much it applied.

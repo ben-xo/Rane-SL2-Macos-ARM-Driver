@@ -10,8 +10,9 @@
 #   1. with the box attached, nothing else: driver status, the Api framework as Serato calls it (both
 #      slices), sample-rate switching, the decks held on USB audio across a stream stopped and restarted
 #      within the driver's wait, the input safety offset setting, and the early capture read working;
-#   2. with --loopback (LOOPBACK, in the device block, or the channel in SL_LOOP_CH; the tests play clicks
-#      and a loud tone into that output, so pass it only when the cable is in): the loopback's gain (the
+#   2. with --loopback (LOOP_OUT to LOOP_IN, from the device's setting, described by loop_describe in the
+#      device block; the tests play clicks and a loud tone into that output, so pass it only when the cable
+#      is in): the loopback's gain (the
 #      cable in, and no preamp in the loop), restarts, no stale audio at stream start, a glitch test, the
 #      other sample rate, IO buffer sizes, the output volume and mute, the level meters, and in a debug build
 #      (installed with make install DEBUG=1) the glitch test under load, the early capture read and the fault
@@ -62,18 +63,30 @@ VOLUME=yes                          # the driver has an output volume and mute (
 SWITCHES_REPORTED=1                 # input switches the box reports: the one CD/PHONO switch, for both decks
 SWITCH_NAME="CD/PHONO switch"       # that switch, as printed on the box
 SWITCH_POSITIONS="LINE PHONO"       # its positions, as the panel reports them: the loopback's first
-LOOP=${SL_LOOP_CH:-1}               # the looped-back channel: 1 = Left deck L (the latency scripts read it too)
-LOOP_IN=$LOOP                       # the channel it comes back on: the same one on the SL 2
-LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"
-# The loop's gain (the "loopback gain" test, and --check-setup): sinetest's tone (-8 dB) on LOOP, read back
+# The loopback, from SL_LOOP_CH, a channel number (1 = Left Deck L, the default): LOOP_OUT, the output the tests
+# play into, and LOOP_IN, the input it comes back on, the same channel on the SL 2. The body passes them to the
+# latency scripts as SL_LOOP_OUT and SL_LOOP_IN.
+LOOP_OUT=${SL_LOOP_CH:-1}
+LOOP_IN=$LOOP_OUT
+# loop_describe: from LOOP_OUT, LOOPBACK (the setup, named as printed on the box), LOUD_FIX (what to do about a
+# gain above the CD range; "" = nothing, accept it) and LOOP_PAIR (the deck the panel's stream and thru commands
+# take). Channels 1-2 are the Left Deck's L and R, 3-4 the Right Deck's; one CD/PHONO switch serves both decks.
+loop_describe() {
+    local deck side
+    deck=$([ "$LOOP_OUT" -le 2 ] && echo Left || echo Right)
+    side=$([ $((LOOP_OUT % 2)) = 1 ] && echo L || echo R)
+    LOOPBACK="a cable from $deck Deck Out $side to $deck Deck In $side, with the CD/PHONO switch on CD"
+    LOUD_FIX="Set the CD/PHONO switch to CD."
+    LOOP_PAIR=$(echo "$deck" | tr '[:upper:]' '[:lower:]')
+}
+# The loop's gain (the "loopback gain" test, and --check-setup): sinetest's tone (-8 dB) on LOOP_OUT, read back
 # through the driver's meters on LOOP_IN: the input's peak minus the output's (the output meter reads after the
 # driver's volume, so the volume setting doesn't matter). Measured in build/validate-20261208-182033 (SL 2 on
 # CD, 44.1 kHz, 2026-12-08), hwtest's "level meters": in -8.0, out -8.0 dB, a gain of 0.0 dB; an input with
 # nothing in it read -84 dB or lower. A gain above the CD range means a preamp is in the loop: the SL 2's PHONO.
 LOOP_GAIN_CD="-3 3"                 # the gain through the loopback on CD, in dB: lowest and highest
 LOOP_GAIN_NONE=-40                  # a gain at or below this: no cable
-LOUD_FIX="Set the CD/PHONO switch to CD."   # what to do about a gain above the CD range ("" = nothing: accept it)
-OTHER=$(( LOOP % 2 ? LOOP + 1 : LOOP - 1 ))   # the other side of the same deck, which nothing plays to
+OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 ))   # the other side of the same deck, which nothing plays to
 # When the person is needed, with --loopback: the release package's steps at the box began 2.9 min in
 # (build/validate-20261208-182033, 2026-12-08; 3.0 min in build/validate-20261209-112025) and took 1.2 min, from
 # the first change made there to the end of the last step (build/validate-20261209-112025, 2026-12-09). The debug
@@ -120,6 +133,8 @@ dev_loop_tests() { :; }
 dev_phys_tests() { :; }
 # ============================================================================================================
 
+loop_describe
+export SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN   # for the latency scripts hwtest runs
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
 UNPLUGGED_HOOK=${HWTEST_UNPLUGGED_HOOK:-}   # run while the box is unplugged in the idle replug (exit 0 = PASS)
@@ -289,18 +304,18 @@ thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
 both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it
 # The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
 VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
-# The loop's gain, in dB, while sinetest plays its tone on LOOP and listens on LOOP_IN: the input's peak minus
+# The loop's gain, in dB, while sinetest plays its tone on LOOP_OUT and listens on LOOP_IN: the input's peak minus
 # the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the outputs (as
 # many each way as the device has). "noout" if the output's meter didn't see the tone (the box muted, no
 # stream, or a driver without the meters).
 loop_gain() {
     local m p
-    "$B/sinetest" "$DEV" "$LOOP" "$LOOP_IN" 3 >/dev/null 2>&1 &
+    "$B/sinetest" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 >/dev/null 2>&1 &
     p=$!
     sleep 1
     m=$("$B/meters" "$DEV" 1 2>/dev/null)
     wait "$p" 2>/dev/null
-    echo "$m" | awk -v co="$LOOP" -v ci="$LOOP_IN" '{ sub(/ dB$/, "")
+    echo "$m" | awk -v co="$LOOP_OUT" -v ci="$LOOP_IN" '{ sub(/ dB$/, "")
         if (split($0, h, ", out ") != 2) { print "noout"; exit }
         sub(/^in /, "", h[1]); split(h[1], in_, " "); split(h[2], out_, " ")
         i = in_[ci]; o = out_[co]
@@ -537,7 +552,7 @@ else
     ok=1; detail=""
     for r in 44100 48000; do
         "$B/setrate" "$DEV" $r >/dev/null; sleep 1
-        out=$("$B/startcheck" "$DEV" $LOOP 10 | grep RESULT)
+        out=$("$B/startcheck" "$DEV" $LOOP_OUT 10 | grep RESULT)
         detail="$detail $((r / 1000))k: ${out#RESULT: };"
         echo "$out" | grep -q 'RESULT: 0 of' || ok=0
     done
@@ -547,7 +562,7 @@ else
 
     # A 30 s glitch test with the Mac idle.
     running "glitch test (30 s)"
-    out=$("$B/sinetest" "$DEV" $LOOP $LOOP 30 128 | grep RESULT)
+    out=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 30 128 | grep RESULT)
     echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s, no heartbeat" || record FAIL "glitch test, 30 s, no heartbeat" "$out"
 
     # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
@@ -563,8 +578,8 @@ else
     # The other sample rate: every click found, and a clean 10 s glitch test.
     running "the other sample rate (about 15 s)"
     "$B/setrate" "$DEV" $other >/dev/null; sleep 1
-    lat=$("$B/rtlat" "$DEV" $LOOP $LOOP 4 128 | grep -E 'mean|not found' | head -1)
-    sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 128 | grep RESULT)
+    lat=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 4 128 | grep -E 'mean|not found' | head -1)
+    sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT)
     "$B/setrate" "$DEV" "$orig" >/dev/null
     if echo "$lat" | grep -q '(4/4 clicks)' && echo "$sine" | grep -q 'RESULT: 0 glitches, 0 level drops'; then
         record PASS "the other sample rate" "$other Hz: $(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+ ms')"
@@ -580,7 +595,7 @@ else
         "$B/setrate" "$DEV" $r >/dev/null; sleep 1
         for buf in 32 45 48 64 128 256 512; do
             # rtlat's whole output kept for each size, then its result line read from it.
-            out=$("$B/rtlat" "$DEV" $LOOP $LOOP 4 $buf 2>&1)
+            out=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 4 $buf 2>&1)
             printf '== %s Hz, IO buffer %s frames\n%s\n\n' "$r" "$buf" "$out" >> "$raw"
             lat=$(echo "$out" | grep -E 'mean|not found' | head -1)
             rt=$(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+' | grep -oE '[0-9.]+$')
@@ -605,18 +620,18 @@ else
         running "output volume and mute (about 22 s)"
         peak() { grep -oE 'peak [0-9.]+' | tail -1 | grep -oE '[0-9.]+$'; }
         db() { awk -v r="$1" -v a="$2" 'BEGIN { if (r > 0 && a > 0) printf "%.1f", 20 * log(a / r) / log(10); else print "none" }'; }
-        full=$("$B/rtlat" "$DEV" $LOOP $LOOP 3 128); ref=$(echo "$full" | peak)
-        "$B/volctl" "$DEV" -20 $LOOP >/dev/null
-        ch1=$(db "$ref" "$("$B/rtlat" "$DEV" $LOOP $LOOP 3 128 | peak)")
-        "$B/volctl" "$DEV" 0 $LOOP >/dev/null; "$B/volctl" "$DEV" -20 $OTHER >/dev/null
-        ch2=$(db "$ref" "$("$B/rtlat" "$DEV" $LOOP $LOOP 3 128 | peak)")
+        full=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 3 128); ref=$(echo "$full" | peak)
+        "$B/volctl" "$DEV" -20 $LOOP_OUT >/dev/null
+        ch1=$(db "$ref" "$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 3 128 | peak)")
+        "$B/volctl" "$DEV" 0 $LOOP_OUT >/dev/null; "$B/volctl" "$DEV" -20 $OTHER >/dev/null
+        ch2=$(db "$ref" "$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 3 128 | peak)")
         "$B/volctl" "$DEV" 0 $OTHER >/dev/null
         keys=$("$B/volctl" "$DEV" main 0.47265625)
-        main=$(db "$ref" "$("$B/rtlat" "$DEV" $LOOP $LOOP 3 128 | peak)")
+        main=$(db "$ref" "$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 3 128 | peak)")
         "$B/volctl" "$DEV" 0 >/dev/null; "$B/volctl" "$DEV" mute >/dev/null
-        muted=$("$B/rtlat" "$DEV" $LOOP $LOOP 3 128 | grep -c 'not found')
+        muted=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 3 128 | grep -c 'not found')
         neutral_volume
-        detail="channel $LOOP at -20 dB: $ch1 dB; channel $OTHER at -20 dB: channel $LOOP $ch2 dB; volume keys: $main dB ($keys); muted: $muted/3 clicks gone"
+        detail="channel $LOOP_OUT at -20 dB: $ch1 dB; channel $OTHER at -20 dB: channel $LOOP_OUT $ch2 dB; volume keys: $main dB ($keys); muted: $muted/3 clicks gone"
         if echo "$full" | grep -q '(3/3 clicks)' && [ "$muted" = 3 ] &&
            awk -v a="$ch1" -v b="$ch2" -v c="$main" 'BEGIN { exit !(a > -21 && a < -19 && b > -0.5 && b < 0.5 && c > -21 && c < -19) }' &&
            echo "$keys" | grep -qE "^volume -20(\\.[0-9]*)? dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB"; then
@@ -631,16 +646,16 @@ else
     # The level meters (which the control panel shows): while sinetest plays its 0.4 tone
     # (-8 dB) on the looped-back output, that output must read -8 dB +-1, its input must clearly get it
     # (the loopback), and the other outputs, which nothing plays to, must be silent.
-    "$B/sinetest" "$DEV" $LOOP $LOOP 4 128 >/dev/null 2>&1 &
+    "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 4 128 >/dev/null 2>&1 &
     sine=$!
     sleep 1.5
     m=$("$B/meters" "$DEV" 1.5)
     wait $sine
-    if awk -v m="$m" -v lp=$LOOP -v ni="$NCH_IN" -v no="$NCH_OUT" 'BEGIN {
+    if awk -v m="$m" -v lo=$LOOP_OUT -v li=$LOOP_IN -v ni="$NCH_IN" -v no="$NCH_OUT" 'BEGIN {
             gsub(/in |, out | dB/, " ", m); n = split(m, v, " ")
             if (n != ni + no) exit 1
-            for (i = ni + 1; i <= ni + no; i++) if (i != ni + lp && v[i] != "-inf" && v[i] + 0 > -60) exit 1
-            exit !(v[ni + lp] + 0 > -9 && v[ni + lp] + 0 < -7 && v[lp] != "-inf" && v[lp] + 0 > -20) }'; then
+            for (i = ni + 1; i <= ni + no; i++) if (i != ni + lo && v[i] != "-inf" && v[i] + 0 > -60) exit 1
+            exit !(v[ni + lo] + 0 > -9 && v[ni + lo] + 0 < -7 && v[li] != "-inf" && v[li] + 0 > -20) }'; then
         record PASS "level meters" "$m"
     else
         record FAIL "level meters" "${m:-no reading}"
@@ -658,7 +673,7 @@ else
         for r in 44100 48000; do
             "$B/setrate" "$DEV" $r >/dev/null; sleep 1
             start=$(now)
-            "$B/sinetest" "$DEV" $LOOP $LOOP 3 128 >/dev/null 2>&1
+            "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 3 128 >/dev/null 2>&1
             line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
             h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
             odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
@@ -685,7 +700,7 @@ else
         running "early capture read under a 20 ms stall (about 17 s)"
         start=$(now)
         ( sleep 3; "$DBG" stall 20 >/dev/null ) &
-        sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 64 | grep RESULT); wait
+        sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 | grep RESULT); wait
         er=$(driver_log_since "$start" 'DBG early read result' | head -1)
         gap=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
         diff=$(echo "$er" | grep -oE 'completion found [0-9]+ different' | grep -oE '[0-9]+')
@@ -704,7 +719,7 @@ else
     if [ $BUILD = debug ]; then
         set_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)
         "$DBG" noearly 1 >/dev/null
-        "$B/sinetest" "$DEV" $LOOP $LOOP 3 64 >/dev/null 2>&1
+        "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 3 64 >/dev/null 2>&1
         "$DBG" noearly 0 >/dev/null
         er=$(field 'Early Read'); safety=$(field 'Input Safety')
         "$PANEL" safety "$set_ms" >/dev/null
@@ -725,7 +740,7 @@ else
         for hook in "stall 100" "errpkts 20"; do
             start=$(now)
             ( sleep 3; "$DBG" $hook >/dev/null ) &
-            sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 128 | grep RESULT); wait
+            sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT); wait
             starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
             if [ "$hook" = "stall 100" ]; then
                 name="fault hook: USB stall"

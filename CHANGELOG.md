@@ -16,6 +16,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
   - "check with the box unplugged" → "check while unplugged"
 - `tools/hwtest.sh` has a device block, between two `# ====` rules at its top, as `tools/validate.sh` has: the SL 2's names, USB IDs, channel and deck counts, its CD/PHONO switch and the times its header gives, with hooks for a device's own tests. The tests and their results are unchanged.
 
+### Fixed
+- `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.
+
 ## [1.4.6] — 2026-12-09
 
 ### Fixed
