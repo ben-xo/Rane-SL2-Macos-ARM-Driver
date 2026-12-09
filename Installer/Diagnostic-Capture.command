@@ -24,4 +24,4 @@ else
     echo "The diagnostic isn't here: keep this command in the download's folder, beside its tools folder."
 fi
 echo ""
-read -r -p "Press ENTER to close this window..." || true
+read -r -p "Press Return to close this window..." || true

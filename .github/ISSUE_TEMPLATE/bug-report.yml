@@ -28,5 +28,5 @@ body:
     attributes:
       label: Before you submit
       options:
-        - label: I have looked at what I attach (a plain text file), and it holds nothing I don't want public.
+        - label: I have read what I attach, and it holds nothing I don't want public.
           required: true

@@ -18,7 +18,7 @@ word for word, in all four drivers.
     load, stress, a HID replug, the log check), ends with `hwtest`'s physical steps, and prints one summary to
     paste for the whole run. Its helpers need no arguments.
 2. **Automatic parts first.** Nothing asks for the person until the physical part begins, and the first
-   physical step's own wait is the gate: no separate "ready?" Enter, and no up-front list for them to read and
+   physical step's own wait is the gate: no separate "ready?" Return, and no up-front list for them to read and
    then act on.
 3. **Physical steps are minimised.** Every step must test something the change needs. Never add one for a
    condition that doesn't matter: the loopback cable stays in (a loop through it is harmless), and the wiring

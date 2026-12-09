@@ -28,7 +28,7 @@ echo ""
 if [ ! -f "$PKG" ]; then
     msg "Error: $PKG isn't in this folder." \
         "Error: No se encuentra $PKG en esta carpeta."
-    read -p "$(msg "Press ENTER to quit..." "Pulsa ENTER para salir...")"
+    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")"
     exit 1
 fi
 
@@ -46,7 +46,7 @@ sudo installer -pkg "$PKG" -target /
 echo ""
 echo "=========================================================="
 msg "   INSTALLATION COMPLETE — by pepelee                     " \
-    "   INSTALACIÓN COMPLETADA CON ÉXITO — by pepelee          "
+    "   INSTALACIÓN COMPLETADA — by pepelee                    "
 msg "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       " \
     "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       "
 echo "=========================================================="
@@ -57,10 +57,10 @@ msg " - Serato DJ (2.5.5) library: /Library/Frameworks/SL2Api.framework" \
 msg " - Control app: /Applications/SL 2 Control Panel.app" \
     " - App de control: /Applications/SL 2 Control Panel.app"
 msg " - Terminal tools: /usr/local/bin/sl2panel, sl2dump, sl2flash" \
-    " - Utilidades CLI: /usr/local/bin/sl2panel, sl2dump, sl2flash"
-msg " - The audio engine (coreaudiod) was restarted." \
-    " - Motor de audio (coreaudiod) recargado."
-msg " - No need to restart the Mac." \
-    " - No es necesario reiniciar el Mac."
+    " - Utilidades de Terminal: /usr/local/bin/sl2panel, sl2dump, sl2flash"
+msg " - The audio engine (coreaudiod) restarts by itself." \
+    " - El motor de audio (coreaudiod) se reinicia solo."
+msg " - No restart needed." \
+    " - No hace falta reiniciar el Mac."
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true
+read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

@@ -4,7 +4,7 @@
 # attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
 #   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
 #      AT_BOX_FOR_MIN, of RUN_MIN in all: minutes from a measured run, if any, rounded as docs/PHRASES.md
-#      says), confirmed with ENTER, then the one sudo prompt. Once the tools are built, hwtest checks the
+#      says), confirmed with Return, then the one sudo prompt. Once the tools are built, hwtest checks the
 #      setup (hwtest.sh --check-setup): what the box reports of it, and the loop's gain while a tone plays
 #      (no cable, or a preamp in the loop); anything wrong is said as an instruction and measured again
 #      until it's right.
@@ -320,7 +320,7 @@ check_serato() {
     c=$(serato_pick "$copies" 2.5.5)
     [ -n "$c" ] || { echo "not run: no copy of $SERATO 2.5.5 on this Mac$([ -z "$copies" ] ||
         printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"; return 2; }
-    act client.serato "Open $(basename "$c" .app) $(serato_from "$c" en) with the decks in REL, play timecode for a few seconds, then quit $SERATO." 900
+    act client.serato "Open $(basename "$c" .app) $(serato_from "$c" en) with the decks in REL, play timecode, then quit $SERATO." 900
     until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); [ $w -ge 900 ] && { echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
     # The copy that runs: its version and path; another version than 2.5.5 gets a note.
     run=$(serato_running); v=${run%%$'\t'*}; a=${run#*$'\t'}
@@ -364,29 +364,29 @@ echo "$BOX validation, $(date); this checkout at $(git rev-parse --short HEAD 2>
 echo "Run folder: $RUN"
 
 # The prologue: when the person is needed (times from the measured run in the device block), then the setup,
-# confirmed with ENTER: the run's one wait for a key, since it confirms the setup (the steps at the box wait
+# confirmed with Return: the run's one wait for a key, since it confirms the setup (the steps at the box wait
 # for their changes). The release package's hwtest is phase K (its letter) when every step runs: the tools, the
 # pre-checks, the setup, the debug build installed and checked, its hwtest, the extra checks, its other-rate
 # hwtest, the package built (unless --package), installed and checked, and the round trip.
 K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + ($(echo $RATES | wc -w) > 1 ? 1 : 0) + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
 echo
 if [ $PHYSICAL = 1 ] && [ -n "$RUN_MIN" ]; then
-    echo "When you're needed (times from a measured run): after ENTER below, it asks for administrator approval once,"
+    echo "When you're needed (times from a measured run): after Return below, it asks for administrator approval once,"
     echo "checks the setup, and then works by itself. The steps at the box start after $(about_min "$AT_BOX_AFTER_MIN"), in"
     echo "phase $(phase_letter $K) (hwtest on the release package), and take $(about_min "$AT_BOX_FOR_MIN"). The whole run takes $(about_min "$RUN_MIN")."
 elif [ $PHYSICAL = 1 ]; then
-    echo "When you're needed: after ENTER below, it asks for administrator approval once, checks the setup, and then"
+    echo "When you're needed: after Return below, it asks for administrator approval once, checks the setup, and then"
     echo "works by itself until the steps at the box, in phase $(phase_letter $K) (hwtest on the release package). How long it takes is"
     echo "not yet timed on this model."
 elif [ -n "$RUN_MIN" ]; then
-    echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
+    echo "No steps at the box (--no-physical): after Return below, it asks for administrator approval once, checks the"
     echo "setup, and then works by itself for $(about_min "$(awk -v r="$RUN_MIN" -v f="$AT_BOX_FOR_MIN" 'BEGIN { print r - f }')") (times from a measured run)."
 else
-    echo "No steps at the box (--no-physical): after ENTER below, it asks for administrator approval once, checks the"
+    echo "No steps at the box (--no-physical): after Return below, it asks for administrator approval once, checks the"
     echo "setup, and then works by itself. How long it takes is not yet timed on this model."
 fi
 [ $SERATO_STEP = 1 ] && echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
-printf '>>> Connect %s.\n    (press ENTER when it'\''s set up; validate.setup)\n' "$LOOPBACK"
+printf '>>> Connect %s.\n    (press Return when it'\''s set up; validate.setup)\n' "$LOOPBACK"
 read -r _ || true      # at the end of input (no terminal), go on: the setup check still measures it
 # The one sudo prompt: sudo -k first, so it always comes. sudo is then kept alive for the run, and dropped at
 # the end.

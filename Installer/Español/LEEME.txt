@@ -54,9 +54,8 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 - Sistema Operativo: macOS 12 Monterey, macOS 13 Ventura, macOS 14 Sonoma,
   macOS 15 Sequoia y posteriores.
 - Compatibilidad con Serato DJ Pro y DAWs:
-  * Funciona nativamente con Serato DJ Pro 2.5.5 (última versión de Serato
-    compatible con Rane SL2; versiones posteriores eliminaron el soporte de
-    la SL2).
+  * Funciona nativamente con Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 es
+    la última versión oficial compatible con la SL 2.
   * Incluye la app "SL 2 Control Panel" (en Aplicaciones; necesita macOS 12
     Monterey o posterior, como el driver) y las utilidades de Terminal
     sl2panel, sl2dump y sl2flash.
@@ -66,10 +65,10 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 - Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In sobre
   IOUSBHost) + puente nativo SL2Api.framework. NO utiliza extensiones de
   kernel (.kext) activas, por lo que NO requiere desactivar la seguridad
-  del Mac (SIP / Reduced Security) ni reiniciar el ordenador.
-- Si estaba instalado el driver original de Rane para la SL2 (su kext, el
-  panel "SL 2 Audio Control Panel" y el servicio SL2SettingsService), el
-  instalador lo elimina: este driver lo sustituye.
+  del Mac (SIP / Reduced Security). No hace falta reiniciar el Mac.
+- Si el driver original de Rane está instalado, el instalador lo quita:
+  este driver lo sustituye. Quita su kext, el panel "SL 2 Audio Control
+  Panel" y el servicio SL2SettingsService.
 
 
 2. CONTENIDO DE ESTA CARPETA
@@ -119,8 +118,8 @@ En la carpeta de arriba:
 
 3. CÓMO INSTALARLO EN CUALQUIER MAC
 -----------------------------------
-Tienes dos formas de instalarlo (ambas instalan exactamente lo mismo y NO
-requieren reiniciar el ordenador):
+Tienes dos formas de instalarlo, y ambas instalan exactamente lo mismo.
+No hace falta reiniciar el Mac.
 
 OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
@@ -128,9 +127,10 @@ OPCIÓN A (Recomendada y más rápida):
    Después, Instalar.command desbloquea el resto de la carpeta).
 2. Apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con
    Touch ID).
-3. ¡Listo! El motor de audio se recargará solo y la Rane SL2 funcionará al
-   instante en Serato DJ Pro 2.5.5, en la app SL 2 Control Panel, y en
-   cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
+3. ¡Listo! El motor de audio (coreaudiod) se reinicia solo. La Rane SL2
+   funcionará entonces al instante en Serato DJ Pro 2.5.5, en la app SL 2
+   Control Panel, y en cualquier software de audio (Ableton Live, Traktor,
+   Logic Pro, etc.).
 
 OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
 1. Haz doble clic en "RaneSL2-macOS-Universal.pkg", en la carpeta de
@@ -143,19 +143,19 @@ OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
-  abre la app Terminal, escribe:
+  abre la app Terminal y escribe:
     xattr -cr
   (con un espacio al final), arrastra la carpeta Rane-SL2-Installer dentro
-  de la Terminal y pulsa ENTER. Luego abre "Instalar.command" o el ".pkg".
+  de la Terminal y pulsa Retorno. Luego abre "Instalar.command" o el ".pkg".
 
 
 4. USO CON SERATO DJ PRO 2.5.5
 ------------------------------
-- Descarga e instala Serato DJ Pro 2.5.5 (última versión con soporte oficial
-  para Rane SL2).
-- En Macs con procesador M1/M2/M3/M4, si es la primera vez que abres una app
-  Intel como Serato DJ Pro 2.5.5, macOS te instalará Rosetta 2 en un clic si
-  aún no lo tenías instalado.
+- Descarga e instala Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 es la última
+  versión oficial compatible con la SL 2.
+- En un Mac con procesador M1, M2, M3 o M4, si es la primera vez que abres
+  una app Intel como Serato DJ Pro 2.5.5, macOS te instalará Rosetta 2 en
+  un clic si aún no lo tenías instalado.
 - Conecta tu Rane SL2 por USB y abre Serato DJ Pro 2.5.5: detectará la
   tarjeta al instante y activará los modos ABS / REL / INT y THRU.
 
@@ -184,13 +184,14 @@ OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
 
 6. AYUDAR A PROBAR EL DRIVER
 ----------------------------
-El driver se ha probado con una sola SL2. Puedes ayudar ejecutando el kit
-de pruebas con la tuya (nunca antes de una actuación):
-1. Instala el driver (sección 3), conecta la SL2 y mantén bajos los
-   niveles de tu mezclador.
+De momento, probado con una SL 2. Puedes ayudar ejecutando el kit de
+pruebas con la tuya. Nunca pruebes antes de una actuación.
+1. Instala el driver (sección 3) y conecta la SL2. Mantén bajos el master,
+   la cabina y los auriculares del mezclador.
 2. Haz doble clic en "Pruebas.command". Comprueba el driver por sí solo y
-   después te hace unas preguntas cortas (pulsa ENTER sin escribir nada
-   para saltar una). Cuánto tarda: aún sin cronometrar en este modelo.
+   después te hace unas preguntas cortas. Pulsa Retorno sin escribir nada
+   para saltar una pregunta. Cuánto tarda: aún sin cronometrar en este
+   modelo.
 3. Al final aparece en tu Escritorio un zip con los resultados, y se abre
    una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
    el formulario "SL 2 test report", adjunta el zip y envíalo:

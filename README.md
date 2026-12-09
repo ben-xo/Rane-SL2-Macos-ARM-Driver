@@ -25,8 +25,8 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 **This project ports the proven Rane SL3 user-space architecture to the Rane SL 2 on Apple Silicon Macs (M1, M2, M3, M4 — Base, Pro, Max, Ultra) and modern macOS (Monterey, Ventura, Sonoma, Sequoia, and newer):**
 
 * ✅ **Ultra-Low-Latency DVS Engine (~9.3 ms round trip at 64 frames / 44.1 kHz, 8.9 ms at 48 kHz):** Deep-scheduled late-write playback + early-read DMA capture (`docs/SL2-AUDIO-ENGINE.md`).
-* ✅ **Designed for Serato DJ Pro 2.5.5** (the last Serato version that supports Rane SL 2 hardware—unlocks DVS `ABS` / `REL` / `INT` modes and `THRU` control via `SL2Api.framework`).
-* ✅ **NO SIP Disable Required & NO Reboot Required:** Runs 100% in user space via Apple's modern `AudioServerPlugIn` (CoreAudio HAL) and `IOUSBHost` frameworks, plus a custom Universal `SL2Api.framework` user-space bridge.
+* ✅ **Designed for Serato DJ Pro 2.5.5.** Serato DJ Pro 2.5.5 is the last official version to support the SL 2. It unlocks DVS `ABS` / `REL` / `INT` modes and `THRU` control via `SL2Api.framework`.
+* ✅ **NO SIP Disable Required. No restart needed.** Runs 100% in user space via Apple's modern `AudioServerPlugIn` (CoreAudio HAL) and `IOUSBHost` frameworks, plus a custom Universal `SL2Api.framework` user-space bridge.
 * ✅ **Includes the SL 2 Control Panel app** (in Applications, macOS 12+) and a terminal control utility (`sl2panel`) to show the status (including the box's **Phono / Line** switch), toggle **Thru**, and change sample rates (**44.1 kHz / 48 kHz**).
 * ✅ **Works as a 4-In / 4-Out (24-bit) CoreAudio Soundcard** in **Mixxx, Traktor, Ableton Live, Rekordbox, Logic Pro**, and system-wide macOS audio.
 * ✅ **Output volume and mute** from the menu bar and the volume keys, and per channel in Audio MIDI Setup (the SL 2 has no volume control of its own, so the driver provides one). It applies to everything the SL 2 plays, **Serato's decks included**, and macOS remembers it: if your decks sound quiet in Serato, check the SL 2's volume.
@@ -42,9 +42,9 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
    ```
 3. Open the **`Rane-SL2-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or **`RaneSL2-macOS-Universal.pkg`**). If macOS blocks it, `README.txt`'s "IF MACOS BLOCKS IT" gives the steps.
 4. Approve it when macOS asks (with your Mac's password or Touch ID).
-5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL 2 via USB!
+5. **Done!** The audio engine (coreaudiod) restarts by itself. No restart needed. Plug in your Rane SL 2 via USB!
 
-> ℹ️ **Tested on one SL 2** (firmware 2.00, on an Apple Silicon Mac). If you have an SL 2, the test kit in the
+> ℹ️ **Tested on one SL 2 so far.** Firmware 2.00, on an Apple Silicon Mac. If you have an SL 2, the test kit in the
 > download (`Test-Kit.command`) checks it (not yet timed on this model): see `docs/COMMUNITY-TESTING.md`. If something's
 > wrong, `Diagnostic-Capture.command` writes one file to attach to a Bug report.
 
@@ -71,8 +71,8 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 
 **Este driver traslada la arquitectura probada en la Rane SL 3 a la Rane SL 2 para cualquier Mac moderno (M1, M2, M3, M4 y variantes Pro, Max, Ultra):**
 
-* ✅ **Compatible con Serato DJ Pro 2.5.5** (la última versión de Serato compatible con Rane SL 2; activa los modos DVS `ABS` / `REL` / `INT` y `THRU`).
-* ✅ **SIN desactivar la seguridad del Mac (SIP) y SIN reiniciar:** Todo funciona en espacio de usuario mediante un plugin HAL de CoreAudio (`SL2Device.driver` sobre `IOUSBHost`) junto con un puente nativo Universal (`SL2Api.framework`).
+* ✅ **Compatible con Serato DJ Pro 2.5.5.** Serato DJ Pro 2.5.5 es la última versión oficial compatible con la SL 2. Activa los modos DVS `ABS` / `REL` / `INT` y `THRU`.
+* ✅ **SIN desactivar la seguridad del Mac (SIP). No hace falta reiniciar el Mac.** Todo funciona en espacio de usuario mediante un plugin HAL de CoreAudio (`SL2Device.driver` sobre `IOUSBHost`) junto con un puente nativo Universal (`SL2Api.framework`).
 * ✅ **Incluye la app SL 2 Control Panel** (en Aplicaciones, macOS 12+) y la utilidad de control (`Español/Panel-de-Control.command` / `sl2panel`) para ver el estado (incluido el selector **Phono / Line** del aparato), activar/desactivar **Thru** y elegir entre **44.1 kHz y 48 kHz**.
 * ✅ **Funciona como tarjeta de sonido de 4 Entradas y 4 Salidas (24-bit)** en **Ableton Live, Traktor, Mixxx, Rekordbox, Logic Pro** y el audio general de macOS.
 * ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen, y por canal en Configuración de Audio MIDI (la SL 2 no tiene control de volumen propio, así que lo aporta el driver). Afecta a todo lo que suena por la SL 2, **incluidos los platos de Serato**, y macOS lo recuerda: si los platos suenan bajos en Serato, revisa el volumen de la SL 2.
@@ -82,10 +82,10 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 ### 🚀 Instalación Paso a Paso
 
 1. [**Descarga `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`**](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip) y descomprímelo.
-2. Si macOS bloquea los archivos descargados de Internet, abre **Terminal**, escribe `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **ENTER**.
+2. Si macOS bloquea los archivos descargados de Internet, abre la app Terminal y escribe: `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **Retorno**.
 3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba) y apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con Touch ID).
 
-> ℹ️ **Probado con un solo SL 2** (firmware 2.00, en un Mac Apple Silicon). Si tienes un SL 2, el kit de pruebas
+> ℹ️ **De momento, probado con una SL 2.** Firmware 2.00, en un Mac Apple Silicon. Si tienes una SL 2, el kit de pruebas
 > de la descarga (`Español/Pruebas.command`) lo comprueba (aún sin cronometrar en este modelo): mira `docs/COMMUNITY-TESTING.md`.
 
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)

@@ -47,8 +47,8 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 - Operating system: macOS 12 Monterey, macOS 13 Ventura, macOS 14 Sonoma,
   macOS 15 Sequoia and later.
 - Serato DJ Pro and DAWs:
-  * Works natively with Serato DJ Pro 2.5.5 (the last Serato version that
-    supports the Rane SL2; later versions dropped support for the SL2).
+  * Works natively with Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the
+    last official version to support the SL 2.
   * Includes the "SL 2 Control Panel" app (in Applications; it needs macOS
     12 Monterey or later, as the driver does) and the Terminal tools
     sl2panel, sl2dump and sl2flash.
@@ -58,10 +58,10 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 - Architecture: a user-space CoreAudio driver (a HAL plug-in on IOUSBHost)
   plus a native SL2Api.framework bridge. It uses NO active kernel
   extensions (.kext), so it does NOT need the Mac's security lowered (SIP /
-  Reduced Security) and does not need a restart.
-- If Rane's original SL2 driver was installed (its kext, the "SL 2 Audio
-  Control Panel" pane and the SL2SettingsService service), the installer
-  removes it: this driver replaces it.
+  Reduced Security). No restart needed.
+- If Rane's original driver is installed, the installer removes it: this
+  driver replaces it. It removes its kext, the "SL 2 Audio Control Panel"
+  pane and the SL2SettingsService service.
 
 
 2. WHAT'S IN THIS FOLDER
@@ -107,17 +107,17 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 
 3. HOW TO INSTALL IT ON ANY MAC
 -------------------------------
-There are two ways to install it (both install exactly the same, and
-neither needs a restart):
+There are two ways to install it, and both install exactly the same. No
+restart needed.
 
 OPTION A (recommended, and quicker):
 1. Double-click "Install.command".
    (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.
    Install.command then unblocks the rest of this folder.)
 2. Approve it when macOS asks (with your Mac's password or Touch ID).
-3. Done! The audio engine restarts by itself, and the Rane SL2 works at
-   once in Serato DJ Pro 2.5.5, in the SL 2 Control Panel app, and in any
-   audio software (Ableton Live, Traktor, Logic Pro, etc.).
+3. Done! The audio engine (coreaudiod) restarts by itself. The Rane SL2
+   then works at once in Serato DJ Pro 2.5.5, in the SL 2 Control Panel
+   app, and in any audio software (Ableton Live, Traktor, Logic Pro, etc.).
 
 OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
 1. Double-click "RaneSL2-macOS-Universal.pkg" to see the installer with
@@ -129,20 +129,20 @@ OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
 
 * IF ANOTHER MAC BLOCKS THE FILES COPIED BY USB STICK OR DOWNLOAD:
   If Apple's security warning appears when you copy the folder to another
-  Mac, open the Terminal app, type:
+  Mac, open the Terminal app and type:
     xattr -cr
   (with a space at the end), drag the Rane-SL2-Installer folder into the
-  Terminal window and press ENTER. Then open "Install.command" or the
+  Terminal window and press Return. Then open "Install.command" or the
   ".pkg".
 
 
 4. USE WITH SERATO DJ PRO 2.5.5
 -------------------------------
-- Download and install Serato DJ Pro 2.5.5 (the last version with official
-  support for the Rane SL2).
-- On Macs with an M1/M2/M3/M4 processor, the first time you open an Intel
-  app such as Serato DJ Pro 2.5.5, macOS installs Rosetta 2 in one click
-  if it isn't installed yet.
+- Download and install Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the
+  last official version to support the SL 2.
+- On a Mac with an M1, M2, M3 or M4 processor, the first time you open an
+  Intel app such as Serato DJ Pro 2.5.5, macOS installs Rosetta 2 in one
+  click if it isn't installed yet.
 - Connect your Rane SL2 by USB and open Serato DJ Pro 2.5.5: it finds the
   sound card at once and turns on the ABS / REL / INT and THRU modes.
 
@@ -170,13 +170,13 @@ OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
 
 6. HELPING TO TEST THE DRIVER
 -----------------------------
-The driver has been tested on one SL2. You can help by running the test
-kit on yours (never before a gig):
-1. Install the driver (section 3), connect the SL2, and keep your mixer's
-   levels low.
+Tested on one SL 2 so far. You can help by running the test kit on
+yours. Never test before a gig.
+1. Install the driver (section 3) and connect the SL2. Keep the mixer's
+   master, booth and headphone levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
-   asks a few short questions (press ENTER alone to skip one). How long
-   it takes is not yet timed on this model.
+   asks a few short questions. Press Return without typing anything to
+   skip a question. How long it takes is not yet timed on this model.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 2 test
    report" form, attach the zip, and send it:

@@ -18,7 +18,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    dcf5dd60c85566683be5a685fc24f593 all
 docs/PHRASES.md                                    whole    c1bba93cabb7b5d4fc61637973cf647a all
-docs/TEST-DESIGN.md                                whole    68c7f3e8437f657087baba68662492d7 all
+docs/TEST-DESIGN.md                                whole    b084a01a4c366308977a9b941cdaa406 all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
@@ -40,8 +40,8 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     fe4a41980609881b654d4d19b7eba54c all
-tools/kit/BOXkit.sh                                body     211e3e63dce3e8bcbcd3222acd8f79bd sl2,sl3,sl4
+tools/validate.sh                                  body     1f5a6e66003268cf868d8ee1306ca963 all
+tools/kit/BOXkit.sh                                body     2c0352e99269acaf0ead2d2873926d34 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RATES RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS UNPLUGGED_HOOK USB_BOOT_BCD USB_FIRMWARE USB_ID
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 BOX_NAME BOX_SLUG CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() DRIVER_PLIST HOST_BUNDLE LOG_TAG NEEDS NO_BOX_STEPS NOT_ASKED PANEL Q_HOST Q_INSTALLER Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB REPO SERIAL_ALL SUBSYS TONE_EN TONE_ES TONE_PAIR USB_BOOT_BCD USB_FIRMWARE USB_ID WAIT_S

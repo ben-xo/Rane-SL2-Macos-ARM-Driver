@@ -31,4 +31,4 @@ else
         "Ejecuta primero Instalar.command o RaneSL2-macOS-Universal.pkg."
 fi
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true
+read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

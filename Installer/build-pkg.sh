@@ -56,7 +56,7 @@ codesign --force --sign - "$FW"
 mkdir -p "$STAGE/Library/Extensions/SL2.10.9.kext/Contents"
 cp -X "$PKGSRC/metadata/SL2-kext-Info.plist" "$STAGE/Library/Extensions/SL2.10.9.kext/Contents/Info.plist"
 
-# The control panel app and the command-line tools.
+# The control panel app and the Terminal tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/SL 2 Control Panel.app" "$STAGE/Applications/SL 2 Control Panel.app"
 cp -X sl2panel sl2dump sl2flash "$STAGE/usr/local/bin/"

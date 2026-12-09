@@ -84,7 +84,7 @@ cp build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip .
 Test the package you committed in step 3 with one validation run (`tools/validate.sh`; `docs/TEST-DESIGN.md`,
 goal 1a). Before it: the box attached and a released package installed once. It starts by listing the setup
 (the loopback cable, Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD), says when the steps at
-the box come and how long the run takes, and waits for ENTER; it then asks for administrator approval once
+the box come and how long the run takes, and waits for Return; it then asks for administrator approval once
 and checks the setup.
 
     make validate ARGS="--package Installer/RaneSL2-macOS-Universal.pkg"
@@ -126,7 +126,7 @@ git show $C:Installer/RaneSL2-macOS-Universal.pkg > $D/RaneSL2-macOS-Universal.p
 git show $C:Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
 { echo '**Install:** download `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-SL2-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
   echo
-  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command (with your password or Touch ID, if asked). macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
+  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command. If macOS asks for your password or Touch ID, give it. macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'

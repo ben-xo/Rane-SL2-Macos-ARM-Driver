@@ -931,7 +931,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       `RH_set_update_firmware_from_embedded`.
 82. **A transaction list that crossed a memory page could panic the Mac.**
     - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
-      fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with this
+      fault). It came within seconds of a stream starting, three times in three runs, on macOS 27.0.1, with this
       driver, built from its round-p1 tree.
     - Cause: the playback schedule's transaction lists (8 × 28 = 224 bytes each) were one static array,
       whose position the build fixes.

@@ -103,8 +103,8 @@ device_guided() {
 # The box's optional special steps: Rane's own control panel on an Intel Mac (SYS-02).
 device_special() {
     if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
-        ask special.intel_panel "Optional, if you have Rane's own SL 2 control panel: open it. Does it show the SL 2, and does a deck's THRU work from it? Type y or n, or just press Enter to skip." \
-            "Opcional, si tienes el panel de control de Rane para la SL 2: ábrelo. ¿Muestra la SL 2, y funciona desde ahí el THRU de un deck? Escribe s o n, o pulsa Enter para saltar."
+        ask special.intel_panel "Optional, if you have Rane's own SL 2 control panel: open it. Does it show the SL 2, and does a deck's THRU work from it? Type y or n, or just press Return to skip." \
+            "Opcional, si tienes el panel de control de Rane para la SL 2: ábrelo. ¿Muestra la SL 2, y funciona desde ahí el THRU de un deck? Escribe s o n, o pulsa Retorno para saltar."
         case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-02 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-02 "no answer" ;; esac
     else
         record SKIP special.intel_panel SYS-02 "not an Intel Mac"
@@ -168,7 +168,7 @@ act() {
     fi
 }
 # ask <id> <EN> <ES>: ANSWER becomes the tester's first word, in lower case: y or n (s, si, sí and no in
-# Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Enter or nothing
+# Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Return or nothing
 # came in time.
 ANSWER=
 ANSWER_ALL=
@@ -283,7 +283,9 @@ finish() {
         echo "run_seconds $((t1 - KIT_T0))"
         echo "config $BOX_NAME, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
     } > "$OUT/timings.txt"
-    at=$([ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "; %.1f min from the first step for you to the last", s / 60 }')
+    # The whole run, and the time with the box from the tester's first change to the last step, in minutes.
+    all=$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')
+    at=$([ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "%.1f", s / 60 }')
     done=$(grep -c '^DONE' "$RES" 2>/dev/null); fail=$(grep -c '^FAIL' "$RES" 2>/dev/null); skip=$(grep -c '^SKIP' "$RES" 2>/dev/null)
     {
         printf '\n== Summary\n'
@@ -291,7 +293,11 @@ finish() {
         if [ "${fail:-0}" != 0 ]; then printf 'Failed:\n'; awk -F'\t' '$1 == "FAIL" { print "  " $2 ": " $4 }' "$RES"; fi
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
         printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
-        printf 'Time: %s min in all%s\n' "$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')" "$at"
+        if [ -n "$at" ]; then
+            msg "Time: $all min in all; $at min of it with the $BOX_NAME." "Tiempo: $all min en total; $at min de ellos con la $BOX_NAME."
+        else
+            msg "Time: $all min in all." "Tiempo: $all min en total."
+        fi
         printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$BOX_NAME" "$(device_config)" \
             "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
             "$(sysctl -n hw.model 2>/dev/null)"
@@ -346,8 +352,8 @@ if ! on_usb; then
     if ! wait_until "$WAIT_S" on_usb; then
         record SKIP phys.connect - "no $BOX_NAME seen on USB within ${WAIT_S} s"
         for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $BOX_NAME connected"; done
-        ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+        ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
+            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
         case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
         finish
     fi
@@ -389,8 +395,8 @@ fi
 # ---------------------------------------------------------------------------- steps for the tester
 
 echo ""
-msg "== A few steps for you. Each one waits; press Enter without typing anything to skip a question." \
-    "== Unos pasos para ti. Cada uno espera; pulsa Enter sin escribir nada para saltar una pregunta."
+msg "== A few steps for you. Each one waits. Press Return without typing anything to skip a question." \
+    "== Unos pasos para ti. Cada uno espera. Pulsa Retorno sin escribir nada para saltar una pregunta."
 
 tone_step() {   # <step id> <question IDs>
     "$PANEL" stream "$WAIT_S" "$TONE_PAIR" > "$OUT/$1.txt" 2>&1 &
@@ -410,8 +416,8 @@ if [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.t
 
 device_guided
 
-ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
+    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
 case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
 
 # ---------------------------------------------------------------------------- optional: special setups

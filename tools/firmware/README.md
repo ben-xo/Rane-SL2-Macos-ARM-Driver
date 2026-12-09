@@ -74,7 +74,7 @@ EEPROM. So `--yes` and `--force` go with `--update` or `--backup-only`, never `-
 `sl2flash` prints its usage and does nothing.
 
 The box's LEDs show what it is doing: all off = bootloader mode (no firmware running); main
-LED blinking = the firmware is loading the FPGA, which takes a few seconds after power-up or
+LED blinking = the firmware is loading the FPGA, which takes a moment after power-up or
 after a flash; both on = running.
 
 ## Files

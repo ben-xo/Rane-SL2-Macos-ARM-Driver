@@ -438,7 +438,7 @@ else
                 || record FAIL "input safety offset setting" "status: $(field 'Input Safety')"
 fi
 
-# The early capture read: after a few seconds of capture (any input, no cable needed), the driver
+# The early capture read: after 3 s of capture (any input, no cable needed), the driver
 # must judge it working, and no input must have dropped out during it (the dropout count runs from
 # when the box connected, so compare before and after).
 drops0=$(field 'Input Dropouts')
@@ -748,11 +748,11 @@ fi
 
 if [ $at_box = 1 ]; then
     # The Mac sleeping and waking, with nothing playing: the box is suspended with the Mac and resumed
-    # after it. A few seconds after the wake both decks must be on thru and the box's own rate (0x30,
+    # after it. 8 s after the wake both decks must be on thru and the box's own rate (0x30,
     # sl2panel's Box Rate) the driver's: the driver's settle check puts them back if the box lost them
     # (and logs it). The sleep and the full wake are read from the power management log (pmset -g log):
     # a short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake
-    # a few seconds in, before the user wakes it.
+    # soon after it sleeps, before the user wakes it.
     if pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
         record SKIP "thru and rate after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
     else

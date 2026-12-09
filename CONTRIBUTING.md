@@ -153,7 +153,7 @@ make validate
 
 Before it: the box attached and a released driver installed once (section 3). It starts by listing the
 setup (the loopback, and any switch it needs), says when the steps at the box come and how long the run
-takes, and waits for ENTER. It then asks for administrator approval once, checks the setup (any switch the
+takes, and waits for Return. It then asks for administrator approval once, checks the setup (any switch the
 box reports, then a tone through the loopback), and:
 
 - streams the driver's log to disk, with a periodic sync;
