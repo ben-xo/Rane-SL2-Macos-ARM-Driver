@@ -904,6 +904,21 @@ static double ticks_per_ms(void) {
     return 1e6 * (double)g_tb.denom / (double)g_tb.numer;
 }
 
+#if SL2_DEBUG
+/* How long the transfers still queued when a stream's buffers were released take to complete: the host time
+   of that release while any were (0 = none waiting). Set by usb_release_audio, cleared by the completion that
+   brings dbg_xf_queued to 0 (it logs the time) or by the next stream's start (it logs what is left). */
+static _Atomic uint64_t dbg_drain_t0;
+/* A transfer completed (its handler, on g_q): one fewer queued, and the time since the release if it was the
+   last one. */
+static void dbg_xf_done(void) {
+    if (atomic_fetch_sub(&dbg_xf_queued, 1) != 1) return;
+    uint64_t t0 = atomic_exchange(&dbg_drain_t0, 0);
+    if (t0) LOG("DBG stop: the last queued transfer completed %.1f ms after the release",
+                (double)(mach_absolute_time() - t0) / ticks_per_ms());
+}
+#endif
+
 static void dp_ref_refresh(void) {
     /* Ask the controller for the current microframe and its host time. */
     IOUSBHostTime t = 0;
@@ -1029,7 +1044,7 @@ static void dp_submit(int slot, uint32_t gen) {
                                transactionListCount:PLAY_PKTS firstFrameNumber:f
                                             options:IOUSBHostIsochronousTransferOptionsNone error:&err
                                   completionHandler:^(IOReturn st, IOUSBHostIsochronousTransaction *done) {
-            DBG_DO(atomic_fetch_sub(&dbg_xf_queued, 1));
+            DBG_DO(dbg_xf_done());
             if (stream_live(gen) && st != kIOReturnAborted && !dp_gone(st)) dp_submit(slot, gen);
         }];
         if (ok) {
@@ -1752,7 +1767,7 @@ static void cap_submit(int idx, uint32_t gen) {
                                 transactionListCount:CAP_PKTS firstFrameNumber:f
                                              options:IOUSBHostIsochronousTransferOptionsNone error:&e
                                    completionHandler:^(IOReturn st, IOUSBHostIsochronousTransaction *done) {
-            DBG_DO(atomic_fetch_sub(&dbg_xf_queued, 1));
+            DBG_DO(dbg_xf_done());
             if (!stream_live(gen) || st == kIOReturnAborted || dp_gone(st)) return;
             cap_complete(idx, f, done, gen);
         }];
@@ -2005,6 +2020,14 @@ static void cap_release(void) {
     }
 }
 
+/* Abort a pipe's queued transfers, logging the error if the abort is refused: then transfers may still be
+   queued when the buffers are released (bug catalogue entry 86). */
+static void usb_abort(IOUSBHostPipe *p, const char *which, const char *when) {
+    NSError *e = nil;
+    if (p && ![p abortWithError:&e])
+        LOG("Stop: the %{public}s pipe's %{public}s abort failed: %{public}@", which, when, e);
+}
+
 /* Undo whatever usb_open_all set up for the audio interfaces: abort the pipes, wait for g_q, abort
    them again, then release the buffers and pipes on g_q, so no completion handler is still using
    them (one that runs later sees the stream generation has moved on and does nothing), then put the
@@ -2012,8 +2035,8 @@ static void cap_release(void) {
    called on g_q: a synchronous abort waits for completions, which run there. */
 static void usb_release_audio(void) {
     /* Abort the pipes: their queued transfers complete with kIOReturnAborted. */
-    if (g_cpipe) [g_cpipe abortWithError:nil];
-    if (g_ppipe) [g_ppipe abortWithError:nil];
+    usb_abort(g_cpipe, "capture", "first");
+    usb_abort(g_ppipe, "playback", "first");
     /* Wait for g_q. A completion handler or retry that checked stream_live before the caller moved
        the stream generation on can still be running there, and queue one more transfer after the
        abort returned. Once g_q has run this block, every handler and retry sees the new generation,
@@ -2024,8 +2047,8 @@ static void usb_release_audio(void) {
     });
     /* Abort again, for a transfer queued in that window, so none is left when the endpoints are
        removed (alternate setting 0, below). An abort of an idle pipe returns at once. */
-    if (g_cpipe) [g_cpipe abortWithError:nil];
-    if (g_ppipe) [g_ppipe abortWithError:nil];
+    usb_abort(g_cpipe, "capture", "second");
+    usb_abort(g_ppipe, "playback", "second");
     /* Release buffers and pipes on g_q, behind any completion handler already queued there. Switch
        the schedule off again first: a dp_start that passed its generation check before the stream
        was stopped (it runs on g_q) can have let WriteMix back in after the caller's dp_stop. */
@@ -2037,6 +2060,16 @@ static void usb_release_audio(void) {
         cap_release();
         g_cpipe = nil; g_ppipe = nil;
     });
+#if SL2_DEBUG
+    /* Transfers still queued now: time how long they take to complete (dbg_xf_done), or say at the next
+       stream's start how many are left. The time is set before the count is read again, so the completion
+       that brings it to 0 either finds the time or has already brought it to 0 here. */
+    if (atomic_load(&dbg_xf_queued) != 0) {
+        atomic_store(&dbg_drain_t0, mach_absolute_time());
+        if (atomic_load(&dbg_xf_queued) == 0 && atomic_exchange(&dbg_drain_t0, 0))
+            LOG("DBG stop: the last queued transfer completed at the release");
+    }
+#endif
     /* Put the interfaces back to alternate setting 0 and let them go for the next stream. */
     if (g_cap)  { [g_cap selectAlternateSetting:0 error:nil];  [g_cap destroy];  g_cap = nil; }
     if (g_play) { [g_play selectAlternateSetting:0 error:nil]; [g_play destroy]; g_play = nil; }
@@ -2056,6 +2089,14 @@ static bool usb_open_all(void) {
         return false;
     }
     NSError *e = nil;
+
+    /* Transfers the last stop left queued and still not completed. */
+#if SL2_DEBUG
+    uint64_t drain_t0 = atomic_exchange(&dbg_drain_t0, 0);
+    if (drain_t0)
+        LOG("DBG stop: still %d transfer(s) queued %.1f ms after the last release, at this stream's start",
+            atomic_load(&dbg_xf_queued), (double)(mach_absolute_time() - drain_t0) / ticks_per_ms());
+#endif
 
     /* Playback stays off until the capture handler starts it; clear the debug counters. */
     g_dp_started = false;
