@@ -496,14 +496,13 @@ else
     echo "driver log: $DRVLOG"
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
-# When the person is needed (AT_BOX_*, in the device block).
+# When the person is needed (AT_BOX_*, in the device block): one line, from the times the block has.
 if [ $PHYSICAL = 1 ]; then
     after=$([ $BUILD = release ] && echo "$AT_BOX_AFTER_MIN_RELEASE" || echo "$AT_BOX_AFTER_MIN_DEBUG")
-    if [ $WITH_LOOPBACK = 1 ] && [ -n "$after" ]; then
-        echo "The steps at the box come last, in step 3: after about $after min of automatic tests. They take about $AT_BOX_TAKES."
-    else
-        echo "The steps at the box come last, in step 3, after the automatic tests. They take about $AT_BOX_TAKES."
-    fi
+    if [ -z "$AT_BOX_TAKES" ]; then when="after the automatic tests: not yet timed on this model."
+    elif [ $WITH_LOOPBACK = 1 ] && [ -n "$after" ]; then when="after about $after min of automatic tests. They take about $AT_BOX_TAKES."
+    else when="after the automatic tests. They take about $AT_BOX_TAKES."; fi
+    echo "The steps at the $UNIT come last, in step 3, $when"
 fi
 echo
 
@@ -955,8 +954,8 @@ echo
 
 # ---------------------------------------------------------------------------- 3. physical steps
 
-echo "  == Step 3. steps at the box ($(date +%H:%M:%S))"
-step_mark 3 "steps at the box"
+echo "  == Step 3. steps at the $UNIT ($(date +%H:%M:%S))"
+step_mark 3 "steps at the $UNIT"
 PHYSICAL_TESTS=("after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS=("input switches reported" "${PHYSICAL_TESTS[@]}")
 [ $RATE_CONTROL = box ] && PHYSICAL_TESTS=("the rate set at the box followed" "${PHYSICAL_TESTS[@]}")
@@ -1226,7 +1225,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The steps at the box are over (nothing waits on this line). Then the HID side after both replugs, which
     # needs nobody: 1000 status reads, each a live HID command through the driver (the panel prints PANEL_LIVE
     # only when the box answers it), with the driver host the same as after the idle replug (h0).
-    echo ">>> That's all the steps at the box."
+    echo ">>> That's all the steps at the $UNIT."
     at_box_mark end
     if [ -n "$reads_skip" ]; then
         record SKIP "status reads after a replug" "$reads_skip"

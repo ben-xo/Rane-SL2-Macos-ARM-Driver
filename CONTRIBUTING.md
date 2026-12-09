@@ -259,10 +259,10 @@ The four Rane drivers share their engine and tools:
 [Sixty-series](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver).
 
 `tools/shared.txt` lists the files that are the same in all four: word for word, or except a device block
-between `# ====` lines (`tools/validate.sh`, and the SL drivers' kit and diagnostic), each with its md5 and the
-names its device block must set. `make package` fails on a mismatch (check-package's check 16), so a shared
-file changes in all four in the same round, with its line in `tools/shared.txt`. `CONTRIBUTING.md` is shared
-too, except the lines marked per-device.
+between `# ====` lines (`tools/validate.sh`, `tools/hwtest.sh`, and the SL drivers' kit and diagnostic), each
+with its md5 and the names its device block must set. `make package` fails on a mismatch (check-package's check
+16), so a shared file changes in all four in the same round, with its line in `tools/shared.txt`.
+`CONTRIBUTING.md` is shared too, except the lines marked per-device.
 
 A change to one of them starts in the SL 2's repository, which is the reference, wherever the problem was
 found. The other three then copy it unchanged, apart from their device block, with the same commit message,

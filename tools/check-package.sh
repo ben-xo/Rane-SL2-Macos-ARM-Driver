@@ -319,9 +319,9 @@ check_hwtest_prompts() {
     body=$(sed -n '/^act() {/,/^}/p' "$H")
     [ "$(printf '%s\n' "$body" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 1 ] || fail "hwtest's act() prints its two lines with more than one printf"
     # Nothing else prints a '>>>' line but the one that ends the steps at the box, which waits for nothing.
-    local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the box\.\"$"
+    local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the \\\$UNIT\.\"$"
     grep -nE '>>>' "$H" | grep -vE "$other" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "$other" | head -1)"
-    [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the box\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the box.' line"
+    [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the \$UNIT\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the \$UNIT.' line"
     # No up-front list and no Return gate (goal 2): the first step's own wait is the gate.
     old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
     [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
@@ -333,19 +333,23 @@ check_hwtest_prompts() {
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
     # Its dividers, indented two spaces so they can't be taken for validate's: `  == Step N. <name> (<time>)`,
-    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box.
-    local divs steps atbox
+    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box, in
+    # one line of the source (the shared body's; its times come from the device block). "box" or "mixer" is the
+    # device block's UNIT, written $UNIT in the divider and the header.
+    local divs steps atbox unit
+    unit=$(sed -n '/^# =====/,/^# =====/p' "$H" | sed -nE 's/^UNIT=([a-z]+) .*/\1/p')
+    case "$unit" in box | mixer) ;; *) fail "hwtest's device block sets no UNIT of box or mixer: '$unit'" ;; esac
     divs=$(grep -nE '^ *echo " *==' "$H" || true)
     [ -n "$divs" ] || fail "hwtest prints no dividers"
     printf '%s\n' "$divs" | grep -vqE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' &&
         fail "hwtest has a divider that isn't '  == Step N. <name> (<time>)' or '  == summary (...)': $(printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' | head -1)"
     steps=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+' | grep -oE '[0-9]+$' | tr '\n' ' ')
     [ "$steps" = "$(seq 1 $(printf '%s' "$steps" | wc -w) | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
-    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the box' | grep -oE '[0-9]+' || true)
-    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the box' divider"
+    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the \$UNIT' | grep -oE '[0-9]+' || true)
+    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the \$UNIT' divider"
     else
-        [ "$(grep -cE "The steps at the box come last, in step $atbox[:,]" "$H")" = 2 ] ||
-            fail "hwtest's header doesn't say, with and without the loopback, that the steps at the box are in step $atbox"
+        [ "$(grep -cE "The steps at the \\\$UNIT come last, in step $atbox, " "$H")" = 1 ] ||
+            fail "hwtest's header doesn't say in one line of its source that the steps at the $unit are in step $atbox"
     fi
     # The test kit's prompts (tools/kit/sl2kit.sh), in each language: the same two lines from its act(), each
     # language's from one printf; no '>>>' line printed elsewhere; and 300 s for a person unless a test says less.
@@ -363,7 +367,7 @@ check_hwtest_prompts() {
     [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
     grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "the kit prints a '>>>' line outside act()"
     grep -q 'WAIT_S=${SL2KIT_WAIT_S:-300}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the box in step $atbox"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $unit in step $atbox, named in one header line"; fi
 }
 check_hwtest_prompts
 
