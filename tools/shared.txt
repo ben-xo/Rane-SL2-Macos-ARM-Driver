@@ -24,7 +24,7 @@ docs/TEST-DESIGN.md                                whole    68c7f3e8437f657087ba
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
-tools/timings.sh                                   whole    a26bfc01829152b3f426ef94e55a8c91 all
+tools/timings.sh                                   whole    a20dbb4797d0f73d41b66025d5d48a9b all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
@@ -40,7 +40,7 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     b59c906eb0d46c2f7c1396b27a9d0173 all
+tools/validate.sh                                  body     0530075fc03eacd02228572c24b43241 all
 tools/kit/BOXkit.sh                                body     211e3e63dce3e8bcbcd3222acd8f79bd sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RATES RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS UNPLUGGED_HOOK USB_BOOT_BCD USB_FIRMWARE USB_ID

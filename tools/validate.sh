@@ -151,13 +151,16 @@ step() {
 tm() { echo "$*" >> "$RUN/timings.txt"; }
 clock() { date -r "$1" +%H:%M:%S; }   # <seconds since 1970>: HH:MM:SS
 # The last hwtest run's steps at the box (from its hwtest-timings.txt, in seconds since 1970), in this run's: its
-# first prompt there, the first change made there (where the steps start), and the end of the last one.
+# first prompt there, the first change made there (where the steps start), and the end of the last one. When
+# nobody came, at_box_nobody: that first prompt, the seconds from it to hwtest's end (the steps at the box are
+# its last, so all of it was the wait), and hwtest's stated wait (HWTEST_GATE_WAIT, 900 s unless set).
 at_box_times() {
     [ -f "$RUN/hwtest-timings.txt" ] || { tm "at_box_none no hwtest timings"; return; }
-    awk -v t0="$RUN_T0" '/^hwtest_start /{ p = ""; s = ""; e = ""; k = 0 }
-        /^at_box_prompt /{ p = $2 " " $3 - t0 } /^at_box_start /{ s = $2 " " $3 - t0 } /^at_box_end /{ e = $2 " " $3 - t0 }
-        /^at_box_skipped/{ k = 1 }
-        END { if (k) print "at_box_none nobody at the box"
+    awk -v t0="$RUN_T0" -v gate="${HWTEST_GATE_WAIT:-900}" '/^hwtest_start /{ p = ""; s = ""; e = ""; k = 0; pt = ""; pe = ""; he = "" }
+        /^at_box_prompt /{ p = $2 " " $3 - t0; pt = $2; pe = $3 } /^at_box_start /{ s = $2 " " $3 - t0 } /^at_box_end /{ e = $2 " " $3 - t0 }
+        /^at_box_skipped/{ k = 1 } /^hwtest_end /{ he = $3 }
+        END { if (k && pe != "" && he != "") print "at_box_nobody " pt " " pe - t0 " " he - pe " " gate
+              else if (k) print "at_box_none nobody at the box"
               else if (s != "" && e != "") print (p != "" ? "at_box_prompt " p "\n" : "") "at_box_start " s "\nat_box_end " e
               else print "at_box_none the steps at the box did not finish" }' "$RUN/hwtest-timings.txt" >> "$RUN/timings.txt"
 }

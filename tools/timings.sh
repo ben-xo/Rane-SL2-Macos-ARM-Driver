@@ -26,14 +26,14 @@ mins() { awk -v s="$1" 'BEGIN { printf "%.1f\n", s / 60 }'; }
 
 # <run folder>: the run's times as "key value" lines, in seconds from the run's start: at_box_prompt (the first
 # prompt at the box), at_box_start (the first change made there, where the steps at the box start), at_box_end
-# (or at_box_none <why>), serato (its seconds), run, note <what to know about them>, and source <how they were
-# found>.
+# (or at_box_none <why>, or at_box_nobody <the seconds waited from that prompt> <the wait hwtest gave>: nobody
+# came), serato (its seconds), run, note <what to know about them>, and source <how they were found>.
 validate_times() {
     local d=$1 stamp t0 s0 end dl
     if [ -f "$d/timings.txt" ]; then
         awk '/^at_box_prompt /{ print "at_box_prompt " $3 }
              /^at_box_start /{ print "at_box_start " $3 } /^at_box_end /{ print "at_box_end " $3 }
-             /^at_box_none /{ $1 = ""; print "at_box_none" $0 }
+             /^at_box_none /{ $1 = ""; print "at_box_none" $0 } /^at_box_nobody /{ print "at_box_nobody " $4 " " $5 }
              /^serato_start /{ s = $3 } /^serato_end /{ print "serato " $3 - s } /^run_end /{ print "run " $3 }' "$d/timings.txt"
         echo "source its timings.txt"
         return
@@ -85,11 +85,13 @@ validate_times() {
 # prompt at the box, when someone is needed there), AT_BOX_FOR_MIN (from the first change made there to the end of
 # the last step), RUN_MIN (the whole run without the Serato step, which the prologue gives apart, and without the
 # wait below), and SERATO_MIN; and, where someone took time to reach the box, AT_BOX_WAIT_S (the seconds from that
-# prompt to that change) and RUN_WAITED_MIN (the whole run without the Serato step, the wait included).
+# prompt to that change) and RUN_WAITED_MIN (the whole run without the Serato step, the wait included). Where nobody
+# came, AT_BOX_NOBODY_S <seconds> <the wait hwtest gave>: that wait, left out of RUN_MIN as well.
 device_mins() {
     validate_times "$1" | awk '
         $1 == "at_box_prompt" { p = $2 } $1 == "at_box_start" { a = $2; ha = 1 } $1 == "at_box_end" { e = $2 }
         $1 == "serato" { s = $2 } $1 == "run" { r = $2 } $1 == "at_box_none" { none = 1 }
+        $1 == "at_box_nobody" { nw = $2; ng = $3; none = 1 }
         END {
             if (ha && !none) {
                 if (p == "") p = a
@@ -97,8 +99,9 @@ device_mins() {
                 if (a > p) w = a - p
                 if (w) printf "AT_BOX_WAIT_S %d\n", w
             }
-            if (r != "") printf "RUN_MIN %.1f\n", (r - s - w) / 60
-            if (r != "" && w) printf "RUN_WAITED_MIN %.1f\n", (r - s) / 60
+            if (nw) printf "AT_BOX_NOBODY_S %d %d\n", nw, ng
+            if (r != "") printf "RUN_MIN %.1f\n", (r - s - w - nw) / 60
+            if (r != "" && (w || nw)) printf "RUN_WAITED_MIN %.1f\n", (r - s) / 60
             if (s != "") printf "SERATO_MIN %.1f\n", s / 60
         }'
 }
@@ -149,6 +152,7 @@ validate_report() {
             SERATO_MIN) w="the Serato step" ;;
             RUN_MIN) w="the whole run, without the Serato step and the wait for someone to reach the box" ;;
             AT_BOX_WAIT_S) printf '  the wait for someone to reach the box, in none of these times: %s s\n' "$m"; continue ;;
+            AT_BOX_NOBODY_S) set -- $m; printf '  the steps at the box: nobody came within %s s; that wait, %s s, is in none of these times\n' "$2" "$1"; continue ;;
             RUN_WAITED_MIN) printf '  the whole run without the Serato step, that wait included: %s min\n' "$m"; continue ;;
         esac
         printf '  %s: %s min (%s)   [%s=%s]\n' "$w" "$m" "$(about "$m")" "$k" "$m"
@@ -227,13 +231,15 @@ compare() {
     echo "Timings (this run; the device block's in brackets; tools/timings.sh $d for more):"
     printf '%s\n' "$got" | awk -v a="$want_after" -v f="$want_for" -v r="$want_run" -v d="$d" '
         function show(x) { return x == "" ? "not yet timed" : x }
-        { m[$1] = $2 }
+        { m[$1] = $2; m3[$1] = $3 }
         END {
             if ("AT_BOX_AFTER_MIN" in m) printf "  the steps at the box started %s min in [%s] and took %s min [%s]\n", m["AT_BOX_AFTER_MIN"], show(a), m["AT_BOX_FOR_MIN"], show(f)
+            else if ("AT_BOX_NOBODY_S" in m) printf "  the steps at the box: nobody came within %s s, left out of the run time\n", m3["AT_BOX_NOBODY_S"]
             else print "  the steps at the box: not in this run"
             if ("AT_BOX_WAIT_S" in m) printf "  someone reached the box %d s after its first prompt: a wait left out of these times\n", m["AT_BOX_WAIT_S"]
+            waited = ("AT_BOX_WAIT_S" in m) ? m["AT_BOX_WAIT_S"] : m["AT_BOX_NOBODY_S"]
             if ("RUN_MIN" in m) {
-                if ("RUN_WAITED_MIN" in m) printf "  the whole run took %s min%s, of which %.1f min waiting for someone: %s min without it [%s]%s\n", m["RUN_WAITED_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", m["AT_BOX_WAIT_S"] / 60, m["RUN_MIN"], show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
+                if ("RUN_WAITED_MIN" in m) printf "  the whole run took %s min%s, of which %.1f min waiting for someone: %s min without it [%s]%s\n", m["RUN_WAITED_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", waited / 60, m["RUN_MIN"], show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
                 else printf "  the whole run took %s min%s [%s]%s\n", m["RUN_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
             }
             # A value is pasted when it is not yet timed, or off by more than a quarter; RUN_MIN only from a run with
