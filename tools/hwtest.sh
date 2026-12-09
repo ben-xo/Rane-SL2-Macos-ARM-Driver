@@ -356,6 +356,8 @@ restore_volume() {
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
 both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it (none to check without thru)
+usb_count() { status | grep -c 'Mode: USB AUDIO'; }
+all_usb() { [ "$(usb_count)" = "$NDECKS_THRU" ]; }       # every deck with thru on USB audio
 # The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
 thru_said() { case $NDECKS_THRU in 0) ;; 2) echo "both decks on thru, " ;; *) echo "all $NDECKS_THRU decks on thru, " ;; esac; }
 # rate_order: the rates the rate-dependent tests run at, the one the device was found at (orig) first, then the
@@ -571,6 +573,22 @@ esac
 # the unplug", "No stream restarted within"), not through LOG_* keys: every driver with thru logs them. A device
 # without thru (NDECKS_THRU=0) skips the tests and the parts of the steps at the box that read them.
 #
+# Every deck with thru between USB audio and analogue thru, by the panel's usb and thru commands (each deck's
+# thru note, Note Off = USB audio, Note On = thru), the status following the box's confirmations each way. It
+# ends on thru, as the box is left with nothing streaming.
+if [ "$NDECKS_THRU" = 0 ]; then
+    record SKIP "thru switching" "the $DEV has no analogue thru"
+else
+    ok=1
+    "$PANEL" usb >/dev/null || ok=0
+    WAIT_S=5 wait_until "every deck with thru on USB audio" all_usb || ok=0
+    nusb=$(usb_count)
+    "$PANEL" thru >/dev/null || ok=0
+    WAIT_S=5 wait_until "every deck with thru back on thru" both_thru || ok=0
+    [ $ok = 1 ] && record PASS "thru switching" "USB audio on $nusb, then thru on $(thru_count)" \
+        || record FAIL "thru switching" "USB audio on $nusb/$NDECKS_THRU, then thru on $(thru_count)/$NDECKS_THRU"
+fi
+
 # A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
 # 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
 # thru between the two streams, and go back on thru once the wait has passed with nothing streaming.
