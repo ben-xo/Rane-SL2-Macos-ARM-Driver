@@ -15,8 +15,9 @@
 #      (pkgutil's version, the driver's "(release)" log line, every installed file against the payload).
 #      Then the round-trip latency, and hwtest with the loopback and, unless --no-physical, the steps at the
 #      box last, prompted inline.
-#   4. With --serato, a step with Serato DJ Pro 2.5.5: open it, play, quit; the log must show the decks kept
-#      off thru while it ran and back on thru about 1 s after it stopped.
+#   4. With --serato, a step with Serato DJ Pro 2.5.5 (its copy found by bundle ID, whatever its name): open it,
+#      play, quit; the log must show the decks kept off thru while it ran and back on thru about 1 s after it
+#      stopped. The result names the copy that ran, with a note if it wasn't 2.5.5.
 #   5. The driver's log is checked, and one summary is printed: every step, each failure with its reason,
 #      what wasn't tested and why, and the test configuration, ready to paste.
 # Each step is a phase, lettered in order: its line, `--- Phase M. HH:MM:SS <name>`, gives its letter and the
@@ -248,24 +249,75 @@ check_driver_log() {
     r=$(grep -oE 'routed [0-9]+ ms after the box appeared' "$L" | sed 's/routed //; s/ after the box appeared//' | tr '\n' ' ')
     echo "no broken assumption; $stops; replug routing: ${r:-none logged}"
 }
-# Serato DJ Pro 2.5.5: opened, played and quit by the person; then the log over that time must show the decks
-# kept off thru while it streamed (no restore before its last stop) and one restore about 1 s after that stop.
+# Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
+# versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
+# in a folder there) what it hasn't. serato_copies prints "<version><TAB><path>" for each copy; serato_running the
+# same for the copy running, from its process (1: none). serato_pick chooses a version's copy, and serato_from says
+# where it is, for a prompt. The same in the kit (sl2kit.sh), its diagnostic (sl2diag.sh) and tools/validate.sh.
+SERATO_ID=com.serato.seratodj
+SERATO_EXE="Serato DJ Pro"
+SERATO_DIRS=("/Applications" "$HOME/Applications")
+serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+serato_copies() {
+    local a
+    { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
+      find "${SERATO_DIRS[@]}" -maxdepth 2 -name '*.app' -type d -prune 2>/dev/null; } | sort -u |
+    while IFS= read -r a; do
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"
+    done
+    return 0
+}
+serato_running() {
+    local p a
+    for p in $(pgrep -x "$SERATO_EXE" 2>/dev/null); do
+        a=$(ps -o comm= -p "$p" 2>/dev/null); a=${a%%.app/Contents/MacOS/*}.app
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"; return 0
+    done
+    return 1
+}
+serato_pick() {   # <serato_copies' lines> <version>: that version's copy, one in an Applications folder first
+    printf '%s\n' "$1" | awk -F'\t' -v v="$2" -v h="$HOME/Applications/" '$1 == v {
+        if (index($2, "/Applications/") == 1 || index($2, h) == 1) { print $2; f = 1; exit } if (o == "") o = $2 }
+        END { if (!f && o != "") print o }'
+}
+serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applications), else "from <its folder>"
+    local d; d=$(dirname "$1")
+    case $d in "$HOME"/*) d="~${d#"$HOME"}" ;; esac
+    case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
+        *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
+}
+# Serato DJ Pro 2.5.5: its copy found by bundle ID and named in the prompt, then opened, played and quit by the
+# person; then the log over that time must show the decks kept off thru while it streamed (no restore before its
+# last stop) and one restore about 1 s after that stop. The result names the copy that ran, from its process,
+# with a note if it wasn't 2.5.5.
 check_serato() {
-    local t0 t1 w=0 lines last_stop restores
-    act client.serato "Open $SERATO with the decks in REL, play timecode for a few seconds, then quit $SERATO." 900
+    local t0 t1 w=0 lines last_stop restores copies c run v a who
+    # The copy of 2.5.5, whatever its name; none: not run, with the versions found.
+    copies=$(serato_copies)
+    c=$(serato_pick "$copies" 2.5.5)
+    [ -n "$c" ] || { echo "not run: no copy of $SERATO 2.5.5 on this Mac$([ -z "$copies" ] ||
+        printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"; return 2; }
+    act client.serato "Open $(basename "$c" .app) $(serato_from "$c" en) with the decks in REL, play timecode for a few seconds, then quit $SERATO." 900
     until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); [ $w -ge 900 ] && { echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
-    t0=$(now); echo "    $SERATO is running; waiting for it to quit"
+    # The copy that runs: its version and path; another version than 2.5.5 gets a note.
+    run=$(serato_running); v=${run%%$'\t'*}; a=${run#*$'\t'}
+    case $a in "$HOME"/*) a="~${a#"$HOME"}" ;; esac
+    if [ -z "$run" ]; then who="$SERATO's copy not found from its process"
+    else who="$SERATO $v at $a"; [ "$v" = 2.5.5 ] || who="$who; $SERATO $v was opened, not 2.5.5"; fi
+    t0=$(now); echo "    $SERATO is running ($who); waiting for it to quit"
     w=0
-    while pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { echo "not run: $SERATO still running after 30 min"; return 2; }; done
+    while pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { echo "not run: $SERATO still running after 30 min; $who"; return 2; }; done
     sleep 3; t1=$(now)
     lines=$(log_since "$t0" | grep -E 'Streaming started|Streaming stopped|Analogue thru restored')
-    echo "$lines" | grep -q 'Streaming started' || { echo "no stream started while $SERATO ran"; return 1; }
+    echo "$lines" | grep -q 'Streaming started' || { echo "no stream started while $SERATO ran; $who"; return 1; }
     last_stop=$(echo "$lines" | grep 'Streaming stopped' | tail -1 | cut -c1-23)
     restores=$(echo "$lines" | awk -v s="$last_stop" '/Analogue thru restored/{ t = substr($0, 1, 23); if (t < s) b++; else a++ } END { print b + 0, a + 0 }')
     set -- $restores
-    [ "$1" = 0 ] || { echo "$1 thru restore(s) while $SERATO was streaming"; return 1; }
-    [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1"; return 1; }
-    echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | tr '\n' ' '))"
+    [ "$1" = 0 ] || { echo "$1 thru restore(s) while $SERATO was streaming; $who"; return 1; }
+    [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1; $who"; return 1; }
+    echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | tr '\n' ' ')); $who"
 }
 
 # ------------------------------------------------------------------------------------------- before anything
