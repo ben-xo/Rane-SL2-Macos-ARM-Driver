@@ -159,7 +159,9 @@ running() {
     echo "      ... $1"
 }
 # The times in its labels are measured: the driver's log of build/validate-20261208-182033 (8 Dec 2026, an SL 2
-# on 1.4.6), the same within a second or two in its three hwtest passes. A test not yet timed has no time.
+# on 1.4.6), the same within a second or two in its three hwtest passes; "output volume and mute" and "early
+# capture read under a 20 ms stall" from build/validate-20261209-112025's hwtest timings (9 Dec 2026, 22 s and
+# 17 s in each pass, as in build/validate-20261209-103356). A test not yet timed has no time.
 # <id> <instruction> [seconds]: one instruction for the person at the box, in the shared prompt format: the
 # instruction first, then its wait and step id on the next line. One printf, so both lines go out whole and
 # at once.
@@ -346,16 +348,16 @@ if [ $SETUP_ONLY = 1 ]; then
     exit $?
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
-# When the person is needed, measured in build/validate-20261208-182033 (2026-12-08): with --loopback, the
-# release package's steps at the box began 2.9 min in and took 5.2 min, of which about 40 s were the 1000 status
-# reads (18:38:39 to 18:39:21 in its driver log), which now run after the last step: about 4.4 min at the box.
-# The debug build's automatic tests took 4.9 min. Without --loopback the automatic part is shorter, and hasn't
-# been timed.
+# When the person is needed, with --loopback: the release package's steps at the box began 2.9 min in
+# (build/validate-20261208-182033, 2026-12-08; 3.0 min in build/validate-20261209-112025) and took 1.2 min, from
+# the first change made there to the end of the last step (build/validate-20261209-112025, 2026-12-09). The debug
+# build's automatic tests took 4.9 min (build/validate-20261208-182033). Without --loopback the automatic part is
+# shorter, and hasn't been timed.
 if [ $PHYSICAL = 1 ]; then
     if [ $WITH_LOOPBACK = 1 ]; then
-        echo "The steps at the box come last, in step 3: after about $([ $BUILD = release ] && echo 3 || echo 5) min of automatic tests. They take about 4 min."
+        echo "The steps at the box come last, in step 3: after about $([ $BUILD = release ] && echo 3 || echo 5) min of automatic tests. They take about 72 s."
     else
-        echo "The steps at the box come last, in step 3, after the automatic tests. They take about 4 min."
+        echo "The steps at the box come last, in step 3, after the automatic tests. They take about 72 s."
     fi
 fi
 echo
@@ -557,7 +559,7 @@ else
     # crosses sooner on a loud click. So only levels are checked here; the restart test above covers
     # the round trip.)
     if [ $have_volume = 1 ]; then
-        running "output volume and mute (about 17 s)"
+        running "output volume and mute (about 22 s)"
         peak() { grep -oE 'peak [0-9.]+' | tail -1 | grep -oE '[0-9.]+$'; }
         db() { awk -v r="$1" -v a="$2" 'BEGIN { if (r > 0 && a > 0) printf "%.1f", 20 * log(a / r) / log(10); else print "none" }'; }
         full=$("$B/rtlat" "$DEV" $LOOP $LOOP 3 128); ref=$(echo "$full" | peak)
@@ -637,7 +639,7 @@ else
     # buffers, not from the late completions), and the driver's early-read counters must show no frame
     # placed differently from the completion and none missing when ReadInput asked for it.
     if [ $BUILD = debug ]; then
-        running "early capture read under a 20 ms stall (about 11 s)"
+        running "early capture read under a 20 ms stall (about 17 s)"
         start=$(now)
         ( sleep 3; "$B/sl2dbg" stall 20 >/dev/null ) &
         sine=$("$B/sinetest" "$DEV" $LOOP $LOOP 10 64 | grep RESULT); wait

@@ -46,14 +46,14 @@ TOOLS="panel apitest latency"                # make targets built first, before 
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="44100 48000"                          # the box's rates
 LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"   # for the prologue
-# When the person is needed, measured in build/validate-20261208-182033 (SL 2, 44.1 kHz, 2026-12-08), in
-# minutes from the run's start: the steps at the box began 14.6 min in (18:35:11, when the release package's
-# hwtest finished its automatic tests), took 5.2 min (to 18:40:23, with a person who was waiting), and the
-# run ended 19.8 min in. Of the 5.2 min, about 40 s were hwtest's 1000 status reads (18:38:39 to 18:39:21),
-# which now run after the last step at the box: 4.4 min at the box. The prologue rounds them (about_min); ""
-# for all three: not yet timed.
+# When the person is needed, in minutes from the run's start. AT_BOX_AFTER_MIN and RUN_MIN measured in
+# build/validate-20261208-182033 (SL 2, 44.1 kHz, 2026-12-08): the steps at the box began 14.6 min in (18:35:11,
+# when the release package's hwtest finished its automatic tests), and the run ended 19.8 min in.
+# AT_BOX_FOR_MIN measured in build/validate-20261209-112025 (SL 2, 44.1 kHz, 2026-12-09): 1.2 min from the first
+# change made at the box (11:39:56) to the end of the last step (11:41:07); that run's other two, 15.0 and 16.9 min,
+# are within a quarter of these. The prologue rounds them (about_min); "" for all three: not yet timed.
 AT_BOX_AFTER_MIN=14.6
-AT_BOX_FOR_MIN=4.4
+AT_BOX_FOR_MIN=1.2
 RUN_MIN=19.8
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
