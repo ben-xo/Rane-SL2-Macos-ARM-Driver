@@ -149,13 +149,15 @@ step() {
 # seconds since the run's start.
 tm() { echo "$*" >> "$RUN/timings.txt"; }
 clock() { date -r "$1" +%H:%M:%S; }   # <seconds since 1970>: HH:MM:SS
-# The last hwtest run's steps at the box (from its hwtest-timings.txt, in seconds since 1970), in this run's.
+# The last hwtest run's steps at the box (from its hwtest-timings.txt, in seconds since 1970), in this run's: its
+# first prompt there, the first change made there (where the steps start), and the end of the last one.
 at_box_times() {
     [ -f "$RUN/hwtest-timings.txt" ] || { tm "at_box_none no hwtest timings"; return; }
-    awk -v t0="$RUN_T0" '/^hwtest_start /{ s = ""; e = ""; k = 0 }
-        /^at_box_start /{ s = $2 " " $3 - t0 } /^at_box_end /{ e = $2 " " $3 - t0 } /^at_box_skipped/{ k = 1 }
+    awk -v t0="$RUN_T0" '/^hwtest_start /{ p = ""; s = ""; e = ""; k = 0 }
+        /^at_box_prompt /{ p = $2 " " $3 - t0 } /^at_box_start /{ s = $2 " " $3 - t0 } /^at_box_end /{ e = $2 " " $3 - t0 }
+        /^at_box_skipped/{ k = 1 }
         END { if (k) print "at_box_none nobody at the box"
-              else if (s != "" && e != "") print "at_box_start " s "\nat_box_end " e
+              else if (s != "" && e != "") print (p != "" ? "at_box_prompt " p "\n" : "") "at_box_start " s "\nat_box_end " e
               else print "at_box_none the steps at the box did not finish" }' "$RUN/hwtest-timings.txt" >> "$RUN/timings.txt"
 }
 # A hwtest run as a step: its counts as the detail, and its own results kept for the summary. Its timings go

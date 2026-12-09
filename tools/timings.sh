@@ -23,21 +23,25 @@ mins() { awk -v s="$1" 'BEGIN { printf "%.1f\n", s / 60 }'; }
 
 # ------------------------------------------------------------------------------------------- validate's run
 
-# <run folder>: the run's times as "key value" lines, in seconds from the run's start: at_box_start, at_box_end
-# (or at_box_none <why>), serato (its seconds), run, and source <how they were found>.
+# <run folder>: the run's times as "key value" lines, in seconds from the run's start: at_box_prompt (the first
+# prompt at the box), at_box_start (the first change made there, where the steps at the box start), at_box_end
+# (or at_box_none <why>), serato (its seconds), run, note <what to know about them>, and source <how they were
+# found>.
 validate_times() {
     local d=$1 stamp t0 s0 end dl
     if [ -f "$d/timings.txt" ]; then
-        awk '/^at_box_start /{ print "at_box_start " $3 } /^at_box_end /{ print "at_box_end " $3 }
+        awk '/^at_box_prompt /{ print "at_box_prompt " $3 }
+             /^at_box_start /{ print "at_box_start " $3 } /^at_box_end /{ print "at_box_end " $3 }
              /^at_box_none /{ $1 = ""; print "at_box_none" $0 }
              /^serato_start /{ s = $3 } /^serato_end /{ print "serato " $3 - s } /^run_end /{ print "run " $3 }' "$d/timings.txt"
         echo "source its timings.txt"
         return
     fi
-    # An older run: its start from the folder's name, each phase's from its line in validate.txt, the steps at
-    # the box from the divider before the first prompt at the box to the last "USB connected" in the driver's
-    # log before the next phase (the last replug), the Serato step from its phase, the end from validate.txt's
-    # last change.
+    # An older run: its start from the folder's name, each phase's from its line in validate.txt, the Serato step
+    # from its phase, the end from validate.txt's last change. The steps at the box: their first prompt at the
+    # divider before it (validate.txt's prompts carry no time); their start at the driver's log line for the
+    # change that prompt waits for, where the driver logs one (the box's rate switch, an unplug), else at the
+    # prompt; their end at the end of that hwtest phase, as the line that ends them carries no time either.
     stamp=$(basename "$d" | grep -oE '[0-9]{8}-[0-9]{6}$') || { echo "source none: no timings.txt, and not a validate-<date>-<time> folder"; return; }
     grep -qE '^--- (Phase [A-Z]+|[0-9]+)\. [0-9]' "$d/validate.txt" ||
         { echo "source none: no timings.txt, and validate.txt's lines have no times (a run from before they did)"; return; }
@@ -52,16 +56,23 @@ validate_times() {
             if ($0 ~ /Serato/) sp = np
         }
         FILENAME != dl && /== (Step [0-9]+|[0-9]+)\. steps at the box \([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\)/ { match($0, /\([0-9][0-9]:[0-9][0-9]:[0-9][0-9]\)/); div = off(substr($0, RSTART + 1, 8)) }
-        FILENAME != dl && !started && /\(waits up to .*; phys\./ { started = 1; abs = div; abp = np }
-        FILENAME == dl && / USB connected/ && $2 ~ /^[0-9:.]+/ { nc++; ct[nc] = off(substr($2, 1, 8)) }
+        FILENAME != dl && !started && /\(waits up to .*; phys\./ {
+            started = 1; abp = div; pp = np; match($0, /phys\.[a-z.]+/); pid = substr($0, RSTART, RLENGTH)
+        }
+        FILENAME == dl && $2 ~ /^[0-9:.]+/ && /The box changed its rate| USB disconnected/ {
+            nc++; ct[nc] = off(substr($2, 1, 8)); cw[nc] = /The box changed its rate/ ? "rate" : "replug"
+        }
         END {
             ps[np + 1] = end
             if (started) {
-                hwend = ps[abp + 1]; abe = ""
-                for (i = 1; i <= nc; i++) if (ct[i] >= abs && ct[i] <= hwend) abe = ct[i]
-                print "at_box_start " abs
-                if (abe != "") print "at_box_end " abe
-                else print "at_box_end " hwend "\nnote the steps at the box end at that hwtest phase'"'"'s end: no \"USB connected\" in the driver'"'"'s log"
+                hwend = ps[pp + 1]; abs = ""
+                want = pid ~ /^phys\.rate\./ ? "rate" : pid ~ /^phys\.replug\./ ? "replug" : ""
+                for (i = 1; i <= nc && abs == ""; i++) if (cw[i] == want && ct[i] >= abp && ct[i] <= hwend) abs = ct[i]
+                print "at_box_prompt " abp
+                if (abs != "") print "at_box_start " abs
+                else print "at_box_start " abp "\nnote the steps at the box start at their first prompt: the driver'"'"'s log has no line for the change it waits for (" pid ")"
+                print "at_box_end " hwend
+                print "note the steps at the box end at that hwtest phase'"'"'s end, so they include its last reads and summary"
             } else print "at_box_none no prompt at the box in validate.txt"
             if (sp) print "serato " ps[sp + 1] - ps[sp]
             print "run " end
@@ -69,14 +80,20 @@ validate_times() {
     echo "source no timings.txt (an older run): found in validate.txt's phase lines and hwtest's dividers, the driver's log and validate.txt's last change"
 }
 
-# <run folder>: what validate's device block measures, as "<name> <minutes>": AT_BOX_AFTER_MIN, AT_BOX_FOR_MIN,
-# RUN_MIN (the whole run without the Serato step, which the prologue gives apart), and SERATO_MIN.
+# <run folder>: what validate's device block measures, as "<name> <minutes>": AT_BOX_AFTER_MIN (to the first
+# prompt at the box, when someone is needed there), AT_BOX_FOR_MIN (from the first change made there to the end of
+# the last step), RUN_MIN (the whole run without the Serato step, which the prologue gives apart), and SERATO_MIN;
+# and AT_BOX_WAIT_S, the seconds from that prompt to that change (someone getting to the box), where there are any.
 device_mins() {
     validate_times "$1" | awk '
-        $1 == "at_box_start" { a = $2; ha = 1 } $1 == "at_box_end" { e = $2 } $1 == "serato" { s = $2 }
-        $1 == "run" { r = $2 } $1 == "at_box_none" { none = 1 }
+        $1 == "at_box_prompt" { p = $2 } $1 == "at_box_start" { a = $2; ha = 1 } $1 == "at_box_end" { e = $2 }
+        $1 == "serato" { s = $2 } $1 == "run" { r = $2 } $1 == "at_box_none" { none = 1 }
         END {
-            if (ha && !none) { printf "AT_BOX_AFTER_MIN %.1f\nAT_BOX_FOR_MIN %.1f\n", a / 60, (e - a) / 60 }
+            if (ha && !none) {
+                if (p == "") p = a
+                printf "AT_BOX_AFTER_MIN %.1f\nAT_BOX_FOR_MIN %.1f\n", p / 60, (e - a) / 60
+                if (a > p) printf "AT_BOX_WAIT_S %d\n", a - p
+            }
             if (r != "") printf "RUN_MIN %.1f\n", (r - s) / 60
             if (s != "") printf "SERATO_MIN %.1f\n", s / 60
         }'
@@ -91,7 +108,9 @@ hwtest_report() {
         function flush() {
             if (!label) return
             printf "  %s:\n", label
-            if (abs != "") printf "    automatic tests before the steps at the box: %.1f min (%s)\n", (abs - st) / 60, rnd(abs - st)
+            a0 = abp != "" ? abp : abs
+            if (a0 != "") printf "    automatic tests before the steps at the box: %.1f min (%s)\n", (a0 - st) / 60, rnd(a0 - st)
+            if (abp != "" && abs != "" && abs > abp) printf "    the wait for someone to reach the box: %d s\n", abs - abp
             if (abs != "" && abe != "") printf "    the steps at the box: %.1f min (%s)\n", (abe - abs) / 60, rnd(abe - abs)
             if (skipped) print "    the steps at the box: nobody came"
             for (i = 1; i <= nl; i++) {
@@ -103,10 +122,11 @@ hwtest_report() {
                 else flag = ""
                 printf "    %s: %d s%s\n", l, s, flag
             }
-            label = ""; nl = 0; abs = ""; abe = ""; skipped = 0
+            label = ""; nl = 0; abp = ""; abs = ""; abe = ""; skipped = 0
         }
         $1 == "hwtest_start" { flush(); st = $3; label = $0; sub(/^hwtest_start [^ ]+ [^ ]+ /, "", label) }
-        $1 == "at_box_start" { abs = $3 } $1 == "at_box_end" { abe = $3 } $1 == "at_box_skipped" { skipped = 1 }
+        $1 == "at_box_prompt" { abp = $3 } $1 == "at_box_start" { abs = $3 } $1 == "at_box_end" { abe = $3 }
+        $1 == "at_box_skipped" { skipped = 1 }
         $1 == "running" { nl++; ls[nl] = $2; l = $0; sub(/^running [0-9]+ /, "", l); lab[nl] = l }
         END { flush() }' "$1"
 }
@@ -124,6 +144,7 @@ validate_report() {
             AT_BOX_FOR_MIN) w="the steps at the box take" ;;
             RUN_MIN) w="the whole run, without the Serato step" ;;
             SERATO_MIN) w="the Serato step" ;;
+            AT_BOX_WAIT_S) printf '  the wait for someone to reach the box, in neither time: %s s\n' "$m"; continue ;;
         esac
         printf '  %s: %s min (%s)   [%s=%s]\n' "$w" "$m" "$(about "$m")" "$k" "$m"
     done
@@ -203,6 +224,7 @@ compare() {
         END {
             if ("AT_BOX_AFTER_MIN" in m) printf "  the steps at the box started %s min in [%s] and took %s min [%s]\n", m["AT_BOX_AFTER_MIN"], show(a), m["AT_BOX_FOR_MIN"], show(f)
             else print "  the steps at the box: not in this run"
+            if ("AT_BOX_WAIT_S" in m) printf "  someone reached the box %d s after its first prompt: a wait in neither time\n", m["AT_BOX_WAIT_S"]
             if ("RUN_MIN" in m) printf "  the whole run took %s min%s [%s]%s\n", m["RUN_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
             # A value is pasted when it is not yet timed, or off by more than a quarter; RUN_MIN only from a run with
             # the steps at the box, as the device block measures it.

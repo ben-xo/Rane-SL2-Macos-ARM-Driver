@@ -117,7 +117,9 @@ step_end() {
     tm "step $STEP_N $(clock "$STEP_T0") $(clock "$t") $((t - STEP_T0)) $STEP_NAME"
     STEP_N=
 }
-# at_box_mark <start|end>: the first prompt at the box, and the end of the last step at the box.
+# at_box_mark <prompt|start|end>: the first prompt at the box; the first change made there (what that prompt
+# waits for), where the steps at the box start, so the wait for someone to reach the box isn't counted in them;
+# and the end of the last step at the box.
 at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
 
 status() { "$PANEL" status 2>&1; }
@@ -714,9 +716,10 @@ else
     # if nobody flips it, every step at the box is skipped with that reason.
     first=$(input_is PHONO && echo LINE || echo PHONO)
     second=$([ $first = PHONO ] && echo LINE || echo PHONO)
-    at_box_mark start
+    at_box_mark prompt
     act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label $first)." "$GATE_S"
     if WAIT_S=$GATE_S wait_until "the switch on $first" input_is $first; then
+        at_box_mark start
         at_box=1
         act phys.switch.back "Flip it back to $(switch_label $second)."
         if wait_until "the switch on $second" input_is $second; then
