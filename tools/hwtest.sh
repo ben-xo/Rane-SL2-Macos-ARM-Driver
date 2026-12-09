@@ -127,6 +127,7 @@ T_STALE=""                          # stale audio at stream start, at one rate
 T_DPTEST="65 s"                     # glitch test idle and under memory load, at one rate
 T_IO_SIZES=""                       # IO buffer sizes, 7 sizes, at one rate
 T_VOLUME="22 s"                     # output volume and mute
+T_PEAKS=""                          # input peaks: the panel's stream, 5 s
 T_PACKETS=""                        # capture packet sizes, at one rate
 T_EARLY="17 s"                      # early capture read under a 20 ms stall, at one rate
 T_FAULTS="25 s"                     # fault hooks: a USB stall, errored capture packets, at one rate
@@ -655,7 +656,7 @@ echo
 echo "  == Step 2. loopback cable ($(date +%H:%M:%S))"
 step_mark 2 "loopback cable"
 if [ $WITH_LOOPBACK = 0 ]; then
-    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
+    for t in "loopback gain" "input peaks" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -676,6 +677,29 @@ else
         SKIP) record SKIP "loopback gain" "${lg#*|}" ;;
         *) record FAIL "loopback gain" "${lg%%|*}: ${lg#*|}" ;;
     esac
+
+    # A stream as the community test kit runs it (docs/COMMUNITY-TESTING.md): the panel's stream plays a quiet
+    # tone (-30 dBFS) on the looped-back pair (LOOP_PAIR) for 5 s and prints each input pair's peak every second
+    # ("   2 s  inputs (dBFS):  LEFT DECK -31.2  RIGHT DECK silent"). The pair whose name's first word is
+    # LOOP_PAIR must carry the tone in every second after the first (above -45 dBFS), and no input may be NaN.
+    running "input peaks, the panel's stream $(about "$T_PEAKS")"
+    out=$("$PANEL" stream 5 "$LOOP_PAIR" 2>&1); rc=$?
+    peaks=$(echo "$out" | awk -v want="$LOOP_PAIR" '/^ *[0-9]+ s  inputs/ {
+            n++; m = split($0, f, "  +")
+            for (i = 1; i <= m; i++) {
+                if (f[i] !~ / (silent|NaN|-?[0-9.]+)$/ || f[i] ~ /^ *[0-9]+ s$/) continue
+                v = f[i]; sub(/.* /, "", v); name = f[i]; sub(/ [^ ]*$/, "", name)
+                if (v == "NaN") nan++
+                split(name, w, " "); if (toupper(w[1]) != toupper(want) || n == 1) continue
+                k++; got = name; if (v == "silent" || v == "NaN" || v + 0 <= -45) low++
+                if (v != "silent" && v != "NaN") { if (!seen || v + 0 < lo) lo = v + 0; if (!seen || v + 0 > hi) hi = v + 0; seen = 1 } } }
+        END { printf "%d %d %d %d %.1f %.1f %s", n, k, low + 0, nan + 0, lo, hi, got }')
+    read -r n k low nan lo hi got <<< "$peaks"
+    if [ $rc = 0 ] && [ "$k" -ge 3 ] && [ "$low" = 0 ] && [ "$nan" = 0 ]; then
+        record PASS "input peaks" "$got at $lo to $hi dBFS over $k s, the tone played at -30; no NaN"
+    else
+        record FAIL "input peaks" "exit $rc; ${got:-$LOOP_PAIR} low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
+    fi
 
     # rate_tests <rate>: the loopback tests whose result depends on the rate, at that rate (already set). Each
     # result's detail starts with the rate.
