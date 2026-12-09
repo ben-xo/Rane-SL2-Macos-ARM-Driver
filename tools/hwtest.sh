@@ -1048,10 +1048,11 @@ fi
 if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The Mac sleeping and waking, with nothing playing: the box is suspended with the Mac and resumed
     # after it. 8 s after the wake every deck with thru must be on it and the box's own rate (the panel's
-    # Box Rate) the driver's: the driver's settle check puts them back if the box lost them
-    # (and logs it). The sleep and the full wake are read from the power management log (pmset -g log):
-    # a short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake
-    # soon after it sleeps, before the user wakes it. With no rate or switch at the box before it, it is the gate.
+    # Box Rate, where it reports one and the rate isn't fixed) the driver's: the driver's settle check puts
+    # them back if the box lost them (and logs it). The sleep and the full wake are read from the power
+    # management log (pmset -g log): a short sleep can't be told from the wall clock, as the Mac runs processes
+    # again in a DarkWake soon after it sleeps, before the user wakes it. With no rate or switch at the box
+    # before it, it is the gate.
     if pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
         record SKIP "after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
     else
@@ -1076,12 +1077,25 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
             sleep 8   # the driver's settle check runs 4 s after the wake
             want=$(rate_now); box=$(box_rate)
+            # The box's own rate is compared with the driver's only where it can differ and is reported: not at a
+            # fixed rate, nor where the panel's status has no Box Rate line (nobox says which).
+            if [ "$RATE_CONTROL" = fixed ]; then nobox="the box's rate not compared: the rate is fixed"
+            elif [ -z "$(field 'Box Rate')" ]; then nobox="the box's rate not compared: the panel's status has no Box Rate"
+            else nobox=""; fi
+            if [ -n "$nobox" ]; then rates="driver at ${want:-?} Hz ($nobox)"; else rates="box at ${box:-?} Hz"; fi
+            # What the box kept, where the driver doesn't log its check after the wake.
+            case "$NDECKS_THRU,${nobox:+n}" in
+                0,n) kept="nothing to put back" ;;
+                0,) kept="the box kept its rate" ;;
+                *,n) kept="the box kept its thru" ;;
+                *) kept="the box kept both" ;;
+            esac
             if [ -n "$LOG_WOKE" ]; then fixed=$(driver_log_since "$start" "$LOG_WOKE" | head -2 | tr '\n' ';')
             else fixed="the driver's check after the wake not checked: the $DEV driver doesn't log it"; fi
-            if both_thru && [ -n "$box" ] && [ "$box" = "$want" ]; then
-                record PASS "after the Mac sleeps" "$(thru_said)box at $box Hz; ${fixed:-the box kept $([ "$NDECKS_THRU" = 0 ] && echo its rate || echo both)}"
+            if both_thru && { [ -n "$nobox" ] || { [ -n "$box" ] && [ "$box" = "$want" ]; }; }; then
+                record PASS "after the Mac sleeps" "$(thru_said)$rates; ${fixed:-$kept}"
             else
-                record FAIL "after the Mac sleeps" "$([ "$NDECKS_THRU" = 0 ] || echo "thru on $(thru_count)/$NDECKS_THRU decks, ")box at ${box:-?} Hz, driver at ${want:-?} Hz"
+                record FAIL "after the Mac sleeps" "$([ "$NDECKS_THRU" = 0 ] || echo "thru on $(thru_count)/$NDECKS_THRU decks, ")$rates$([ -n "$nobox" ] || echo ", driver at ${want:-?} Hz")"
             fi
         fi
     fi
