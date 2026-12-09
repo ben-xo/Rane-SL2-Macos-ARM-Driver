@@ -36,13 +36,13 @@ extracted images out of the repo:
   `--blank-fx2` (any other device built on a blank FX2 shows up the same) and which can't be
   produced over USB to test it.
 
-`Installer/Firmware-SL2.command` wraps the over-USB flow (download → extract → install →
-check → flash, asking before it writes). It downloads Rane's 2.0.1f2 zip from the Internet
-Archive, and falls back to a Scratch Live download in `~/Downloads` when it can't. The SL 2
-Control Panel app carries it and runs it in Terminal from its "Update Firmware…" button (shown
-when the box's firmware is older than 2.00) and "Restore Firmware…" (a box in bootloader mode).
-It also runs from the installer folder or a checkout, with the `sl2flash` the driver package
-installs, or `./sl2flash` if built.
+`Installer/Update-Firmware.command` (in Spanish, `Español/Actualizar-Firmware.command`) wraps the
+over-USB flow (download → extract → install → check → flash, asking before it writes). It
+downloads Rane's 2.0.1f2 zip from the Internet Archive, and falls back to a Scratch Live download
+in `~/Downloads` when it can't. The SL 2 Control Panel app carries it and runs it in Terminal from
+its "Update Firmware…" button (shown when the box's firmware is older than 2.00) and "Restore
+Firmware…" (a box in bootloader mode). It also runs from the download, with the `sl2flash` the
+driver package installs, or from a checkout, with `./sl2flash` if built.
 
 ## Usage
 

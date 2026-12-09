@@ -476,7 +476,7 @@ Entries refer to the [bug catalogue](#bug-catalogue).
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
@@ -731,7 +731,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - Test: 48 kHz in Audio MIDI Setup, `sudo killall coreaudiod`, `sl2panel` shows 48000 Hz. `3de0273`.
 50. **Nothing checked thru and the rate after connect, or after the Mac slept.**
     - Cause: `connect_box` set them once. The SL 3's firmware resets both whenever its DSP boots, after
-      connect and after a USB resume; whether the SL 2 loses either is not yet known.
+      connect and after a USB resume; the SL 2 keeps both (the test below), so the check is a safeguard.
     - Fix: the settle check (Design, section 6), which logs any correction.
     - Test: `make hwtest`, "thru and rate after the Mac sleeps"; the log after a sleep shows whether the
       box needed a correction. Seen on an SL 2 at both rates: it kept both (the SL 3's firmware doesn't).
@@ -964,7 +964,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Found reading the stop path for the analysis of the kernel panics in entry 82 (on the SL 3, whose
       stop path is the same). The race can't explain those panics, which had another cause.
     - Test: a debug build logs, at each stop, the transfers still queued after each abort
-      (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+      (`dbg_xf_queued`). `tools/stoplog.sh` reads those lines for `tools/latency/restartcheck.sh` and `make
+      validate`, by entry 86's rule.
       The race itself can't be produced on demand.
     - `c379c30`.
 84. **After a replug mid-stream, or at a client's launch, the decks passed thru for a few hundred ms.**
@@ -991,6 +992,65 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       long the routing took ("routed N ms after the box appeared").
     - Commits `c98febe` (the stop wait), `957e3b0` (cancelled only by a start that routes), `eebe7e5` (routing
       at connect), `2849c0b` (the test).
+85. **Playback data from a client that wasn't audio reached the box as a full-scale buzz.**
+    - Symptom: a harsh buzz at the mixer, with Serato DJ Pro 2.5.5 left running across a rate change. Seen
+      on the SL 4, after a change of its SAMPLE RATE switch: the driver's meters read +680 dB. Not seen on
+      the SL 2, whose ProcessMix and conversion were the same.
+    - Cause: the client wrote values around 1e34 into its outputs, mixed with small ones. The driver took
+      every sample as audio: the volume and the meters used them, and the conversion to the box's integer
+      samples clipped them to full scale. A NaN, converted to an integer, is undefined in C (full scale on
+      Intel).
+    - Fix: in ProcessMix, before the volume and the meters, a channel whose samples in that IO buffer
+      include one that isn't finite or is beyond +24 dBFS (|x| > 16, `MIX_MAX_AUDIO`) is silenced for the
+      buffer (`mix_mute_non_audio`). The whole channel, not just the bad samples: the values under the limit
+      would still crackle. Overs up to 16 are a client's real audio and clip as before. The conversion
+      (`mix_to_s32`) makes NaN 0. Every build logs one line at stream stop if it muted any ("playback: client
+      sent N of M samples that were not audio (muted)"). Both functions are in `plugin/SL2Mix.h`.
+    - Found: on the SL 4, from its meters and driver log (the SL 4's 625c48e).
+    - Test: `make mixtest` (`tools/test-mix.c`, on the host): audio with overs up to 16 untouched; NaN,
+      ±Inf and 16.0001 silence only their channel; 1e34 data on outputs 1-2 leaves 3-4 untouched; the
+      conversion clips and maps NaN to 0. A client that sends such data on demand isn't available, so it
+      isn't tested on the box.
+    - `f46a944`.
+86. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to
+    tell the two causes apart.
+    - Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the second abort",
+      every transfer of the stream (64 capture, 128 playback). Seen on the SL 3, whose stop path is the same:
+      once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run, and
+      1 of about 1,100 across the SL 2's, SL 3's and SL 4's runs. The stop path is the same in v1.4.3. The
+      next stop counted 0, so the transfers did complete, later [measured: the SL 3's driver logs].
+    - Cause, not yet known. Two candidates:
+      - The kernel delivered the aborted transfers' completions to the USB queue late, after the release
+        block had run: completion delivery stalls for 5–30 ms whatever the priority (`AGENTS.md`, "Platform
+        lessons"). Of that range, 5–11 ms about once a minute was measured here, and up to 30 ms under load is
+        other projects' report ("Completion latency", above); this stop came under dptest's load. The more
+        likely, as the next stop counted 0 [inferred].
+      - An abort returned early, without aborting. It can't be ruled out: both aborts passed `error:nil`, so
+        a refused abort went unseen.
+    - Diagnostics, no change to behaviour:
+      - Every build logs an abort that returns NO, with its error ("Stop: the capture pipe's first abort
+        failed: …"; `usb_abort`). A line there points to the abort; none, with the debug line below, to
+        late delivery. After "USB disconnected", a failed abort is expected and means nothing: the box is
+        gone ("Unable to abort IO.", `0xE00002F0`, at every unplug mid-stream on the SL 3).
+      - A debug build times the transfers still queued when the buffers are released: "DBG stop: the last
+        queued transfer completed N ms after the release" once the count reaches 0 (`dbg_xf_done`), or, if
+        it hasn't by the next stream's start, "DBG stop: still N transfer(s) queued X ms after the last
+        release, at this stream's start". A time within the 5–30 ms stalls fits late delivery. A count still
+        there at the next start means the transfers outlived their buffers' release, which entry 83's
+        second abort is there to prevent.
+    - Found: the SL 3's validation runs, then its trace of the stop path.
+    - Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers.
+      The stop itself can't be produced on demand; the lines are read from the next runs' driver logs
+      (`tools/latency/restartcheck.sh`, `make validate`).
+    - `tools/stoplog.sh` reads them, for `make validate`'s driver-log check and `tools/latency/restartcheck.sh`
+      alike. It fails a failed abort with the box attached, a "still" line, a count after the second abort with
+      no completion line before the next stream starts, and a completion later than 30 ms (the top of the stall
+      range). A count that drained within 30 ms passes, as a note ("N stop(s) delivered a completion late (max
+      X ms), none failed"). A stop with the box gone is exempt from the count rules: with the device gone its
+      completions may never arrive, so a count proves nothing. A log without the completion lines fails any
+      count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
+      completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
+    - `269d7c4`.
 
 ## Testing
 

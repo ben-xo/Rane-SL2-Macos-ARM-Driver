@@ -1,5 +1,6 @@
 #!/bin/bash
-# Firmware-SL2.command — restore (or update) the firmware of a Rane SL 2 over USB.
+# Update-Firmware.command — restore (or update) the firmware of a Rane SL 2 over USB. Its Spanish twin,
+# Español/Actualizar-Firmware.command, runs it in Spanish.
 #
 # The SL 2 keeps its firmware in an EEPROM on the box. If that firmware is lost, the box comes
 # up in bootloader mode — all its LEDs stay off, and System Information shows "Unnamed Device"
@@ -17,33 +18,21 @@
 #   5. checks the attached box with sl2flash and, if its EEPROM does not already hold this
 #      firmware, asks before writing it. sl2flash never writes older firmware than the box runs.
 # Nothing else from either download is installed or kept, and a download found in ~/Downloads is
-# left untouched. Desinstalar-Rane-SL2.command removes the installed firmware with the driver.
+# left untouched. Uninstall.command removes the installed firmware with the driver.
 #
-# It needs the SL 2 audio driver installed (Instalar-Rane-SL2.command). It runs from the installer
-# folder or a checkout of this repository (tools from tools/firmware), or from the control panel
-# app, which carries it with those tools ("Update Firmware…"). It uses the sl2flash next to the
-# repository (`make flash`) if there is one, else the one the driver package installs.
+# It needs the SL 2 audio driver installed (Install.command). It runs from the download (tools from
+# its tools/firmware), from the control panel app, which carries it with those tools ("Update
+# Firmware…"), or from Installer/ in a checkout of this repository (tools from tools/firmware). It
+# uses the checkout's own sl2flash (`make flash`) when run from a checkout, else the one the driver
+# package installs.
 set -e
 
-# >>> ui-lang: copied verbatim into every end-user script; tools/check-package.sh compares each copy with
-# tools/ui-lang.sh. UI_LANG is the first of the user's preferred languages (System Settings > General >
-# Language & Region) that the installer has pages in: es for Spanish (es, es-ES, es-419...), en for English,
-# and en if neither is in the list. Installer.app chooses the package's pages the same way, so the scripts
-# and the installer always agree (docs/LOCALISATION.md, section 1).
-# msg EN ES prints the message in that language, with a newline.
-ui_lang() {
-    local lang
-    # defaults prints the list as "(", then one entry a line ('    "es-419",'), then ")": the entries in order.
-    while read -r lang; do
-        lang=${lang//[\",]/}
-        case "$lang" in
-            es | es-* | es_*) echo es; return ;;
-            en | en-* | en_*) echo en; return ;;
-        esac
-    done < <(defaults read -g AppleLanguages 2>/dev/null | sed '1d;$d')
-    echo en
-}
-UI_LANG=$(ui_lang)
+# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
+# this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
+# that language, with a newline.
+[ "${UI_LANG:-}" = es ] || UI_LANG=en
+export UI_LANG
 msg() {
     if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
 }
@@ -55,19 +44,29 @@ RANE_SHA="00e7ebe5a8d22617725ab52a8ee4922b6b88df16823cbaf12dfcd86398c328de"
 SL_URL="https://serato.com/scratchlive/downloads/mac"
 DL="$HOME/Downloads"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ROOT="$(cd "$HERE/.." && pwd)"
-# The tools: beside this script in the control panel app, else in the repository.
-if [ -f "$HERE/extract-sl2-firmware.py" ]; then FW="$HERE"; else FW="$ROOT/tools/firmware"; fi
+# The tools: beside this script in the control panel app, in tools/firmware beside it in the download, else in
+# the checkout whose Installer/ holds it.
+CHECKOUT=""
+if [ -f "$HERE/extract-sl2-firmware.py" ]; then
+    FW="$HERE"
+elif [ -f "$HERE/tools/firmware/extract-sl2-firmware.py" ]; then
+    FW="$HERE/tools/firmware"
+else
+    CHECKOUT="$(cd "$HERE/.." && pwd)"
+    FW="$CHECKOUT/tools/firmware"
+fi
 EXTRACT="$FW/extract-sl2-firmware.py"
 INSTALL="$FW/sl2-firmware-install.sh"
-FLASH="$ROOT/sl2flash"
-[ -x "$FLASH" ] || FLASH=/usr/local/bin/sl2flash
+# sl2flash: the checkout's own build (`make flash`) when run from a checkout, else the installed one; never one
+# beside the download, whose parent folder is the user's (Downloads, say).
+FLASH=/usr/local/bin/sl2flash
+if [ -n "$CHECKOUT" ] && [ -x "$CHECKOUT/sl2flash" ]; then FLASH="$CHECKOUT/sl2flash"; fi
 DRIVER="/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
 
 command -v python3 >/dev/null || { msg "python3 is required (install the Xcode Command Line Tools)." \
     "Hace falta python3 (instala las Xcode Command Line Tools)."; exit 1; }
-[ -d "$DRIVER" ] || { msg "The SL 2 audio driver is not installed; run Instalar-Rane-SL2.command (install) first." \
-    "El driver de audio del SL 2 no esta instalado; ejecuta primero Instalar-Rane-SL2.command."; exit 1; }
+[ -d "$DRIVER" ] || { msg "The SL 2 audio driver is not installed; run Install.command first." \
+    "El driver de audio de la SL 2 no está instalado; ejecuta primero Instalar.command."; exit 1; }
 
 # Everything unpacked or extracted goes in WORK, which is deleted on exit; only the download
 # itself is left in ~/Downloads.
@@ -129,7 +128,7 @@ else
         msg "        $SL_URL" \
             "        $SL_URL"
         msg "    (the page asks you to sign in; a free Serato account is enough)" \
-            "    (la pagina pide iniciar sesion; basta una cuenta gratuita de Serato)"
+            "    (la página pide iniciar sesión; basta una cuenta gratuita de Serato)"
         open "$RANE_URL" 2>/dev/null || true
         exit 1
     fi
@@ -150,11 +149,13 @@ python3 "$EXTRACT" "$PKG" "$WORK/out"
 BOOT="$WORK/out/sl2_bootstrap_firmware.deobfuscated.bin"
 FINAL="$WORK/out/sl2_final_firmware.deobfuscated.bin"
 [ -f "$BOOT" ] && [ -f "$FINAL" ] || { msg "Extraction did not produce the expected firmware images." \
-    "La extraccion no ha producido las imagenes de firmware esperadas."; exit 1; }
+    "La extracción no ha producido las imágenes de firmware esperadas."; exit 1; }
 
 echo
-msg "Installing the firmware next to the driver (administrator password needed) ..." \
-    "Instalando el firmware junto al driver (hace falta la contrasena de administrador) ..."
+msg "Installing the firmware next to the driver..." \
+    "Instalando el firmware junto al driver..."
+msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
+    "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 sudo "$INSTALL" "$BOOT" "$FINAL"
 
 echo
@@ -162,22 +163,22 @@ if [ ! -x "$FLASH" ]; then
     msg "sl2flash, which writes the firmware over USB, is missing: install the driver package, or" \
         "Falta sl2flash, que escribe el firmware por USB: instala el paquete del driver, o"
     msg "build it with 'make flash', and run this again." \
-        "compilalo con 'make flash', y vuelve a ejecutar esto."
+        "compílalo con 'make flash', y vuelve a ejecutar esto."
     exit 0
 fi
 msg "Checking the SL 2 ..." \
-    "Comprobando el SL 2 ..."
+    "Comprobando la SL 2 ..."
 rc=0; "$FLASH" --check || rc=$?
 case $rc in
     0)  ;;   # already holds this firmware
     3)  echo
         msg "Stop any audio on the SL 2 and quit Serato and sl2panel before continuing. The SL 2" \
-            "Para el audio del SL 2 y cierra Serato y sl2panel antes de continuar. El SL 2"
+            "Para el audio de la SL 2 y cierra Serato y sl2panel antes de continuar. El SL 2"
         msg "Control Panel can stay open; change nothing in it until this has finished." \
-            "Control Panel puede seguir abierto; no cambies nada en el hasta que esto termine."
-        read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "Escribir ahora el firmware en el SL 2? [s/N] ")" answer
+            "Control Panel puede seguir abierto; no cambies nada en él hasta que esto termine."
+        read -r -p "$(msg "Write the firmware to the SL 2 now? [y/N] " "¿Escribir ahora el firmware en la SL 2? [s/N] ")" answer
         if [[ "$answer" =~ ^[YySs] ]]; then "$FLASH" --update --yes; else msg "Nothing written." "No se ha escrito nada."; fi ;;
     *)  msg "sl2flash could not check the box (see above); connect it and run this again." \
-            "sl2flash no ha podido comprobar el equipo (ver arriba); conectalo y vuelve a ejecutar esto."; exit 1 ;;
+            "sl2flash no ha podido comprobar el equipo (ver arriba); conéctalo y vuelve a ejecutar esto."; exit 1 ;;
 esac
 msg "Done." "Hecho."

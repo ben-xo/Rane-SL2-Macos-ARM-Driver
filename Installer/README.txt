@@ -4,16 +4,39 @@
             Instagram: @pepeleedj (instagram.com/pepeleedj/)
 ========================================================================
 
-The files in this folder have Spanish names. In English:
+En español: la carpeta Español tiene estas instrucciones (LEEME.txt) y
+los comandos en español.
 
-  Instalar-Rane-SL2.command     -> Install
-  Desinstalar-Rane-SL2.command  -> Uninstall
-  Panel-Control-SL2.command     -> Control panel
-  Firmware-SL2.command          -> Firmware (update or restore)
-  LEEME-INSTRUCCIONES.txt       -> these instructions, in Spanish
 
-The commands and the installer speak English or Spanish, following your
-Mac's language (System Settings -> General -> Language & Region).
+WHICH ONE DO I RUN?
+-------------------
+- Install.command installs the driver; Uninstall.command removes it.
+- Test-Kit.command: to help test the driver with your SL2. Guided:
+  automatic checks, a quiet tone and a few short questions (how long it
+  takes is not yet timed on this model). It writes a zip on your Desktop
+  that already holds the diagnostic: attach the zip to the "SL 2 test
+  report" form on GitHub.
+- Diagnostic-Capture.command: for when something's wrong. No questions,
+  one text file on your Desktop: attach it to a Bug report on GitHub. It
+  works before installing too.
+- Control-Panel.command opens the SL 2 Control Panel app.
+- Update-Firmware.command updates the SL2's firmware to 2.00, or
+  restores an SL2 left in bootloader mode (section 2).
+GitHub issues: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues
+
+
+IF MACOS BLOCKS IT
+------------------
+macOS 15 (Sequoia) and later, the first time you open a command (or
+the .pkg):
+1. macOS says the command was not opened. Click "Done".
+2. Open System Settings -> Privacy & Security, and scroll down to
+   Security. Beside the message that "Install.command" was blocked,
+   click "Open Anyway". If macOS asks for your password or Touch ID,
+   give it.
+3. macOS asks once more whether to open it, with three buttons: click
+   "Open Anyway". The command opens in Terminal.
+macOS 12 to 14: right-click the command -> Open, then Open.
 
 
 1. COMPATIBILITY
@@ -49,23 +72,37 @@ Mac's language (System Settings -> General -> Language & Region).
                                   SL2Api.framework library for Serato DJ
                                   Pro 2.5.5, the SL 2 Control Panel app and
                                   the sl2panel, sl2dump and sl2flash tools.
-- Instalar-Rane-SL2.command    -> One-click installer (install): removes the
+- Install.command              -> One-click installer: removes the
                                   Gatekeeper quarantine and installs
                                   everything.
-- Panel-Control-SL2.command    -> Control panel: opens the SL 2 Control
-                                  Panel app (or, if it isn't there, shows
-                                  the Rane SL2's status in Terminal).
-- Desinstalar-Rane-SL2.command -> Uninstall: removes the driver and its
-                                  parts, if you want to uninstall it.
-- Firmware-SL2.command         -> Updates the Rane SL2's firmware to version
+- Uninstall.command            -> Removes the driver and its parts, if you
+                                  want to uninstall it.
+- Control-Panel.command        -> Opens the SL 2 Control Panel app (or, if
+                                  it isn't there, shows the Rane SL2's
+                                  status in Terminal).
+- Update-Firmware.command      -> Updates the Rane SL2's firmware to version
                                   2.00 (Rane's last), or restores an SL2 left
                                   in bootloader mode (with no firmware). It
                                   downloads Rane's 2.0.1f2 driver from the
                                   Internet Archive. The SL 2 Control Panel
                                   app offers it with its "Update Firmware..."
                                   button when the firmware isn't the latest.
-- README-INSTRUCTIONS.txt      -> These instructions.
-- LEEME-INSTRUCCIONES.txt      -> These instructions, in Spanish.
+- Test-Kit.command             -> The test kit (section 6).
+- Diagnostic-Capture.command   -> Writes one text file on your Desktop with
+                                  what the Mac, the driver and the SL2
+                                  report, for a Bug report. It works before
+                                  installing too. English only.
+- README.txt                   -> These instructions.
+- Español                      -> These instructions in Spanish
+                                  (Español/LEEME.txt), and the install,
+                                  uninstall, control-panel, firmware and
+                                  test-kit commands in Spanish.
+- tools/firmware               -> The firmware tools Update-Firmware.command
+                                  runs, and their README. Rane's firmware
+                                  isn't included.
+- tools/kit                    -> The test kit and the diagnostic that
+                                  Test-Kit.command and
+                                  Diagnostic-Capture.command run.
 
 
 3. HOW TO INSTALL IT ON ANY MAC
@@ -74,28 +111,29 @@ There are two ways to install it (both install exactly the same, and
 neither needs a restart):
 
 OPTION A (recommended, and quicker):
-1. Double-click "Instalar-Rane-SL2.command" (install).
-   (If macOS asks whether to open it, right-click it -> Open.)
-2. Type your Mac's password when the window asks for it, and press ENTER.
+1. Double-click "Install.command".
+   (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.
+   Install.command then unblocks the rest of this folder.)
+2. Approve it when macOS asks (with your Mac's password or Touch ID).
 3. Done! The audio engine restarts by itself, and the Rane SL2 works at
    once in Serato DJ Pro 2.5.5, in the SL 2 Control Panel app, and in any
    audio software (Ableton Live, Traktor, Logic Pro, etc.).
 
 OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
-1. Right-click "RaneSL2-macOS-Universal.pkg" and choose "Open" to see the
-   installer with PPLEE's (@pepeleedj) logo.
-2. If macOS warns that the package isn't signed by Apple:
-   - Go to "System Settings" -> "Privacy & Security".
-   - Scroll to the bottom and click "Open Anyway" beside the warning about
-     RaneSL2-macOS-Universal.pkg.
-3. Follow the installer's steps and enter your password.
+1. Double-click "RaneSL2-macOS-Universal.pkg" to see the installer with
+   PPLEE's (@pepeleedj) logo.
+2. If macOS blocks it, because the package isn't signed by Apple, see
+   "IF MACOS BLOCKS IT", at the top: the same steps, for the .pkg.
+3. Follow the installer's steps, and
+   approve it when macOS asks (with your Mac's password or Touch ID).
 
 * IF ANOTHER MAC BLOCKS THE FILES COPIED BY USB STICK OR DOWNLOAD:
   If Apple's security warning appears when you copy the folder to another
   Mac, open the Terminal app, type:
     xattr -cr
-  (with a space at the end), drag this folder into the Terminal window and
-  press ENTER. Then open "Instalar-Rane-SL2.command" or the ".pkg".
+  (with a space at the end), drag the Rane-SL2-Installer folder into the
+  Terminal window and press ENTER. Then open "Install.command" or the
+  ".pkg".
 
 
 4. USE WITH SERATO DJ PRO 2.5.5
@@ -129,6 +167,23 @@ OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
   provides one (menu bar, volume keys and Audio MIDI Setup). It affects
   everything that plays through the SL2, Serato's decks included: if they
   sound quiet, check the SL2's volume.
+
+6. HELPING TO TEST THE DRIVER
+-----------------------------
+The driver has been tested on one SL2. You can help by running the test
+kit on yours (never before a gig):
+1. Install the driver (section 3), connect the SL2, and keep your mixer's
+   levels low.
+2. Double-click "Test-Kit.command". It checks the driver by itself, then
+   asks a few short questions (press ENTER alone to skip one). How long
+   it takes is not yet timed on this model.
+3. At the end, a zip of results appears on your Desktop, and a Finder
+   window opens with it selected. Open a new issue with the "SL 2 test
+   report" form, attach the zip, and send it:
+   https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
+For a problem, "Diagnostic-Capture.command" writes one text file on your
+Desktop: attach it to a "Bug report" issue. Neither keeps names, serial
+numbers or personal files.
 
 ========================================================================
   Credits: original idea and project by pepelee (PPLEE)

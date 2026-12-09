@@ -26,7 +26,7 @@ check-txlists:
 	tools/check-txlists.sh SL2Device
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
-# (tools/install-sl2.sh; asks for your password). The release package must be installed first.
+# (tools/install-sl2.sh; asks for administrator approval). The release package must be installed first.
 # make install DEBUG=1 installs a debug build; make install puts a release build back.
 install: plugin
 	sudo tools/install-sl2.sh
@@ -61,6 +61,11 @@ flash:
 flashargstest:
 	tools/firmware/test-sl2flash-args.sh
 
+# mixtest: what the driver does to the clients' mix (plugin/SL2Mix.h: data that isn't audio silenced,
+# the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)
+mixtest:
+	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
+
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
@@ -68,6 +73,15 @@ latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h
 	@mkdir -p tools/latency/bin
 	$(CC) -O2 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
+
+# a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
+# debug build and then the release package itself (it asks for administrator approval once), captures the
+# driver's log, runs every automatic check, the steps at the box last, and prints one summary. It opens with
+# the setup and when you're needed (measured times), and checks the setup before the long automatic part; the
+# package installed once before. ARGS="--package <pkg>" tests a given package, "--serato" adds a Serato DJ Pro 2.5.5
+# step, "--no-physical" leaves out the steps at the box.
+validate: panel apitest latency
+	tools/validate.sh $(ARGS)
 
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
@@ -80,4 +94,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest mixtest
