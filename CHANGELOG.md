@@ -27,6 +27,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest`, on a device without analogue thru (NDECKS_THRU=0), skips "thru held across a stream restart" and leaves thru out of the sleep and replug checks, so the Sixty-series can share it.
 - `make hwtest` switches both decks to USB audio and back to analogue thru with `sl2panel usb` and `sl2panel thru`, the status following each way ("thru switching", from the SL 4).
 - `make hwtest --loopback` streams with `sl2panel stream` as the test kit does, the looped-back deck's input carrying its quiet tone every second, and no input NaN ("input peaks", from the SL 4).
+- The debug build's `DBG capture packet sizes` line also gives how many captured samples had a pad byte that wasn't 0, as the SL 4's does.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.

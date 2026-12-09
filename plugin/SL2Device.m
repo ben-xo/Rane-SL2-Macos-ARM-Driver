@@ -2204,8 +2204,8 @@ static void usb_stop_streaming(bool box_attached) {
         char pb[200] = ""; int o = 0;
         for (int i = 0; i <= PKT_MAX / FRAME_BYTES; i++)
             if (dbg_cap_pkt_frames[i]) o += snprintf(pb + o, sizeof pb - o, " %d:%u", i, dbg_cap_pkt_frames[i]);
-        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u", g_sr, pb,
-                dbg_cap_pkt_odd);
+        DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u | pad byte not 0: "
+                "%llu of %llu samples", g_sr, pb, dbg_cap_pkt_odd, g_cap_pad_nonzero, g_cap_samples);
     }
 #endif
     /* Release the audio interfaces, then, if the box is here, put the decks back on analogue thru unless a
