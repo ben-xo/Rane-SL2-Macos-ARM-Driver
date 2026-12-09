@@ -8,23 +8,27 @@
 #
 # The tests run in the order that needs the fewest physical steps:
 #   1. with the box attached, nothing else: driver status, the Api framework as Serato calls it (both
-#      slices), sample-rate switching (a rate the host sets: each of RATES and back), the decks held on USB
-#      audio across a stream stopped and restarted within the driver's wait, the input safety offset setting,
-#      and the early capture read working;
+#      slices), the sample rate (RATE_CONTROL: where the host sets it, switching to each of RATES and back;
+#      where the box sets it or it is fixed, the rate the driver reports), the decks held on USB audio across a
+#      stream stopped and restarted within the driver's wait, the input safety offset setting, and the early
+#      capture read working;
 #   2. with --loopback (LOOP_OUT to LOOP_IN, from the device's setting, described by loop_describe in the
 #      device block; the tests play clicks and a loud tone into that output, so pass it only when the cable
 #      is in): the loopback's gain (the
-#      cable in, and no preamp in the loop); then at each of the device's rates (RATES), each set in turn and
-#      the rate it was found at put back after: restarts, no stale audio at stream start, a glitch test, IO
-#      buffer sizes, and in a debug build (installed with make install DEBUG=1) the glitch test under load,
-#      the capture packet sizes, the early capture read and the fault hooks; then once: the output volume and
-#      mute, the level meters, and in a debug build the early read reported not working. So one run covers
-#      every rate;
-#   3. unless --no-physical: steps for a person at the box (flip an input switch the box reports and back,
-#      sleep and wake the Mac, unplug and replug while idle and while a stream runs), all of them last. The
-#      loopback cable can stay in. There is no separate gate: the first step, the switch, waits up to
-#      HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody flips it every step
-#      at the box is skipped. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
+#      cable in, and no preamp in the loop); then the tests whose result depends on the rate: restarts, no
+#      stale audio at stream start, a glitch test, IO buffer sizes, and in a debug build (installed with make
+#      install DEBUG=1) the glitch test under load, the capture packet sizes, the early capture read and the
+#      fault hooks. Where the host sets the rate they run at each of RATES, the rate found put back after;
+#      where the box sets it, at the rate found, and again in step 3 at the rate set there. Then once: the
+#      output volume and mute, the level meters, and in a debug build the early read reported not working.
+#      So one run covers every rate;
+#   3. unless --no-physical: steps for a person at the box (where the box sets the rate, set it to its other
+#      rate; flip an input switch the box reports and back; sleep and wake the Mac; unplug and replug while
+#      idle and while a stream runs), all of them last. The loopback cable can stay in. There is no separate
+#      gate: the first step (the rate where the box sets it, else the input switch) waits up to
+#      HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box, and if nobody does it every step at
+#      the box is skipped. Where the box set the rate, the rate-dependent tests then run again at the new
+#      rate, with nobody needed, and the run ends at that rate. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
 #      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
 #      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run (a device's
 #      own check that needs the box gone, e.g. a tool that must say there is no box); exit 0 is a PASS.
@@ -61,6 +65,7 @@ USB_ID="7365 19"                    # the box's USB vendor and product, decimal 
 FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running firmware (1.02: Rane's loader)
 RATES="44100 48000"                 # the device's rates
 RATE_CONTROL=host                   # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
+RATE_SWITCH=""                      # where the box sets it: the control, as printed (none here)
 NCH_IN=4                            # input channels
 NCH_OUT=4                           # output channels
 NDECKS_THRU=2                       # decks with analogue thru
@@ -323,6 +328,10 @@ both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru o
 # rate_order: the rates the rate-dependent tests run at, the one the device was found at (orig) first, then the
 # others in RATES. set_rate <rate>: the rate set, and the driver's status following within 10 s.
 rate_order() { echo "$orig"; for r in $RATES; do [ "$r" = "$orig" ] || echo "$r"; done; }
+rate_now() { field 'Sample Rate' | grep -oE '^[0-9]+'; }   # the driver's rate
+box_rate() { field 'Box Rate' | grep -oE '^[0-9]+'; }      # the box's own, as it reports it
+box_at() { [ "$(box_rate)" = "$1" ]; }
+rate_is() { [ "$(rate_now)" = "$1" ] && [ "$(box_rate)" = "$1" ]; }   # the driver and the box both at <Hz>
 set_rate() {
     "$B/setrate" "$DEV" "$1" >/dev/null &&
         WAIT_S=10 wait_until "the driver to report $1 Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $1 Hz'" &&
@@ -473,8 +482,9 @@ else
     record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
 fi
 
-# The rate the device is at, which hwtest ends at. Where the host sets the rate, sample-rate switching: to each
-# other rate and back, the driver's status following each time. Where the rate is fixed: the driver reports it.
+# The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
+# the driver's status following each time; hwtest ends at the rate found. Where the box sets it: one of RATES,
+# the driver's and the box's the same. Where the rate is fixed: the driver reports it.
 orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); orig=${orig:-${RATES%% *}}
 case $RATE_CONTROL in
     host)
@@ -485,6 +495,10 @@ case $RATE_CONTROL in
             path="$path -> $r"
         done
         [ $ok = 1 ] && record PASS "sample rate" "$path Hz" || record FAIL "sample rate" "$path Hz: the driver's status didn't follow" ;;
+    box)
+        case " $RATES " in *" $orig "*) [ "$(box_rate)" = "$orig" ] ;; *) false ;; esac &&
+            record PASS "sample rate" "$orig Hz, set at the box" \
+            || record FAIL "sample rate" "the driver reports ${orig:-no rate}, the box $(box_rate || :) Hz; the rates: $RATES Hz" ;;
     fixed)
         [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
             || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
@@ -693,18 +707,24 @@ else
         done
     }
 
-    # The rate-dependent tests at each rate the device has (rate_order: the rate it was found at first, then
-    # the others), and the rate put back where it was found. A rate the driver doesn't report fails them there.
-    for r in $(rate_order); do
-        if set_rate "$r"; then
-            rate_tests "$r"
-        else
-            for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "IO buffer sizes"; do
-                record FAIL "$t" "$r Hz: the driver didn't report the rate within 10 s"
-            done
-        fi
-    done
-    set_rate "$orig" || echo "      could not put the rate back to $orig Hz: set it in Audio MIDI Setup"
+    # The rate-dependent tests. Where the host sets the rate: at each rate the device has (rate_order: the rate
+    # it was found at first, then the others), and the rate put back where it was found; a rate the driver
+    # doesn't report fails them there. Otherwise at the rate found (where the box sets it, step 3 runs them
+    # again at the rate set there).
+    if [ $RATE_CONTROL = host ]; then
+        for r in $(rate_order); do
+            if set_rate "$r"; then
+                rate_tests "$r"
+            else
+                for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "IO buffer sizes"; do
+                    record FAIL "$t" "$r Hz: the driver didn't report the rate within 10 s"
+                done
+            fi
+        done
+        set_rate "$orig" || echo "      could not put the rate back to $orig Hz: set it in Audio MIDI Setup"
+    else
+        rate_tests "$orig"
+    fi
     if [ $BUILD = release ]; then
         for t in "glitch test idle + loaded (dptest)" "capture packet sizes" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets"; do
             record SKIP "$t" "release build (make install DEBUG=1)"
@@ -797,33 +817,64 @@ echo "  == Step 3. steps at the box ($(date +%H:%M:%S))"
 step_mark 3 "steps at the box"
 PHYSICAL_TESTS=("after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS=("input switches reported" "${PHYSICAL_TESTS[@]}")
+[ $RATE_CONTROL = box ] && PHYSICAL_TESTS=("the rate set at the box followed" "${PHYSICAL_TESTS[@]}")
+# gate_missed <control>: nobody came to the box, so every step there is skipped.
+gate_missed() {
+    tm "at_box_skipped nobody at the box"
+    for t in "${PHYSICAL_TESTS[@]}"; do
+        record SKIP "$t" "nobody at the box: no $1 change seen within ${GATE_S} s"
+    done
+}
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check while unplugged")
 read -r SW_A SW_B <<< "$SWITCH_POSITIONS"
 at_box=0
 if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
 else
-    # The input switch (SWITCH_NAME; the panel reports SWITCH_POSITIONS): the status must follow it both ways.
-    # It ends where it started. It is also the gate: it waits long enough for someone to walk to the box, and
-    # if nobody flips it, every step at the box is skipped with that reason.
-    first=$(switch_is $SW_B && echo $SW_A || echo $SW_B)
-    second=$([ $first = $SW_B ] && echo $SW_A || echo $SW_B)
     at_box_mark prompt
-    act phys.switch.flip "Flip the $SWITCH_NAME to $(switch_label $first)." "$GATE_S"
-    if WAIT_S=$GATE_S wait_until "the switch on $first" switch_is $first; then
-        at_box_mark start
-        at_box=1
-        act phys.switch.back "Flip it back to $(switch_label $second)."
-        if wait_until "the switch on $second" switch_is $second; then
-            record PASS "input switches reported" "the $SWITCH_NAME"
+    # Where the box sets the rate: its rate switch (RATE_SWITCH), set to the other rate. The box reports the
+    # change and switches its clock, and the driver must follow, the status showing the driver and the box at the
+    # new rate. It is the gate: it waits long enough for someone to walk to the box, and if nobody sets it,
+    # every step at the box is skipped with that reason. The box's own rate report (Box Rate) tells a switch
+    # nobody set from a driver not following. The run stays at the new rate: the rate-dependent tests run
+    # there after the last step at the box.
+    if [ $RATE_CONTROL = box ]; then
+        new=$(rate_order | sed -n 2p)
+        start=$(now)
+        act phys.rate.flip "Set the $RATE_SWITCH to $((new / 1000))." "$GATE_S"
+        if WAIT_S=$GATE_S wait_until "the box at $new Hz" box_at "$new"; then
+            at_box_mark start
+            at_box=1
+            if WAIT_S=30 wait_until "the driver at $new Hz" rate_is "$new"; then
+                changes=$(driver_log_since "$start" 'Sample rate changed to' | wc -l | tr -d ' ')
+                record PASS "the rate set at the box followed" "$orig -> $new Hz; $changes rate changes logged"
+            else
+                record FAIL "the rate set at the box followed" "the box went to $new Hz, but the driver didn't follow within 30 s (driver at $(rate_now || :) Hz)"
+            fi
         else
-            record SKIP "input switches reported" "the $SWITCH_NAME: not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
+            gate_missed "$RATE_SWITCH"
         fi
-    else
-        tm "at_box_skipped nobody at the box"
-        for t in "${PHYSICAL_TESTS[@]}"; do
-            record SKIP "$t" "nobody at the box: no $SWITCH_NAME change seen within ${GATE_S} s"
-        done
+    fi
+    # The input switch (SWITCH_NAME; the panel reports SWITCH_POSITIONS): the status must follow it both ways.
+    # It ends where it started. Where the rate step came first, it waits as a step; otherwise it is the gate.
+    if [ $RATE_CONTROL != box ] || { [ $at_box = 1 ] && [ "$SWITCHES_REPORTED" -gt 0 ]; }; then
+        gate=$([ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S")
+        first=$(switch_is $SW_B && echo $SW_A || echo $SW_B)
+        second=$([ $first = $SW_B ] && echo $SW_A || echo $SW_B)
+        act phys.switch.flip "Flip the $SWITCH_NAME to $(switch_label $first)." "$gate"
+        if WAIT_S=$gate wait_until "the switch on $first" switch_is $first; then
+            [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
+            act phys.switch.back "Flip it back to $(switch_label $second)."
+            if wait_until "the switch on $second" switch_is $second; then
+                record PASS "input switches reported" "the $SWITCH_NAME"
+            else
+                record SKIP "input switches reported" "the $SWITCH_NAME: not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
+            fi
+        elif [ $at_box = 1 ]; then
+            record SKIP "input switches reported" "the $SWITCH_NAME: no change seen within ${gate} s"
+        else
+            gate_missed "$SWITCH_NAME"
+        fi
     fi
 fi
 
@@ -853,7 +904,7 @@ if [ $at_box = 1 ]; then
             record SKIP "after the Mac sleeps" "no sleep and wake seen within ${WAIT_S} s"
         else
             sleep 8   # the driver's settle check runs 4 s after the wake
-            want=$(field 'Sample Rate' | grep -oE '^[0-9]+'); box=$(field 'Box Rate' | grep -oE '^[0-9]+')
+            want=$(rate_now); box=$(box_rate)
             fixed=$(driver_log_since "$start" 'After the Mac woke' | head -2 | tr '\n' ';')
             if both_thru && [ -n "$box" ] && [ "$box" = "$want" ]; then
                 record PASS "after the Mac sleeps" "both decks on thru, box at $box Hz; ${fixed:-the box kept both}"
@@ -987,6 +1038,25 @@ if [ $at_box = 1 ]; then
             record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid kept across both replugs"
         else
             record FAIL "status reads after a replug" "$bad of 1000 unanswered; driver host pid ${h0:-not found} -> ${h1:-not found}"
+        fi
+    fi
+
+    # Where the box set the rate: the rate-dependent tests again, at the rate set there, with nobody needed
+    # (the setup held, and the output at 0 dB, unmuted, as in step 2). The run ends at this rate.
+    if [ $RATE_CONTROL = box ] && [ $WITH_LOOPBACK = 1 ]; then
+        if rate_is "$new"; then
+            echo "      the rate-dependent tests again, at $new Hz (nobody needed)"
+            setup_hold
+            if save_volume; then have_volume=1; else have_volume=0; fi
+            if [ $have_volume = 0 ] || ! neutral_volume; then
+                echo "   (could not set the output to 0 dB, unmuted: the loopback tests may fail for that reason)"
+            fi
+            rate_tests "$new"
+            [ $have_volume = 1 ] && restore_volume
+        else
+            for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "IO buffer sizes"; do
+                record SKIP "$t" "$new Hz: the driver and the box aren't both at $new Hz (driver $(rate_now || :), box $(box_rate || :))"
+            done
         fi
     fi
 fi
