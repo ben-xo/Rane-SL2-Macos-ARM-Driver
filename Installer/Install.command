@@ -58,8 +58,8 @@ msg " - Control app: /Applications/SL 2 Control Panel.app" \
     " - App de control: /Applications/SL 2 Control Panel.app"
 msg " - Terminal tools: /usr/local/bin/sl2panel, sl2dump, sl2flash" \
     " - Utilidades de Terminal: /usr/local/bin/sl2panel, sl2dump, sl2flash"
-msg " - The audio engine (coreaudiod) restarts by itself." \
-    " - El motor de audio (coreaudiod) se reinicia solo."
+msg " - The audio engine (coreaudiod) has been restarted." \
+    " - Se ha reiniciado el motor de audio (coreaudiod)."
 msg " - No restart needed." \
     " - No hace falta reiniciar el Mac."
 echo ""

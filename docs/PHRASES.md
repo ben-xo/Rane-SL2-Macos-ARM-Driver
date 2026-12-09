@@ -83,8 +83,10 @@ Spanish.
 | Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
 | Restart | No restart needed. | No hace falta reiniciar el Mac. |
 | The audio engine | The audio engine (coreaudiod) restarts by itself. | El motor de audio (coreaudiod) se reinicia solo. |
+| The audio engine, in a command's report of what it has just done | The audio engine (coreaudiod) has been restarted. | Se ha reiniciado el motor de audio (coreaudiod). |
 | Rane's driver | If Rane's original driver is installed, the installer removes it: this driver replaces it. | Si el driver original de Rane está instalado, el instalador lo quita: este driver lo sustituye. |
 | The diagnostic | For when something's wrong: about `<N>` s, no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: unos `<N>` s, sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
+| The diagnostic, not yet timed on this model | For when something's wrong: no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
 | Skipping a question | Press Return without typing anything to skip a question. | Pulsa Retorno sin escribir nada para saltar una pregunta. |
 | Attaching (issue forms) | I have read what I attach, and it holds nothing I don't want public. | — |
 | Naming controls (issue forms) | Name a control by the text printed on the `<model>`. | — |

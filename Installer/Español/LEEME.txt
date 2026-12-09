@@ -21,9 +21,9 @@ arriba, en español. El instalador (.pkg) sigue el idioma del Mac.
   Escritorio que ya incluye el diagnóstico: adjunta el zip al formulario
   "SL 2 test report" en GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
-  inglés): para cuando algo va mal. Sin preguntas, un archivo de texto
-  en tu Escritorio: adjúntalo a un "Bug report" en GitHub. También
-  funciona antes de instalar.
+  inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
+  el Escritorio para adjuntar a un "Bug report". También funciona antes
+  de instalar.
 - Panel-de-Control.command abre la app SL 2 Control Panel.
 - Actualizar-Firmware.command actualiza el firmware de la SL2 a la
   2.00, o recupera una SL2 que ha quedado en modo bootloader
@@ -196,10 +196,10 @@ pruebas con la tuya. Nunca pruebes antes de una actuación.
    una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
    el formulario "SL 2 test report", adjunta el zip y envíalo:
    https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
-Para un problema, "Diagnostic-Capture.command" (en la carpeta de arriba,
-solo en inglés) escribe un archivo de texto en tu Escritorio: adjúntalo a
-un issue "Bug report". Ninguno de los dos guarda nombres, números de serie
-ni archivos personales.
+Ejecuta "Diagnostic-Capture.command" (en la carpeta de arriba, solo en
+inglés) para cuando algo falla: sin preguntas, un archivo de texto en el
+Escritorio para adjuntar a un "Bug report". Ninguno de los dos guarda
+nombres, números de serie ni archivos personales.
 
 ========================================================================
   Créditos: Idea original y proyecto por pepelee (PPLEE)

@@ -16,9 +16,9 @@ WHICH ONE DO I RUN?
   takes is not yet timed on this model). It writes a zip on your Desktop
   that already holds the diagnostic: attach the zip to the "SL 2 test
   report" form on GitHub.
-- Diagnostic-Capture.command: for when something's wrong. No questions,
-  one text file on your Desktop: attach it to a Bug report on GitHub. It
-  works before installing too.
+- Diagnostic-Capture.command. For when something's wrong: no questions,
+  one text file on your Desktop to attach to a Bug report. It works before
+  installing too.
 - Control-Panel.command opens the SL 2 Control Panel app.
 - Update-Firmware.command updates the SL2's firmware to 2.00, or
   restores an SL2 left in bootloader mode (section 2).
@@ -181,9 +181,9 @@ yours. Never test before a gig.
    window opens with it selected. Open a new issue with the "SL 2 test
    report" form, attach the zip, and send it:
    https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
-For a problem, "Diagnostic-Capture.command" writes one text file on your
-Desktop: attach it to a "Bug report" issue. Neither keeps names, serial
-numbers or personal files.
+Run "Diagnostic-Capture.command" for when something's wrong: no questions,
+one text file on your Desktop to attach to a Bug report. Neither keeps
+names, serial numbers or personal files.
 
 ========================================================================
   Credits: original idea and project by pepelee (PPLEE)

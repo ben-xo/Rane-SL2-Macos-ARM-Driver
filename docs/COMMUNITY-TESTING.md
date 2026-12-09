@@ -66,9 +66,9 @@ If you close the window or press Control-C, the kit stops and still writes the z
 2. Fill in the short form: your setup, and anything you noticed.
 3. Drag the zip from your Desktop into the form's box for it, and submit.
 
-Something wrong outside the kit? Double-click **`Diagnostic-Capture.command`** (English only). It writes one
-text file on your Desktop, `rane-sl2-diagnostic-<date>.txt`, and opens it. Open a **Bug report** issue, say
-what happened, and attach that file.
+Double-click **`Diagnostic-Capture.command`** (English only) for when something's wrong: no questions, one text
+file on your Desktop to attach to a Bug report. It writes `rane-sl2-diagnostic-<date>.txt` and opens it. Open a
+**Bug report** issue, say what happened, and attach that file.
 
 ## 6. What the zip holds, and what it never holds
 

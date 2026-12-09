@@ -26,8 +26,8 @@ msg "Keep the mixer's master, booth and headphone levels low. Nothing is written
     "Mantén bajos el master, la cabina y los auriculares del mezclador. No se escribe nada en la SL 2."
 msg "At the end, one zip of results appears on your Desktop, with the diagnostic in it: attach it to the SL 2 test report on GitHub." \
     "Al final aparece en tu Escritorio un zip con los resultados y el diagnóstico: adjúntalo al test report de la SL 2 en GitHub."
-msg "If something's wrong and you only want to report it, run Diagnostic-Capture.command instead (no questions)." \
-    "Si algo va mal y solo quieres informar, ejecuta Diagnostic-Capture.command, en la carpeta de arriba (sin preguntas; en inglés)."
+msg "To report a problem only, run Diagnostic-Capture.command instead, for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report." \
+    "Para solo informar de un problema, ejecuta en su lugar Diagnostic-Capture.command, en la carpeta de arriba (en inglés), para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un \"Bug report\"."
 echo ""
 # The kit in this download, beside this command.
 DIR=$(cd "$(dirname "$0")" && pwd)
