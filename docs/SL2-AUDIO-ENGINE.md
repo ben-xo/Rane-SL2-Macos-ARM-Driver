@@ -964,7 +964,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Found reading the stop path for the analysis of the kernel panics in entry 82 (on the SL 3, whose
       stop path is the same). The race can't explain those panics, which had another cause.
     - Test: a debug build logs, at each stop, the transfers still queued after each abort
-      (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+      (`dbg_xf_queued`). `tools/stoplog.sh` reads those lines for `tools/latency/restartcheck.sh` and `make
+      validate`, by entry 86's rule.
       The race itself can't be produced on demand.
     - `c379c30`.
 84. **After a replug mid-stream, or at a client's launch, the decks passed thru for a few hundred ms.**
@@ -1041,11 +1042,13 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers.
       The stop itself can't be produced on demand; the lines are read from the next runs' driver logs
       (`tools/latency/restartcheck.sh`, `make validate`).
-    - `make validate`'s driver-log check reads them. It fails a failed abort with the box attached, a "still"
-      line, a count after the second abort with no completion line before the next stream starts, and a
-      completion later than 30 ms (the top of the stall range). A count that drained within 30 ms passes, as a
-      note ("N stop(s) delivered a completion late (max X ms), none failed"). A log without the completion
-      lines fails any count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
+    - `tools/stoplog.sh` reads them, for `make validate`'s driver-log check and `tools/latency/restartcheck.sh`
+      alike. It fails a failed abort with the box attached, a "still" line, a count after the second abort with
+      no completion line before the next stream starts, and a completion later than 30 ms (the top of the stall
+      range). A count that drained within 30 ms passes, as a note ("N stop(s) delivered a completion late (max
+      X ms), none failed"). A stop with the box gone is exempt from the count rules: with the device gone its
+      completions may never arrive, so a count proves nothing. A log without the completion lines fails any
+      count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
 

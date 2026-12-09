@@ -1,7 +1,8 @@
 #!/bin/bash
 # restartcheck.sh — three streams in a row. Each must start the deep schedule cleanly (no "Failed to
 # claim", no refused enqueues) and find all its loopback clicks; the driver's host process must survive
-# them all; and with a debug build, each stop must also leave no transfer queued after its second abort.
+# them all; and what each stop left behind must pass tools/stoplog.sh's rule, the one validate's driver-log
+# check uses (a debug build logs the counts it reads).
 # Works with release and debug builds. It measures at the device's rate as it finds it, read once at the
 # start: a rate change during the run isn't followed. Exit status 0 = pass, 1 = fail, 2 = not run (no
 # device, or no driver host): no result either way.
@@ -43,10 +44,10 @@ if [ -n "$host" ]; then
     [ "$host2" = "$host" ] && echo "driver host pid $host kept" \
         || { echo "FAIL: the driver's host process restarted (pid $host -> ${host2:-gone})"; fail=1; }
 fi
-# A debug build logs, at each stop, the transfers still queued after the second abort: there must be none
-# (the bug catalogue's entry on a transfer queued after the abort). A release build logs nothing here.
-left=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-    | grep -cE 'DBG stop: [1-9][0-9]* transfer\(s\) queued and not completed after the second abort')
-[ "$left" = 0 ] || { echo "FAIL: $left stop(s) left a transfer queued after the second abort"; fail=1; }
+# What each stop left behind, by tools/stoplog.sh's rule (validate's driver-log check uses the same): no
+# failed abort with the box attached, and every transfer still queued after the second abort completed within
+# 30 ms of the release. A release build logs only failed aborts here.
+stops=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
+    | "$S/../stoplog.sh") && echo "$stops" || { echo "FAIL: $stops"; fail=1; }
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $fail
