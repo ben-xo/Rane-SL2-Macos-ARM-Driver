@@ -362,19 +362,22 @@ check_recorders() {
           cut -f1,2 "$tmp/results.txt" | tr '\t' '|')
     [ "$out" = "DONE|k.a" ] || fail "the kit's record() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
     out=$(RESULTS=(); US=$'\x1f'
-          eval "$(sed -n '/^result() {/,/^}/p' "$ROOT/tools/validate.sh")"
+          eval "$(sed -n '/^result() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           { true && result PASS v || result FAIL v; } >/dev/null
           printf '%s\n' "${RESULTS[@]}" | tr "$US" '|')
     [ "$out" = "PASS|v|" ] || fail "validate's result() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
-    # validate's summary, from hwtest-results.txt's lines: a detail with a "|" in it, failed and skipped.
+    # validate's summary, from hwtest-results.txt's lines: a detail with a "|" in it, failed and skipped; and a step's
+    # detail longer than a line, wrapped onto an indented line, not cut.
     printf '%s\n' "FAIL|check with the box unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
-    out=$(RUN=$tmp; US=$'\x1f'; RESULTS=("PASS${US}tools built${US}"); fail=0; SERATO=Serato; SERATO_STEP=1
+    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
+          RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
+          eval "$(sed -n '/^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
-    want=$'Failed:\n  hwtest (debug build, 48000 Hz), check with the box unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
-    [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole: $(printf '%s' "$out" | tr '\n' '/')"
+    want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check with the box unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
+    [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole, or a long detail wrapped whole: $(printf '%s' "$out" | tr '\n' '/')"
     rm -rf "$tmp"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole, and a long detail wrapped, not cut"; fi
 }
 check_recorders
 

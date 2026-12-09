@@ -113,7 +113,14 @@ RESULTS=()    # "<PASS|FAIL|SKIP> US <step> US <detail>", in order: US (\x1f) ca
 US=$'\x1f'
 result() {
     RESULTS+=("$1$US$2$US${3:-}")
-    printf '%-7s %s%s\n' "$1" "$2" "${3:+  ($3)}"
+    printf '%-7s %s%s\n' "$1" "$2" "${3:+  ($3)}" | wrap
+}
+# wrap: standard input's lines, each broken at spaces to at most 120 columns, the rest of it on lines indented 6
+# spaces; a word longer than that stays whole. So a step's detail is printed whole, a path in it included.
+wrap() {
+    awk '{ n = split($0, a, / /); line = a[1]
+           for (i = 2; i <= n; i++) if (length(line) + 1 + length(a[i]) > 120 && line !~ /^ *$/) { print line; line = "      " a[i] } else line = line " " a[i]
+           print line }'
 }
 # The letter of phase <n>: A to Z, then AA, AB, ...
 phase_letter() {
@@ -137,7 +144,7 @@ step() {
     local rc=${PIPESTATUS[0]}
     local t1; t1=$(date +%s)
     tm "phase $(phase_letter $NSTEP) $(clock "$t0") $(clock "$t1") $((t1 - t0)) $name"
-    local detail; detail=$(grep -vE '^(PASS|FAIL)$' "$out" | grep -v '^ *$' | tail -1 | cut -c1-160)
+    local detail; detail=$(grep -vE '^(PASS|FAIL)$' "$out" | grep -v '^ *$' | tail -1)
     case $rc in
         0) result PASS "$name" "$detail" ;;
         2) result SKIP "$name" "not run: ${detail#not run: }" ;;
@@ -477,7 +484,7 @@ echo "== validate summary"
 pass=0; fail=0; skip=0
 for r in "${RESULTS[@]}"; do
     IFS=$US read -r s name detail <<< "$r"
-    printf '%-4s  %s%s\n' "$s" "$name" "${detail:+: $detail}"
+    printf '%-4s  %s%s\n' "$s" "$name" "${detail:+: $detail}" | wrap
     case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skip=$((skip + 1)) ;; esac
 done
 echo
@@ -487,8 +494,8 @@ H="$RUN/hwtest-results.txt"
 HWTEST_DETAIL='function hwtest_detail(   d, i) { d = $3; for (i = 4; i < NF; i++) d = d "|" $i; return d }'
 if [ $fail -gt 0 ] || grep -q '^FAIL|' "$H" 2>/dev/null; then
     echo "Failed:"
-    for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done
-    [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' $1 == "FAIL" { print "  hwtest (" $NF "), " $2 ": " hwtest_detail() }' "$H"
+    { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done
+      [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' $1 == "FAIL" { print "  hwtest (" $NF "), " $2 ": " hwtest_detail() }' "$H"; } | wrap
 fi
 # Not tested: steps that didn't run, and hwtest's tests that were skipped in every run that had them.
 nt=$( { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done
@@ -499,7 +506,7 @@ if [ -z "$SERATO" ]; then nt="$nt
   Serato: no Serato step for this device"
 elif [ $SERATO_STEP = 0 ]; then nt="$nt
   $SERATO: no --serato"; fi
-[ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$'; }
+[ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$' | wrap; }
 cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $BOX (no hwtest ran)"
 # The run's times against the device block's, with the lines to paste where they're not yet timed or off.
 "$ROOT/tools/timings.sh" --compare "$AT_BOX_AFTER_MIN" "$AT_BOX_FOR_MIN" "$RUN_MIN" "${RUN#"$ROOT"/}"
