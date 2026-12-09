@@ -32,9 +32,11 @@ code comment, or `docs/COMMUNITY-TESTING.md`'s maintainer notes), not in the tex
 | Case | English | Spanish |
 |---|---|---|
 | Timed | about `<N>` min | unos `<N>` min |
-| Timed on some models only | about `<N>` min on a `<model>`; not yet timed on the other models | unos `<N>` min en una `<model>`; aún sin cronometrar en los demás modelos |
+| Timed on some models only | about `<N>` min on a `<model>`; not yet timed on the other models | unos `<N>` min en `<un model>`; aún sin cronometrar en los demás modelos |
 | Not timed | not yet timed on this model | aún sin cronometrar en este modelo |
 | One test in a tool's progress line | (not yet timed) | — |
+
+| A run's own summary of its time (the test kit) | Time: `<N>` min in all; `<M>` min of it with `<the model>`. | Tiempo: `<N>` min en total; `<M>` min de ellos con `<la SL n>`. |
 
 Minutes are rounded to the nearest; under 2 minutes, give seconds ("about `<N>` s" / "unos `<N>` s"). A time
 replaces "not yet timed" in the same round as the run that measured it.
@@ -51,11 +53,52 @@ the step and gives its id.
 
 | What completes it | Hint |
 |---|---|
-| The person confirms the setup (validate's one ENTER) | press ENTER when it's set up; `<id>` |
+| The person confirms the setup (validate's one Return) | press Return when it's set up; `<id>` |
 | The tool sees the change | waits up to `<N>` s for the change; `<id>` |
 
 The instruction names controls and sockets as they are printed on the box. It says only what to do, never what
 isn't needed.
+
+## 4. Names
+
+| What | English | Spanish |
+|---|---|---|
+| The key that confirms (Apple's name for it on a Mac) | Return ("press Return") | Retorno ("pulsa Retorno") |
+| An SL box, with its article (decided 2026-12-04) | the SL 2 | la SL 2 / una SL 2 |
+| A Sixty-series mixer, with its article (as Rane's own Spanish guides: "el Seventy", "del mezclador") | the Sixty-Four | el Sixty-Four / un Sixty-Four |
+
+`<un model>` in a Spanish phrase means the model with its article from this table.
+
+## 5. Shared sentences
+
+The same fact in every text that states it. `<model>` is the box's name, with its article from section 4 in
+Spanish.
+
+| What | English | Spanish |
+|---|---|---|
+| Serato | Serato DJ Pro 2.5.5 is the last official version to support the `<model>`. | Serato DJ Pro 2.5.5 es la última versión oficial compatible con `<la SL n>`. |
+| How far it's tested | Tested on one `<model>` so far. | De momento, probado con `<una SL n>`. |
+| A tester's thanks (forms, kit) | Thank you for testing. Tested on one `<model>` so far: your results help. | Gracias por probarlo. De momento, probado con `<una SL n>`: tus resultados ayudan. |
+| Gigs | Never test before a gig. | Nunca pruebes antes de una actuación. |
+| Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
+| Restart | No restart needed. | No hace falta reiniciar el Mac. |
+| The audio engine | The audio engine (coreaudiod) restarts by itself. | El motor de audio (coreaudiod) se reinicia solo. |
+| Rane's driver | If Rane's original driver is installed, the installer removes it: this driver replaces it. | Si el driver original de Rane está instalado, el instalador lo quita: este driver lo sustituye. |
+| The diagnostic | For when something's wrong: about `<N>` s, no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: unos `<N>` s, sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
+| Skipping a question | Press Return without typing anything to skip a question. | Pulsa Retorno sin escribir nada para saltar una pregunta. |
+| Attaching (issue forms) | I have read what I attach, and it holds nothing I don't want public. | — |
+| Naming controls (issue forms) | Name a control by the text printed on the `<model>`. | — |
+| The command-line tools | Terminal tools | utilidades de Terminal |
+| Install done | INSTALLATION COMPLETE | INSTALACIÓN COMPLETADA |
+| Uninstalling | To uninstall, double-click "Uninstall.command", in this folder. | Para desinstalar, haz doble clic en "Desinstalar.command", en esta carpeta. |
+| Gatekeeper's quarantine help | open the Terminal app and type: | abre la app Terminal y escribe: |
+| The testing page's link | How to test, and what each step finds out | Cómo probarlo, y qué averigua cada paso |
+| Apple silicon | On a Mac with an M1, M2, M3 or M4 processor | En un Mac con procesador M1, M2, M3 o M4 |
+| Plugging in while running | hot plugging | conexión en caliente |
+
+An owner's credit line (the SL installers' "by pepelee") stays where its owner put it, after the shared
+sentence. A text may add a model-specific sentence after a shared one (the Sixty's mixer-channel rule after
+"Name a control").
 
 ## Retired
 
@@ -90,3 +133,32 @@ isn't needed.
 - "enter your password"
 - "introduce la contraseña"
 - "asks for your password)"
+- "press ENTER"
+- "press Enter"
+- "pulsa ENTER"
+- "pulsa Enter"
+- "pulsa Intro"
+- "a few seconds"
+- "the only model timed so far"
+- "una Sixty"
+- "la Sixty-"
+- "the last Serato version that supports"
+- "later versions dropped support"
+- "versions after 2.5.5 don't support"
+- "posteriores a la 2.5.5 no"
+- "Tested on one mixer so far"
+- "has been tested on one"
+- "has run on one"
+- "Probado con un solo"
+- "probado con una sola"
+- "NEITHER needs"
+- "no reboot needed"
+- "doesn't need restarting"
+- "does not need a restart"
+- "Command-line tools"
+- "Utilidades CLI"
+- "Hot-plugging"
+- "INSTALACION COMPLETADA"
+- "INSTALACIÓN COMPLETADA CON ÉXITO"
+- "from the first step for you to the last"
+- "what each step proves"

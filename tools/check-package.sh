@@ -52,7 +52,7 @@
 #      install and uninstall commands' set -e it stopped them before they printed or did anything. The cut that
 #      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
 #      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
-#      And they end with exit status 0 at the end of input: a closing "Press ENTER" read is `read ... || true`.
+#      And they end with exit status 0 at the end of input: a closing "Press Return" read is `read ... || true`.
 #      Every bash a launcher runs is /bin/bash, macOS's own (3.2), never the first bash on PATH (a tester's
 #      Homebrew bash 5 would run what these checks never did); the checks here run /bin/bash too.
 #  14. The zip's layout: one folder, Rane-SL2-Installer, holding exactly the English commands (Install,
@@ -64,7 +64,9 @@
 #      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
 #  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
 #      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
-#      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. Each hit is printed as file:line.
+#      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. A phrase wrapped onto the next line is found
+#      too: each line is joined to the next, that one's comment marker and indent dropped. Each hit is printed
+#      as file:line, the line it starts on.
 #  16. The files the four drivers share (tools/shared.txt, itself the same in all four): each one listed for this
 #      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
 #      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here
@@ -299,7 +301,7 @@ check_hwtest_prompts() {
     local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the box\.\"$"
     grep -nE '>>>' "$H" | grep -vE "$other" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "$other" | head -1)"
     [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the box\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the box.' line"
-    # No up-front list and no Enter gate (goal 2): the first step's own wait is the gate.
+    # No up-front list and no Return gate (goal 2): the first step's own wait is the gate.
     old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
     [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
     # The prompt ids at every call of act.
@@ -418,7 +420,7 @@ check_launchers_clear() {
         n=$((n + 1)); name=${f#"$TOP"/}
         # Every bash it runs is macOS's own, /bin/bash, the one the checks here parse and run with.
         grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^/[:alnum:]_.-])bash([[:space:]]|$)' && fail "$name runs bash from PATH, not /bin/bash"
-        # Its closing "Press ENTER" read: at the end of input (stdin closed, or run from a script) it still exits 0.
+        # Its closing "Press Return" read: at the end of input (stdin closed, or run from a script) it still exits 0.
         last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)
         case $last in (read\ *) case $last in (*'|| true') ;; (*) fail "$name: its closing read isn't followed by || true, so it exits 1 at the end of input" ;; esac ;; esac
         grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on
@@ -487,8 +489,17 @@ check_layout() {
 if [ -f "$ZIP" ]; then check_layout; fi
 
 # 15. The shared phrases: no tracked file holds a retired phrase (docs/PHRASES.md, its "retired:" list).
+# PHRASES_WRAPPED: an awk program printing file:line for each retired phrase (the file PF, one a line) that
+# starts on a line and ends on the next. The next line's indent and comment marker (#, //, *, <!--, >) are
+# dropped and the two joined with a space, case ignored; a phrase whole on either line is left to grep.
+PHRASES_WRAPPED='BEGIN { while ((getline l < PF) > 0) p[++n] = tolower(l) }
+    FNR == 1 { prev = "" }
+    { cur = tolower($0); sub(/^[ \t]*(#+|\/\/+|\*|<!--|>)?[ \t]*/, "", cur)
+      if (prev != "" && cur != "") { j = prev " " cur
+          for (i = 1; i <= n; i++) if (index(j, p[i]) && !index(prev, p[i]) && !index(cur, p[i])) print FILENAME ":" (FNR - 1) }
+      prev = tolower($0); sub(/[ \t]+$/, "", prev) }'
 check_phrases() {
-    local list phrase hits args=()
+    local list phrase hits args=() tmp out want
     if ! (cd "$ROOT" && git ls-files --error-unmatch docs/PHRASES.md >/dev/null 2>&1); then
         fail "docs/PHRASES.md isn't a file git tracks in $ROOT"; return
     fi
@@ -496,11 +507,27 @@ check_phrases() {
     list=$(sed -n '/^<!-- retired:/,$ s/^- "\(.*\)"$/\1/p' "$ROOT/docs/PHRASES.md")
     if [ -z "$list" ]; then fail "docs/PHRASES.md has no retired list (- \"<text>\" lines after its retired: comment)"; return; fi
     while IFS= read -r phrase; do args+=(-e "$phrase"); done <<< "$list"
+    tmp=$(mktemp -d)
+    printf '%s\n' "$list" > "$tmp/retired.txt"
+    # The wrapped-phrase search, tried first on a stand-in: a phrase wrapped in a comment, in an indented
+    # text, whole on a line (grep's), and two lines with none.
+    printf '%s\n' 'x' '# It was a stand-in' '# PHRASE for the test, then' '    Never a stand-in phrase for the test.' 'a b' \
+        '  a stand-in' '  phrase for the test' 'c' > "$tmp/stand-in.txt"
+    out=$(cd "$tmp" && printf 'a stand-in phrase for the test\n' > one.txt && LC_ALL=en_US.UTF-8 awk -v PF=one.txt "$PHRASES_WRAPPED" stand-in.txt)
+    want=$'stand-in.txt:2\nstand-in.txt:6'
+    [ "$out" = "$want" ] || fail "check 15's wrapped-phrase search, on a stand-in, gave $(printf '%s' "$out" | tr '\n' ' '), not $(printf '%s' "$want" | tr '\n' ' ')"
     # Every tracked text file but those that quote history (UPSTREAM.md at the top or in docs/, wherever a
     # driver keeps it), searched for all of them at once.
     hits=$(cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
         ':(exclude)docs/UPSTREAM.md' \
         | xargs -0 grep -HIinF "${args[@]}" -- 2>/dev/null | cut -d: -f1,2 || true)
+    # The same files, text only, for a phrase wrapped onto the next line.
+    hits=$(printf '%s\n' "$hits"
+           cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
+               ':(exclude)docs/UPSTREAM.md' | xargs -0 grep -Il --null '' -- \
+               | LC_ALL=en_US.UTF-8 xargs -0 awk -v PF="$tmp/retired.txt" "$PHRASES_WRAPPED" || true)
+    hits=$(printf '%s\n' "$hits" | grep -v '^$' | sort -t: -k1,1 -k2,2n -u || true)
+    rm -rf "$tmp"
     if [ -n "$hits" ]; then
         fail "a retired phrase (docs/PHRASES.md) at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places: $(printf '%s\n' "$hits" | tr '\n' ' ')"
     else
