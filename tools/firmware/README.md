@@ -88,6 +88,12 @@ after a flash; both on = running.
 - `sl2flash.m` — the over-USB flasher.
 - `test-sl2flash-args.sh` — sl2flash's argument rules, on a build that stops after parsing them
   (`make flashargstest`).
+- `rane-attached.sh` — the check that no Rane USB device is attached, failing closed (it also stops when
+  the USB device tree can't be read), for any script that runs `sl2flash` or `sl2dump` for test rather
+  than on a box: such a script sources it before running them (review lens 40: no flasher binary runs while
+  a box is attached, outside an approved run plan). `Update-Firmware.command` doesn't: it's the tool for
+  updating an attached box. `test-rane-attached.sh` tests the check against a stand-in `ioreg`
+  (`make flashargstest`).
 - `sl2-firmware-install.sh` — install firmware images next to the HAL driver for `sl2flash`.
 - `RECOVERY.md`, `UPLOAD-PROTOCOL.md`, `BOOTSTRAP-ANALYSIS.md` — the guides and protocol spec.
 

@@ -22,6 +22,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `tools/hwtest.sh --help` prints what it tests and how, from its header.
 - `make hwtest` checks the channels CoreAudio publishes for the box, 4 in and 4 out ("channels", with `devprobe`).
 - `make hwtest` runs `tools/latency/stopstress.sh` itself, in a debug build, with or without the loopback cable ("stops under stress"); `make validate` no longer runs it as an extra check.
+- A script that runs `sl2flash` or `sl2dump` for test first checks that no Rane device is attached (`tools/firmware/rane-attached.sh`, from the SL 3), and stops if it can't tell; `make flashargstest` tests the check against a stand-in `ioreg`.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.
