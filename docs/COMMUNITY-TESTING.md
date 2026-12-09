@@ -89,9 +89,11 @@ names, or network details. Read the files before you attach them: they are plain
 - Each line of `results.txt` is `RESULT<tab>step<tab>question IDs<tab>what was seen`, RESULT being DONE,
   FAIL or SKIP. The IDs are `docs/OPEN-QUESTIONS.md`'s; its "Kit step" column maps each question to its steps.
 - `steps.txt` has each step's `key`, `section`, `status` (done, failed or not-run) and `seconds`, the
-  Sixty-series kit's field names, then its start and end; `timings.txt` has the whole run (`run_seconds`) and
-  the time from the first step for the tester to the last (`at_box_seconds`). `tools/timings.sh <zip>` gives
-  them as the texts write a time (`docs/PHRASES.md`, section 2), for the timings below.
+  Sixty-series kit's field names, then its start and end; `timings.txt` has the whole run (`run_seconds`), the
+  time at the box from the first change the tester made to the last step (`at_box_seconds`), when the first
+  prompt came (`at_box_prompt_seconds`) and the wait from it to that change (`at_box_wait_seconds`), the names
+  the Sixty-series kit's `results.json` uses. `tools/timings.sh <zip>` gives them as the texts write a time
+  (`docs/PHRASES.md`, section 2), for the timings below.
 - An answer becomes a [measured] fact where the question's "Used in" column says, with the configuration from
   the summary, and the question moves to "Answered" there. One tester's answer settles a question about their
   box; "every box" questions (USB-02, FMT-01, FW-01) need several.

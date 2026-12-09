@@ -10,8 +10,9 @@
 # It reads what each tool writes: validate's timings.txt (one line per phase, the steps at the box, the Serato
 # step, the whole run), hwtest's hwtest-timings.txt (its steps, tests, progress labels and steps at the box),
 # the kit's timings.txt and steps.txt, and its diagnostic's "== Run time", or the Sixty-series kit's
-# results.json (its steps' seconds; run_seconds and at_box_seconds where it has them). For a validate run folder
-# from before timings.txt, it finds the same times in validate.txt's lines and the driver's log, and says so.
+# results.json (its steps' seconds; run_seconds, at_box_seconds, at_box_prompt_seconds and at_box_wait_seconds
+# where it has them). For a validate run folder from before timings.txt, it finds the same times in validate.txt's
+# lines and the driver's log, and says so.
 # The same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 set -u
 
@@ -82,8 +83,9 @@ validate_times() {
 
 # <run folder>: what validate's device block measures, as "<name> <minutes>": AT_BOX_AFTER_MIN (to the first
 # prompt at the box, when someone is needed there), AT_BOX_FOR_MIN (from the first change made there to the end of
-# the last step), RUN_MIN (the whole run without the Serato step, which the prologue gives apart), and SERATO_MIN;
-# and AT_BOX_WAIT_S, the seconds from that prompt to that change (someone getting to the box), where there are any.
+# the last step), RUN_MIN (the whole run without the Serato step, which the prologue gives apart, and without the
+# wait below), and SERATO_MIN; and, where someone took time to reach the box, AT_BOX_WAIT_S (the seconds from that
+# prompt to that change) and RUN_WAITED_MIN (the whole run without the Serato step, the wait included).
 device_mins() {
     validate_times "$1" | awk '
         $1 == "at_box_prompt" { p = $2 } $1 == "at_box_start" { a = $2; ha = 1 } $1 == "at_box_end" { e = $2 }
@@ -92,9 +94,11 @@ device_mins() {
             if (ha && !none) {
                 if (p == "") p = a
                 printf "AT_BOX_AFTER_MIN %.1f\nAT_BOX_FOR_MIN %.1f\n", p / 60, (e - a) / 60
-                if (a > p) printf "AT_BOX_WAIT_S %d\n", a - p
+                if (a > p) w = a - p
+                if (w) printf "AT_BOX_WAIT_S %d\n", w
             }
-            if (r != "") printf "RUN_MIN %.1f\n", (r - s) / 60
+            if (r != "") printf "RUN_MIN %.1f\n", (r - s - w) / 60
+            if (r != "" && w) printf "RUN_WAITED_MIN %.1f\n", (r - s) / 60
             if (s != "") printf "SERATO_MIN %.1f\n", s / 60
         }'
 }
@@ -142,9 +146,10 @@ validate_report() {
         case $k in
             AT_BOX_AFTER_MIN) w="the steps at the box start after" ;;
             AT_BOX_FOR_MIN) w="the steps at the box take" ;;
-            RUN_MIN) w="the whole run, without the Serato step" ;;
             SERATO_MIN) w="the Serato step" ;;
-            AT_BOX_WAIT_S) printf '  the wait for someone to reach the box, in neither time: %s s\n' "$m"; continue ;;
+            RUN_MIN) w="the whole run, without the Serato step and the wait for someone to reach the box" ;;
+            AT_BOX_WAIT_S) printf '  the wait for someone to reach the box, in none of these times: %s s\n' "$m"; continue ;;
+            RUN_WAITED_MIN) printf '  the whole run without the Serato step, that wait included: %s min\n' "$m"; continue ;;
         esac
         printf '  %s: %s min (%s)   [%s=%s]\n' "$w" "$m" "$(about "$m")" "$k" "$m"
     done
@@ -155,14 +160,14 @@ validate_report() {
 # ---------------------------------------------------------------------------------------------- the kit
 
 # sixty_json <results.json>: the Sixty-series kit's results as the SL kit's files have them: `key value` lines
-# (run_seconds and at_box_seconds where it has them, the steps' total, simulated, config), then one
-# `step<tab>key<tab>section<tab>status<tab>seconds` line a step. JavaScript for Automation reads the JSON.
+# (run_seconds, at_box_seconds, at_box_prompt_seconds and at_box_wait_seconds where it has them, the steps' total,
+# simulated, config), then one `step<tab>key<tab>section<tab>status<tab>seconds` line a step. JavaScript for Automation reads the JSON.
 sixty_json() {
     osascript -l JavaScript - "$1" <<'EOF'
 function run(argv) {
     var r = JSON.parse($.NSString.stringWithContentsOfFileEncodingError(argv[0], $.NSUTF8StringEncoding, null).js);
     var out = [], c = r.config || {}, steps = r.steps || [], total = 0;
-    ["run_seconds", "at_box_seconds"].forEach(function (k) { if (typeof r[k] === "number") out.push(k + " " + r[k]); });
+    ["run_seconds", "at_box_seconds", "at_box_prompt_seconds", "at_box_wait_seconds"].forEach(function (k) { if (typeof r[k] === "number") out.push(k + " " + r[k]); });
     steps.forEach(function (t) { if (typeof t.seconds === "number") total += t.seconds; });
     out.push("steps_seconds " + total);
     if (r.simulated) out.push("simulated " + (c.simulator || "yes"));
@@ -195,10 +200,12 @@ kit_report() {
         function rnd(s) { return s < 120 ? sprintf("about %d s", s + 0.5) : sprintf("about %d min", s / 60 + 0.5) }
         $1 == "simulated" { $1 = ""; print "  SIMULATED, not a tester'"'"'s run:" $0 }
         $1 == "run_seconds" { printf "  the whole run: %.1f min (%s)\n", $2 / 60, rnd($2); run = 1 }
-        $1 == "at_box_seconds" { printf "  from the first step for the tester to the last: %.1f min (%s)\n", $2 / 60, rnd($2) }
+        $1 == "at_box_seconds" { printf "  at the box, from the first change made there to the last step: %.1f min (%s)\n", $2 / 60, rnd($2) }
+        $1 == "at_box_prompt_seconds" { ap = $2 } $1 == "at_box_wait_seconds" { aw = $2 }
         $1 == "steps_seconds" { steps = $2 }
         $1 == "config" { $1 = ""; cfg = "  configuration:" $0 }
-        END { if (!run && steps != "") printf "  the steps add up to: %.1f min (%s); no run_seconds in these results\n", steps / 60, rnd(steps)
+        END { if (aw != "") printf "  the wait for someone to reach the box, from the first prompt%s, not in the time at the box: %d s\n", (ap != "" ? sprintf(" (%d s into the run)", ap) : ""), aw
+              if (!run && steps != "") printf "  the steps add up to: %.1f min (%s); no run_seconds in these results\n", steps / 60, rnd(steps)
               if (cfg != "") print cfg }'
     [ -n "$stp" ] && printf '%s\n' "$stp" | awk -F'\t' 'NR > 1 { printf "    %-22s %-34s %-14s %6s s\n", $1, $2, $3, $4 }'
     # The diagnostic's own run time, from its report's "== Run time" section: the SL kit's
@@ -224,8 +231,11 @@ compare() {
         END {
             if ("AT_BOX_AFTER_MIN" in m) printf "  the steps at the box started %s min in [%s] and took %s min [%s]\n", m["AT_BOX_AFTER_MIN"], show(a), m["AT_BOX_FOR_MIN"], show(f)
             else print "  the steps at the box: not in this run"
-            if ("AT_BOX_WAIT_S" in m) printf "  someone reached the box %d s after its first prompt: a wait in neither time\n", m["AT_BOX_WAIT_S"]
-            if ("RUN_MIN" in m) printf "  the whole run took %s min%s [%s]%s\n", m["RUN_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
+            if ("AT_BOX_WAIT_S" in m) printf "  someone reached the box %d s after its first prompt: a wait left out of these times\n", m["AT_BOX_WAIT_S"]
+            if ("RUN_MIN" in m) {
+                if ("RUN_WAITED_MIN" in m) printf "  the whole run took %s min%s, of which %.1f min waiting for someone: %s min without it [%s]%s\n", m["RUN_WAITED_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", m["AT_BOX_WAIT_S"] / 60, m["RUN_MIN"], show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
+                else printf "  the whole run took %s min%s [%s]%s\n", m["RUN_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
+            }
             # A value is pasted when it is not yet timed, or off by more than a quarter; RUN_MIN only from a run with
             # the steps at the box, as the device block measures it.
             n = 0

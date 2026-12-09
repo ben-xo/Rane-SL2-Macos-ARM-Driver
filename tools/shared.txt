@@ -23,7 +23,7 @@ docs/TEST-DESIGN.md                                whole    68c7f3e8437f657087ba
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
-tools/timings.sh                                   whole    b61c1b6e5f7fc38bb25d58312e5625f2 all
+tools/timings.sh                                   whole    a26bfc01829152b3f426ef94e55a8c91 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
@@ -40,7 +40,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     14f4002d93a5c9b17f699ad1b757c601 all
-tools/kit/BOXkit.sh                                body     630b29321177c29cf434b27d35d1b5a8 sl2,sl3,sl4
+tools/kit/BOXkit.sh                                body     64fd8b2ca13d0a59dba07094e1b3e0d4 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     7d2b0386083877946a8fa9ac9725e6b9 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RATES RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS UNPLUGGED_HOOK USB_BOOT_BCD USB_FIRMWARE USB_ID
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 BOX_NAME BOX_SLUG CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() DRIVER_PLIST HOST_BUNDLE LOG_TAG NEEDS NO_BOX_STEPS NOT_ASKED PANEL Q_HOST Q_INSTALLER Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB REPO SERIAL_ALL SUBSYS TONE_EN TONE_ES TONE_PAIR USB_BOOT_BCD USB_FIRMWARE USB_ID WAIT_S

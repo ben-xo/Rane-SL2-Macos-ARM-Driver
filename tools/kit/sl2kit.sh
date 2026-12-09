@@ -120,11 +120,15 @@ BG=                              # a background stream's pid, stopped on exit
 # steps.txt: the step's key, its section, its status (done, failed, not-run) and its seconds, as the Sixty-series
 # kit's results.json names them, then its start and end. Its section is the kit's heading for its key's prefix
 # (auto, phys: the automatic checks; guided: the steps for the tester; special: the special setups), so a step
-# skipped early is in its own. A step began at the result before it. A step that prompted the tester (act)
-# counts toward the time at the box: from the first one's start to the last one's end.
+# skipped early is in its own. A step began at the result before it. The steps that prompt the tester (act) are
+# the time at the box: from the first response to a prompt (a change seen, an answer) to the last such step's
+# end, so the wait for the tester to start isn't in it; the first prompt's time is kept apart.
 T_MARK=$KIT_T0
 PROMPTED=0
-AT_BOX_T0=; AT_BOX_T1=
+AT_BOX_P=; AT_BOX_T0=; AT_BOX_T1=
+# responded: the tester has responded to a prompt (a change seen, an answer typed); the first one starts the
+# time at the box.
+responded() { if [ $PROMPTED = 1 ] && [ -z "$AT_BOX_T0" ]; then AT_BOX_T0=$(date +%s); fi; return 0; }
 record() {
     printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$RES"
     printf '%-4s  %s (%s): %s\n' "$1" "$2" "$3" "$4"
@@ -134,7 +138,6 @@ record() {
     [ -f "$OUT/steps.txt" ] || printf 'key\tsection\tstatus\tseconds\tstart\tend\n' > "$OUT/steps.txt"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$2" "$sec" "$st" $((t - T_MARK)) "$(date -r "$T_MARK" +%H:%M:%S)" "$(date -r "$t" +%H:%M:%S)" >> "$OUT/steps.txt"
     if [ $PROMPTED = 1 ]; then
-        [ -n "$AT_BOX_T0" ] || AT_BOX_T0=$T_MARK
         AT_BOX_T1=$t; PROMPTED=0
     fi
     T_MARK=$t
@@ -143,6 +146,7 @@ record() {
 act() {
     local w
     PROMPTED=1
+    [ -n "${AT_BOX_P:-}" ] || AT_BOX_P=$(date +%s)
     if [ "$UI_LANG" = es ]; then
         if [ "$3" = change ]; then w="espera hasta $2 s el cambio"; else w="espera hasta $2 s tu respuesta"; fi
         printf '>>> %s\n    (%s; %s)\n' "$5" "$w" "$1"
@@ -159,7 +163,7 @@ ANSWER_ALL=
 ask() {
     act "$1" "$WAIT_S" answer "$2" "$3"
     ANSWER=
-    read -r -t "$WAIT_S" ANSWER || ANSWER=
+    if read -r -t "$WAIT_S" ANSWER; then responded; else ANSWER=; fi
     ANSWER_ALL=$(printf '%s' "$ANSWER" | tr '[:upper:]' '[:lower:]' | tr -s ' ' | sed 's/^ //; s/ $//')
     ANSWER=$(printf '%s' "$ANSWER_ALL" | awk '{ print $1 }')
     case "$ANSWER" in y | yes | s | si | sí | sÍ) ANSWER=yes ;; n | no) ANSWER=no ;; esac
@@ -172,11 +176,11 @@ wait_until() {
     # The wait is in seconds gone, not turns of the loop: bash 3.2's read returns 1 both when its second runs
     # out and at the end of its input, and the check itself can take time.
     while [ $((SECONDS - t0)) -lt "$s" ]; do
-        "$@" && return 0
+        "$@" && { responded; return 0; }
         r0=$SECONDS
         read -r -t 1 k
         rc=$?
-        if [ $rc = 0 ]; then case "$k" in n | N | no | NO) return 2 ;; esac
+        if [ $rc = 0 ]; then case "$k" in n | N | no | NO) responded; return 2 ;; esac
         elif [ $SECONDS = "$r0" ]; then sleep 1; fi   # read returned at once (no terminal to read): wait the second anyway
     done
     return 1
@@ -217,16 +221,18 @@ finish() {
     {
         echo "# the test kit's timings (tools/timings.sh reads them): a time as HH:MM:SS, then seconds since run_start"
         echo "run_start $START 0"
-        if [ -n "$AT_BOX_T0" ]; then
+        [ -n "$AT_BOX_P" ] && echo "at_box_prompt_seconds $((AT_BOX_P - KIT_T0))"
+        if [ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ]; then
             echo "at_box_start $(date -r "$AT_BOX_T0" +%H:%M:%S) $((AT_BOX_T0 - KIT_T0))"
             echo "at_box_end $(date -r "$AT_BOX_T1" +%H:%M:%S) $((AT_BOX_T1 - KIT_T0))"
             echo "at_box_seconds $((AT_BOX_T1 - AT_BOX_T0))"
+            echo "at_box_wait_seconds $((AT_BOX_T0 - AT_BOX_P))"
         fi
         echo "run_end $(date -r "$t1" +%H:%M:%S) $((t1 - KIT_T0))"
         echo "run_seconds $((t1 - KIT_T0))"
         echo "config $BOX_NAME, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
     } > "$OUT/timings.txt"
-    at=$([ -n "$AT_BOX_T0" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "; %.1f min from the first step for you to the last", s / 60 }')
+    at=$([ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "; %.1f min from the first step for you to the last", s / 60 }')
     done=$(grep -c '^DONE' "$RES" 2>/dev/null); fail=$(grep -c '^FAIL' "$RES" 2>/dev/null); skip=$(grep -c '^SKIP' "$RES" 2>/dev/null)
     {
         printf '\n== Summary\n'
