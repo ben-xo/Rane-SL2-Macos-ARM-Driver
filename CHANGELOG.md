@@ -4,7 +4,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
-## [1.4.6] — unreleased
+## [1.4.6] — 2026-12-09
 
 ### Fixed
 - The test kit's waits for a change (connecting the SL 2, Serato opening or quitting) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone.
