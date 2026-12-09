@@ -16,7 +16,7 @@
 # The texts.
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
-docs/LOCALISATION.md                               whole    dcf5dd60c85566683be5a685fc24f593 all
+docs/LOCALISATION.md                               whole    2eac5f02cdfb1173e49ea1e56cd70d73 all
 docs/PHRASES.md                                    whole    c1bba93cabb7b5d4fc61637973cf647a all
 docs/TEST-DESIGN.md                                whole    b084a01a4c366308977a9b941cdaa406 all
 
