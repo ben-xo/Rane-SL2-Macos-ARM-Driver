@@ -733,7 +733,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - Cause: `connect_box` set them once. The SL 3's firmware resets both whenever its DSP boots, after
       connect and after a USB resume; the SL 2 keeps both (the test below), so the check is a safeguard.
     - Fix: the settle check (Design, section 6), which logs any correction.
-    - Test: `make hwtest`, "thru and rate after the Mac sleeps"; the log after a sleep shows whether the
+    - Test: `make hwtest`, "after the Mac sleeps"; the log after a sleep shows whether the
       box needed a correction. Seen on an SL 2 at both rates: it kept both (the SL 3's firmware doesn't).
       `19f00ce`.
 51. **`sl2flash` would take any blank FX2 for an SL 2, and kept no copy of the EEPROM it replaced.**

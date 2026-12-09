@@ -4,6 +4,17 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+### Changed
+- `make hwtest` records its results under the names the four Rane drivers share, listed in `tools/hwtest-tests.txt`; `check-package.sh` (check 11) fails if hwtest records a name the list doesn't have. Results from before this change used these names:
+  - "SL2Api, arm64" → "Api framework, arm64" (SL2Api in the detail)
+  - "SL2Api, x86_64 (Rosetta)" → "Api framework, x86_64 (Rosetta)" (SL2Api in the detail)
+  - "sample rate 44100 -> 48000 -> 44100" (or from 48000) → "sample rate" (the rates in the detail)
+  - "glitch test, 30 s" → "glitch test, 30 s, no heartbeat"
+  - "LINE/PHONO switch reported" → "input switches reported" (the CD/PHONO switch in the detail)
+  - "thru and rate after the Mac sleeps" → "after the Mac sleeps"
+  - "volume and mute survive a replug" → "settings survive a replug"
+  - "check with the box unplugged" → "check while unplugged"
+
 ## [1.4.6] — 2026-12-09
 
 ### Fixed

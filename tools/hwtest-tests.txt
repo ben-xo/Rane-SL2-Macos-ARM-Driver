@@ -1,0 +1,65 @@
+# tools/hwtest-tests.txt: every name hwtest records a result under, the same in all four Rane drivers, in the order
+# hwtest runs them. tools/check-package.sh, check 11, fails if hwtest records a name that isn't here, or builds one
+# from a variable whose values aren't here. A result's detail says what this name leaves out (a rate, the Api's
+# name).
+#
+# A line: <record name> <capability>. The name is everything before the last space; the capability says what a
+# device needs for the test to run:
+#   all              every device
+#   api              Api frameworks to load (API_NAMES)
+#   rate             a rate the host sets, or a fixed one (RATE_CONTROL host or fixed)
+#   thru             decks with analogue thru (NDECKS_THRU > 0)
+#   thru-panel       the same, and the panel's thru and usb commands
+#   box-hook         the device's own tests on the box alone (dev_box_tests)
+#   loopback         the loopback (--loopback)
+#   loopback-stream  the same, and the panel's stream command
+#   loopback-volume  the same, and the driver's output volume (VOLUME)
+#   loopback-debug   the same, and a debug build
+#   debug            a debug build
+#   debug-pad        a debug build, and a capture pad byte (PAD_BYTE)
+#   at-box           the steps at the box
+#   at-box-switches  the same, and input switches the box reports (SWITCHES_REPORTED > 0)
+#   at-box-rate      the same, and the rate set at the box (RATE_CONTROL box)
+#   at-box-hook      the same, and a check to run while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
+#   phys-hook        the device's own steps at the box (dev_phys_tests)
+
+status all
+transaction lists, the installed driver all
+Api framework, arm64 api
+Api framework, x86_64 (Rosetta) api
+channels all
+sample rate rate
+input safety offset setting all
+early capture read working all
+phono sensitivity box-hook
+MIDI channels box-hook
+beat clock box-hook
+thru switching thru-panel
+thru held across a stream restart thru
+loopback gain loopback
+restarts loopback
+no stale audio at stream start loopback
+input peaks loopback-stream
+glitch test, 30 s, no heartbeat loopback
+glitch test idle + loaded (dptest) loopback
+the other sample rate loopback
+IO buffer sizes loopback
+output volume and mute loopback-volume
+level meters loopback
+capture packet sizes loopback-debug
+capture pad byte is 0 debug-pad
+early capture read loopback-debug
+early read reported not working loopback-debug
+fault hook: USB stall loopback-debug
+fault hook: errored capture packets loopback-debug
+stops under stress debug
+input switches reported at-box-switches
+the rate set at the box followed at-box-rate
+after the Mac sleeps at-box
+unplug and replug, idle at-box
+settings survive a replug at-box
+check while unplugged at-box-hook
+unplug and replug, mid-stream at-box
+status reads after a replug at-box
+report types the driver doesn't know (BOX-02) phys-hook
+Deck 2 PHONO/CD flip phys-hook

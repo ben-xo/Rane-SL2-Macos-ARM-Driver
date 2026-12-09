@@ -43,6 +43,10 @@
 #      record(), the kit's record() and validate's result() return 0, with and without a progress label open, so
 #      a caller's `cond && record PASS ... || record FAIL ...` records one result, not two; and validate's summary
 #      prints a hwtest result whose detail holds a "|" (a command) whole, in "Failed:" and "Not tested:".
+#      Every name hwtest records a result under is in tools/hwtest-tests.txt, the record names the four
+#      drivers share: each literal one, and each value of a variable it records under ($t from its SKIP
+#      loops and PHYSICAL_TESTS, $name); the list has no name twice and gives each a capability its header
+#      defines; and a stand-in hwtest with an unlisted name fails.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -345,6 +349,51 @@ check_hwtest_prompts() {
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the box in step $atbox"; fi
 }
 check_hwtest_prompts
+
+# 11, continued. The record names: every name hwtest records under is in tools/hwtest-tests.txt, the list the four
+# drivers share. hwtest_record_names <hwtest> prints each name it records under, one a line: the literal ones, and
+# the values of the variables it records under ($t, from its SKIP loops' lists and PHYSICAL_TESTS; $name, from its
+# assignments). A record under any other variable prints "?<variable>", which no list holds.
+hwtest_record_names() {
+    local h=$1
+    # The literal names, and the variables.
+    grep -oE '(^|[^[:alnum:]_])record (PASS|FAIL|SKIP) "[^"]*"' "$h" | sed -E 's/.*record (PASS|FAIL|SKIP) "//; s/"$//' |
+        while IFS= read -r n; do
+            case "$n" in
+                '$t'|'$name') ;;
+                *'$'*) printf '?%s\n' "$n" ;;
+                *) printf '%s\n' "$n" ;;
+            esac
+        done
+    # $t: the quoted strings of every `for t in "..."` list and of PHYSICAL_TESTS.
+    { grep -E '^ *for t in "[^$]' "$h" | sed -E 's/^ *for t in //; s/; *do.*$//'
+      grep -E 'PHYSICAL_TESTS\+?=\(' "$h" | sed -E 's/.*PHYSICAL_TESTS\+?=\(//; s/\).*$//'; } | grep -oE '"[^"]+"' | tr -d '"'
+    # $name: its assignments.
+    sed -nE 's/^ *name="([^"$]+)" *$/\1/p' "$h"
+}
+check_hwtest_record_names() {
+    local mark=$FAILS L="$ROOT/tools/hwtest-tests.txt" H="$ROOT/tools/hwtest.sh" caps names dup bad n
+    [ -f "$L" ] || { fail "tools/hwtest-tests.txt is missing"; return; }
+    # The list: each line a name and one capability its header defines, no name twice.
+    caps=$(sed -nE 's/^#   ([a-z][a-z-]*)  +[^ ].*/\1/p' "$L")
+    names=$(grep -vE '^(#|$)' "$L" | sed -E 's/ [^ ]+$//')
+    bad=$(grep -vE '^(#|$)' "$L" | awk '{ print $NF }' | grep -vxF -f <(printf '%s\n' "$caps") || true)
+    [ -z "$bad" ] || fail "tools/hwtest-tests.txt gives a capability its header doesn't define: $(printf '%s\n' "$bad" | sort -u | tr '\n' ' ')"
+    dup=$(printf '%s\n' "$names" | sort | uniq -d)
+    [ -z "$dup" ] || fail "tools/hwtest-tests.txt lists a name twice: $(printf '%s\n' "$dup" | head -1)"
+    # hwtest's names, each in the list.
+    bad=$(hwtest_record_names "$H" | sort -u | grep -vxF -f <(printf '%s\n' "$names") || true)
+    [ -z "$bad" ] || fail "hwtest records a name tools/hwtest-tests.txt doesn't list: $(printf '%s\n' "$bad" | tr '\n' '|' | sed 's/|$//')"
+    n=$(hwtest_record_names "$H" | sort -u | wc -l | tr -d ' ')
+    # A stand-in: a literal, a looped and an assigned name that aren't listed must each be found.
+    printf '%s\n' 'record PASS "status"' 'record FAIL "a stand-in name"' 'for t in "status" "a looped stand-in"; do' \
+        '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' > "$WORK/hwtest-standin.sh"
+    bad=$(hwtest_record_names "$WORK/hwtest-standin.sh" | sort -u | grep -vxF -f <(printf '%s\n' "$names") | tr '\n' '|')
+    [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|' ] ||
+        fail "check 11's record-name rule misses an unlisted name in a stand-in hwtest: found '$bad'"
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's $n record names are all in tools/hwtest-tests.txt ($(printf '%s\n' "$names" | wc -l | tr -d ' ') shared names, each with a defined capability); a stand-in's unlisted names are found"; fi
+}
+check_hwtest_record_names
 # Each recorder, run with stand-ins for what it writes to: `true && <it> PASS ... || <it> FAIL ...` must record
 # one result, and `false && ...` one FAIL. hwtest's with no progress label open and with one.
 check_recorders() {
@@ -370,13 +419,13 @@ check_recorders() {
     [ "$out" = "PASS|v|" ] || fail "validate's result() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
     # validate's summary, from hwtest-results.txt's lines: a detail with a "|" in it, failed and skipped; and a step's
     # detail longer than a line, wrapped onto an indented line, not cut.
-    printf '%s\n' "FAIL|check with the box unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
+    printf '%s\n' "FAIL|check while unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
     out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
           RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
           eval "$(sed -n '/^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
-    want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check with the box unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
+    want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check while unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
     [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole, or a long detail wrapped whole: $(printf '%s' "$out" | tr '\n' '/')"
     rm -rf "$tmp"
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole, and a long detail wrapped, not cut"; fi

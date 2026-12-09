@@ -377,13 +377,14 @@ else
     record FAIL "status" "firmware '$fw', serial '$serial', link '$link'"
 fi
 
-# SL2Api the way Serato DJ Pro 2.5.5 calls it: natively, and the x86_64 slice Serato loads.
-if "$APITEST" > /dev/null 2>&1; then record PASS "SL2Api, arm64"; else record FAIL "SL2Api, arm64" "run ./sl2apitest"; fi
+# SL2Api the way Serato DJ Pro 2.5.5 calls it: natively, and the x86_64 slice Serato loads. The record is the
+# Api framework's, the same in every driver; the detail names this one.
+if "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, arm64" "SL2Api"; else record FAIL "Api framework, arm64" "SL2Api: run ./sl2apitest"; fi
 if arch -x86_64 /usr/bin/true 2>/dev/null; then
-    if arch -x86_64 "$APITEST" > /dev/null 2>&1; then record PASS "SL2Api, x86_64 (Rosetta)"
-    else record FAIL "SL2Api, x86_64 (Rosetta)" "run arch -x86_64 ./sl2apitest"; fi
+    if arch -x86_64 "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, x86_64 (Rosetta)" "SL2Api"
+    else record FAIL "Api framework, x86_64 (Rosetta)" "SL2Api: run arch -x86_64 ./sl2apitest"; fi
 else
-    record SKIP "SL2Api, x86_64 (Rosetta)" "Rosetta not installed"
+    record SKIP "Api framework, x86_64 (Rosetta)" "SL2Api: Rosetta not installed"
 fi
 
 # Sample-rate switching: to the other rate and back, the driver's status following each time.
@@ -394,7 +395,7 @@ for r in $other $orig; do
     "$B/setrate" "$DEV" "$r" >/dev/null
     wait_until "the driver to report $r Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $r Hz'" || ok=0
 done
-[ $ok = 1 ] && record PASS "sample rate $orig -> $other -> $orig" || record FAIL "sample rate $orig -> $other -> $orig"
+[ $ok = 1 ] && record PASS "sample rate" "$orig -> $other -> $orig Hz" || record FAIL "sample rate" "$orig -> $other -> $orig Hz: the driver's status didn't follow"
 
 # A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
 # 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
@@ -457,7 +458,7 @@ echo
 echo "  == Step 2. loopback cable ($(date +%H:%M:%S))"
 step_mark 2 "loopback cable"
 if [ $WITH_LOOPBACK = 0 ]; then
-    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "the other sample rate" "IO buffer sizes" "output volume and mute" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 else
@@ -507,7 +508,7 @@ else
     # A 30 s glitch test with the Mac idle.
     running "glitch test (30 s)"
     out=$("$B/sinetest" "$DEV" $LOOP $LOOP 30 128 | grep RESULT)
-    echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s" || record FAIL "glitch test, 30 s" "$out"
+    echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s, no heartbeat" || record FAIL "glitch test, 30 s, no heartbeat" "$out"
 
     # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
     # a debug build only.
@@ -716,8 +717,8 @@ echo
 
 echo "  == Step 3. steps at the box ($(date +%H:%M:%S))"
 step_mark 3 "steps at the box"
-PHYSICAL_TESTS=("LINE/PHONO switch reported" "thru and rate after the Mac sleeps" "unplug and replug, idle" "volume and mute survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
-[ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the box unplugged")
+PHYSICAL_TESTS=("input switches reported" "after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
+[ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check while unplugged")
 at_box=0
 if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
@@ -734,9 +735,9 @@ else
         at_box=1
         act phys.switch.back "Flip it back to $(switch_label $second)."
         if wait_until "the switch on $second" input_is $second; then
-            record PASS "LINE/PHONO switch reported"
+            record PASS "input switches reported" "the CD/PHONO switch"
         else
-            record SKIP "LINE/PHONO switch reported" "not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
+            record SKIP "input switches reported" "the CD/PHONO switch: not seen back on $(switch_label $second) within ${WAIT_S} s: not flipped back, or not reported"
         fi
     else
         tm "at_box_skipped nobody at the box"
@@ -754,7 +755,7 @@ if [ $at_box = 1 ]; then
     # a short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake
     # soon after it sleeps, before the user wakes it.
     if pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
-        record SKIP "thru and rate after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
+        record SKIP "after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
     else
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)
@@ -769,15 +770,15 @@ if [ $at_box = 1 ]; then
             if [ "$(echo "$ev" | grep -c Sleep)" -gt "$sleeps0" ] && [ "$(echo "$ev" | tail -1)" = "Wake " ]; then slept=1; break; fi
         done
         if [ $slept = 0 ]; then
-            record SKIP "thru and rate after the Mac sleeps" "no sleep and wake seen within ${WAIT_S} s"
+            record SKIP "after the Mac sleeps" "no sleep and wake seen within ${WAIT_S} s"
         else
             sleep 8   # the driver's settle check runs 4 s after the wake
             want=$(field 'Sample Rate' | grep -oE '^[0-9]+'); box=$(field 'Box Rate' | grep -oE '^[0-9]+')
             fixed=$(driver_log_since "$start" 'After the Mac woke' | head -2 | tr '\n' ';')
             if both_thru && [ -n "$box" ] && [ "$box" = "$want" ]; then
-                record PASS "thru and rate after the Mac sleeps" "both decks on thru, box at $box Hz; ${fixed:-the box kept both}"
+                record PASS "after the Mac sleeps" "both decks on thru, box at $box Hz; ${fixed:-the box kept both}"
             else
-                record FAIL "thru and rate after the Mac sleeps" "thru on $(status | grep -c 'Mode: ANALOG THRU')/2 decks, box at ${box:-?} Hz, driver at ${want:-?} Hz"
+                record FAIL "after the Mac sleeps" "thru on $(status | grep -c 'Mode: ANALOG THRU')/2 decks, box at ${box:-?} Hz, driver at ${want:-?} Hz"
             fi
         fi
     fi
@@ -799,40 +800,40 @@ if [ $at_box = 1 ]; then
     act phys.replug.idle.unplug "Unplug the USB cable from the SL 2's USB socket."
     if ! wait_until "the box to leave USB" not on_usb; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
-        record SKIP "volume and mute survive a replug" "not unplugged within ${WAIT_S} s"
+        record SKIP "settings survive a replug" "not unplugged within ${WAIT_S} s"
         reads_skip="not unplugged within ${WAIT_S} s"
-        [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check with the box unplugged" "not unplugged within ${WAIT_S} s"
+        [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
         # The device's own check that needs the box gone, while it surely is (before the replug prompt).
         if [ -n "$UNPLUGGED_HOOK" ]; then
             hook_out=$(bash -c "$UNPLUGGED_HOOK" 2>&1); hook_rc=$?
-            [ $hook_rc = 0 ] && record PASS "check with the box unplugged" "$UNPLUGGED_HOOK" \
-                || record FAIL "check with the box unplugged" "$UNPLUGGED_HOOK: exit $hook_rc: $(printf '%s' "$hook_out" | tail -1)"
+            [ $hook_rc = 0 ] && record PASS "check while unplugged" "$UNPLUGGED_HOOK" \
+                || record FAIL "check while unplugged" "$UNPLUGGED_HOOK: exit $hook_rc: $(printf '%s' "$hook_out" | tail -1)"
         fi
         if ! WAIT_S=10 wait_until "the driver to see the box go" not connected; then
             record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
-            record SKIP "volume and mute survive a replug" "the driver didn't see the unplug"
+            record SKIP "settings survive a replug" "the driver didn't see the unplug"
             reads_skip="the driver didn't see the unplug"
         else
             act phys.replug.idle.plug "Plug it back into the SL 2's USB socket."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
-                record SKIP "volume and mute survive a replug" "not plugged back in within ${WAIT_S} s"
+                record SKIP "settings survive a replug" "not plugged back in within ${WAIT_S} s"
                 reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "both decks on thru" both_thru; then
                 record PASS "unplug and replug, idle"
                 if [ $have_volume = 1 ]; then
                     vol=$("$B/volctl" "$DEV")
-                    [ "$vol" = "volume -20 dB, channels 0 0 0 0 dB, mute 1" ] && record PASS "volume and mute survive a replug" \
-                        || record FAIL "volume and mute survive a replug" "$vol"
+                    [ "$vol" = "volume -20 dB, channels 0 0 0 0 dB, mute 1" ] && record PASS "settings survive a replug" "volume and mute: $vol" \
+                        || record FAIL "settings survive a replug" "volume and mute: $vol"
                 else
-                    record SKIP "volume and mute survive a replug" "the driver has no output volume controls"
+                    record SKIP "settings survive a replug" "the driver has no output volume controls"
                 fi
                 # The driver host after the idle replug, for the status reads after the last step.
                 h0=$(host_pid)
             else
                 record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(status | grep -c 'Mode: ANALOG THRU')/2 decks on thru" || echo "hadn't reconnected it")"
-                record SKIP "volume and mute survive a replug" "the box did not come back"
+                record SKIP "settings survive a replug" "the box did not come back"
                 reads_skip="the box did not come back"
             fi
         fi
