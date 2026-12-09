@@ -525,7 +525,8 @@ fi
 
 # The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
 # the driver's status following each time; hwtest ends at the rate found. Where the box sets it: one of RATES,
-# the driver's and the box's the same. Where the rate is fixed: the driver reports it.
+# the driver's and the box's the same, and a change asked of the driver from the Mac refused, the rate staying
+# as it was (setrate's try, in that device's tools). Where the rate is fixed: the driver reports it.
 orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); orig=${orig:-${RATES%% *}}
 case $RATE_CONTROL in
     host)
@@ -537,9 +538,13 @@ case $RATE_CONTROL in
         done
         [ $ok = 1 ] && record PASS "sample rate" "$path Hz" || record FAIL "sample rate" "$path Hz: the driver's status didn't follow" ;;
     box)
-        case " $RATES " in *" $orig "*) [ "$(box_rate)" = "$orig" ] ;; *) false ;; esac &&
-            record PASS "sample rate" "$orig Hz, set at the box" \
-            || record FAIL "sample rate" "the driver reports ${orig:-no rate}, the box $(box_rate || :) Hz; the rates: $RATES Hz" ;;
+        other=$(rate_order | sed -n 2p)
+        box=$(box_rate)
+        try=$("$B/setrate" "$DEV" try "$other" 2>&1); refused=$?
+        after=$(rate_now)
+        case " $RATES " in *" $orig "*) [ "$box" = "$orig" ] && [ $refused = 0 ] && [ "$after" = "$orig" ] ;; *) false ;; esac &&
+            record PASS "sample rate" "$orig Hz; a host change is refused" \
+            || record FAIL "sample rate" "driver ${orig:-?} Hz, box ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
     fixed)
         [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
             || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
