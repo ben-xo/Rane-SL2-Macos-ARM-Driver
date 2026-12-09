@@ -42,7 +42,7 @@ PKG_FILE=RaneSL2-macOS-Universal.pkg         # what make package builds into bui
 USB_ID="7365 19"                             # the box's USB vendor and product pairs, decimal (1CC5:0013); any one
 USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
 USB_BOOT_BCD=""                              # a bcdDevice meaning no firmware (an updater's), if not 0; none here
-TOOLS="panel apitest latency"                # make targets built first, before the pre-checks
+TOOLS="panel apitest latency flash"          # make targets built first, before the pre-checks
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"   # for the prologue
 # When the person is needed, in minutes from the run's start. AT_BOX_AFTER_MIN and RUN_MIN: not yet timed.
@@ -56,7 +56,9 @@ RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, 
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
 EXTRA_CHECKS=("tools/latency/ratechange-thru.sh")   # commands, after the debug hwtest
-UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
+# Run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK; exit 2 = not run): the flasher must find no
+# box. It reads the firmware images first, which only Installer/Update-Firmware.command installs.
+UNPLUGGED_HOOK="[ -d /Library/Audio/Plug-Ins/HAL/SL2Device.firmware ] || { echo 'not run: no firmware images installed (Installer/Update-Firmware.command)'; exit 2; }; ./sl2flash --check --wait 5 | grep 'no SL 2 found'"
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
 RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
                                              # printed (never run) if anything fails: puts the released driver back

@@ -31,8 +31,11 @@
 #      the box is skipped. Where the box set the rate, the rate-dependent tests then run again at the new
 #      rate, with nobody needed, and the run ends at that rate. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
 #      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
-#      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run (a device's
-#      own check that needs the box gone, e.g. a tool that must say there is no box); exit 0 is a PASS.
+#      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run from the
+#      repository's top (a device's own check that needs the box gone, e.g. the flasher, which must say there
+#      is no box); exit 0 is a PASS, exit 2 "not run" (a SKIP with its last line, e.g. what it needs is
+#      missing). It may run a flasher, so it runs only behind the attached-device guard
+#      (tools/firmware/rane-attached.sh): if another Rane device is on USB, it is SKIP and nothing runs.
 #
 # The driver's log streams to a file beside the run's log for the whole run, synced to disk every second, so a
 # crash, even of the Mac, can't take more than its last lines; the checks read the driver's lines from there.
@@ -999,11 +1002,26 @@ if [ $at_box = 1 ]; then
         reads_skip="not unplugged within ${WAIT_S} s"
         [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
-        # The device's own check that needs the box gone, while it surely is (before the replug prompt).
+        # The device's own check that needs the box gone, while it surely is (before the replug prompt). It may
+        # run a flasher (review lens 40), so only with no Rane device on USB, by the attached-device guard, which
+        # also stops when the USB tree can't be read. This box has left, so a trip isn't the driver's failure.
         if [ -n "$UNPLUGGED_HOOK" ]; then
-            hook_out=$(bash -c "$UNPLUGGED_HOOK" 2>&1); hook_rc=$?
-            [ $hook_rc = 0 ] && record PASS "check while unplugged" "$UNPLUGGED_HOOK" \
-                || record FAIL "check while unplugged" "$UNPLUGGED_HOOK: exit $hook_rc: $(printf '%s' "$hook_out" | tail -1)"
+            guard=$(g="$ROOT/tools/firmware/rane-attached.sh"
+                    [ -f "$g" ] || { echo "guard: there is no attached-device guard (tools/firmware/rane-attached.sh)"; exit 1; }
+                    . "$g" && no_rane_attached "guard" 2>&1)
+            if [ $? != 0 ]; then
+                case $guard in
+                    *"is attached"*) record SKIP "check while unplugged" "not run: a Rane device is still on USB" ;;
+                    *) record SKIP "check while unplugged" "not run: ${guard#guard: }" ;;
+                esac
+            else
+                hook_out=$(cd "$ROOT" && bash -c "$UNPLUGGED_HOOK" 2>&1); hook_rc=$?
+                case $hook_rc in
+                    0) record PASS "check while unplugged" "$UNPLUGGED_HOOK" ;;
+                    2) record SKIP "check while unplugged" "$(printf '%s' "$hook_out" | tail -1)" ;;
+                    *) record FAIL "check while unplugged" "$UNPLUGGED_HOOK: exit $hook_rc: $(printf '%s' "$hook_out" | tail -1)" ;;
+                esac
+            fi
         fi
         if ! WAIT_S=10 wait_until "the driver to see the box go" not connected; then
             record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
