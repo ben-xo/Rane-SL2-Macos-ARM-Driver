@@ -20,6 +20,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest` streams the driver's log to a file for its whole run, synced to disk every second, and its checks read the driver's lines from there, so a crash can't take the last lines; under `make validate` it reads validate's stream instead of starting a second. The driver's log lines the checks look for are declared once, as `LOG_*` keys in hwtest's device block, which validate reads; one a driver doesn't log is reported "not checked".
 - `make package` (check-package, check 5) fails on a script with a single quote in the word of a `${NAME:-word}` expansion (any of `-`, `=`, `?` and `+`, with or without the colon) outside a double-quoted part of it: macOS's bash 3.2 reads it as an opening quote, and the script can still parse, as something else.
 - `tools/hwtest.sh --help` prints what it tests and how, from its header.
+- `make hwtest` checks the channels CoreAudio publishes for the box, 4 in and 4 out ("channels", with `devprobe`).
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.

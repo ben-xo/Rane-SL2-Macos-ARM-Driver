@@ -420,7 +420,7 @@ check_setup() {
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "$DEV hardware tests, $(date)"
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload"; do
+for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload" "$B/devprobe"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
@@ -510,6 +510,17 @@ if arch -x86_64 /usr/bin/true 2>/dev/null; then
     else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES: run arch -x86_64 ./$api"; fi
 else
     record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
+fi
+
+# The device's channels as CoreAudio publishes them (devprobe: each scope's streams, summed) against the device
+# block's NCH_IN and NCH_OUT.
+probe=$("$B/devprobe" "$DEV" 2>/dev/null)
+chans() { echo "$probe" | grep -E "^  StreamConfiguration \\($1\\) *:" | grep -oE '[0-9]+ch' | awk '{ n += $0 } END { if (NR) print n }'; }
+din=$(chans in); dout=$(chans out)
+if [ "$din" = "$NCH_IN" ] && [ "$dout" = "$NCH_OUT" ]; then
+    record PASS "channels" "$NCH_IN in, $NCH_OUT out"
+else
+    record FAIL "channels" "the device has ${din:-?} in, ${dout:-?} out; the $DEV has $NCH_IN in, $NCH_OUT out"
 fi
 
 # The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
