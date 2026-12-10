@@ -42,7 +42,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     45605a69f31061a2fff68c90c3614232 all
-tools/hwtest.sh                                    body     73f3d11433ccefc9d76f3f0e98173ac4 all
+tools/hwtest.sh                                    body     44a9d74b5c61de3a6173ff6625049918 all
 tools/kit/BOXkit.sh                                body     2c0352e99269acaf0ead2d2873926d34 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS USB_BOOT_BCD USB_FIRMWARE USB_ID

@@ -83,7 +83,7 @@ USB_FIRMWARE=bcdDevice              # how its firmware shows: bcdDevice > 0, or 
 USB_BOOT_BCD=""                     # a bcdDevice meaning no firmware (an updater's), decimal, if not 0; none here
 FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running firmware (1.02: Rane's loader)
 FLASHER=sl2flash                    # the firmware flasher, at the repository's top (make flash); "": none
-FLASH_HINT=Installer/Update-Firmware.command   # what installs the firmware images the flasher writes
+FLASH_HINT="no firmware images installed (Installer/Update-Firmware.command)"   # why the flasher can't run without them
 FLASH_NOBOX='no SL 2 found'         # what the flasher's --check prints, in a line, when no box is attached
 FLASH_NOTHING='nothing to do'       # what it prints, in a line, when the box already runs the image's firmware
 FLASH_COMPARES=image                # what its --check compares: image (the box's whole firmware) or version
@@ -403,7 +403,7 @@ set_rate() {
 }
 # flasher_ready: the flasher can run: its images are installed and it is built; if not, fails saying why.
 flasher_ready() {
-    [ -d "$FIRMWARE_DIR" ] || { echo "not run: no firmware images installed ($FLASH_HINT)"; return 1; }
+    [ -d "$FIRMWARE_DIR" ] || { echo "not run: $FLASH_HINT"; return 1; }
     [ -x "$ROOT/$FLASHER" ] || { echo "not run: no ./$FLASHER (make flash)"; return 1; }
 }
 # flasher_check <text> [option...]: the flasher's --check, run from the repository's top, which reads the box and
