@@ -88,6 +88,7 @@ NDECKS_THRU=2                       # decks with analogue thru
 THRU_RE='Mode: ANALOG THRU'         # a deck on analogue thru in the panel's status, one line a deck (grep -E)
 USB_RE='Mode: USB AUDIO'            # a deck on USB audio there
 VOLUME=yes                          # the driver has an output volume and mute (volctl)
+PANEL_STREAM=yes                    # the panel has a stream command (the test kit's stream), yes or no
 PAD_BYTE=yes                        # each capture sample has a pad byte the box writes as 0 (the debug build counts)
 SWITCHES_REPORTED=1                 # input switches the box reports: the one CD/PHONO switch, for both decks
 SWITCH_POSITIONS="LINE PHONO"       # their positions, as the panel reports them: the loopback's first
@@ -701,23 +702,28 @@ else
     # tone (-30 dBFS) on the looped-back pair (LOOP_PAIR) for 5 s and prints each input pair's peak every second
     # ("   2 s  inputs (dBFS):  LEFT DECK -31.2  RIGHT DECK silent"). The pair whose name's first word is
     # LOOP_PAIR must carry the tone in every second after the first (above -45 dBFS), and no input may be NaN.
-    running "input peaks, the panel's stream $(about "$T_PEAKS")"
-    out=$("$PANEL" stream 5 "$LOOP_PAIR" 2>&1); rc=$?
-    peaks=$(echo "$out" | awk -v want="$LOOP_PAIR" '/^ *[0-9]+ s  inputs/ {
-            n++; m = split($0, f, "  +")
-            for (i = 1; i <= m; i++) {
-                if (f[i] !~ / (silent|NaN|-?[0-9.]+)$/ || f[i] ~ /^ *[0-9]+ s$/) continue
-                v = f[i]; sub(/.* /, "", v); name = f[i]; sub(/ [^ ]*$/, "", name)
-                if (v == "NaN") nan++
-                split(name, w, " "); if (toupper(w[1]) != toupper(want) || n == 1) continue
-                k++; got = name; if (v == "silent" || v == "NaN" || v + 0 <= -45) low++
-                if (v != "silent" && v != "NaN") { if (!seen || v + 0 < lo) lo = v + 0; if (!seen || v + 0 > hi) hi = v + 0; seen = 1 } } }
-        END { printf "%d %d %d %d %.1f %.1f %s", n, k, low + 0, nan + 0, lo, hi, got }')
-    read -r n k low nan lo hi got <<< "$peaks"
-    if [ $rc = 0 ] && [ "$k" -ge 3 ] && [ "$low" = 0 ] && [ "$nan" = 0 ]; then
-        record PASS "input peaks" "$got at $lo to $hi dBFS over $k s, the tone played at -30; no NaN"
+    # A panel without a stream command (PANEL_STREAM=no) can't run it.
+    if [ "$PANEL_STREAM" = yes ]; then
+        running "input peaks, the panel's stream $(about "$T_PEAKS")"
+        out=$("$PANEL" stream 5 "$LOOP_PAIR" 2>&1); rc=$?
+        peaks=$(echo "$out" | awk -v want="$LOOP_PAIR" '/^ *[0-9]+ s  inputs/ {
+                n++; m = split($0, f, "  +")
+                for (i = 1; i <= m; i++) {
+                    if (f[i] !~ / (silent|NaN|-?[0-9.]+)$/ || f[i] ~ /^ *[0-9]+ s$/) continue
+                    v = f[i]; sub(/.* /, "", v); name = f[i]; sub(/ [^ ]*$/, "", name)
+                    if (v == "NaN") nan++
+                    split(name, w, " "); if (toupper(w[1]) != toupper(want) || n == 1) continue
+                    k++; got = name; if (v == "silent" || v == "NaN" || v + 0 <= -45) low++
+                    if (v != "silent" && v != "NaN") { if (!seen || v + 0 < lo) lo = v + 0; if (!seen || v + 0 > hi) hi = v + 0; seen = 1 } } }
+            END { printf "%d %d %d %d %.1f %.1f %s", n, k, low + 0, nan + 0, lo, hi, got }')
+        read -r n k low nan lo hi got <<< "$peaks"
+        if [ $rc = 0 ] && [ "$k" -ge 3 ] && [ "$low" = 0 ] && [ "$nan" = 0 ]; then
+            record PASS "input peaks" "$got at $lo to $hi dBFS over $k s, the tone played at -30; no NaN"
+        else
+            record FAIL "input peaks" "exit $rc; ${got:-$LOOP_PAIR} low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
+        fi
     else
-        record FAIL "input peaks" "exit $rc; ${got:-$LOOP_PAIR} low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
+        record SKIP "input peaks" "the $DEV's panel has no stream command"
     fi
 
     # rate_tests <rate>: the loopback tests whose result depends on the rate, at that rate (already set). Each
