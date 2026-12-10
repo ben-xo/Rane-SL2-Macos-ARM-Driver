@@ -552,8 +552,8 @@ echo
 
 # ---------------------------------------------------------------------------- 1. the box only
 
-echo "  == Step 1. box attached, nothing else ($(date +%H:%M:%S))"
-step_mark 1 "box attached, nothing else"
+echo "  == Step 1. $UNIT attached, nothing else ($(date +%H:%M:%S))"
+step_mark 1 "$UNIT attached, nothing else"
 
 # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
 # number, not in bootloader mode, on a high-speed link.
@@ -613,7 +613,7 @@ case $RATE_CONTROL in
         after=$(rate_now)
         case " $RATES " in *" $orig "*) [ "$box" = "$orig" ] && [ $refused = 0 ] && [ "$after" = "$orig" ] ;; *) false ;; esac &&
             record PASS "sample rate" "$orig Hz; a host change is refused" \
-            || record FAIL "sample rate" "driver ${orig:-?} Hz, box ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
+            || record FAIL "sample rate" "driver ${orig:-?} Hz, $UNIT ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
     fixed)
         [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
             || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
@@ -702,8 +702,8 @@ echo
 
 # ---------------------------------------------------------------------------- 2. loopback
 
-echo "  == Step 2. loopback cable ($(date +%H:%M:%S))"
-step_mark 2 "loopback cable"
+echo "  == Step 2. loopback ($(date +%H:%M:%S))"
+step_mark 2 "loopback"
 if [ $WITH_LOOPBACK = 0 ]; then
     for t in "loopback gain" "input peaks" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "capture pad byte is 0" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
         record SKIP "$t" "no --loopback"
@@ -1022,7 +1022,7 @@ step_wait() { [ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S"; }
 gate_missed() {
     local t r
     tm "at_box_skipped nobody at the box"
-    nobody=1; nobody_why="nobody at the box: $1 seen within ${GATE_S} s"
+    nobody=1; nobody_why="nobody at the $UNIT: $1 seen within ${GATE_S} s"
     for t in "${PHYSICAL_TESTS[@]}"; do
         for r in ${RESULTS[@]+"${RESULTS[@]}"}; do case "$r" in *"|$t|"*) continue 2 ;; esac; done
         record SKIP "$t" "$nobody_why"
@@ -1045,14 +1045,14 @@ else
         new=$(rate_order | sed -n 2p)
         start=$(now)
         act phys.rate.flip "Set the $RATE_SWITCH to $((new / 1000))." "$GATE_S"
-        if WAIT_S=$GATE_S wait_until "the box at $new Hz" box_at "$new"; then
+        if WAIT_S=$GATE_S wait_until "the $UNIT at $new Hz" box_at "$new"; then
             at_box_mark start
             at_box=1
             if WAIT_S=30 wait_until "the driver at $new Hz" rate_is "$new"; then
                 changes=$(driver_log_since "$start" 'Sample rate changed to' | wc -l | tr -d ' ')
                 record PASS "the rate set at the box followed" "$orig -> $new Hz; $changes rate changes logged"
             else
-                record FAIL "the rate set at the box followed" "the box went to $new Hz, but the driver didn't follow within 30 s (driver at $(rate_now || :) Hz)"
+                record FAIL "the rate set at the box followed" "the $UNIT went to $new Hz, but the driver didn't follow within 30 s (driver at $(rate_now || :) Hz)"
             fi
         else
             gate_missed "no $RATE_SWITCH change"
@@ -1136,16 +1136,16 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             want=$(rate_now); box=$(box_rate)
             # The box's own rate is compared with the driver's only where it can differ and is reported: not at a
             # fixed rate, nor where the panel's status has no Box Rate line (nobox says which).
-            if [ "$RATE_CONTROL" = fixed ]; then nobox="the box's rate not compared: the rate is fixed"
-            elif [ -z "$(field 'Box Rate')" ]; then nobox="the box's rate not compared: the panel's status has no Box Rate"
+            if [ "$RATE_CONTROL" = fixed ]; then nobox="the $UNIT's rate not compared: the rate is fixed"
+            elif [ -z "$(field 'Box Rate')" ]; then nobox="the $UNIT's rate not compared: the panel's status has no Box Rate"
             else nobox=""; fi
-            if [ -n "$nobox" ]; then rates="driver at ${want:-?} Hz ($nobox)"; else rates="box at ${box:-?} Hz"; fi
+            if [ -n "$nobox" ]; then rates="driver at ${want:-?} Hz ($nobox)"; else rates="$UNIT at ${box:-?} Hz"; fi
             # What the box kept, where the driver doesn't log its check after the wake.
             case "$NDECKS_THRU,${nobox:+n}" in
                 0,n) kept="nothing to put back" ;;
-                0,) kept="the box kept its rate" ;;
-                *,n) kept="the box kept its thru" ;;
-                *) kept="the box kept both" ;;
+                0,) kept="the $UNIT kept its rate" ;;
+                *,n) kept="the $UNIT kept its thru" ;;
+                *) kept="the $UNIT kept both" ;;
             esac
             if [ -n "$LOG_WOKE" ]; then fixed=$(driver_log_since "$start" "$LOG_WOKE" | head -2 | tr '\n' ';')
             else fixed="the driver's check after the wake not checked: the $DEV driver doesn't log it"; fi
@@ -1173,7 +1173,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
     w=$(step_wait); sock=$(usb_socket)
     act phys.replug.idle.unplug "Unplug the USB cable from $sock." "$w"
-    if ! WAIT_S=$w wait_until "the box to leave USB" not on_usb && [ $at_box = 0 ]; then
+    if ! WAIT_S=$w wait_until "the $UNIT to leave USB" not on_usb && [ $at_box = 0 ]; then
         gate_missed "no unplug"
     elif on_usb; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
@@ -1203,25 +1203,25 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                 esac
             fi
         fi
-        if ! WAIT_S=10 wait_until "the driver to see the box go" not connected; then
-            record FAIL "unplug and replug, idle" "the box left USB, but the driver still had it 10 s later"
+        if ! WAIT_S=10 wait_until "the driver to see the $UNIT go" not connected; then
+            record FAIL "unplug and replug, idle" "the $UNIT left USB, but the driver still had it 10 s later"
             record SKIP "settings survive a replug" "the driver didn't see the unplug"
             reads_skip="the driver didn't see the unplug"
         else
             act phys.replug.idle.plug "Plug it back into $sock."
-            if ! wait_until "the box back on USB" on_usb; then
+            if ! wait_until "the $UNIT back on USB" on_usb; then
                 record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "settings survive a replug" "not plugged back in within ${WAIT_S} s"
                 reads_skip="not plugged back in within ${WAIT_S} s"
-            elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
+            elif WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
                 record PASS "unplug and replug, idle"
                 sc=$(settings_check); record "${sc%%|*}" "settings survive a replug" "${sc#*|}"
                 # The driver host after the idle replug, for the status reads after the last step.
                 h0=$(host_pid)
             else
                 record FAIL "unplug and replug, idle" "back on USB, but within 30 s the driver $(connected && echo "had it with $(thru_count)/$NDECKS_THRU decks on thru" || echo "hadn't reconnected it")"
-                record SKIP "settings survive a replug" "the box did not come back"
-                reads_skip="the box did not come back"
+                record SKIP "settings survive a replug" "the $UNIT did not come back"
+                reads_skip="the $UNIT did not come back"
             fi
         fi
     fi
@@ -1236,8 +1236,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # back, and puts them back on thru when none does within 5 s. As above, the unplug and the replug are
     # seen on USB.
     if ! on_usb; then
-        record SKIP "unplug and replug, mid-stream" "the box isn't attached (not plugged back in after the last step)"
-        reads_skip=${reads_skip:-"the box isn't attached"}
+        record SKIP "unplug and replug, mid-stream" "the $UNIT isn't attached (not plugged back in after the last step)"
+        reads_skip=${reads_skip:-"the $UNIT isn't attached"}
     else
         caud=$(pgrep -x coreaudiod)
         host=$(host_pid); sock=$(usb_socket)
@@ -1247,18 +1247,18 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         rec=$!
         sleep 2
         act phys.replug.stream.unplug "A stream is running: unplug the USB cable from $sock."
-        if ! wait_until "the box to leave USB" not on_usb; then
+        if ! wait_until "the $UNIT to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
             reads_skip=${reads_skip:-"the mid-stream unplug wasn't done within ${WAIT_S} s"}
         else
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             act phys.replug.stream.plug "Plug it back into $sock."
-            if ! wait_until "the box back on USB" on_usb; then
+            if ! wait_until "the $UNIT back on USB" on_usb; then
                 record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
                 reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
             else
-                WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru
+                WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru
                 back=$?
                 # A new stream after the replug.
                 "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1
@@ -1291,8 +1291,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     at_box_mark end
     if [ -n "$reads_skip" ]; then
         record SKIP "status reads after a replug" "$reads_skip"
-    elif ! WAIT_S=30 wait_until "the box to return" connected; then
-        record SKIP "status reads after a replug" "the box isn't back after the mid-stream replug"
+    elif ! WAIT_S=30 wait_until "the $UNIT to return" connected; then
+        record SKIP "status reads after a replug" "the $UNIT isn't back after the mid-stream replug"
     else
         running "1000 status reads $(about "$T_READS")"
         bad=0
@@ -1319,7 +1319,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             [ $have_volume = 1 ] && restore_volume
         else
             for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "IO buffer sizes"; do
-                record SKIP "$t" "$new Hz: the driver and the box aren't both at $new Hz (driver $(rate_now || :), box $(box_rate || :))"
+                record SKIP "$t" "$new Hz: the driver and the $UNIT aren't both at $new Hz (driver $(rate_now || :), $UNIT $(box_rate || :))"
             done
         fi
     fi
