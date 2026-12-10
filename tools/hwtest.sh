@@ -75,7 +75,9 @@ PANEL_LIVE='Box Rate'               # a status line the panel prints only when t
 APITEST="$ROOT/sl2apitest"          # the Api framework, called as Serato DJ Pro 2.5.5 calls it
 API_NAMES=SL2Api                    # the Api framework it loads, named in the results' detail
 DBG="$B/sl2dbg"                     # the driver's debug commands: a debug build accepts them, a release refuses
-USB_ID="7365 19"                    # the box's USB vendor and product, decimal (1CC5:0013)
+USB_ID="7365 19"                    # the box's USB vendor and product pairs, decimal (1CC5:0013); any one
+USB_FIRMWARE=bcdDevice              # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
+USB_BOOT_BCD=""                     # a bcdDevice meaning no firmware (an updater's), decimal, if not 0; none here
 FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running firmware (1.02: Rane's loader)
 RATES="44100 48000"                 # the device's rates
 RATE_CONTROL=host                   # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
@@ -156,7 +158,7 @@ switch_back() { act phys.switch.back "Flip it back to $(switch_label "$2")."; }
 switch_is() { [ "$(switch_pos 1)" = "$1" ]; }
 # The box in its bootloader (bcdDevice 0x0000) or running Rane's bootstrap (which answers 1.02), so it has no
 # audio: as the driver reports it, or, for a box in its bootloader when the driver doesn't publish a device, as
-# the USB registry shows it (USB_ID, bcdDevice 0). It says so, and how to restore the firmware.
+# the USB registry shows it (on_usb 0). It says so, and how to restore the firmware.
 not_testable() {
     if status | grep -qE 'NOT LOADED|NOT RUNNING' || on_usb 0; then
         echo "The SL 2 is in its bootloader, or running Rane's firmware loader: it has no audio until its firmware"
@@ -296,13 +298,18 @@ about() { if [ -n "$1" ]; then echo "(about $1)"; else echo "$UNTIMED_LABEL"; fi
 act() {
     printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "${3:-$WAIT_S}" "$1"
 }
-# on_usb [0]: the box on USB with its firmware running (USB_ID, bcdDevice not 0), from the USB registry: whether
-# someone has unplugged or replugged it, seen without the driver. With 0: the box in its bootloader (bcdDevice 0).
+# on_usb [0]: the box on USB with its firmware running, from the USB registry, without the driver: whether
+# someone has unplugged or replugged it. Running as validate's on_usb tells it: by bcdDevice > 0, or
+# (USB_FIRMWARE=name) by a USB Product Name, which only the firmware's descriptors carry; never with bcdDevice
+# USB_BOOT_BCD (an updater). Any of USB_ID's vendor and product pairs. With 0: the box there without its
+# firmware (bcdDevice 0 or USB_BOOT_BCD; with USB_FIRMWARE=name, no USB Product Name), judged on each whole entry.
 on_usb() {
-    local vid pid; read -r vid pid <<< "$USB_ID"
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v vid="$vid" -v pid="$pid" -v boot="${1:-}" '/\+-o /{ v = 0; p = 0; b = -1 }
-        /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF }
-        v == vid && p == pid && (boot == "0" ? b == 0 : b > 0) { f = 1 } END { exit !f }'
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v fw="$USB_FIRMWARE" -v boot="$USB_BOOT_BCD" -v mode="${1:-}" '
+        function noflash() { if (((v " " p) in want) && (fw == "name" ? !n : b == 0 || (boot != "" && b == boot + 0))) g = 1 }
+        BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
+        /\+-o /{ noflash(); v = 0; p = 0; b = -1; n = 0 }
+        /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } /"USB Product Name" = /{ n = 1 }
+        ((v " " p) in want) && (fw == "name" ? n : b > 0) && (boot == "" || b != boot + 0) { f = 1 } END { noflash(); exit !(mode == "0" ? g : f) }'
 }
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then, from the streamed file
