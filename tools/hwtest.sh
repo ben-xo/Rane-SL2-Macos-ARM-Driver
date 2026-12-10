@@ -182,6 +182,8 @@ setup_hold() {
         wait_until "the switch steady on LINE" line_steady
     fi
 }
+# The socket the replug steps name, read before each unplug: the SL 2 has one USB socket.
+usb_socket() { echo "the $DEV's USB socket"; }
 # The device's own tests: on the box alone (step 1), with the loopback (step 2), and at the box (step 3). None
 # for the SL 2.
 dev_box_tests() { :; }
@@ -1129,8 +1131,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
-    w=$(step_wait)
-    act phys.replug.idle.unplug "Unplug the USB cable from the $DEV's USB socket." "$w"
+    w=$(step_wait); sock=$(usb_socket)
+    act phys.replug.idle.unplug "Unplug the USB cable from $sock." "$w"
     if ! WAIT_S=$w wait_until "the box to leave USB" not on_usb && [ $at_box = 0 ]; then
         gate_missed "no unplug"
     elif on_usb; then
@@ -1166,7 +1168,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             record SKIP "settings survive a replug" "the driver didn't see the unplug"
             reads_skip="the driver didn't see the unplug"
         else
-            act phys.replug.idle.plug "Plug it back into the $DEV's USB socket."
+            act phys.replug.idle.plug "Plug it back into $sock."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "settings survive a replug" "not plugged back in within ${WAIT_S} s"
@@ -1204,20 +1206,20 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         reads_skip=${reads_skip:-"the box isn't attached"}
     else
         caud=$(pgrep -x coreaudiod)
-        host=$(host_pid)
+        host=$(host_pid); sock=$(usb_socket)
         start=$(now)
         # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
         "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1 &
         rec=$!
         sleep 2
-        act phys.replug.stream.unplug "A stream is running: unplug the USB cable from the $DEV's USB socket."
+        act phys.replug.stream.unplug "A stream is running: unplug the USB cable from $sock."
         if ! wait_until "the box to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
             reads_skip=${reads_skip:-"the mid-stream unplug wasn't done within ${WAIT_S} s"}
         else
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
-            act phys.replug.stream.plug "Plug it back into the $DEV's USB socket."
+            act phys.replug.stream.plug "Plug it back into $sock."
             if ! wait_until "the box back on USB" on_usb; then
                 record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
                 reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
