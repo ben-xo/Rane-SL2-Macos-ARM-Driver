@@ -10,7 +10,7 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-SL 2}                       # CoreAudio device name (substring)
 PANEL=${SL_PANEL:-$S/../../sl2panel}         # the device's status tool (make panel)
-THRU=${SL_THRU_PATTERN:-Mode: ANALOG THRU}   # a status line per deck on analogue thru
+THRU=${SL_THRU_PATTERN:-Mode: ANALOG THRU}   # a status line per deck on analogue thru (grep -E)
 NDECKS=${SL_NDECKS:-2}
 RATES=${SL_RATES:-44100 48000}               # the rates the device takes
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
@@ -21,7 +21,7 @@ rate=$("$B/setrate" "$DEV" 2>/dev/null | grep -oE '[0-9]{5,6}' | head -1)
 [ -x "$PANEL" ] || { echo "not run: no status tool at $PANEL (make panel)"; exit 2; }
 other=$(for r in $RATES; do [ "$r" != "$rate" ] && echo "$r"; done | head -1)
 [ -n "$other" ] || { echo "not run: no other rate than $rate in \"$RATES\""; exit 2; }
-thru_count() { "$PANEL" status 2>/dev/null | grep -c "$THRU"; }
+thru_count() { "$PANEL" status 2>/dev/null | grep -cE "$THRU"; }
 echo "$DEV at $rate Hz (read once); changing to $other Hz mid-stream, then back"
 
 # The stream, the change 2 s in, and the routing read back throughout.

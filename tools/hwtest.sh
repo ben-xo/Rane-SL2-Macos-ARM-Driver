@@ -149,6 +149,8 @@ T_STOPS="70 s"                      # streams stopped under stress (build/valida
                                     # 71 s and 70 s, as validate's extra check)
 T_READS="40 s"                      # 1000 status reads
 T_FWCHECK=""                        # the flasher's check of the box's firmware (reads the whole EEPROM)
+T_RATETHRU="8 s"                    # thru across a rate change mid-stream (build/validate-20261210-122418, as
+                                    # validate's extra check)
 
 # The input switches, numbered 1 to SWITCHES_REPORTED, for the steps at the box:
 #   switch_pos <n>          its position, as the panel reports it (one of SWITCH_POSITIONS);
@@ -730,6 +732,25 @@ if [ "$n" -gt 0 ] && [ "$on_thru" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ] && 
 else
     record FAIL "thru held across a stream restart" "$on_thru of $n routing reads on thru; thru restored $nrest time(s), last driver line: ${lastline:-none}; thru after the wait: $([ $back = 0 ] && echo yes || echo no)"
 fi
+fi
+
+# The same across a rate change mid-stream (tools/latency/ratechange-thru.sh): the HAL stops and restarts the
+# stream around it, and the decks must stay on USB audio, then go back on thru with nothing streaming. Only
+# where the host sets the rate and there is thru; it puts the rate back.
+if [ "$NDECKS_THRU" = 0 ]; then
+    record SKIP "thru held across a rate change" "the $DEV has no analogue thru"
+elif [ "$RATE_CONTROL" != host ]; then
+    record SKIP "thru held across a rate change" "the host doesn't set the $DEV's rate"
+else
+    running "thru held across a rate change $(about "$T_RATETHRU")"
+    out=$(SL_DEVICE="$DEV" SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
+          "$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
+    detail=$(printf '%s\n' "$out" | grep -vxE 'PASS|FAIL' | tail -1)
+    case $rc in
+        0) record PASS "thru held across a rate change" "$detail" ;;
+        2) record SKIP "thru held across a rate change" "$detail" ;;
+        *) record FAIL "thru held across a rate change" "$detail" ;;
+    esac
 fi
 
 # The input safety offset setting: set 2 ms with nothing streaming, and the driver must set the device

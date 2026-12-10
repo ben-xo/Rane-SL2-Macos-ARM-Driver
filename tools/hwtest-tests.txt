@@ -11,6 +11,7 @@
 #   rate             a rate the host sets, or a fixed one (RATE_CONTROL host or fixed)
 #   thru             decks with analogue thru (NDECKS_THRU > 0)
 #   thru-panel       the same, and the panel's thru and usb commands
+#   thru-rate        the same, and a rate the host sets (RATE_CONTROL host)
 #   box-hook         the device's own tests on the box alone (dev_box_tests)
 #   loopback         the loopback (--loopback)
 #   loopback-stream  the same, and the panel's stream command
@@ -38,6 +39,7 @@ MIDI channels box-hook
 beat clock box-hook
 thru switching thru-panel
 thru held across a stream restart thru
+thru held across a rate change thru-rate
 loopback gain loopback
 input peaks loopback-stream
 restarts loopback
