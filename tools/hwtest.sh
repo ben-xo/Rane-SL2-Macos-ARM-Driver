@@ -184,8 +184,10 @@ setup_hold() {
 }
 # The socket the replug steps name, read before each unplug: the SL 2 has one USB socket.
 usb_socket() { echo "the $DEV's USB socket"; }
-# The device's own tests: on the box alone (step 1), with the loopback (step 2), and at the box (step 3). None
-# for the SL 2.
+# The device's own tests: on the box alone (step 1), with the loopback (step 2), and at the box (step 3). Called
+# with a reason when their step doesn't run (dev_loop_tests "no --loopback", dev_phys_tests "--no-physical" or
+# "nobody at the box: ..."): each test that needs the step is recorded SKIP with it, and any that doesn't still
+# runs. Step 1 always runs. None for the SL 2.
 dev_box_tests() { :; }
 dev_loop_tests() { :; }
 dev_phys_tests() { :; }
@@ -672,6 +674,7 @@ if [ $WITH_LOOPBACK = 0 ]; then
     for t in "loopback gain" "input peaks" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "capture pad byte is 0" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
         record SKIP "$t" "no --loopback"
     done
+    dev_loop_tests "no --loopback"
 else
     # The setup the loopback tests need (setup_hold, in the device block), held while they run.
     setup_hold
@@ -980,10 +983,10 @@ step_wait() { [ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S"; }
 gate_missed() {
     local t r
     tm "at_box_skipped nobody at the box"
-    nobody=1
+    nobody=1; nobody_why="nobody at the box: $1 seen within ${GATE_S} s"
     for t in "${PHYSICAL_TESTS[@]}"; do
         for r in ${RESULTS[@]+"${RESULTS[@]}"}; do case "$r" in *"|$t|"*) continue 2 ;; esac; done
-        record SKIP "$t" "nobody at the box: $1 seen within ${GATE_S} s"
+        record SKIP "$t" "$nobody_why"
     done
 }
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check while unplugged")
@@ -1291,6 +1294,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         fi
     fi
 fi
+# The device's own tests at the box, when the steps at the box didn't run: SKIP with the reason, the rest run.
+if [ $PHYSICAL = 0 ]; then dev_phys_tests "--no-physical"
+elif [ $nobody = 1 ]; then dev_phys_tests "$nobody_why"; fi
 echo
 
 # ---------------------------------------------------------------------------- summary
