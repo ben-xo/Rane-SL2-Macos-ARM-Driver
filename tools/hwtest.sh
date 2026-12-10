@@ -647,14 +647,16 @@ else
 fi
 
 # The device's channels as CoreAudio publishes them (devprobe: each scope's streams, summed) against the device
-# block's NCH_IN and NCH_OUT.
+# block's NCH_IN and NCH_OUT, and the channels a capture stream delivers (chrec, 1 s: "captured <n> frames, <c>
+# channels at <rate> Hz") against NCH_IN.
 probe=$("$B/devprobe" "$DEV" 2>/dev/null)
 chans() { echo "$probe" | grep -E "^  StreamConfiguration \\($1\\) *:" | grep -oE '[0-9]+ch' | awk '{ n += $0 } END { if (NR) print n }'; }
 din=$(chans in); dout=$(chans out)
-if [ "$din" = "$NCH_IN" ] && [ "$dout" = "$NCH_OUT" ]; then
-    record PASS "channels" "$NCH_IN in, $NCH_OUT out"
+cap=$("$B/chrec" "$DEV" 1 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" 2>/dev/null | sed -nE 's/^captured [0-9]+ frames, ([0-9]+) channels at .*/\1/p')
+if [ "$din" = "$NCH_IN" ] && [ "$dout" = "$NCH_OUT" ] && [ "$cap" = "$NCH_IN" ]; then
+    record PASS "channels" "$NCH_IN in, $NCH_OUT out; a capture stream delivers $cap"
 else
-    record FAIL "channels" "the device has ${din:-?} in, ${dout:-?} out; the $DEV has $NCH_IN in, $NCH_OUT out"
+    record FAIL "channels" "the device has ${din:-?} in, ${dout:-?} out, a capture stream delivers ${cap:-?}; the $DEV has $NCH_IN in, $NCH_OUT out"
 fi
 
 # The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
