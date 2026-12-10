@@ -542,8 +542,12 @@ for tool in "${tools[@]}"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
-# Mac (the SL 2's docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts.
-if ! "$ROOT/tools/check-txlists.sh" "$DRIVER_BIN"; then
+# Mac (the SL 2's docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts, and
+# recorded first in step 1; TXLISTS is the slices it checked ("x86_64,arm64").
+if txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
+    TXLISTS=$(printf '%s\n' "$txout" | sed -nE 's/^check-txlists: .*\(([^)]*)\)$/\1/p' | tail -1)
+else
+    printf '%s\n' "$txout"
     echo "The installed driver's transaction lists can cross a memory page, which can panic the Mac:"
     echo "install a driver built from this tree (make install). Not running the tests."
     exit 2
@@ -607,6 +611,12 @@ echo
 
 echo "  == Step 1. $UNIT attached, nothing else ($(date +%H:%M:%S))"
 step_mark 1 "$UNIT attached, nothing else"
+
+# The transaction lists, checked before anything ran (above).
+case $TXLISTS in
+    *,*) record PASS "transaction lists, the installed driver" "both slices: ${TXLISTS//,/, }" ;;
+    *) record PASS "transaction lists, the installed driver" "the ${TXLISTS:-only} slice" ;;
+esac
 
 # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
 # number, not in bootloader mode, on a high-speed link.
