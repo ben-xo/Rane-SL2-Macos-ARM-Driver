@@ -73,7 +73,8 @@ DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/SL2Device  
 PANEL="$ROOT/sl2panel"              # the status tool: "  <name> : <value>" lines (status, safety)
 PANEL_LIVE='Box Rate'               # a status line the panel prints only when the box answers a live HID command
 APITEST="$ROOT/sl2apitest"          # the Api framework, called as Serato DJ Pro 2.5.5 calls it
-API_NAMES=SL2Api                    # the Api framework it loads, named in the results' detail
+API_NAMES=SL2Api                    # the Api framework it loads, named in the results' detail; "": none
+API_ARGS=""                         # the arguments APITEST takes, if any
 DBG="$B/sl2dbg"                     # the driver's debug commands: a debug build accepts them, a release refuses
 USB_ID="7365 19"                    # the box's USB vendor and product pairs, decimal (1CC5:0013); any one
 USB_FIRMWARE=bcdDevice              # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
@@ -458,9 +459,12 @@ check_setup() {
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "$DEV hardware tests, $(date)"
-# The tools it runs; volctl only where the driver has an output volume (VOLUME=yes).
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/meters" "$B/startcheck" "$B/memload" \
-            "$B/devprobe" $([ "$VOLUME" = yes ] && echo "$B/volctl"); do
+# The tools it runs; the Api test only where there is an Api framework (API_NAMES), volctl only where the driver
+# has an output volume (VOLUME=yes).
+tools=("$PANEL" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/meters" "$B/startcheck" "$B/memload" "$B/devprobe")
+[ -n "$API_NAMES" ] && tools+=("$APITEST")
+[ "$VOLUME" = yes ] && tools+=("$B/volctl")
+for tool in "${tools[@]}"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
@@ -541,14 +545,19 @@ else
 fi
 
 # The Api framework the way Serato calls it: natively, and the x86_64 slice Serato loads. The record is the
-# same in every driver; the detail names this one (API_NAMES).
-api=${APITEST##*/}
-if "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, arm64" "$API_NAMES"; else record FAIL "Api framework, arm64" "$API_NAMES: run ./$api"; fi
-if arch -x86_64 /usr/bin/true 2>/dev/null; then
-    if arch -x86_64 "$APITEST" > /dev/null 2>&1; then record PASS "Api framework, x86_64 (Rosetta)" "$API_NAMES"
-    else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES: run arch -x86_64 ./$api"; fi
+# same in every driver; the detail names this one (API_NAMES), and API_ARGS are its arguments. A device with no
+# Api framework (API_NAMES "") skips both.
+api="${APITEST##*/}${API_ARGS:+ $API_ARGS}"
+if [ -z "$API_NAMES" ]; then
+    for t in "Api framework, arm64" "Api framework, x86_64 (Rosetta)"; do record SKIP "$t" "the $DEV has no Api framework"; done
 else
-    record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
+    if "$APITEST" $API_ARGS > /dev/null 2>&1; then record PASS "Api framework, arm64" "$API_NAMES"; else record FAIL "Api framework, arm64" "$API_NAMES: run ./$api"; fi
+    if arch -x86_64 /usr/bin/true 2>/dev/null; then
+        if arch -x86_64 "$APITEST" $API_ARGS > /dev/null 2>&1; then record PASS "Api framework, x86_64 (Rosetta)" "$API_NAMES"
+        else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES: run arch -x86_64 ./$api"; fi
+    else
+        record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
+    fi
 fi
 
 # The device's channels as CoreAudio publishes them (devprobe: each scope's streams, summed) against the device
