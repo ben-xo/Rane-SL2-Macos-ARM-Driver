@@ -17,7 +17,8 @@
 #      script has a single quote in the word of a ${NAME:-word} expansion (the operators - = ? +, each with or
 #      without the colon), before any double quote in that word: 3.2 reads it as an opening quote and pairs it
 #      with a later one, so the script can still parse, as something else. In a double-quoted part of the word
-#      it is literal, and allowed. A stand-in script's two such lines must be found, and nothing else in it.
+#      it is literal, and in a $(...) in the word 3.2 reads it right: both are allowed. A stand-in script's three
+#      such lines must be found, and nothing else in it.
 #   6. The tools: sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the
 #      instructions and the package, tools/firmware's extractor, README and install script, and the test kit
 #      and the diagnostic (tools/kit), with their version stamped in and no firmware tool or command in them
@@ -138,9 +139,11 @@ check_binaries
 
 # 5. Every script parses, in macOS's own bash.
 # quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
-# any double quote there (comment lines aside), which bash 3.2 reads as an opening quote.
+# any double quote there (comment lines aside), which bash 3.2 reads as an opening quote. Each $(...) on a line
+# (the innermost first, to the outermost) stands as $_ first: bash 3.2 reads a quote inside one right.
 quote_in_expansion() {
-    grep -nE "\\\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=?+][^}\"]*'" "$1" | grep -vE '^[0-9]+:[[:space:]]*#'
+    sed -E -e ':a' -e 's/\$\([^()]*\)/$_/' -e 'ta' "$1" |
+        grep -nE "\\\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=?+][^}\"]*'" | grep -vE '^[0-9]+:[[:space:]]*#'
 }
 mark=$FAILS
 nscripts=0
@@ -154,13 +157,19 @@ while IFS= read -r -d '' s; do
     quote_in_expansion "$s" > "$WORK/quote" &&
         fail "${s#"$ROOT"/}: a single quote in an expansion's word, which macOS's bash reads as an opening quote (put the word's text in double quotes): $(cut -c1-120 "$WORK/quote" | tr '\n' ' ')"
 done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
-# The stand-in: lines 2 and 3 must be found; a double-quoted word, a comment and a word with no quote must not.
+# The stand-in: lines 2, 3 and 9 must be found; a double-quoted word, a comment, a word with no quote, and quotes
+# inside a $(...) in the word (nested too, and line 10, a record line from the SL 3's kit) must not.
 q="'"
 printf '%s\n' '#!/bin/bash' ": \"\${X?it${q}s gone}\"" "echo \"\${y:-the box${q}s}\"" "r=\${r:-\"it isn${q}t\"}" \
-    "# \"\${X?it${q}s}\" in a comment" 'echo "${y:+fine}"' > "$WORK/quote-standin.sh"
+    "# \"\${X?it${q}s}\" in a comment" 'echo "${y:+fine}"' \
+    "echo \"\${a:-\$(printf ${q}%s${q} \"\$b\")}\"" "x=\${a:-\${b:-\$(echo \$(printf ${q}%s${q} deep))}}" \
+    "echo \"\${a:-\$(printf ${q}%s${q} hi) it${q}s}\"" > "$WORK/quote-standin.sh"
+cat >> "$WORK/quote-standin.sh" <<'EOF'
+record DONE guided.serato SERATO-01 "Serato played $(( $(date +%s) - s0 )) s; gaps: $n${gaps:+ ($(printf '%s' "$gaps" | head -3 | tr '\n' ';'))}"
+EOF
 found=$(quote_in_expansion "$WORK/quote-standin.sh" | cut -d: -f1 | tr '\n' ' ')
-[ "$found" = "2 3 " ] || fail "check 5's quote rule finds lines '$found' of its stand-in, not '2 3 '"
-[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones), with no single quote in an expansion's word; a stand-in's two are found"
+[ "$found" = "2 3 9 " ] || fail "check 5's quote rule finds lines '$found' of its stand-in, not '2 3 9 '"
+[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones), with no single quote in an expansion's word; a stand-in's three are found"
 
 # 6. The tools, the zip, and no firmware image anywhere.
 check_tools_zip() {
