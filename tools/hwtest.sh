@@ -197,7 +197,9 @@ DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/${DRIVER_BU
 PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
 LOOP_SWITCH=${LOOP_SWITCH:-1}       # the input switch in the loop, where loop_describe didn't name one
-export SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN   # for the latency scripts hwtest runs
+# For the latency scripts hwtest runs, so none relies on its own default: the device, its driver's log
+# subsystem and bundle, and the loop.
+export SL_DEVICE="$DEV" SL_LOG_SUBSYSTEM="$SUBSYS" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
 FIRMWARE_DIR=/Library/Audio/Plug-Ins/HAL/${DRIVER_BUNDLE%.driver}.firmware   # the images the flasher writes
@@ -768,7 +770,7 @@ elif [ "$RATE_CONTROL" != host ]; then
     record SKIP "thru held across a rate change" "the host doesn't set the $DEV's rate"
 else
     running "thru held across a rate change $(about "$T_RATETHRU")"
-    out=$(SL_DEVICE="$DEV" SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
+    out=$(SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
           "$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
     detail=$(printf '%s\n' "$out" | grep -vxE 'PASS|FAIL' | tail -1)
     case $rc in
@@ -1105,7 +1107,7 @@ fi
 # capture streams, each stopped after a 20 ms USB stall, the driver's host process surviving every one.
 if [ $BUILD = debug ]; then
     running "streams stopped under stress, 50 $(about "$T_STOPS")"
-    out=$(SL_DEVICE="$DEV" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_DBG_TOOL="$DBG" "$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
+    out=$(SL_DBG_TOOL="$DBG" "$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
     case $rc in
         0) record PASS "stops under stress" "$(echo "$out" | head -1)" ;;
         2) record SKIP "stops under stress" "$(echo "$out" | head -1)" ;;
