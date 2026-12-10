@@ -6,6 +6,7 @@
 # A line: <record name> <capability>. The name is everything before the last space; the capability says what a
 # device needs for the test to run:
 #   all              every device
+#   fw-check         a firmware flasher (FLASHER), whose --check reads the box
 #   api              Api frameworks to load (API_NAMES)
 #   rate             a rate the host sets, or a fixed one (RATE_CONTROL host or fixed)
 #   thru             decks with analogue thru (NDECKS_THRU > 0)
@@ -24,6 +25,7 @@
 #   phys-hook        the device's own steps at the box (dev_phys_tests)
 
 status all
+firmware is the one the flasher would write fw-check
 transaction lists, the installed driver all
 Api framework, arm64 api
 Api framework, x86_64 (Rosetta) api

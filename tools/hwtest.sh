@@ -7,11 +7,12 @@
 # after HWTEST_WAIT, 2 not run (it can't be measured, or no box).
 #
 # The tests run in the order that needs the fewest physical steps:
-#   1. with the box attached, nothing else: driver status, the Api framework as Serato calls it (both
-#      slices), the sample rate (RATE_CONTROL: where the host sets it, switching to each of RATES and back;
-#      where the box sets it or it is fixed, the rate the driver reports), the decks held on USB audio across a
-#      stream stopped and restarted within the driver's wait, the input safety offset setting, and the early
-#      capture read working;
+#   1. with the box attached, nothing else: driver status, the firmware (the flasher's --check, which only
+#      reads the box, has nothing to do), the Api framework as Serato calls it (both slices), the sample rate
+#      (RATE_CONTROL: where the host sets it, switching to each of RATES and back; where the box sets it or it
+#      is fixed, the rate the driver reports), the decks held on USB audio across a stream stopped and
+#      restarted within the driver's wait, the input safety offset setting, and the early capture read
+#      working;
 #   2. with --loopback (LOOP_OUT to LOOP_IN, from the device's setting, described by loop_describe in the
 #      device block; the tests play clicks and a loud tone into that output, so pass it only when the cable
 #      is in): the loopback's gain (the
@@ -84,6 +85,8 @@ FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running f
 FLASHER=sl2flash                    # the firmware flasher, at the repository's top (make flash); "": none
 FLASH_HINT=Installer/Update-Firmware.command   # what installs the firmware images the flasher writes
 FLASH_NOBOX='no SL 2 found'         # what the flasher's --check prints, in a line, when no box is attached
+FLASH_NOTHING='nothing to do'       # what it prints, in a line, when the box already runs the image's firmware
+FLASH_COMPARES=image                # what its --check compares: image (the box's whole firmware) or version
 RATES="44100 48000"                 # the device's rates
 RATE_CONTROL=host                   # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
 RATE_SWITCH=""                      # where the box sets it: the control, as printed (none here)
@@ -148,6 +151,7 @@ T_FAULTS="25 s"                     # fault hooks: a USB stall, errored capture 
 T_STOPS="70 s"                      # streams stopped under stress (build/validate-20261209-103356 and -112025:
                                     # 71 s and 70 s, as validate's extra check)
 T_READS="40 s"                      # 1000 status reads
+T_FWCHECK=""                        # the flasher's check of the box's firmware (reads the whole EEPROM)
 
 # The input switches, numbered 1 to SWITCHES_REPORTED, for the steps at the box:
 #   switch_pos <n>          its position, as the panel reports it (one of SWITCH_POSITIONS);
@@ -397,13 +401,17 @@ set_rate() {
         WAIT_S=10 wait_until "the driver to report $1 Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $1 Hz'" &&
         sleep 1
 }
+# flasher_ready: the flasher can run: its images are installed and it is built; if not, fails saying why.
+flasher_ready() {
+    [ -d "$FIRMWARE_DIR" ] || { echo "not run: no firmware images installed ($FLASH_HINT)"; return 1; }
+    [ -x "$ROOT/$FLASHER" ] || { echo "not run: no ./$FLASHER (make flash)"; return 1; }
+}
 # flasher_check <text> [option...]: the flasher's --check, run from the repository's top, which reads the box and
 # the images and changes nothing. Prints the flasher's last line, or why it couldn't run. Exit 0 if a line of its
-# output has <text>, 1 if not, 2 if it couldn't run (no firmware images installed, or no flasher built).
+# output has <text>, 1 if not, 2 if it couldn't run (flasher_ready).
 flasher_check() {
     local out
-    [ -d "$FIRMWARE_DIR" ] || { echo "not run: no firmware images installed ($FLASH_HINT)"; return 2; }
-    [ -x "$ROOT/$FLASHER" ] || { echo "not run: no ./$FLASHER (make flash)"; return 2; }
+    flasher_ready || return 2
     out=$(cd "$ROOT" && "./$FLASHER" --check "${@:2}" 2>&1)
     printf '%s\n' "$out" | grep . | tail -1
     printf '%s\n' "$out" | grep -qF -- "$1"
@@ -577,6 +585,26 @@ if [ -n "$fw" ] && ! printf '%s\n' $FW_NOT_RUNNING | grep -qxF "$fw" && [ -n "$s
     record PASS "status" "firmware $fw, serial $serial, $link"
 else
     record FAIL "status" "firmware '$fw', serial '$serial', link '$link'"
+fi
+
+# The firmware the box runs is the one the flasher would write: its --check, which reads the box and changes
+# nothing, has nothing to do. SKIP with no flasher (FLASHER "") or nothing it needs (no images installed). Where
+# the flasher compares only versions (FLASH_COMPARES=version), the detail says so.
+if [ -z "$FLASHER" ]; then
+    record SKIP "firmware is the one the flasher would write" "not checked: no flasher check for the $DEV"
+elif ! fc=$(flasher_ready); then
+    record SKIP "firmware is the one the flasher would write" "$fc"
+else
+    running "the flasher's firmware check $(about "$T_FWCHECK")"
+    fc=$(flasher_check "$FLASH_NOTHING" --wait 5); fc_rc=$?
+    [ "$FLASH_COMPARES" = version ] && only="; it compares versions only" || only=""
+    case $fc_rc in
+        0) record PASS "firmware is the one the flasher would write" "$fc$only" ;;
+        2) record SKIP "firmware is the one the flasher would write" "$fc" ;;
+        *) record FAIL "firmware is the one the flasher would write" "./$FLASHER --check --wait 5: ${fc:-it printed nothing}$only" ;;
+    esac
+    # Its label times the check alone, not the records after it.
+    label_end
 fi
 
 # The Api framework the way Serato calls it: natively, and the x86_64 slice Serato loads. The record is the
