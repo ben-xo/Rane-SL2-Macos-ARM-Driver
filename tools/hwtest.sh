@@ -394,6 +394,25 @@ set_rate() {
 }
 # The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
 VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
+# "settings survive a replug", around the idle replug: settings_set before the unplug, settings_check after the
+# replug, which prints "PASS|<detail>", "FAIL|<detail>" or "SKIP|<reason>". A device block may define its own
+# (the Sixty's: its MIDI settings); these are the default, the output volume. settings_set saves the user's
+# volume (have_volume=1) and sets VOL_SET; it is put back after the replug.
+type settings_set >/dev/null 2>&1 || settings_set() {
+    if save_volume; then
+        have_volume=1
+        neutral_volume; "$B/volctl" "$DEV" -20 >/dev/null; "$B/volctl" "$DEV" mute >/dev/null
+    fi
+}
+type settings_check >/dev/null 2>&1 || settings_check() {
+    local vol
+    if [ $have_volume = 1 ]; then
+        vol=$("$B/volctl" "$DEV")
+        if [ "$vol" = "$VOL_SET" ]; then echo "PASS|volume and mute: $vol"; else echo "FAIL|volume and mute: $vol"; fi
+    else
+        echo "SKIP|the driver has no output volume controls"
+    fi
+}
 # The loop's gain, in dB, while sinetest plays its tone on LOOP_OUT and listens on LOOP_IN: the input's peak minus
 # the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the outputs (as
 # many each way as the device has). "noout" if the output's meter didn't see the tone (the box muted, no
@@ -1140,17 +1159,13 @@ fi
 
 if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # Unplug and replug with nothing playing: the device goes, comes back, and puts every deck with thru
-    # on it. The output volume, set to -20 dB (channels at 0 dB) and muted first, comes back
-    # the same. (That shows the settings survive a replug; it can't show who kept them, since the
-    # driver's own copy outlives the unplug too. The HAL restores a device's controls whenever it is
-    # published.) The user's own setting is put back afterwards. The unplug and the replug are seen on
-    # USB, without the driver: one nobody does is a SKIP, and only what the driver does with them can FAIL.
-    if save_volume; then
-        have_volume=1
-        neutral_volume; "$B/volctl" "$DEV" -20 >/dev/null; "$B/volctl" "$DEV" mute >/dev/null
-    else
-        have_volume=0
-    fi
+    # on it. Its settings, set first (settings_set; by default the output volume at -20 dB, channels at
+    # 0 dB, muted), come back the same (settings_check). (That shows the settings survive a replug; it
+    # can't show who kept them, since the driver's own copy outlives the unplug too. The HAL restores a
+    # device's controls whenever it is published.) The user's own volume is put back afterwards. The unplug
+    # and the replug are seen on USB, without the driver: one nobody does is a SKIP, and only what the
+    # driver does with them can FAIL.
+    have_volume=0; settings_set
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
@@ -1198,13 +1213,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                 reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the box to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
                 record PASS "unplug and replug, idle"
-                if [ $have_volume = 1 ]; then
-                    vol=$("$B/volctl" "$DEV")
-                    [ "$vol" = "$VOL_SET" ] && record PASS "settings survive a replug" "volume and mute: $vol" \
-                        || record FAIL "settings survive a replug" "volume and mute: $vol"
-                else
-                    record SKIP "settings survive a replug" "the driver has no output volume controls"
-                fi
+                sc=$(settings_check); record "${sc%%|*}" "settings survive a replug" "${sc#*|}"
                 # The driver host after the idle replug, for the status reads after the last step.
                 h0=$(host_pid)
             else
