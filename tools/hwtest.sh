@@ -33,8 +33,8 @@
 #      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
 #      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run from the
 #      repository's top (a device's own check that needs the box gone, e.g. the flasher, which must say there
-#      is no box); exit 0 is a PASS, exit 2 "not run" (a SKIP with its last line, e.g. what it needs is
-#      missing). It may run a flasher, so it runs only behind the attached-device guard
+#      is no box); exit 0 is a PASS and exit 2 "not run" (a SKIP, e.g. what it needs is missing), each with
+#      its last line. It may run a flasher, so it runs only behind the attached-device guard
 #      (tools/firmware/rane-attached.sh): if another Rane device is on USB, it is SKIP and nothing runs.
 #
 # The driver's log streams to a file beside the run's log for the whole run, synced to disk every second, so a
@@ -1146,7 +1146,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             else
                 hook_out=$(cd "$ROOT" && bash -c "$UNPLUGGED_HOOK" 2>&1); hook_rc=$?
                 case $hook_rc in
-                    0) record PASS "check while unplugged" "$UNPLUGGED_HOOK" ;;
+                    0) record PASS "check while unplugged" "$(printf '%s' "$hook_out" | tail -1 | grep . || echo "the hook printed nothing")" ;;
                     2) record SKIP "check while unplugged" "$(printf '%s' "$hook_out" | tail -1)" ;;
                     *) record FAIL "check while unplugged" "$UNPLUGGED_HOOK: exit $hook_rc: $(printf '%s' "$hook_out" | tail -1)" ;;
                 esac
