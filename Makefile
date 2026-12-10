@@ -8,6 +8,8 @@ CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSL2_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl2dbg: test hooks); make install DEBUG=1 also installs it
 PLUGIN_DEFS = $(if $(DEBUG),-DSL2_DEBUG=1)
+# the device's file-name prefix, as in tools/kit/<SLUG>kit.sh (make kittest)
+SLUG = sl2
 
 all: plugin api panel dump flash controlpanel
 
@@ -63,6 +65,11 @@ flashargstest:
 	tools/firmware/test-sl2flash-args.sh
 	tools/firmware/test-rane-attached.sh
 
+# kittest: the shared test-kit code (the Serato step, the diagnostic's Serato list) and validate's Serato step and
+# driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
+kittest:
+	tools/kit/kittest.sh $(SLUG)
+
 # mixtest: what the driver does to the clients' mix (plugin/SL2Mix.h: data that isn't audio silenced,
 # the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)
 mixtest:
@@ -96,4 +103,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest mixtest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest mixtest kittest

@@ -50,9 +50,10 @@ make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also 
 make                  # everything, release build: driver, SL2Api, sl2panel, sl2dump, sl2flash, the control panel app
 make mixtest          # the driver's handling of the clients' mix, on the host
 make flashargstest    # sl2flash's argument rules; reads no image and touches no device
+make kittest          # the test kit's shared steps and validate's checks, with stand-ins; opens no app
 make package          # the installer package and zip, into build/, then tools/check-package.sh
 ```
-<!-- per-device: the host-side test targets (SL 2: flashargstest; SL 3: flashargstest flashimagetest;
+<!-- per-device: the host-side test targets (SL 2: flashargstest kittest; SL 3: flashargstest flashimagetest;
      Sixty: captest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest
      usbmatchtest) and the list of what make builds -->
 

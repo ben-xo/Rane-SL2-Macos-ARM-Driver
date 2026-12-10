@@ -33,6 +33,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `tools/latency/bin/startcheck` takes the output and input channels apart (`startcheck <device> <out-ch> <in-ch> [runs]`, the Sixty-series' form), and `make hwtest` gives it the loop's output and input; on the SL 2 they are the same channel.
 - `make hwtest`, in step 1, checks that the box runs the firmware `sl2flash` would write ("firmware is the one the flasher would write": `sl2flash --check`, which only reads the box, has nothing to do; SKIP with no firmware images installed).
 - `make hwtest` runs `tools/latency/ratechange-thru.sh` itself where the host sets the rate and the box has thru ("thru held across a rate change"); `make validate` no longer runs it as an extra check.
+- `make kittest` (`tools/kit/kittest.sh`, shared with the SL 3 and SL 4): the test kit's Serato step, the diagnostic's Serato list, and validate's Serato step and driver-log check, with stand-ins; it needs no box and opens no app.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.
