@@ -328,9 +328,10 @@ now() { date '+%Y-%m-%d %H:%M:%S'; }
 
 # The user's output volume (the main volume and each channel's) and mute, saved before a test
 # changes them and put back afterwards (by a trap if the script is interrupted). save_volume fails if
-# the driver has no volume controls.
+# the driver has no volume controls (VOLUME=no, or volctl finds none).
 save_volume() {
     local v
+    [ "$VOLUME" = yes ] || return 1
     v=$("$B/volctl" "$DEV") || return 1
     SAVED_DB=$(echo "$v" | sed -nE 's/^volume (-?[0-9.e+-]+) dB.*/\1/p')
     SAVED_CH=$(echo "$v" | sed -nE 's/.*, channels (.*) dB, mute [01]$/\1/p')
@@ -456,7 +457,9 @@ check_setup() {
 # ---------------------------------------------------------------------------- 0. preconditions
 
 echo "$DEV hardware tests, $(date)"
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/volctl" "$B/meters" "$B/startcheck" "$B/memload" "$B/devprobe"; do
+# The tools it runs; volctl only where the driver has an output volume (VOLUME=yes).
+for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/meters" "$B/startcheck" "$B/memload" \
+            "$B/devprobe" $([ "$VOLUME" = yes ] && echo "$B/volctl"); do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
@@ -682,7 +685,7 @@ else
     # Every test here plays at full level: the user's output volume and mute are saved, set to 0 dB
     # and unmuted for the section, and put back at its end (by a trap if the script is interrupted).
     if save_volume; then have_volume=1; else have_volume=0; fi
-    if [ $have_volume = 0 ] || ! neutral_volume; then
+    if [ "$VOLUME" = yes ] && { [ $have_volume = 0 ] || ! neutral_volume; }; then
         echo "   (could not set the output to 0 dB, unmuted: the loopback tests may fail for that reason)"
     fi
 
@@ -1282,7 +1285,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             echo "      the rate-dependent tests again, at $new Hz (nobody needed)"
             setup_hold
             if save_volume; then have_volume=1; else have_volume=0; fi
-            if [ $have_volume = 0 ] || ! neutral_volume; then
+            if [ "$VOLUME" = yes ] && { [ $have_volume = 0 ] || ! neutral_volume; }; then
                 echo "   (could not set the output to 0 dB, unmuted: the loopback tests may fail for that reason)"
             fi
             rate_tests "$new"
