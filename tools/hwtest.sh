@@ -157,7 +157,8 @@ T_RATETHRU="8 s"                    # thru across a rate change mid-stream (buil
 
 # The input switches, numbered 1 to SWITCHES_REPORTED, for the steps at the box:
 #   switch_pos <n>          its position, as the panel reports it (one of SWITCH_POSITIONS);
-#   switch_name <n>         the switch, as printed on the box;
+#   switch_name <n>         the switch, as printed on the box: a bare name, with no article or possessive
+#                           ("CD/PHONO switch", "Deck 1 PHONO / CD switch"), as the body puts "the" before it;
 #   switch_label <position> the position, as printed on the box;
 #   switch_flip <n> <position> [wait], switch_back <n> <position>: its prompts, each act's step id a literal
 #                           (check-package check 11 reads them).
