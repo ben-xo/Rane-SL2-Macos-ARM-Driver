@@ -2,7 +2,7 @@
 # hwtest.sh [--loopback] [--no-physical] | --check-setup | --help — the device's hardware tests in one run, with a
 # PASS / FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
 # --check-setup checks only the loopback's setup and exits (validate runs it before it installs anything):
-# what the box reports of it (setup_reported, in the device block), then the loop's gain while a tone plays;
+# what the box reports of it (setup_reported: its input switches), then the loop's gain while a tone plays;
 # anything wrong is said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong
 # after HWTEST_WAIT, 2 not run (it can't be measured, or no box).
 #
@@ -164,32 +164,10 @@ switch_label() { [ "$1" = LINE ] && echo CD || echo PHONO; }
 switch_flip() { act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label "$2")." "${3:-}"; }
 switch_back() { act phys.switch.back "Flip it back to $(switch_label "$2")."; }
 switch_is() { [ "$(switch_pos 1)" = "$1" ]; }
-# The box in its bootloader (bcdDevice 0x0000) or running Rane's bootstrap (which answers 1.02), so it has no
-# audio: as the driver reports it, or, for a box in its bootloader when the driver doesn't publish a device, as
-# the USB registry shows it (on_usb 0). It says so, and how to restore the firmware.
-not_testable() {
-    if status | grep -qE 'NOT LOADED|NOT RUNNING' || on_usb 0; then
-        echo "The SL 2 is in its bootloader, or running Rane's firmware loader: it has no audio until its firmware"
-        echo "is restored (Installer/Update-Firmware.command, or tools/firmware). Not running the tests."
-        return 0
-    fi
-    return 1
-}
-# What the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or nothing when it's
-# right; always status 0. The SL 2 reports its one CD/PHONO switch.
-setup_reported() {
-    if switch_is PHONO; then echo "the CD/PHONO switch is on PHONO, which clips the loopback's tones|Set the CD/PHONO switch to CD."; fi
-}
-# Before the loopback tests: the setup they need, held while they run. The line-level loopback signal clips the
-# phono preamp: wait for the switch to be on LINE, and to stay there for 2 s (the box doesn't debounce the
-# switch, so it can flicker while it moves).
-setup_hold() {
-    line_steady() { switch_is LINE && sleep 2 && switch_is LINE; }
-    if ! switch_is LINE; then
-        act setup.switch.cd "Set the CD/PHONO switch on the box to CD, then leave it alone until the loopback tests have finished."
-        wait_until "the switch steady on LINE" line_steady
-    fi
-}
+# No running firmware: the panel's status says so (NOT_TESTABLE_RE: the box in its bootloader, bcdDevice
+# 0x0000, or running Rane's bootstrap, which answers 1.02), and FW_RESTORE_HINT is how to put it back.
+NOT_TESTABLE_RE='NOT LOADED|NOT RUNNING'
+FW_RESTORE_HINT="Installer/Update-Firmware.command, or tools/firmware"
 # The socket the replug steps name, read before each unplug: the SL 2 has one USB socket.
 usb_socket() { echo "the $DEV's USB socket"; }
 # The device's own tests: on the box alone (step 1), with the loopback (step 2), and at the box (step 3). Called
@@ -409,6 +387,40 @@ set_rate() {
     "$B/setrate" "$DEV" "$1" >/dev/null &&
         WAIT_S=10 wait_until "the driver to report $1 Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $1 Hz'" &&
         sleep 1
+}
+# not_testable: the box has no running firmware, so no audio: as the driver reports it (NOT_TESTABLE_RE), or,
+# for a box in its bootloader when the driver doesn't publish a device, as the USB registry shows it (on_usb 0).
+# It says so, and how to restore the firmware (FW_RESTORE_HINT).
+not_testable() {
+    if status | grep -qE "$NOT_TESTABLE_RE" || on_usb 0; then
+        echo "The $DEV is in its bootloader, or running a firmware loader: it has no audio until its firmware"
+        echo "is restored ($FW_RESTORE_HINT). Not running the tests."
+        return 0
+    fi
+    return 1
+}
+# setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
+# nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED), the loop's
+# switch (switch_is) in its second position (SWITCH_POSITIONS) puts a preamp in the loop: LOUD_FIX says what to
+# do.
+setup_reported() {
+    local a b
+    [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
+    read -r a b <<< "$SWITCH_POSITIONS"
+    if switch_is "$b"; then echo "the $(switch_name 1) is on $(switch_label "$b"), which clips the loopback's tones|$LOUD_FIX"; fi
+}
+# setup_hold: before the loopback tests, the setup they need, held while they run. Where the box reports input
+# switches, the line-level loopback signal clips a preamp: wait for the loop's switch to be in its first position
+# and to stay there for 2 s (a box may not debounce its switches, so one can flicker while it moves).
+setup_hold() {
+    local a b
+    [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
+    read -r a b <<< "$SWITCH_POSITIONS"
+    first_steady() { switch_is "$a" && sleep 2 && switch_is "$a"; }
+    if ! switch_is "$a"; then
+        act setup.switch.cd "Set the $(switch_name 1) on the $UNIT to $(switch_label "$a"), then leave it alone until the loopback tests have finished."
+        wait_until "the switch steady on $a" first_steady
+    fi
 }
 # flasher_ready: the flasher can run: its images are installed and it is built; if not, fails saying why.
 flasher_ready() {
@@ -761,7 +773,7 @@ if [ $WITH_LOOPBACK = 0 ]; then
     done
     dev_loop_tests "no --loopback"
 else
-    # The setup the loopback tests need (setup_hold, in the device block), held while they run.
+    # The setup the loopback tests need (setup_hold), held while they run.
     setup_hold
 
     # Every test here plays at full level: the user's output volume and mute are saved, set to 0 dB
