@@ -1,11 +1,11 @@
-// startcheck <device-name-substring> <ch> [runs]
-// Stale audio at stream start: plays a 440 Hz tone on output <ch> for half a second, stops, then starts
-// a new stream that plays silence and records input <ch> for 0.3 s, and counts the recorded frames that
-// carry signal. With a loopback cable from that output to that input, any signal in the second stream
-// is the first stream's audio that the box sent again when capture restarted. Repeats [runs] times
-// (default 10). Exit status 0 = no signal in any run; 1 = signal, or the test couldn't run (the channel
-// isn't an input, IO didn't start, too little was recorded, or the tone didn't reach the input: no
-// loopback on that channel), with the reason in the RESULT line.
+// startcheck <device-name-substring> <out-ch> <in-ch> [runs]
+// Stale audio at stream start: plays a 440 Hz tone on output <out-ch> for half a second, stops, then
+// starts a new stream that plays silence and records input <in-ch> for 0.3 s, and counts the recorded
+// frames that carry signal. With a loopback from that output to that input, any signal in the second
+// stream is the first stream's audio that the box sent again when capture restarted. Repeats [runs]
+// times (default 10). Exit status 0 = no signal in any run; 1 = signal, or the test couldn't run (a
+// channel isn't one of the device's, IO didn't start, too little was recorded, or the tone didn't reach
+// the input: no loopback between those channels), with the reason in the RESULT line.
 #include <CoreAudio/CoreAudio.h>
 #include <math.h>
 #include <stdio.h>
@@ -17,7 +17,7 @@
 #define REC_MAX 96000
 #define SIGNAL      0.001f   // a recorded frame above this carries signal
 #define TONE_HEARD  0.05f    // the tone (0.4 peak) through the loopback reaches well above this
-static int g_ch;                 // 0-based channel
+static int g_out, g_in;          // 0-based channels
 static double g_sr = 48000, g_phase;
 static float g_rec[REC_MAX];
 static size_t g_n;
@@ -32,9 +32,9 @@ static OSStatus proc(AudioObjectID d, const AudioTimeStamp *now, const AudioBuff
         UInt32 nch = ab->mNumberChannels, frames = ab->mDataByteSize / (nch * sizeof(float));
         float *p = ab->mData;
         memset(p, 0, ab->mDataByteSize);
-        if (b == 0 && g_tone && (UInt32)g_ch < nch)
+        if (b == 0 && g_tone && (UInt32)g_out < nch)
             for (UInt32 f = 0; f < frames; f++) {
-                p[f * nch + g_ch] = 0.4f * (float)sin(g_phase);
+                p[f * nch + g_out] = 0.4f * (float)sin(g_phase);
                 g_phase = fmod(g_phase + 2 * M_PI * 440.0 / g_sr, 2 * M_PI);
             }
     }
@@ -43,9 +43,9 @@ static OSStatus proc(AudioObjectID d, const AudioTimeStamp *now, const AudioBuff
         const AudioBuffer *ab = &in->mBuffers[0];
         UInt32 nch = ab->mNumberChannels, frames = ab->mDataByteSize / (nch * sizeof(float));
         const float *p = ab->mData;
-        if ((UInt32)g_ch < nch)
+        if ((UInt32)g_in < nch)
             for (UInt32 f = 0; f < frames; f++) {
-                float v = p[f * nch + g_ch];
+                float v = p[f * nch + g_in];
                 if (g_tone) { if (fabsf(v) > g_tone_peak) g_tone_peak = fabsf(v); }
                 else if (g_n < REC_MAX) g_rec[g_n++] = v;
             }
@@ -67,9 +67,9 @@ static OSStatus stream(AudioObjectID d, double seconds) {
     return err;
 }
 
-// The channels of the device's first input stream, as the IO proc sees them.
-static UInt32 input_channels(AudioObjectID d) {
-    AudioObjectPropertyAddress a = { kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeInput, kAudioObjectPropertyElementMain };
+// The channels of the device's first stream in a scope (input or output), as the IO proc sees them.
+static UInt32 stream_channels(AudioObjectID d, AudioObjectPropertyScope scope) {
+    AudioObjectPropertyAddress a = { kAudioDevicePropertyStreamConfiguration, scope, kAudioObjectPropertyElementMain };
     UInt32 sz = 0;
     if (AudioObjectGetPropertyDataSize(d, &a, 0, NULL, &sz) || sz < sizeof(AudioBufferList)) return 0;
     AudioBufferList *bl = malloc(sz);
@@ -80,30 +80,31 @@ static UInt32 input_channels(AudioObjectID d) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: startcheck <device> <ch> [runs]\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: startcheck <device> <out-ch> <in-ch> [runs]\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { printf("RESULT: FAILED: device \"%s\" not found\n", argv[1]); return 1; }
-    g_ch = atoi(argv[2]) - 1;
-    int runs = argc > 3 ? atoi(argv[3]) : 10, bad = 0;
+    g_out = atoi(argv[2]) - 1; g_in = atoi(argv[3]) - 1;
+    int runs = argc > 4 ? atoi(argv[4]) : 10, bad = 0;
     if (runs < 1) runs = 1;
-    // The channel must be one of the device's inputs (and outputs: the tone goes to the same number).
-    UInt32 nin = input_channels(d);
-    if (g_ch < 0 || (UInt32)g_ch >= nin) {
-        printf("RESULT: FAILED: channel \"%s\" is not one of the device's %u inputs\n", argv[2], nin);
+    // The tone's channel must be one of the device's outputs, and the recorded one one of its inputs.
+    UInt32 nout = stream_channels(d, kAudioObjectPropertyScopeOutput), nin = stream_channels(d, kAudioObjectPropertyScopeInput);
+    if (g_out < 0 || (UInt32)g_out >= nout || g_in < 0 || (UInt32)g_in >= nin) {
+        printf("RESULT: FAILED: \"%s\" is not one of the device's %u outputs, or \"%s\" one of its %u inputs\n",
+               argv[2], nout, argv[3], nin);
         return 1;
     }
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     UInt32 s = sizeof g_sr; AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr);
     size_t min_frames = (size_t)(0.2 * g_sr);
-    printf("%d runs at %.0f Hz, channel %d: a tone, then a silent stream recorded\n", runs, g_sr, g_ch + 1);
+    printf("%d runs at %.0f Hz, output %d to input %d: a tone, then a silent stream recorded\n", runs, g_sr, g_out + 1, g_in + 1);
     for (int r = 1; r <= runs; r++) {
         // A stream that ends with the tone playing; the tone must reach the input, or nothing is tested.
         g_tone = 1; g_tone_peak = 0;
         OSStatus err = stream(d, 0.5);
         if (err) { printf("RESULT: FAILED: IO didn't start (error %d)\n", (int)err); return 1; }
         if (g_tone_peak < TONE_HEARD) {
-            printf("RESULT: FAILED: the tone didn't reach input %d (peak %.4f): is the loopback cable on that channel?\n",
-                   g_ch + 1, g_tone_peak);
+            printf("RESULT: FAILED: the tone on output %d didn't reach input %d (peak %.4f): is the loopback set up between them?\n",
+                   g_out + 1, g_in + 1, g_tone_peak);
             return 1;
         }
         // Then a new stream that records; it must have recorded most of its 0.3 s.

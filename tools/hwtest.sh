@@ -715,7 +715,7 @@ else
         # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
         # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
         running "stale audio at stream start, $r Hz $(about "$T_STALE")"
-        out=$("$B/startcheck" "$DEV" $LOOP_OUT 10 | grep RESULT)
+        out=$("$B/startcheck" "$DEV" $LOOP_OUT $LOOP_IN 10 | grep RESULT)
         echo "$out" | grep -q 'RESULT: 0 of' && record PASS "no stale audio at stream start" "$r Hz: ${out#RESULT: }" \
             || record FAIL "no stale audio at stream start" "$r Hz: ${out#RESULT: }"
 

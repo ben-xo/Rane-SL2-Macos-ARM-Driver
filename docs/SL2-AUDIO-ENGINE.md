@@ -845,7 +845,7 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
     - Found on the SL 4, which shares this code, and confirmed in the SL 2's firmware and Rane's SL 2 kext.
       Measured on an SL 2 (firmware 2.00): 12 frames of the earlier stream's tone in 19 of 20 silent
       streams (3 in one), at both rates.
-    - Test: `tools/latency/bin/startcheck "SL 2" 1 10` with the loopback cable (in `make hwtest
+    - Test: `tools/latency/bin/startcheck "SL 2" 1 1 10` with the loopback cable (in `make hwtest
       ARGS="--loopback"`): "0 of 10". *(debug)* The "odd capture packet" log lines say "discarded at
       stream start", and every stream's `DBG dp result` has sent − captured within 2 frames. With the fix:
       0 of 10 at each rate, sent − captured within 2 frames in 80 streams, the latency unchanged (123
