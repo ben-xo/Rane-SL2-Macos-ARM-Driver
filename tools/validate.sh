@@ -45,13 +45,14 @@ USB_BOOT_BCD=""                              # a bcdDevice meaning no firmware (
 TOOLS="panel apitest latency flash"          # make targets built first, before the pre-checks
 PANEL=./sl2panel                             # the status tool (make panel): "Driver Build : release|DEBUG"
 LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"   # for the prologue
-# When the person is needed, in minutes from the run's start. AT_BOX_AFTER_MIN and RUN_MIN: not yet timed.
-# AT_BOX_FOR_MIN measured in build/validate-20261209-112025 (SL 2, 44.1 kHz, 2026-12-09): 1.2 min from the first
-# change made at the box (11:39:56) to the end of the last step (11:41:07).
-# The prologue rounds them (about_min); "": not yet timed.
-AT_BOX_AFTER_MIN=""
+# When the person is needed, in minutes from the run's start. AT_BOX_FOR_MIN measured in
+# build/validate-20261209-112025 (SL 2, 44.1 kHz, 2026-12-09): 1.2 min from the first change made at the box
+# (11:39:56) to the end of the last step (11:41:07); 1.4 min in build/validate-20261210-122418. AT_BOX_AFTER_MIN
+# and RUN_MIN measured in build/validate-20261210-122418 (SL 2, 44.1 kHz, 2026-12-10), the run without the wait
+# for someone to reach the box. The prologue rounds them (about_min); "": not yet timed.
+AT_BOX_AFTER_MIN=12.9
 AT_BOX_FOR_MIN=1.2
-RUN_MIN=""
+RUN_MIN=14.9
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)

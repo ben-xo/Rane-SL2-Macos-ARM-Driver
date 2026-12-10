@@ -114,23 +114,25 @@ OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 ))   # the other side of th
 # When the person is needed, with --loopback ("" = not yet timed): the minutes of automatic tests before the
 # steps at the box, in a release and a debug build, since the rate-dependent tests run at each rate; and how long
 # the steps at the box take, 1.2 min from the first change made there to the end of the last step
-# (build/validate-20261209-112025, 2026-12-09).
-AT_BOX_AFTER_MIN_RELEASE=""
+# (build/validate-20261209-112025, 2026-12-09; 1.4 min in build/validate-20261210-122418). The release build's
+# 3.5 min: build/validate-20261210-122418 (SL 2, 44.1 kHz, 2026-12-10), its hwtest on the release package.
+AT_BOX_AFTER_MIN_RELEASE=3.5
 AT_BOX_AFTER_MIN_DEBUG=""
 AT_BOX_TAKES="72 s"
 # The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed; those run at each rate are one
 # rate's. Measured in the driver's log of build/validate-20261208-182033 (8 Dec 2026, an SL 2 on 1.4.6, at
 # 44.1 kHz), the same within a second or two in its three hwtest passes; T_VOLUME and T_EARLY from
 # build/validate-20261209-112025's hwtest timings (9 Dec 2026, 22 s and 17 s in each pass, as in
-# build/validate-20261209-103356).
+# build/validate-20261209-103356). T_STALE, T_IO_SIZES, T_PEAKS, T_PACKETS and T_EARLY from
+# build/validate-20261210-122418's hwtest timings (10 Dec 2026, its debug and release passes, at each rate).
 T_RESTARTS="13 s"                   # restarts, at one rate
-T_STALE=""                          # stale audio at stream start, at one rate
+T_STALE="9 s"                       # stale audio at stream start, at one rate
 T_DPTEST="65 s"                     # glitch test idle and under memory load, at one rate
-T_IO_SIZES=""                       # IO buffer sizes, 7 sizes, at one rate
+T_IO_SIZES="27 s"                   # IO buffer sizes, 7 sizes, at one rate
 T_VOLUME="22 s"                     # output volume and mute
-T_PEAKS=""                          # input peaks: the panel's stream, 5 s
-T_PACKETS=""                        # capture packet sizes, at one rate
-T_EARLY="17 s"                      # early capture read under a 20 ms stall, at one rate
+T_PEAKS="5 s"                       # input peaks: the panel's stream, 5 s
+T_PACKETS="4 s"                     # capture packet sizes, at one rate
+T_EARLY="12 s"                      # early capture read under a 20 ms stall, at one rate
 T_FAULTS="25 s"                     # fault hooks: a USB stall, errored capture packets, at one rate
 T_STOPS="70 s"                      # streams stopped under stress (build/validate-20261209-103356 and -112025:
                                     # 71 s and 70 s, as validate's extra check)
