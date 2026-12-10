@@ -71,7 +71,8 @@ LOG_ROUTED='routed [0-9]+ ms after the box appeared'           # the decks route
 LOG_WOKE='After the Mac woke'                                  # the driver's check of the box after a wake
 DRIVER_BUNDLE=SL2Device.driver      # its host process is "Core Audio Driver (SL2Device.driver)"
 PANEL="$ROOT/sl2panel"              # the status tool: "  <name> : <value>" lines (status, safety)
-LIVE_READ=status                    # the panel command for one live read; its output has PANEL_LIVE when the box answers
+LIVE_READ='"$PANEL" status'         # one live read, a whole command (run with eval, so a path may have spaces):
+                                    # its output has PANEL_LIVE when the box answers
 BOX_RATE_FIELD='Box Rate'           # the panel's status field with the box's own rate; "" where it has none
 APITEST="$ROOT/sl2apitest"          # the Api framework, called as Serato DJ Pro 2.5.5 calls it
 API_NAMES=SL2Api                    # the Api framework it loads, named in the results' detail; "": none
@@ -1377,9 +1378,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     dev_phys_tests
 
     # The steps at the box are over (nothing waits on this line). Then the HID side after both replugs, which
-    # needs nobody: 1000 live reads (the panel's LIVE_READ command), each a HID command through the driver
-    # (the panel prints PANEL_LIVE only when the box answers it), with the driver host the same as after the
-    # idle replug (h0).
+    # needs nobody: 1000 live reads (LIVE_READ, the device block's command), each a HID command through the
+    # driver (its output has PANEL_LIVE only when the box answers it), with the driver host the same as after
+    # the idle replug (h0).
     echo ">>> That's all the steps at the $UNIT."
     at_box_mark end
     if [ -n "$reads_skip" ]; then
@@ -1389,7 +1390,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     else
         running "1000 status reads $(about "$T_READS")"
         bad=0
-        for i in $(seq 1000); do "$PANEL" $LIVE_READ 2>&1 | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
+        for i in $(seq 1000); do eval "$LIVE_READ" 2>&1 | grep -q "$PANEL_LIVE" || bad=$((bad + 1)); done
         h1=$(host_pid)
         if [ $bad = 0 ] && [ -n "$h0" ] && [ "$h0" = "$h1" ]; then
             record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid kept across both replugs"
