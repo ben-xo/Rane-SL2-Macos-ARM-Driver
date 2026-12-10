@@ -1072,8 +1072,10 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)
         start=$(now)
-        w=$(step_wait)
-        act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it." "$w"
+        # SLEEP_S: how long the prompt asks for the Mac to stay asleep, so it reaches a full sleep, not only a
+        # DarkWake, before it's woken.
+        w=$(step_wait); SLEEP_S=15
+        act phys.sleep "Put the Mac to sleep. Wait about $SLEEP_S s, then wake it." "$w"
         # Read the power log every 2 s for up to w seconds gone: each read takes a while, so the time is counted,
         # not the turns. A sleep longer than the wait still gets its read after the wake.
         slept=0; t0=$SECONDS
