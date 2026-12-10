@@ -59,6 +59,7 @@ B="$ROOT/tools/latency/bin"
 # SL 4 and Sixty-series drivers.
 DEV="SL 2"                          # the CoreAudio device's name, as the latency tools find it; and in the texts
 UNIT=box                            # what the texts call it: box or mixer
+MODEL=""                            # the model, in the configuration line, where the driver serves several; "": one
 TAG=sl2                             # the start of this script's file names: its log, its scratch files
 SUBSYS=com.rane.sl2                 # the driver's os_log subsystem
 LOG_TAG=SL2                         # the driver's log lines start "[<LOG_TAG>] "
@@ -508,7 +509,7 @@ fi
 if "$DBG" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
 tm "build $BUILD"
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number')"
-CONFIG="$DEV, firmware $(field 'Firmware Ver'), $(field 'Sample Rate'), $(field 'USB Link') link, USB hubs $(field 'USB Hubs'), $BUILD driver, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
+CONFIG="$DEV${MODEL:+ ($MODEL)}, firmware $(field 'Firmware Ver'), $(field 'Sample Rate'), $(field 'USB Link') link, USB hubs $(field 'USB Hubs'), $BUILD driver, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
 # The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
 # "Core Audio Driver" process, or coreaudiod on a macOS that runs none (tools/latency/driver-host.sh).
 hp=$(host_pid)
