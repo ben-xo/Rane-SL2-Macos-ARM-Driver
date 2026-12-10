@@ -105,8 +105,10 @@ SWITCH_POSITIONS="LINE PHONO"       # their positions, as the panel reports them
 # either itself).
 LOOP_CH=1
 # loop_describe: from LOOP_OUT, LOOPBACK (the setup, named as printed on the box), LOUD_FIX (what to do about a
-# gain above the CD range; "" = nothing, accept it) and LOOP_PAIR (the deck the panel's stream and thru commands
-# take). Channels 1-2 are the Left Deck's L and R, 3-4 the Right Deck's; one CD/PHONO switch serves both decks.
+# gain above the CD range; "" = nothing, accept it), LOOP_PAIR (the deck the panel's stream and thru commands
+# take) and LOOP_SWITCH (the number of the input switch in the loop, 1 to SWITCHES_REPORTED; the body takes 1 if
+# it is unset). Channels 1-2 are the Left Deck's L and R, 3-4 the Right Deck's; one CD/PHONO switch serves both
+# decks.
 loop_describe() {
     local deck side
     deck=$([ "$LOOP_OUT" -le 2 ] && echo Left || echo Right)
@@ -114,6 +116,7 @@ loop_describe() {
     LOOPBACK="a cable from $deck Deck Out $side to $deck Deck In $side, with the CD/PHONO switch on CD"
     LOUD_FIX="Set the CD/PHONO switch to CD."
     LOOP_PAIR=$(echo "$deck" | tr '[:upper:]' '[:lower:]')
+    LOOP_SWITCH=1
 }
 # The loop's gain (the "loopback gain" test, and --check-setup): sinetest's tone (-8 dB) on LOOP_OUT, read back
 # through the driver's meters on LOOP_IN: the input's peak minus the output's (the output meter reads after the
@@ -158,14 +161,12 @@ T_RATETHRU="8 s"                    # thru across a rate change mid-stream (buil
 #   switch_label <position> the position, as printed on the box;
 #   switch_flip <n> <position> [wait], switch_back <n> <position>: its prompts, each act's step id a literal
 #                           (check-package check 11 reads them).
-# The SL 2 has one, for both decks ("Deck 1 Input  : PHONO"). switch_is <position> is that switch, for the
-# loopback's setup.
+# The SL 2 has one, for both decks ("Deck 1 Input  : PHONO").
 switch_pos() { field 'Deck 1 Input' | grep -oE '^(LINE|PHONO)'; }
 switch_name() { echo "CD/PHONO switch"; }
 switch_label() { [ "$1" = LINE ] && echo CD || echo PHONO; }
 switch_flip() { act phys.switch.flip "Flip the CD/PHONO switch to $(switch_label "$2")." "${3:-}"; }
 switch_back() { act phys.switch.back "Flip it back to $(switch_label "$2")."; }
-switch_is() { [ "$(switch_pos 1)" = "$1" ]; }
 # No running firmware: the panel's status says so (NOT_TESTABLE_RE: the box in its bootloader, bcdDevice
 # 0x0000, or running Rane's bootstrap, which answers 1.02), and FW_RESTORE_HINT is how to put it back.
 NOT_TESTABLE_RE='NOT LOADED|NOT RUNNING'
@@ -194,6 +195,7 @@ LOOP_GAIN_NONE=-40
 DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/${DRIVER_BUNDLE%.driver}
 PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
+LOOP_SWITCH=${LOOP_SWITCH:-1}       # the input switch in the loop, where loop_describe didn't name one
 export SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN   # for the latency scripts hwtest runs
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
@@ -403,24 +405,29 @@ not_testable() {
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
 # nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED), the loop's
-# switch (switch_is) in its second position (SWITCH_POSITIONS) puts a preamp in the loop: LOUD_FIX says what to
+# switch (LOOP_SWITCH) in its second position (SWITCH_POSITIONS) puts a preamp in the loop: LOUD_FIX says what to
 # do.
 setup_reported() {
     local a b
     [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
     read -r a b <<< "$SWITCH_POSITIONS"
-    if switch_is "$b"; then echo "the $(switch_name 1) is on $(switch_label "$b"), which clips the loopback's tones|$LOUD_FIX"; fi
+    if [ "$(switch_pos "$LOOP_SWITCH")" = "$b" ]; then
+        echo "the $(switch_name "$LOOP_SWITCH") is on $(switch_label "$b"), which clips the loopback's tones|$LOUD_FIX"
+    fi
 }
 # setup_hold: before the loopback tests, the setup they need, held while they run. Where the box reports input
-# switches, the line-level loopback signal clips a preamp: wait for the loop's switch to be in its first position
-# and to stay there for 2 s (a box may not debounce its switches, so one can flicker while it moves).
+# switches, the line-level loopback signal clips a preamp: wait for the loop's switch (LOOP_SWITCH) to be in its
+# first position and to stay there for 2 s (a box may not debounce its switches, so one can flicker while it
+# moves). Where there are several, the prompt asks for all of them to be left alone: moving one can make its
+# neighbour read wrong for a moment.
 setup_hold() {
-    local a b
+    local a b alone
     [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
     read -r a b <<< "$SWITCH_POSITIONS"
-    first_steady() { switch_is "$a" && sleep 2 && switch_is "$a"; }
-    if ! switch_is "$a"; then
-        act setup.switch.cd "Set the $(switch_name 1) on the $UNIT to $(switch_label "$a"), then leave it alone until the loopback tests have finished."
+    first_steady() { [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ] && sleep 2 && [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ]; }
+    alone=$([ "$SWITCHES_REPORTED" -gt 1 ] && echo "the switches" || echo it)
+    if [ "$(switch_pos "$LOOP_SWITCH")" != "$a" ]; then
+        act setup.switch.cd "Set the $(switch_name "$LOOP_SWITCH") on the $UNIT to $(switch_label "$a"), then leave $alone alone until the loopback tests have finished."
         wait_until "the switch steady on $a" first_steady
     fi
 }
