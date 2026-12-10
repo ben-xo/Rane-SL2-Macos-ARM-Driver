@@ -393,16 +393,18 @@ set_rate() {
         WAIT_S=10 wait_until "the driver to report $1 Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $1 Hz'" &&
         sleep 1
 }
-# not_testable: the box has no running firmware, so no audio: as the driver reports it (NOT_TESTABLE_RE), or,
-# for a box in its bootloader when the driver doesn't publish a device, as the USB registry shows it (on_usb 0).
-# It says so, and how to restore the firmware (FW_RESTORE_HINT).
+# not_testable: the box has no audio to test: the panel's status says why (NOT_TESTABLE_RE: no running firmware,
+# say), or, for a box in its bootloader when the driver doesn't publish a device, the USB registry shows it
+# (on_usb 0). It names what it found, and how to put it right (FW_RESTORE_HINT).
 not_testable() {
-    if status | grep -qE "$NOT_TESTABLE_RE" || on_usb 0; then
-        echo "The $DEV is in its bootloader, or running a firmware loader: it has no audio until its firmware"
-        echo "is restored ($FW_RESTORE_HINT). Not running the tests."
-        return 0
-    fi
-    return 1
+    local why
+    why=$(status | grep -oE "$NOT_TESTABLE_RE" | head -1)
+    if [ -n "$why" ]; then why="its status says $why"
+    elif on_usb 0; then why="it is in its bootloader"
+    else return 1; fi
+    echo "The $DEV can't be tested: $why, so it has no audio."
+    echo "To put it right: $FW_RESTORE_HINT. Not running the tests."
+    return 0
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
 # nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED), the loop's
