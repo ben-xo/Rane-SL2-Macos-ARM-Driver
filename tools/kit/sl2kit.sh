@@ -66,30 +66,14 @@ device_auto() {
     N60=$n60
     record DONE auto.status "FW-01 FW-02 BOX-01" "firmware ${CFG_FW:-not known}, note 0x60 (input PC7) ${N60}, rate ${CFG_RATE:-not known} Hz, USB hubs ${CFG_HUBS:-not known}"
 }
-# The box's own guided steps: Serato DJ Pro 2.5.5's deck modes at launch (SERATO-01, issue #56).
-device_guided() {
-    local copies c name ver t0 seen
-    # The copy of 2.5.5, by bundle ID (serato_copies), whatever its name; none: say so, with the versions found.
-    copies=$(serato_copies)
-    c=$(serato_pick "$copies" 2.5.5)
-    if [ -z "$c" ]; then
-        record SKIP guided.serato SERATO-01 "no copy of Serato DJ Pro 2.5.5 on this Mac$([ -z "$copies" ] ||
-            printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"
-        return
-    fi
-    name=$(basename "$c" .app)
-    # Any copy already running quits first, so the launch is seen.
-    if running "$SERATO_EXE"; then
-        act guided.serato.quit "$WAIT_S" change "Quit Serato DJ Pro. Or type n to skip the Serato step." \
-            "Cierra Serato DJ Pro. O escribe n para saltar el paso de Serato."
-        if ! wait_until "$WAIT_S" not_running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi
-    fi
-    # Open the 2.5.5 copy, by its name; another version opened answers nothing for SERATO-01.
-    act guided.serato.open "$WAIT_S" change "Open $name $(serato_from "$c" en). Or type n to skip." \
-        "Abre $name $(serato_from "$c" es). O escribe n para saltar."
-    if ! wait_until "$WAIT_S" running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not opened"; return; fi
-    ver=$(serato_running | cut -f1)
-    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
+# The box's own guided steps, before the Serato step: none.
+device_guided() { :; }
+# The Serato step (SERATO-01): the shared step opens Serato DJ Pro 2.5.5; serato_check then asks what this box
+# checks with it open, and records guided.serato. The SL 2's: each deck's mode at launch (issue #56), so a copy
+# already running quits first (SERATO_FRESH=yes) and the launch is seen.
+SERATO_FRESH=yes
+serato_check() {
+    local t0 seen
     t0=$(now)
     ask guided.serato "When Serato's decks appear, type what each shows, the left deck then the right: REL, ABS, INT or THRU (for example: rel thru)." \
         "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el izquierdo y luego el derecho: REL, ABS, INT o THRU (por ejemplo: rel thru)."
@@ -415,6 +399,37 @@ tone_step() {   # <step id> <question IDs>
 if [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.tone "$Q_TONE" "the installed driver is older than $NEEDS"; fi
 
 device_guided
+
+# Serato DJ Pro 2.5.5 (SERATO-01): its copy, found by bundle ID whatever its name (serato_copies), opened and its
+# version checked; the box's serato_check then asks what the box checks with it open, and records the step.
+serato_step() {
+    local copies c name ver
+    # The copy of 2.5.5; none: say so, with the versions found.
+    copies=$(serato_copies)
+    c=$(serato_pick "$copies" 2.5.5)
+    if [ -z "$c" ]; then
+        record SKIP guided.serato SERATO-01 "no copy of Serato DJ Pro 2.5.5 on this Mac$([ -z "$copies" ] ||
+            printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"
+        return
+    fi
+    name=$(basename "$c" .app)
+    # Where the box's check needs the launch (SERATO_FRESH=yes), a copy already running quits first.
+    if [ "$SERATO_FRESH" = yes ] && running "$SERATO_EXE"; then
+        act guided.serato.quit "$WAIT_S" change "Quit Serato DJ Pro. Or type n to skip the Serato step." \
+            "Cierra Serato DJ Pro. O escribe n para saltar el paso de Serato."
+        if ! wait_until "$WAIT_S" not_running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi
+    fi
+    # Open the 2.5.5 copy, by its name, unless a copy is open; another version answers nothing for SERATO-01.
+    if ! running "$SERATO_EXE"; then
+        act guided.serato.open "$WAIT_S" change "Open $name $(serato_from "$c" en). Or type n to skip." \
+            "Abre $name $(serato_from "$c" es). O escribe n para saltar."
+        if ! wait_until "$WAIT_S" running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not opened"; return; fi
+    fi
+    ver=$(serato_running | cut -f1)
+    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
+    serato_check
+}
+serato_step
 
 ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
     "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
