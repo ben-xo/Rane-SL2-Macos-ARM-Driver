@@ -85,6 +85,7 @@ FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running f
 RATES="44100 48000"                 # the device's rates
 RATE_CONTROL=host                   # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
 RATE_SWITCH=""                      # where the box sets it: the control, as printed (none here)
+RATE_SWITCH_WHERE=""                # where that control is, for the prompt (e.g. "on the back of the SL 4"); "": none
 NCH_IN=4                            # input channels
 NCH_OUT=4                           # output channels
 NDECKS_THRU=2                       # decks with analogue thru
@@ -1035,16 +1036,16 @@ if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
 else
     at_box_mark prompt
-    # Where the box sets the rate: its rate switch (RATE_SWITCH), set to the other rate. The box reports the
-    # change and switches its clock, and the driver must follow, the status showing the driver and the box at the
-    # new rate. It is the gate: it waits long enough for someone to walk to the box, and if nobody sets it,
+    # Where the box sets the rate: its rate switch (RATE_SWITCH; the prompt also says where it is,
+    # RATE_SWITCH_WHERE), set to the other rate. The box reports the change and switches its clock, and the
+    # driver must follow, the status showing the driver and the box at the new rate. It is the gate: it waits long enough for someone to walk to the box, and if nobody sets it,
     # every step at the box is skipped with that reason. The box's own rate report (Box Rate) tells a switch
     # nobody set from a driver not following. The run stays at the new rate: the rate-dependent tests run
     # there after the last step at the box.
     if [ $RATE_CONTROL = box ]; then
         new=$(rate_order | sed -n 2p)
         start=$(now)
-        act phys.rate.flip "Set the $RATE_SWITCH to $((new / 1000))." "$GATE_S"
+        act phys.rate.flip "Set the $RATE_SWITCH${RATE_SWITCH_WHERE:+ ($RATE_SWITCH_WHERE)} to $((new / 1000))." "$GATE_S"
         if WAIT_S=$GATE_S wait_until "the $UNIT at $new Hz" box_at "$new"; then
             at_box_mark start
             at_box=1
