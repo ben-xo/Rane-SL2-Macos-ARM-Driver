@@ -85,7 +85,6 @@ FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running f
 FLASHER=sl2flash                    # the firmware flasher, at the repository's top (make flash); "": none
 FLASH_HINT="no firmware images installed (Installer/Update-Firmware.command)"   # why the flasher can't run without them
 FLASH_NOBOX='no SL 2 found'         # what the flasher's --check prints, in a line, when no box is attached
-FLASH_NOTHING='nothing to do'       # what it prints, in a line, when the box already runs the image's firmware
 FLASH_COMPARES=image                # what its --check compares: image (the box's whole firmware) or version
 RATES="44100 48000"                 # the device's rates
 RATE_CONTROL=host                   # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
@@ -203,6 +202,10 @@ export SL_DEVICE="$DEV" SL_LOG_SUBSYSTEM="$SUBSYS" SL_DRIVER_BUNDLE="$DRIVER_BUN
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
 FIRMWARE_DIR=/Library/Audio/Plug-Ins/HAL/${DRIVER_BUNDLE%.driver}.firmware   # the images the flasher writes
+# What every driver's flasher prints in a line of its --check: the box already runs the image's firmware; the box
+# runs newer firmware than the image, which it won't write.
+FLASH_NOTHING='nothing to do'
+FLASH_NEWER="newer than the image's"
 
 WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
 usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup | --help"; }
@@ -443,13 +446,16 @@ flasher_ready() {
 }
 # flasher_check <text> [option...]: the flasher's --check, run from the repository's top, which reads the box and
 # the images and changes nothing. Prints the flasher's last line, or why it couldn't run. Exit 0 if a line of its
-# output has <text>, 1 if not, 2 if it couldn't run (flasher_ready).
+# output has <text>, 2 if it couldn't run (flasher_ready), 3 if not but a line has FLASH_NEWER (the box runs
+# newer firmware than the image), else 1.
 flasher_check() {
     local out
     flasher_ready || return 2
     out=$(cd "$ROOT" && "./$FLASHER" --check "${@:2}" 2>&1)
     printf '%s\n' "$out" | grep . | tail -1
-    printf '%s\n' "$out" | grep -qF -- "$1"
+    printf '%s\n' "$out" | grep -qF -- "$1" && return 0
+    printf '%s\n' "$out" | grep -qF -- "$FLASH_NEWER" && return 3
+    return 1
 }
 # The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
 VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
@@ -636,8 +642,9 @@ else
 fi
 
 # The firmware the box runs is the one the flasher would write: its --check, which reads the box and changes
-# nothing, has nothing to do. SKIP with no flasher (FLASHER "") or nothing it needs (no images installed). Where
-# the flasher compares only versions (FLASH_COMPARES=version), the detail says so.
+# nothing, has nothing to do. SKIP with no flasher (FLASHER "") or nothing it needs (no images installed), and
+# where the box runs newer firmware than the image (FLASH_NEWER). Where the flasher compares only versions
+# (FLASH_COMPARES=version), the detail says so.
 if [ -z "$FLASHER" ]; then
     record SKIP "firmware is the one the flasher would write" "not checked: no flasher check for the $DEV"
 elif ! fc=$(flasher_ready); then
@@ -649,6 +656,7 @@ else
     case $fc_rc in
         0) record PASS "firmware is the one the flasher would write" "$fc$only" ;;
         2) record SKIP "firmware is the one the flasher would write" "$fc" ;;
+        3) record SKIP "firmware is the one the flasher would write" "the $UNIT runs newer firmware than the image ($fc)" ;;
         *) record FAIL "firmware is the one the flasher would write" "./$FLASHER --check --wait 5: ${fc:-it printed nothing}$only" ;;
     esac
     # Its label times the check alone, not the records after it.
