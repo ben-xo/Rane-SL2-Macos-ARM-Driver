@@ -452,9 +452,11 @@ flasher_check() {
 # The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
 VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
 # "settings survive a replug", around the idle replug: settings_set before the unplug, settings_check after the
-# replug, which prints "PASS|<detail>", "FAIL|<detail>" or "SKIP|<reason>". A device block may define its own
-# (the Sixty's: its MIDI settings); these are the default, the output volume. settings_set saves the user's
-# volume (have_volume=1) and sets VOL_SET; it is put back after the replug.
+# replug, which prints "PASS|<detail>", "FAIL|<detail>" or "SKIP|<reason>", and settings_restore, which puts
+# back what settings_set changed when the replug didn't happen and settings_check never ran. A device block may
+# define its own (the Sixty's: its MIDI settings); these are the default, the output volume. settings_set saves
+# the user's volume (have_volume=1) and sets VOL_SET; the step puts it back at its end, whatever happened, so the
+# default settings_restore does nothing.
 type settings_set >/dev/null 2>&1 || settings_set() {
     if save_volume; then
         have_volume=1
@@ -470,6 +472,7 @@ type settings_check >/dev/null 2>&1 || settings_check() {
         echo "SKIP|the driver has no output volume controls"
     fi
 }
+type settings_restore >/dev/null 2>&1 || settings_restore() { :; }
 # The loop's gain, in dB, while sinetest plays its tone on LOOP_OUT and listens on LOOP_IN: the input's peak minus
 # the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the outputs (as
 # many each way as the device has). "noout" if the output's meter didn't see the tone (the box muted, no
@@ -1273,7 +1276,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # device's controls whenever it is published.) The user's own volume is put back afterwards. The unplug
     # and the replug are seen on USB, without the driver: one nobody does is a SKIP, and only what the
     # driver does with them can FAIL.
-    have_volume=0; settings_set
+    have_volume=0; settings_set; checked=0
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
@@ -1321,7 +1324,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                 reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
                 record PASS "unplug and replug, idle"
-                sc=$(settings_check); record "${sc%%|*}" "settings survive a replug" "${sc#*|}"
+                sc=$(settings_check); checked=1; record "${sc%%|*}" "settings survive a replug" "${sc#*|}"
                 # The driver host after the idle replug, for the status reads after the last step.
                 h0=$(host_pid)
             else
@@ -1331,6 +1334,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             fi
         fi
     fi
+    # What settings_set changed, where settings_check didn't run; then the user's volume.
+    [ $checked = 1 ] || settings_restore
     [ $have_volume = 1 ] && restore_volume
 fi
 
