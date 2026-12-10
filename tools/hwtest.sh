@@ -83,6 +83,8 @@ RATE_SWITCH=""                      # where the box sets it: the control, as pri
 NCH_IN=4                            # input channels
 NCH_OUT=4                           # output channels
 NDECKS_THRU=2                       # decks with analogue thru
+THRU_RE='Mode: ANALOG THRU'         # a deck on analogue thru in the panel's status, one line a deck (grep -E)
+USB_RE='Mode: USB AUDIO'            # a deck on USB audio there
 VOLUME=yes                          # the driver has an output volume and mute (volctl)
 PAD_BYTE=yes                        # each capture sample has a pad byte the box writes as 0 (the debug build counts)
 SWITCHES_REPORTED=1                 # input switches the box reports: the one CD/PHONO switch, for both decks
@@ -358,9 +360,9 @@ restore_volume() {
 }
 
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
-thru_count() { status | grep -c 'Mode: ANALOG THRU'; }
+thru_count() { status | grep -cE "$THRU_RE"; }
 both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it (none to check without thru)
-usb_count() { status | grep -c 'Mode: USB AUDIO'; }
+usb_count() { status | grep -cE "$USB_RE"; }
 all_usb() { [ "$(usb_count)" = "$NDECKS_THRU" ]; }       # every deck with thru on USB audio
 # The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
 thru_said() { case $NDECKS_THRU in 0) ;; 2) echo "both decks on thru, " ;; *) echo "all $NDECKS_THRU decks on thru, " ;; esac; }
