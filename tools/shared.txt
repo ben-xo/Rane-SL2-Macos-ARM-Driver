@@ -22,7 +22,7 @@ docs/TEST-DESIGN.md                                whole    b084a01a4c366308977a
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
-tools/hwtest-tests.txt                             whole    a4683438facb014ee076026c5f0cdd96 all
+tools/hwtest-tests.txt                             whole    946fe72b8c3ba0555385207b791c9d23 all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/timings.sh                                   whole    a20dbb4797d0f73d41b66025d5d48a9b all
@@ -41,11 +41,11 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     b9c3da955e8bf75e971481f4d2eeb6fe all
-tools/hwtest.sh                                    body     1ff4e6505ff1c7aeae57bb06de99aeb5 all
+tools/validate.sh                                  body     45605a69f31061a2fff68c90c3614232 all
+tools/hwtest.sh                                    body     d21169f73bf6618491ecf3b34cd0f0c1 all
 tools/kit/BOXkit.sh                                body     2c0352e99269acaf0ead2d2873926d34 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
-keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS UNPLUGGED_HOOK USB_BOOT_BCD USB_FIRMWARE USB_ID
-keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES DBG DEV dev_box_tests() dev_loop_tests() dev_phys_tests() DRIVER_BIN DRIVER_BUNDLE FW_NOT_RUNNING LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_TAG LOG_WOKE loop_describe() LOOP_GAIN_CD LOOP_GAIN_NONE LOOP_IN LOOP_OUT MODEL NCH_IN NCH_OUT NDECKS_THRU not_testable() OTHER PAD_BYTE PANEL PANEL_LIVE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES setup_hold() setup_reported() SUBSYS switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_IO_SIZES T_PACKETS T_PEAKS T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME TAG THRU_RE UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_RE usb_socket() VOLUME
+keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN BOX BUNDLE DRIVER EXTRA_CHECKS LOOPBACK PANEL PKG_FILE PKG_ID PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO SUBSYS TOOLS USB_BOOT_BCD USB_FIRMWARE USB_ID
+keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES DBG DEV dev_box_tests() dev_loop_tests() dev_phys_tests() DRIVER_BIN DRIVER_BUNDLE FLASH_HINT FLASH_NOBOX FLASHER FW_NOT_RUNNING LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_TAG LOG_WOKE loop_describe() LOOP_GAIN_CD LOOP_GAIN_NONE LOOP_IN LOOP_OUT MODEL NCH_IN NCH_OUT NDECKS_THRU not_testable() OTHER PAD_BYTE PANEL PANEL_LIVE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES setup_hold() setup_reported() SUBSYS switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_IO_SIZES T_PACKETS T_PEAKS T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME TAG THRU_RE UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_RE usb_socket() VOLUME
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 BOX_NAME BOX_SLUG CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() DRIVER_PLIST HOST_BUNDLE LOG_TAG NEEDS NO_BOX_STEPS NOT_ASKED PANEL Q_HOST Q_INSTALLER Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB REPO SERIAL_ALL SUBSYS TONE_EN TONE_ES TONE_PAIR USB_BOOT_BCD USB_FIRMWARE USB_ID WAIT_S
 keys tools/kit/BOXdiag.sh sl2,sl3,sl4 BOX_NAME BOX_SLUG DRIVER HOST_BUNDLE OURS PANEL_NAME RANES SERIAL_ALL SUBSYS USB_ID

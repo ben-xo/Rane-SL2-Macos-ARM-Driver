@@ -20,7 +20,7 @@
 #   at-box           the steps at the box
 #   at-box-switches  the same, and input switches the box reports (SWITCHES_REPORTED > 0)
 #   at-box-rate      the same, and the rate set at the box (RATE_CONTROL box)
-#   at-box-hook      the same, and a check to run while the box is unplugged (HWTEST_UNPLUGGED_HOOK)
+#   at-box-flasher   the same, and a firmware flasher (FLASHER), which must find no box while it is unplugged
 #   phys-hook        the device's own steps at the box (dev_phys_tests)
 
 status all
@@ -57,7 +57,7 @@ the rate set at the box followed at-box-rate
 after the Mac sleeps at-box
 unplug and replug, idle at-box
 settings survive a replug at-box
-check while unplugged at-box-hook
+check while unplugged at-box-flasher
 unplug and replug, mid-stream at-box
 status reads after a replug at-box
 report types the driver doesn't know (BOX-02) phys-hook

@@ -57,9 +57,6 @@ RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, 
 RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
 EXTRA_CHECKS=("tools/latency/ratechange-thru.sh")   # commands, after the debug hwtest
-# Run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK; exit 2 = not run): the flasher must find no
-# box. It reads the firmware images first, which only Installer/Update-Firmware.command installs.
-UNPLUGGED_HOOK="[ -d /Library/Audio/Plug-Ins/HAL/SL2Device.firmware ] || { echo 'not run: no firmware images installed (Installer/Update-Firmware.command)'; exit 2; }; ./sl2flash --check --wait 5 | grep 'no SL 2 found'"
 SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
 RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
                                              # printed (never run) if anything fails: puts the released driver back
@@ -452,7 +449,6 @@ if [ -z "${STOPPED:-}" ]; then
             step "package install checked" check_package_install "$since"
             step "round trip (${RTLAT_ARGS[*]})" check_rtlat
             if [ $PHYSICAL = 1 ]; then
-                export HWTEST_UNPLUGGED_HOOK="$UNPLUGGED_HOOK"
                 hwtest_step "release package" --loopback
                 at_box_times
             else

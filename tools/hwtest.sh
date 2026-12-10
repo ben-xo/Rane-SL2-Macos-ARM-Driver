@@ -31,11 +31,10 @@
 #      and if nobody does it every step at the box is skipped. Where the box set the rate, the rate-dependent tests then run again at the new
 #      rate, with nobody needed, and the run ends at that rate. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
 #      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
-#      While the box is unplugged in the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run from the
-#      repository's top (a device's own check that needs the box gone, e.g. the flasher, which must say there
-#      is no box); exit 0 is a PASS and exit 2 "not run" (a SKIP, e.g. what it needs is missing), each with
-#      its last line. It may run a flasher, so it runs only behind the attached-device guard
-#      (tools/firmware/rane-attached.sh): if another Rane device is on USB, it is SKIP and nothing runs.
+#      While the box is unplugged in the idle replug, the device's firmware flasher (FLASHER, if it has one)
+#      checks, changing nothing, that it finds no box; with no firmware images installed it is SKIP. It runs only
+#      behind the attached-device guard (tools/firmware/rane-attached.sh): if another Rane device is on USB, it
+#      is SKIP and nothing runs.
 #
 # The driver's log streams to a file beside the run's log for the whole run, synced to disk every second, so a
 # crash, even of the Mac, can't take more than its last lines; the checks read the driver's lines from there.
@@ -82,6 +81,9 @@ USB_ID="7365 19"                    # the box's USB vendor and product pairs, de
 USB_FIRMWARE=bcdDevice              # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
 USB_BOOT_BCD=""                     # a bcdDevice meaning no firmware (an updater's), decimal, if not 0; none here
 FW_NOT_RUNNING="0.00 1.02"          # versions the status gives for no running firmware (1.02: Rane's loader)
+FLASHER=sl2flash                    # the firmware flasher, at the repository's top (make flash); "": none
+FLASH_HINT=Installer/Update-Firmware.command   # what installs the firmware images the flasher writes
+FLASH_NOBOX='no SL 2 found'         # what the flasher's --check prints, in a line, when no box is attached
 RATES="44100 48000"                 # the device's rates
 RATE_CONTROL=host                   # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
 RATE_SWITCH=""                      # where the box sets it: the control, as printed (none here)
@@ -202,7 +204,7 @@ loop_describe
 export SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN   # for the latency scripts hwtest runs
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the box waits: someone has to walk there
-UNPLUGGED_HOOK=${HWTEST_UNPLUGGED_HOOK:-}   # run while the box is unplugged in the idle replug (exit 0 = PASS)
+FIRMWARE_DIR=/Library/Audio/Plug-Ins/HAL/${DRIVER_BUNDLE%.driver}.firmware   # the images the flasher writes
 
 WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
 usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup | --help"; }
@@ -394,6 +396,17 @@ set_rate() {
     "$B/setrate" "$DEV" "$1" >/dev/null &&
         WAIT_S=10 wait_until "the driver to report $1 Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $1 Hz'" &&
         sleep 1
+}
+# flasher_check <text> [option...]: the flasher's --check, run from the repository's top, which reads the box and
+# the images and changes nothing. Prints the flasher's last line, or why it couldn't run. Exit 0 if a line of its
+# output has <text>, 1 if not, 2 if it couldn't run (no firmware images installed, or no flasher built).
+flasher_check() {
+    local out
+    [ -d "$FIRMWARE_DIR" ] || { echo "not run: no firmware images installed ($FLASH_HINT)"; return 2; }
+    [ -x "$ROOT/$FLASHER" ] || { echo "not run: no ./$FLASHER (make flash)"; return 2; }
+    out=$(cd "$ROOT" && "./$FLASHER" --check "${@:2}" 2>&1)
+    printf '%s\n' "$out" | grep . | tail -1
+    printf '%s\n' "$out" | grep -qF -- "$1"
 }
 # The volume the settings test leaves before a replug: -20 dB, every channel at 0 dB, muted, as volctl prints it.
 VOL_SET="volume -20 dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB, mute 1"
@@ -1029,7 +1042,7 @@ gate_missed() {
         record SKIP "$t" "$nobody_why"
     done
 }
-[ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check while unplugged")
+[ -n "$FLASHER" ] && PHYSICAL_TESTS+=("check while unplugged")
 read -r SW_A SW_B <<< "$SWITCH_POSITIONS"
 at_box=0
 if [ $PHYSICAL = 0 ]; then
@@ -1180,13 +1193,13 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "settings survive a replug" "not unplugged within ${WAIT_S} s"
         reads_skip="not unplugged within ${WAIT_S} s"
-        [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
+        [ -n "$FLASHER" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
         [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
-        # The device's own check that needs the box gone, while it surely is (before the replug prompt). It may
-        # run a flasher (review lens 40), so only with no Rane device on USB, by the attached-device guard, which
-        # also stops when the USB tree can't be read. This box has left, so a trip isn't the driver's failure.
-        if [ -n "$UNPLUGGED_HOOK" ]; then
+        # The flasher, while the box is surely gone (before the replug prompt), must find no box. It runs a
+        # flasher (review lens 40), so only with no Rane device on USB, by the attached-device guard, which also
+        # stops when the USB tree can't be read. This box has left, so a trip isn't the driver's failure.
+        if [ -n "$FLASHER" ]; then
             guard=$(g="$ROOT/tools/firmware/rane-attached.sh"
                     [ -f "$g" ] || { echo "guard: there is no attached-device guard (tools/firmware/rane-attached.sh)"; exit 1; }
                     . "$g" && no_rane_attached "guard" 2>&1)
@@ -1196,11 +1209,11 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                     *) record SKIP "check while unplugged" "not run: ${guard#guard: }" ;;
                 esac
             else
-                hook_out=$(cd "$ROOT" && bash -c "$UNPLUGGED_HOOK" 2>&1); hook_rc=$?
-                case $hook_rc in
-                    0) record PASS "check while unplugged" "$(printf '%s' "$hook_out" | tail -1 | grep . || echo "the hook printed nothing")" ;;
-                    2) record SKIP "check while unplugged" "$(printf '%s' "$hook_out" | tail -1)" ;;
-                    *) record FAIL "check while unplugged" "$UNPLUGGED_HOOK: exit $hook_rc: $(printf '%s' "$hook_out" | tail -1)" ;;
+                fc=$(flasher_check "$FLASH_NOBOX" --wait 5); fc_rc=$?
+                case $fc_rc in
+                    0) record PASS "check while unplugged" "$fc" ;;
+                    2) record SKIP "check while unplugged" "$fc" ;;
+                    *) record FAIL "check while unplugged" "./$FLASHER --check --wait 5 didn't say \"$FLASH_NOBOX\": ${fc:-it printed nothing}" ;;
                 esac
             fi
         fi

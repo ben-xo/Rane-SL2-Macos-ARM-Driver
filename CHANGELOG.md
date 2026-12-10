@@ -23,7 +23,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest` checks the channels CoreAudio publishes for the box, 4 in and 4 out ("channels", with `devprobe`).
 - `make hwtest` runs `tools/latency/stopstress.sh` itself, in a debug build, with or without the loopback cable ("stops under stress"); `make validate` no longer runs it as an extra check.
 - A script that runs `sl2flash` or `sl2dump` for test first checks that no Rane device is attached (`tools/firmware/rane-attached.sh`, from the SL 3), and stops if it can't tell; `make flashargstest` tests the check against a stand-in `ioreg`.
-- `make validate`, while the box is unplugged, checks that `sl2flash --check` finds no SL 2 ("check while unplugged"; SKIP with no firmware images installed); hwtest runs such a check only when no Rane device is on USB, by `tools/firmware/rane-attached.sh`.
+- `make hwtest`, while the box is unplugged in the idle replug, checks that `sl2flash --check` finds no SL 2 ("check while unplugged"; SKIP with no firmware images installed), only when no Rane device is on USB, by `tools/firmware/rane-attached.sh`; `make hwtest` builds `sl2flash` for it.
 - `make hwtest`, on a device without analogue thru (NDECKS_THRU=0), skips "thru held across a stream restart" and leaves thru out of the sleep and replug checks, so the Sixty-series can share it.
 - `make hwtest` switches both decks to USB audio and back to analogue thru with `sl2panel usb` and `sl2panel thru`, the status following each way ("thru switching", from the SL 4).
 - `make hwtest --loopback` streams with `sl2panel stream` as the test kit does, the looped-back deck's input carrying its quiet tone every second, and no input NaN ("input peaks", from the SL 4).
