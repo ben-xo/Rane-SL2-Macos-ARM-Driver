@@ -106,9 +106,9 @@ SWITCH_POSITIONS="LINE PHONO"       # their positions, as the panel reports them
 LOOP_CH=1
 # loop_describe: from LOOP_OUT, LOOPBACK (the setup, named as printed on the box), LOUD_FIX (what to do about a
 # gain above the CD range; "" = nothing, accept it), LOOP_PAIR (the deck the panel's stream and thru commands
-# take) and LOOP_SWITCH (the number of the input switch in the loop, 1 to SWITCHES_REPORTED; the body takes 1 if
-# it is unset). Channels 1-2 are the Left Deck's L and R, 3-4 the Right Deck's; one CD/PHONO switch serves both
-# decks.
+# take) and LOOP_SWITCH (the number of the input switch in the loop, 1 to SWITCHES_REPORTED; "" where the loop
+# goes through no switch; the body takes 1 if it is unset). Channels 1-2 are the Left Deck's L and R, 3-4 the
+# Right Deck's; one CD/PHONO switch serves both decks.
 loop_describe() {
     local deck side
     deck=$([ "$LOOP_OUT" -le 2 ] && echo Left || echo Right)
@@ -195,7 +195,7 @@ LOOP_GAIN_NONE=-40
 DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/${DRIVER_BUNDLE%.driver}
 PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
-LOOP_SWITCH=${LOOP_SWITCH:-1}       # the input switch in the loop, where loop_describe didn't name one
+LOOP_SWITCH=${LOOP_SWITCH-1}        # the input switch in the loop, where loop_describe didn't set it ("": none)
 # For the latency scripts hwtest runs, so none relies on its own default: the device, its driver's log
 # subsystem and bundle, and the loop.
 export SL_DEVICE="$DEV" SL_LOG_SUBSYSTEM="$SUBSYS" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN
@@ -412,25 +412,25 @@ not_testable() {
     return 0
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
-# nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED), the loop's
-# switch (LOOP_SWITCH) in its second position (SWITCH_POSITIONS) puts a preamp in the loop: LOUD_FIX says what to
-# do.
+# nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED) and the loop goes
+# through one (LOOP_SWITCH), that switch in its second position (SWITCH_POSITIONS) puts a preamp in the loop:
+# LOUD_FIX says what to do.
 setup_reported() {
     local a b
-    [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
+    [ "$SWITCHES_REPORTED" -gt 0 ] && [ -n "$LOOP_SWITCH" ] || return 0
     read -r a b <<< "$SWITCH_POSITIONS"
     if [ "$(switch_pos "$LOOP_SWITCH")" = "$b" ]; then
         echo "the $(switch_name "$LOOP_SWITCH") is on $(switch_label "$b"), which clips the loopback's tones|$LOUD_FIX"
     fi
 }
 # setup_hold: before the loopback tests, the setup they need, held while they run. Where the box reports input
-# switches, the line-level loopback signal clips a preamp: wait for the loop's switch (LOOP_SWITCH) to be in its
-# first position and to stay there for 2 s (a box may not debounce its switches, so one can flicker while it
-# moves). Where there are several, the prompt asks for all of them to be left alone: moving one can make its
-# neighbour read wrong for a moment.
+# switches and the loop goes through one (LOOP_SWITCH), the line-level loopback signal clips a preamp: wait for
+# that switch to be in its first position and to stay there for 2 s (a box may not debounce its switches, so one
+# can flicker while it moves). Where there are several, the prompt asks for all of them to be left alone: moving
+# one can make its neighbour read wrong for a moment.
 setup_hold() {
     local a b alone
-    [ "$SWITCHES_REPORTED" -gt 0 ] || return 0
+    [ "$SWITCHES_REPORTED" -gt 0 ] && [ -n "$LOOP_SWITCH" ] || return 0
     read -r a b <<< "$SWITCH_POSITIONS"
     first_steady() { [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ] && sleep 2 && [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ]; }
     alone=$([ "$SWITCHES_REPORTED" -gt 1 ] && echo "the switches" || echo it)
