@@ -70,10 +70,9 @@ LOG_DISCONNECT_STOP='Streaming stopped \(box disconnected\)'   # a stream ended 
 LOG_ROUTED='routed [0-9]+ ms after the box appeared'           # the decks routed again after a replug
 LOG_WOKE='After the Mac woke'                                  # the driver's check of the box after a wake
 DRIVER_BUNDLE=SL2Device.driver      # its host process is "Core Audio Driver (SL2Device.driver)"
-DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/SL2Device   # the installed driver
 PANEL="$ROOT/sl2panel"              # the status tool: "  <name> : <value>" lines (status, safety)
-PANEL_LIVE='Box Rate'               # a status line the panel prints only when the box answers a live HID command
 LIVE_READ=status                    # the panel command for one live read; its output has PANEL_LIVE when the box answers
+BOX_RATE_FIELD='Box Rate'           # the panel's status field with the box's own rate; "" where it has none
 APITEST="$ROOT/sl2apitest"          # the Api framework, called as Serato DJ Pro 2.5.5 calls it
 API_NAMES=SL2Api                    # the Api framework it loads, named in the results' detail; "": none
 API_ARGS=""                         # the arguments APITEST takes, if any
@@ -101,11 +100,10 @@ PANEL_STREAM=yes                    # the panel has a stream command (the test k
 PAD_BYTE=yes                        # each capture sample has a pad byte the box writes as 0 (the debug build counts)
 SWITCHES_REPORTED=1                 # input switches the box reports: the one CD/PHONO switch, for both decks
 SWITCH_POSITIONS="LINE PHONO"       # their positions, as the panel reports them: the loopback's first
-# The loopback, from SL_LOOP_CH, a channel number (1 = Left Deck L, the default): LOOP_OUT, the output the tests
-# play into, and LOOP_IN, the input it comes back on, the same channel on the SL 2. The body passes them to the
-# latency scripts as SL_LOOP_OUT and SL_LOOP_IN.
-LOOP_OUT=${SL_LOOP_CH:-1}
-LOOP_IN=$LOOP_OUT
+# The loopback's channel unless SL_LOOP_CH gives another: 1 = Left Deck L. The body makes it LOOP_OUT, the output
+# the tests play into, and LOOP_IN, the input it comes back on, the same channel on the SL 2 (a block may set
+# either itself).
+LOOP_CH=1
 # loop_describe: from LOOP_OUT, LOOPBACK (the setup, named as printed on the box), LOUD_FIX (what to do about a
 # gain above the CD range; "" = nothing, accept it) and LOOP_PAIR (the deck the panel's stream and thru commands
 # take). Channels 1-2 are the Left Deck's L and R, 3-4 the Right Deck's; one CD/PHONO switch serves both decks.
@@ -121,10 +119,9 @@ loop_describe() {
 # through the driver's meters on LOOP_IN: the input's peak minus the output's (the output meter reads after the
 # driver's volume, so the volume setting doesn't matter). Measured in build/validate-20261208-182033 (SL 2 on
 # CD, 44.1 kHz, 2026-12-08), hwtest's "level meters": in -8.0, out -8.0 dB, a gain of 0.0 dB; an input with
-# nothing in it read -84 dB or lower. A gain above the CD range means a preamp is in the loop: the SL 2's PHONO.
-LOOP_GAIN_CD="-3 3"                 # the gain through the loopback on CD, in dB: lowest and highest
-LOOP_GAIN_NONE=-40                  # a gain at or below this: no cable
-OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 ))   # the other side of the same deck, which nothing plays to
+# nothing in it read -84 dB or lower (the body's LOOP_GAIN_NONE). A gain above the range means a preamp is in
+# the loop: the SL 2's PHONO.
+LOOP_GAIN_RANGE="-3 3"              # the gain through the loopback on CD, in dB: lowest and highest
 # When the person is needed, with --loopback ("" = not yet timed): the minutes of automatic tests before the
 # steps at the box, in a release and a debug build, since the rate-dependent tests run at each rate; and how long
 # the steps at the box take, 1.2 min from the first change made there to the end of the last step
@@ -204,6 +201,18 @@ dev_loop_tests() { :; }
 dev_phys_tests() { :; }
 # ============================================================================================================
 
+# The loop: LOOP_OUT from SL_LOOP_CH, else the block's LOOP_CH, where the block didn't set it; LOOP_IN the same
+# channel unless the block set its own; OTHER, for a channel number, the other side of the same deck, which
+# nothing plays to. A gain through it at or below LOOP_GAIN_NONE (dB) is no signal: an empty input reads -84 dB
+# or lower.
+LOOP_OUT=${LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
+LOOP_IN=${LOOP_IN:-$LOOP_OUT}
+case $LOOP_OUT in '' | *[!0-9]*) OTHER="" ;; *) OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 )) ;; esac
+LOOP_GAIN_NONE=-40
+# The installed driver's binary, named as its bundle; the status line the panel prints only when the box answers
+# a live HID command (the block may name another).
+DRIVER_BIN=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE/Contents/MacOS/${DRIVER_BUNDLE%.driver}
+PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
 export SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN   # for the latency scripts hwtest runs
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the box (and any other wait) waits for its change
@@ -393,7 +402,7 @@ thru_said() { case $NDECKS_THRU in 0) ;; 2) echo "both decks on thru, " ;; *) ec
 # others in RATES. set_rate <rate>: the rate set, and the driver's status following within 10 s.
 rate_order() { echo "$orig"; for r in $RATES; do [ "$r" = "$orig" ] || echo "$r"; done; }
 rate_now() { field 'Sample Rate' | grep -oE '^[0-9]+'; }   # the driver's rate
-box_rate() { field 'Box Rate' | grep -oE '^[0-9]+'; }      # the box's own, as it reports it
+box_rate() { [ -n "$BOX_RATE_FIELD" ] && field "$BOX_RATE_FIELD" | grep -oE '^[0-9]+'; }   # the box's own, as it reports it
 box_at() { [ "$(box_rate)" = "$1" ]; }
 rate_is() { [ "$(rate_now)" = "$1" ] && [ "$(box_rate)" = "$1" ]; }   # the driver and the box both at <Hz>
 set_rate() {
@@ -461,7 +470,7 @@ loop_gain() {
 gain_now() {
     local g lo hi
     g=$(loop_gain)
-    read -r lo hi <<< "$LOOP_GAIN_CD"
+    read -r lo hi <<< "$LOOP_GAIN_RANGE"
     if [ "$g" = noout ]; then echo "SKIP|the tone didn't show on the $DEV's output meter (the $DEV muted, or a driver without meters)"
     elif awk -v g="$g" -v n="$LOOP_GAIN_NONE" 'BEGIN { exit !(g <= n) }'; then
         echo "no signal through the loopback (gain $g dB)|Connect $LOOPBACK."
@@ -1179,7 +1188,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             # The box's own rate is compared with the driver's only where it can differ and is reported: not at a
             # fixed rate, nor where the panel's status has no Box Rate line (nobox says which).
             if [ "$RATE_CONTROL" = fixed ]; then nobox="the $UNIT's rate not compared: the rate is fixed"
-            elif [ -z "$(field 'Box Rate')" ]; then nobox="the $UNIT's rate not compared: the panel's status has no Box Rate"
+            elif [ -z "$BOX_RATE_FIELD" ] || [ -z "$(field "$BOX_RATE_FIELD")" ]; then nobox="the $UNIT's rate not compared: the panel's status has no ${BOX_RATE_FIELD:-rate of its own}"
             else nobox=""; fi
             if [ -n "$nobox" ]; then rates="driver at ${want:-?} Hz ($nobox)"; else rates="$UNIT at ${box:-?} Hz"; fi
             # What the box kept, where the driver doesn't log its check after the wake.
