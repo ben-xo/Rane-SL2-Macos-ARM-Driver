@@ -129,9 +129,10 @@ LOOP_GAIN_RANGE="-3 3"              # the gain through the loopback on CD, in dB
 # steps at the box, in a release and a debug build, since the rate-dependent tests run at each rate; and how long
 # the steps at the box take, 1.2 min from the first change made there to the end of the last step
 # (build/validate-20261209-112025, 2026-12-09; 1.4 min in build/validate-20261210-122418). The release build's
-# 3.5 min: build/validate-20261210-122418 (SL 2, 44.1 kHz, 2026-12-10), its hwtest on the release package.
+# 3.5 min and the debug build's 8.4 min: build/validate-20261210-122418 (SL 2, 44.1 kHz, 2026-12-10), from the
+# start of its hwtest on the release package, and on the debug build, to the end of step 2.
 AT_BOX_AFTER_MIN_RELEASE=3.5
-AT_BOX_AFTER_MIN_DEBUG=""
+AT_BOX_AFTER_MIN_DEBUG=8.4
 AT_BOX_TAKES="72 s"
 # The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed; those run at each rate are one
 # rate's. Measured in the driver's log of build/validate-20261208-182033 (8 Dec 2026, an SL 2 on 1.4.6, at
