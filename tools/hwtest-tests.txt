@@ -11,7 +11,8 @@
 #   rate             a rate the host sets, or a fixed one (RATE_CONTROL host or fixed)
 #   thru             decks with analogue thru (NDECKS_THRU > 0)
 #   thru-panel       the same, and the panel's thru and usb commands
-#   thru-rate        the same, and a rate the host sets (RATE_CONTROL host)
+#   thru-rate        the same, and a rate that changes: set by the host (RATE_CONTROL host), or at the box (box),
+#                    where it runs in the rate step at the box
 #   box-hook         the device's own tests on the box alone (dev_box_tests)
 #   loopback         the loopback (--loopback)
 #   loopback-stream  the same, and the panel's stream command

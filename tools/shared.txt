@@ -22,7 +22,7 @@ docs/TEST-DESIGN.md                                whole    b084a01a4c366308977a
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
-tools/hwtest-tests.txt                             whole    303e29d5d72fe318662309563152ce7d all
+tools/hwtest-tests.txt                             whole    9e73da1e45b8e63753792233cd60152a all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/timings.sh                                   whole    a20dbb4797d0f73d41b66025d5d48a9b all
@@ -42,7 +42,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     45605a69f31061a2fff68c90c3614232 all
-tools/hwtest.sh                                    body     20f1f50b01a44c731b9a97e8de187346 all
+tools/hwtest.sh                                    body     d93561992c57976ad546832701dafb7e all
 tools/kit/BOXkit.sh                                body     f6c8905b211c4b0865e6b7be89729f0d sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
 tools/device.sh                                    body     c5b22d246a1cf2ce9c66617368985179 all

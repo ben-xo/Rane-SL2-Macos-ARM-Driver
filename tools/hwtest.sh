@@ -783,14 +783,15 @@ else
 fi
 fi
 
-# The same across a rate change mid-stream (tools/latency/ratechange-thru.sh): the HAL stops and restarts the
-# stream around it, and the decks must stay on USB audio, then go back on thru with nothing streaming. Only
-# where the host sets the rate and there is thru; it puts the rate back.
+# The same across a rate change mid-stream: the HAL stops and restarts the stream around it, and the decks must
+# stay on USB audio, then go back on thru with nothing streaming. Where the host sets the rate, here
+# (tools/latency/ratechange-thru.sh, which puts the rate back); where the box sets it, in the rate step at the
+# box (step 3), which holds a stream across the change it asks for; a fixed rate has no change.
 if [ "$NDECKS_THRU" = 0 ]; then
     record SKIP "thru held across a rate change" "the $DEV has no analogue thru"
-elif [ "$RATE_CONTROL" != host ]; then
-    record SKIP "thru held across a rate change" "the host doesn't set the $DEV's rate"
-else
+elif [ "$RATE_CONTROL" = fixed ]; then
+    record SKIP "thru held across a rate change" "the $DEV's rate is fixed"
+elif [ "$RATE_CONTROL" = host ]; then
     running "thru held across a rate change $(about "$T_RATETHRU")"
     out=$(SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
           "$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
@@ -1154,6 +1155,7 @@ echo "  == Step 3. steps at the $UNIT ($(date +%H:%M:%S))"
 step_mark 3 "steps at the $UNIT"
 PHYSICAL_TESTS=("after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS=("input switches reported" "${PHYSICAL_TESTS[@]}")
+[ $RATE_CONTROL = box ] && [ "$NDECKS_THRU" != 0 ] && PHYSICAL_TESTS=("thru held across a rate change" "${PHYSICAL_TESTS[@]}")
 [ $RATE_CONTROL = box ] && PHYSICAL_TESTS=("the rate set at the box followed" "${PHYSICAL_TESTS[@]}")
 # There is no separate gate: the first step at the box that runs waits GATE_S for someone to walk there
 # (step_wait), every later one WAIT_S. gate_missed <what wasn't seen>: nobody came, so every step at the box not
@@ -1171,6 +1173,47 @@ gate_missed() {
 }
 [ -n "$FLASHER" ] && PHYSICAL_TESTS+=("check while unplugged")
 read -r SW_A SW_B <<< "$SWITCH_POSITIONS"
+# The stream held across the rate change at the box ("thru held across a rate change", where the box sets the
+# rate and has thru): rate_thru_start starts it (chrec, keeping nothing, for as long as the gate and the driver's
+# follow can take) and reads the decks' routing throughout; rate_thru_stop ends both; rate_thru_end <followed: 1
+# or 0> ends them 2 s after the driver followed, so the stream the HAL restarts runs a moment at the new rate, and
+# records the result: no routing read on thru while it ran, one thru restore after it, and every deck back on
+# thru within 5 s.
+rate_thru_start() {
+    WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
+    rt_samples="${TMPDIR:-/tmp}/$TAG-hwtest-ratethru.txt"; : > "$rt_samples"
+    "$B/chrec" "$DEV" $((GATE_S + 60)) - >/dev/null 2>&1 &
+    rt_rec=$!
+    sleep 1.5   # the stream running, its decks on USB audio
+    ( while :; do thru_count >> "$rt_samples"; sleep 0.05; done ) &
+    rt_poll=$!
+}
+rate_thru_stop() {
+    # A stream that ended by itself (the HAL stopped it, or chrec stopped at the change) is a fault in itself.
+    if kill -0 "$rt_rec" 2>/dev/null; then rt_ended=""; kill "$rt_rec" 2>/dev/null; wait "$rt_rec" 2>/dev/null
+    else wait "$rt_rec" 2>/dev/null; rt_ended="the stream ended by itself (chrec exit $?)"; fi
+    kill "$rt_poll" 2>/dev/null; wait "$rt_poll" 2>/dev/null
+}
+rate_thru_end() {
+    local stop n on back nrest
+    # The restarted stream a moment at the new rate, then the stream and the reads stopped.
+    [ "$1" = 1 ] && sleep 2
+    rate_thru_stop
+    stop=$(now)
+    n=$(grep -c . "$rt_samples"); on=$(grep -vc '^0$' "$rt_samples")
+    # Thru back with nothing streaming, restored once.
+    WAIT_S=5 wait_until "every deck on thru after the stream" both_thru; back=$?
+    nrest=$(driver_log_since "$stop" 'Analogue thru restored' | grep -c .)
+    if [ "$1" != 1 ]; then
+        record FAIL "thru held across a rate change" "the driver didn't follow the $UNIT to $new Hz within 30 s; $on of $n routing reads on thru"
+    elif [ -n "$rt_ended" ]; then
+        record FAIL "thru held across a rate change" "$rt_ended; $on of $n routing reads on thru"
+    elif [ "$n" -gt 0 ] && [ "$on" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ]; then
+        record PASS "thru held across a rate change" "$orig -> $new Hz at the $UNIT while a stream ran: $n routing reads, none on thru; thru restored once, after it"
+    else
+        record FAIL "thru held across a rate change" "$orig -> $new Hz at the $UNIT: $on of $n routing reads on thru; thru restored $nrest time(s) after the stream; thru within 5 s: $([ $back = 0 ] && echo yes || echo no)"
+    fi
+}
 at_box=0
 if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
@@ -1181,21 +1224,27 @@ else
     # driver must follow, the status showing the driver and the box at the new rate. It is the gate: it waits long enough for someone to walk to the box, and if nobody sets it,
     # every step at the box is skipped with that reason. The box's own rate report (Box Rate) tells a switch
     # nobody set from a driver not following. The run stays at the new rate: the rate-dependent tests run
-    # there after the last step at the box.
+    # there after the last step at the box. With thru, a stream runs across the change, and the decks must stay
+    # on USB audio through it ("thru held across a rate change": rate_thru_start); the prompt is the same.
     if [ $RATE_CONTROL = box ]; then
         new=$(rate_order | sed -n 2p)
+        [ "$NDECKS_THRU" != 0 ] && rate_thru_start
         start=$(now)
         act phys.rate.flip "Set the $RATE_SWITCH${RATE_SWITCH_WHERE:+ ($RATE_SWITCH_WHERE)} to $((new / 1000))." "$GATE_S"
         if WAIT_S=$GATE_S wait_until "the $UNIT at $new Hz" box_at "$new"; then
             at_box_mark start
             at_box=1
             if WAIT_S=30 wait_until "the driver at $new Hz" rate_is "$new"; then
+                followed=1
                 changes=$(driver_log_since "$start" 'Sample rate changed to' | wc -l | tr -d ' ')
                 record PASS "the rate set at the box followed" "$orig -> $new Hz; $changes rate changes logged"
             else
+                followed=0
                 record FAIL "the rate set at the box followed" "the $UNIT went to $new Hz, but the driver didn't follow within 30 s (driver at $(rate_now || :) Hz)"
             fi
+            [ "$NDECKS_THRU" = 0 ] || rate_thru_end $followed
         else
+            [ "$NDECKS_THRU" = 0 ] || rate_thru_stop
             gate_missed "no $RATE_SWITCH change"
         fi
     fi
