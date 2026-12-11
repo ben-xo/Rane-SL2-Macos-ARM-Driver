@@ -91,14 +91,14 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PKG=${1:?usage: check-package.sh <package> [version] [zip]}
 VERSION=${2:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}
-ZIP=${3:-$(dirname "$PKG")/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip}
+# The device's facts: the package's file, the zip's file and folder, the slug.
+. "$ROOT/tools/device.sh"
+ZIP=${3:-$(dirname "$PKG")/$ZIP_FILE}
 [ -n "$VERSION" ] || { echo "check-package.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FAILS=0
-TOPNAME=Rane-SL2-Installer                            # the zip's one folder (Installer/build-pkg.sh)
-SLUG=sl2                                              # this driver in tools/shared.txt's lists and file names (check 16)
-TOP="$WORK/zip/$TOPNAME"
+TOP="$WORK/zip/$ZIP_TOP"
 ES=Español                                            # NFC, as build-pkg.sh writes it and check 14 checks
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
@@ -185,10 +185,10 @@ check_tools_zip() {
     done
     if [ -d "$WORK/zip" ]; then
         for f in Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
-                 Diagnostic-Capture.command README.txt RaneSL2-macOS-Universal.pkg "$ES/LEEME.txt" \
+                 Diagnostic-Capture.command README.txt "$PKG_FILE" "$ES/LEEME.txt" \
                  tools/firmware/extract-sl2-firmware.py tools/firmware/README.md tools/firmware/sl2-firmware-install.sh \
                  tools/kit/sl2diag.sh tools/kit/sl2kit.sh; do
-            [ -f "$TOP/$f" ] || fail "the zip has no $TOPNAME/$f"
+            [ -f "$TOP/$f" ] || fail "the zip has no $ZIP_TOP/$f"
         done
         # The test kit and the diagnostic: their version stamped in, and nothing in them that writes firmware (the
         # flasher, the dump tool, or the EEPROM and identity commands 0x02, 0x03, 0x16, 0x17, 0x1a, 0x1b).
@@ -279,7 +279,7 @@ EOF
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    [ $((n + dc)) -gt 0 ] || fail "no .command at the top of the zip's $TOPNAME folder"
+    [ $((n + dc)) -gt 0 ] || fail "no .command at the top of the zip's $ZIP_TOP folder"
     # The test kit and the diagnostic, in the zip: the snippet, and every msg in both languages.
     for f in "$TOP/tools/kit/sl2diag.sh" "$TOP/tools/kit/sl2kit.sh"; do
         [ -f "$f" ] || continue
@@ -520,7 +520,7 @@ check_launchers_clear() {
         [ "$(TERM=dumb /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
         [ "$(env -u TERM /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
     done
-    [ "$n" -gt 0 ] || fail "no .command in the zip's $TOPNAME folder"
+    [ "$n" -gt 0 ] || fail "no .command in the zip's $ZIP_TOP folder"
 }
 # The cut on stand-ins, never run: a bare clear ends it at the clear (what follows isn't in it), two clears and a
 # sudo before the clear are refused.
@@ -546,15 +546,15 @@ check_layout() {
     local mark=$FAILS want got es en d out
     want=$( {
         printf '%s\n' Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
-            Diagnostic-Capture.command README.txt RaneSL2-macOS-Universal.pkg "$ES/LEEME.txt" "$ES/Instalar.command" \
+            Diagnostic-Capture.command README.txt "$PKG_FILE" "$ES/LEEME.txt" "$ES/Instalar.command" \
             "$ES/Desinstalar.command" "$ES/Panel-de-Control.command" "$ES/Actualizar-Firmware.command" "$ES/Pruebas.command" \
             tools/kit/sl2diag.sh tools/kit/sl2kit.sh
         (cd "$ROOT" && git ls-files tools/firmware)
-    } | sed "s#^#$TOPNAME/#" | LC_ALL=C sort)
+    } | sed "s#^#$ZIP_TOP/#" | LC_ALL=C sort)
     got=$(zipinfo -1 "$ZIP" 2>/dev/null | grep -v '/$' | LC_ALL=C sort)
     [ "$got" = "$want" ] || fail "the zip's files aren't the layout (- expected, + in the zip): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | grep '^[<>]' | sed 's/^</-/; s/^>/+/' | head -n 8 | tr '\n' ' ')"
     # Each wrapper: three lines, executable; run from a folder with a space in its path, beside a stand-in twin.
-    d="$WORK/wrap test/$TOPNAME"
+    d="$WORK/wrap test/$ZIP_TOP"
     mkdir -p "$d/$ES"
     for es in Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Actualizar-Firmware:Update-Firmware Pruebas:Test-Kit; do
         en=${es#*:}; es=${es%%:*}
@@ -569,7 +569,7 @@ check_layout() {
         out=$(cd / && env -u UI_LANG /bin/bash "$d/$ES/$es.command" 2>&1 </dev/null || true)
         [ "$out" = "ran $d/$en.command UI_LANG=es" ] || fail "$ES/$es.command, run, gives '$out', not 'ran $d/$en.command UI_LANG=es'"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $TOPNAME, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $ZIP_TOP, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
 }
 if [ -f "$ZIP" ]; then check_layout; fi
 
