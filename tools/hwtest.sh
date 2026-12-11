@@ -383,6 +383,13 @@ restore_volume() {
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 thru_count() { status | grep -cE "$THRU_RE"; }
 both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it (none to check without thru)
+# restore_done: no thru restore pending, by the driver's log. The driver restores thru STOP_WAIT_MS (1 s) after
+# the last stream stops, and the status can't show one pending; so the last stream stop in the past 10 s, if
+# any, must have "Analogue thru restored" after it.
+restore_done() {
+    ! driver_log_since "$(date -v-10S '+%Y-%m-%d %H:%M:%S')" 'Streaming stopped|Analogue thru restored' | tail -1 |
+        grep -q 'Streaming stopped'
+}
 usb_count() { status | grep -cE "$USB_RE"; }
 all_usb() { [ "$(usb_count)" = "$NDECKS_THRU" ]; }       # every deck with thru on USB audio
 # The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
@@ -745,9 +752,14 @@ fi
 # thru between the two streams, and go back on thru once the wait has passed with nothing streaming.
 # The routing is read back throughout the two streams (the driver's status, as fast as the panel
 # answers), and the driver's log must show the one thru restore only after the second stream.
+# The restore from the stream before this test (the previous test's, stopped under STOP_WAIT_MS ago) would
+# count as a second one. So the test first waits for that restore, up to 3 s, and then counts the driver's
+# lines from its own first stream start: the log's times are read to the second, so a restore in the second
+# the window opens is still in it.
 if [ "$NDECKS_THRU" = 0 ]; then
     record SKIP "thru held across a stream restart" "the $DEV has no analogue thru"
 else
+WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
 start=$(now)
 samples="${TMPDIR:-/tmp}/$TAG-hwtest-routing.txt"; : > "$samples"
 "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$TAG-hwtest-chrec.wav" >/dev/null 2>&1 &
@@ -760,7 +772,7 @@ wait $first
 kill $poll 2>/dev/null; wait $poll 2>/dev/null
 n=$(grep -c . "$samples"); on_thru=$(grep -vc '^0$' "$samples")
 WAIT_S=5 wait_until "both decks on thru after the wait" both_thru; back=$?
-restores=$(driver_log_since "$start" 'Streaming started|Streaming stopped|Analogue thru restored' | tail -n +1)
+restores=$(driver_log_since "$start" 'Streaming started|Streaming stopped|Analogue thru restored' | awk '/Streaming started/ { s = 1 } s')
 nrest=$(echo "$restores" | grep -c 'Analogue thru restored')
 lastline=$(echo "$restores" | tail -1)
 if [ "$n" -gt 0 ] && [ "$on_thru" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ] && echo "$lastline" | grep -q 'Analogue thru restored'; then
