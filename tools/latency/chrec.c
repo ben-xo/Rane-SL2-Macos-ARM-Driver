@@ -1,6 +1,9 @@
-// chrec <device-name-substring> <seconds> <out.wav>
+// chrec <device-name-substring> <seconds> <out.wav | ->
 // Start IO on a device from cold, capture its input, write a float WAV, and report when signal
 // first appears and any dropouts (runs of >= 32 consecutive all-zero frames) after that.
+// With "-" for the WAV it only holds a stream open: it counts the frames and keeps none, so it writes no WAV
+// and reports no channel, and its memory stays the same however long it runs (hwtest's stream across a rate
+// change at the box, which waits for someone to walk there).
 #include <CoreAudio/CoreAudio.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +24,8 @@ static OSStatus proc(AudioObjectID d, const AudioTimeStamp *now, const AudioBuff
     const AudioBuffer *ab = &in->mBuffers[0];
     UInt32 nch = ab->mNumberChannels, frames = ab->mDataByteSize / (nch * sizeof(float));
     if (!g_nch) g_nch = nch;
+    // Only counted, with "-" for the WAV.
+    if (!g_buf) { g_frames += frames; return 0; }
     // Append each frame, keeping up to CH_MAX channels (the buffer holds CH_MAX per frame).
     for (UInt32 f = 0; f < frames && g_frames < g_cap_frames; f++, g_frames++)
         for (UInt32 c = 0; c < nch && c < CH_MAX; c++)
@@ -40,8 +45,9 @@ int main(int argc, char **argv) {
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &sr);
     double secs = atof(argv[2]);
+    int keep = strcmp(argv[3], "-") != 0;
     g_cap_frames = (size_t)(secs * sr);
-    g_buf = calloc(g_cap_frames * CH_MAX, sizeof(float));
+    if (keep) g_buf = calloc(g_cap_frames * CH_MAX, sizeof(float));
 
     // Start IO from cold and capture, with 300 ms extra to cover start-up.
     AudioDeviceIOProcID id = NULL;
@@ -54,6 +60,7 @@ int main(int argc, char **argv) {
     // Per channel: the peak, the first frame with signal, and the dropouts after it.
     size_t n = g_frames; UInt32 nch = g_nch > CH_MAX ? CH_MAX : g_nch;
     printf("captured %zu frames, %u channels at %.0f Hz\n", n, nch, sr);
+    if (!keep) return 0;
     for (UInt32 c = 0; c < nch; c++) {
         size_t first = n; float peak = 0;
         for (size_t i = 0; i < n; i++) { float v = g_buf[i * CH_MAX + c]; if (v < 0) v = -v; if (v > peak) peak = v; if (first == n && v > 1e-4f) first = i; }
