@@ -80,6 +80,12 @@
 #      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
 #      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here
 #      fails until its line changes, and the line changes in all four, with the file.
+#  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
+#      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
+#      changes; a reference anchors on a marker a search finds instead: a heading, a bug catalogue entry, a
+#      function or key name, or a quoted string. UPSTREAM.md (or docs/UPSTREAM.md) quotes history and is left
+#      out, as commit messages and pull request descriptions are. LINE_CITE_ALLOW lists the lines that are test
+#      data (a path and a text on the line), and a stand-in's lines marked F must be found, and none marked N.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -667,5 +673,54 @@ check_shared() {
     if [ "$FAILS" = "$mark" ]; then pass "the shared files: $nf as tools/shared.txt gives them, and $nk device-block keys set"; fi
 }
 check_shared
+
+# 17. No tracked file cites a source or doc file by line number.
+# LINE_CITE_RE: a file name with a source or doc extension (or Makefile) then :N or #LN; the name then ", line N";
+# "line(s) N of/in" then the name; or "(:N)". Case ignored.
+LINE_CITE_EXT='(m|mm|h|c|cc|cpp|swift|s|sh|command|py|md|txt|strings|plist|html|json|ya?ml|mk)'
+LINE_CITE_NAME="([A-Za-z0-9_][A-Za-z0-9_./-]*\.$LINE_CITE_EXT|Makefile)"
+LINE_CITE_RE="$LINE_CITE_NAME(:[0-9]+|#L[0-9]+)|$LINE_CITE_NAME[\`\"')]*,? lines? [0-9]|lines? [0-9]+((-|–)[0-9]+)? (of|in) [\`\"]*$LINE_CITE_NAME|\(:[0-9]+\)"
+# LINE_CITE_ALLOW: <path> <text>, one a line: a line of that file holding that text is test data, not a citation.
+LINE_CITE_ALLOW='tools/check-package.sh (stand-in)
+tools/check-package.sh stand-in.txt:'
+# line_cites <file>...: each line citing a file by line number, as path:line:text.
+line_cites() { LC_ALL=en_US.UTF-8 grep -HInEi "$LINE_CITE_RE" "$@" 2>/dev/null || true; }
+check_line_cites() {
+    local tmp got want raw hits mark=$FAILS
+    # The stand-in: each F line must be found, and no N line.
+    tmp=$(mktemp -d)
+    cat > "$tmp/stand-in.txt" <<'EOF'
+F see plugin/SL2Device.m:687 (stand-in)
+F (`docs/SL2-AUDIO-ENGINE.md:1055-1056`) (stand-in)
+F https://github.com/o/r/blob/main/tools/hwtest.sh#L45 (stand-in)
+F in `tools/sl2panel.m`, line 121 (stand-in)
+F lines 4–6 of `docs/SL2-COMMANDS.md` (stand-in)
+F Makefile:2 and `usb_open_hid()` (:1951) (stand-in)
+N `plugin/SL2Device.m`, `usb_open_hid()`, "g_bootstrap_open" (stand-in)
+N `docs/SL2-AUDIO-ENGINE.md`, entry 82; frames 5–14 (stand-in)
+N firmware 1.10 `0x2EE`; `04b4:8613`; 10:00:05.000; port 8080:80 (stand-in)
+N lines 2, 3 and 9 must be found; a line 10 of its kit; the line count 3 of 4 (stand-in)
+EOF
+    got=$(line_cites "$tmp/stand-in.txt" | cut -d: -f2 | tr '\n' ' ')
+    want=$(grep -n '^F ' "$tmp/stand-in.txt" | cut -d: -f1 | tr '\n' ' ')
+    rm -rf "$tmp"
+    [ "$got" = "$want" ] || fail "check 17's line-number search finds lines '$got' of its stand-in, not '$want'"
+    # Every tracked text file, but those that quote history (grep finding none is no error).
+    raw=$(cd "$ROOT" && git ls-files -z -- . ':(exclude)UPSTREAM.md' ':(exclude)docs/UPSTREAM.md' | xargs -0 grep -Il --null '' -- |
+        xargs -0 grep -HInEi "$LINE_CITE_RE" -- 2>/dev/null || true)
+    # Less the allowed test data. The list goes through the environment: awk -v refuses a value with a newline.
+    if ! hits=$(printf '%s\n' "$raw" | LINE_CITE_ALLOW="$LINE_CITE_ALLOW" awk 'BEGIN { n = split(ENVIRON["LINE_CITE_ALLOW"], a, "\n")
+                for (i = 1; i <= n; i++) { p[i] = substr(a[i], 1, index(a[i], " ") - 1); t[i] = substr(a[i], index(a[i], " ") + 1) } }
+            $0 == "" { next } { f = $0; sub(/:.*/, "", f); for (i = 1; i <= n; i++) if (f == p[i] && index($0, t[i])) next; print }' |
+            cut -d: -f1,2); then
+        fail "check 17's allowlist filter failed"; return
+    fi
+    # The search must have found the stand-in's own lines here, for the allowlist to take out: a search that
+    # finds nothing would pass every file.
+    printf '%s\n' "$raw" | grep -qF '(stand-in)' || fail "check 17's search didn't find its own stand-in lines in tools/check-package.sh"
+    [ -z "$hits" ] || fail "a file cited by line number at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (cite a heading, entry, function, key or quoted string instead): $(printf '%s\n' "$hits" | tr '\n' ' ')"
+    if [ "$FAILS" = "$mark" ]; then pass "no tracked file cites a file by line number; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
+}
+check_line_cites
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
