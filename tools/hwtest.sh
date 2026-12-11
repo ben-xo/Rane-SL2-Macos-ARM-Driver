@@ -938,25 +938,33 @@ else
         # The box's capture packet sizes (debug build): how many frames each microframe's packet carries. The
         # playback packet sizes are steered to match them (implicit feedback), so they must be the ones expected:
         # the rate's frames per microframe (8000 a second), both whole numbers around it where it isn't one (5
-        # and 6 at 44.1 kHz, 5.5125 on average); where it is one (6 at 48 kHz), that size, allowing the odd one
-        # either side where the box corrects its clock (seen on an SL 3: about 0.5%), up to 1% of them. No
-        # packet may be outside those sizes ("not live", cap_bytes_live; the stream's discarded first transfer
-        # isn't counted): the driver fills each with silence, an input dropout.
+        # and 6 at 44.1 kHz, 5.5125 on average); where it is one (6 at 48 kHz, 12 at 96 kHz), that size and the
+        # odd one either side, where the box corrects its clock against the bus's. Those corrections balance: the
+        # +1 packets less the -1 ones are the frames the box's clock gained on the bus's, which two crystals keep
+        # within a few hundred ppm. So the net may be at most 250 ppm of the stream's frames (seen: up to about
+        # 100, on an SL 2 at 48 kHz), and the odd ones at most 5% of the packets (seen: up to about 1%, balanced,
+        # on an SL 4 at 96 kHz); a one-sided or larger split is a fault. No packet may be outside those sizes
+        # ("not live", cap_bytes_live; the stream's discarded first transfer isn't counted): the driver fills
+        # each with silence, an input dropout.
         running "capture packet sizes, $r Hz $(about "$T_PACKETS")"
         start=$(now)
         "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 3 128 >/dev/null 2>&1
         line=$(driver_log_since "$start" 'DBG capture packet sizes' | head -1)
         h=$(echo "$line" | sed -E 's/.*\(frames:packets\): *//; s/ *\|.*//')
         odd=$(echo "$line" | sed -nE 's/.*\| not live: ([0-9]+).*/\1/p')
-        if [ "$odd" = 0 ] && awk -v h="$h" -v r="$r" 'BEGIN { f = r / 8000; n = split(h, kv, " ")
+        # split: where the rate's frames per microframe are whole, the odd ones' share and the net, for the result.
+        if [ "$odd" = 0 ] && split=$(awk -v h="$h" -v r="$r" 'BEGIN { f = r / 8000; n = split(h, kv, " ")
                 if (f != int(f)) { lo = int(f); exit !(n == 2 && kv[1] ~ ("^" lo ":[0-9]+$") && kv[2] ~ ("^" (lo + 1) ":[0-9]+$")) }
-                main = 0; other = 0
+                main = 0; minus = 0; plus = 0
                 for (i = 1; i <= n; i++) { split(kv[i], p, ":")
-                    if (p[1] == f) main += p[2]; else if (p[1] == f - 1 || p[1] == f + 1) other += p[2]; else exit 1 }
-                exit !(main > 0 && other <= (main + other) / 100) }'; then
-            record PASS "capture packet sizes" "$r Hz: ${h:-none}, not live ${odd:-?}"
+                    if (p[1] == f) main += p[2]; else if (p[1] == f - 1) minus += p[2]; else if (p[1] == f + 1) plus += p[2]; else exit 1 }
+                frames = main * f + minus * (f - 1) + plus * (f + 1); net = plus - minus; if (net < 0) net = -net
+                if (main == 0) exit 1
+                printf "; %.2f%% one frame off, net %d ppm", 100 * (minus + plus) / (main + minus + plus), 1e6 * net / frames
+                exit !(minus + plus <= (main + minus + plus) * 5 / 100 && net <= frames * 250 / 1e6) }'); then
+            record PASS "capture packet sizes" "$r Hz: ${h:-none}$split, not live ${odd:-?}"
         else
-            record FAIL "capture packet sizes" "$r Hz: ${h:-none}, not live ${odd:-?}"
+            record FAIL "capture packet sizes" "$r Hz: ${h:-none}${split:-}, not live ${odd:-?}"
         fi
         # The same stream's pad bytes (the low byte of each 32-bit capture sample, under the 24 bits of audio; the
         # tone makes the audio bytes non-zero): the box must write every one as 0. A device whose samples have no
