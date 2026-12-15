@@ -3,7 +3,7 @@
 # zip (default: Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
 # Nothing is installed or run: the package is only expanded, and the zip unpacked, into a temporary folder.
 # The checks are numbered as in the list the SL 2, SL 3, SL 4 and Sixty-series drivers share
-# (docs/LOCALISATION.md, section 6); the package's contents and versions (checks 1, 2 and 4 of that list) are
+# (docs/LOCALISATION.md, section 6); the package's contents (checks 1 and 2 of that list) are
 # docs/RELEASING.md step 3's. Check 3 is here since a release shipped tools with an unsigned x86_64 slice, 5
 # since a newer bash first on a maintainer's PATH passed a script macOS's own bash can't parse (the
 # Sixty-series' diagnostic, which then ran on no stock Mac), and 6 and 11 since the download carries the
@@ -11,6 +11,8 @@
 #   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
 #      valid signature; the driver is a release build (no debug log lines); the driver, SL2Api and the control
 #      panel app each have a valid bundle signature.
+#   4. Every part has the version asked for: the driver, sl2panel and SL2Api, in both slices; the driver's and the
+#      control panel app's Info.plists; the package, its Distribution and its Welcome pages; and the test kit.
 #   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
 #      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
 #      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.) And no
@@ -142,6 +144,39 @@ check_binaries() {
     if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a release build"; fi
 }
 check_binaries
+
+# 4. Every part has the version asked for.
+# same_version <part> <its version>: fails, naming the part, if it isn't the one asked for.
+same_version() { [ "$2" = "$VERSION" ] || fail "$1: version ${2:-unknown}, not $VERSION"; }
+check_versions() {
+    local mark=$FAILS a b f k v
+    # The version a tool prints or logs, from its binary: SL2_VERSION is a string of its own there.
+    for b in "Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device" usr/local/bin/sl2panel; do
+        for a in arm64 x86_64; do
+            v=$(strings -arch "$a" "$P/$b" 2>/dev/null || true)
+            if grep -qxF -- "$VERSION" <<< "$v"; then v=$VERSION; else v=$(grep -xE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$v" | sort -u | tr '\n' ' ' || true); fi
+            same_version "$b ($a)" "${v% }"
+        done
+    done
+    b=Library/Frameworks/SL2Api.framework/Versions/A/SL2Api
+    for a in arm64 x86_64; do
+        v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }')
+        same_version "$b ($a)" "$v"
+    done
+    for b in "Library/Audio/Plug-Ins/HAL/SL2Device.driver" "Applications/SL 2 Control Panel.app"; do
+        for k in CFBundleShortVersionString CFBundleVersion; do
+            same_version "$b, $k" "$(plutil -extract "$k" raw "$P/$b/Contents/Info.plist" 2>/dev/null || true)"
+        done
+    done
+    same_version "the package's receipt" "$(sed -nE '/<pkg-info /s/.* version="([^"]*)".*/\1/p' "$COMP/PackageInfo")"
+    same_version "Distribution's package" "$(sed -nE '/<pkg-ref .*version=/s/.* version="([^"]*)".*/\1/p' "$WORK/x/Distribution" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    for f in "$WORK/x/Resources"/*.lproj/Welcome.html; do
+        grep -qF -- "$VERSION" "$f" || fail "${f#"$WORK/x/"}: doesn't say $VERSION"
+    done
+    [ ! -d "$WORK/zip" ] || same_version "the zip's tools/kit/${SLUG}kit.sh" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/tools/kit/${SLUG}kit.sh" 2>/dev/null | head -n 1)"
+    if [ "$FAILS" = "$mark" ]; then pass "every part is version $VERSION: the driver, sl2panel, SL2Api, the control panel app, the package and its pages, and the test kit"; fi
+}
+check_versions
 
 # 5. Every script parses, in macOS's own bash.
 # quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
