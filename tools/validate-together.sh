@@ -146,8 +146,12 @@ ring() { rane_sound || printf '\a'; }
 prompt() {   # <who> <text> <seconds> <id>
     rm -f "$T/key"
     printf '>>> %s%s\n    (waits up to %s s for the change; %s)\n' "${1:+$1: }" "$2" "$3" "$4"
-    case $4 in *client.serato | *kit.finish | *power.plug | usb.only) echo "    (or type s and press Return to skip it)" ;;
-        *power.unplug | *phys.phonocd) echo "    (or press Return when it's done)" ;; esac
+    case $4 in
+        *client.serato | *kit.finish | usb.only) echo "    (or type s and press Return to skip it)" ;;
+        *power.plug) echo "    (if nothing happens once it's in, press Return; to skip it, type s and press Return)" ;;
+        *power.unplug) echo "    (if nothing happens once it's out, press Return)" ;;
+        *phys.phonocd) echo "    (or press Return when it's done)" ;;
+    esac
     ring
 }
 

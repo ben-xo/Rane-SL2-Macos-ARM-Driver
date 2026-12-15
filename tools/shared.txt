@@ -27,7 +27,7 @@ tools/hwtest-tests.txt                             whole    9e73da1e45b8e6375379
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    6a2e3f790f4b099647982fa2dd674e79 all
-tools/validate-together.sh                         whole    5231100b01e61e8273d5e5909f9b7e4a all
+tools/validate-together.sh                         whole    bc386206b9b36d2cdf4cd1b524423142 all
 tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
