@@ -33,6 +33,9 @@
 			<string>D2973368-B8A2-426C-B131-D5BD5CDDF682</string>
 		</array>
 	</dict>
+	<!-- The IOKit user clients this driver opens: the two IOUSBHost uses for the box's interfaces and for the device.
+	     Apple's AudioServerPlugIn.h says the process that hosts a driver is sandboxed, and that a driver must list here
+	     any custom user client it opens. macOS 26.3 and 27.2.1 don't enforce it; whether macOS 12 to 15 does isn't known. -->
 	<key>AudioServerPlugIn_IOKitUserClients</key>
 	<array>
 		<string>AppleUSBHostFrameworkInterfaceClient</string>
