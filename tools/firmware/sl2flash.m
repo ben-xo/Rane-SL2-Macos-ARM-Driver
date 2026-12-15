@@ -243,7 +243,8 @@ static int svc_int(io_service_t s, CFStringRef key) {
 }
 
 static int find_vid_pid(int vid, int pid, box_t *out, int n, int max) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    /* IOUSBHostDevice initialization requires the native host-device service. */
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &vid), pn = CFNumberCreate(NULL, kCFNumberIntType, &pid);
     CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
     CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);

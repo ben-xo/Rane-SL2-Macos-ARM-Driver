@@ -30,8 +30,8 @@ STAGE="$WORK/root"
 
 # Build everything from source (release driver, no debug code).
 cd "$ROOT"
-make plugin api panel dump flash
-tools/controlpanel/build-app.sh "$WORK"
+VERSION="$VERSION" make plugin api panel dump flash
+VERSION="$VERSION" tools/controlpanel/build-app.sh "$WORK"
 
 # The driver bundle.
 DRV="$STAGE/Library/Audio/Plug-Ins/HAL/SL2Device.driver"

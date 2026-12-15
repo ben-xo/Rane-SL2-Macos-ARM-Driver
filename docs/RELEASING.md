@@ -36,6 +36,9 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and 
 make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
+For a test package with its own numeric version, pass it without changing `VERSION` (for example,
+`make package VERSION=1.4.7`). The package, driver, tools, control panel and test kit all receive that version.
+
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into the
 installer's pages, and draws the installer's background. `make package` then runs `tools/check-package.sh`,
 which checks the installer's languages (`docs/LOCALISATION.md`, section 6) and that each CHANGELOG entry is

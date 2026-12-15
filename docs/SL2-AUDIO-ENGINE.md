@@ -1051,6 +1051,13 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
+87. **Intel Macs saw the SL 2 in USB but the driver could not open it** (issues #59 and #60).
+    - Cause: device matching selected the legacy `IOUSBDevice` service for `IOUSBHostDevice` initialization;
+      interface lookup also accepted children without checking that they were `IOUSBHostInterface` services.
+    - Fix: match the native host-device class for discovery and hot-plug, and open only native host-interface
+      children. `sl2flash` uses the native host-device class too.
+    - Test: build the plug-in and flasher; on this Mac, check connection and status after a replug. Then
+      validate opening and streaming on an Intel Mac (issues #59 and #60).
 
 ## Testing
 

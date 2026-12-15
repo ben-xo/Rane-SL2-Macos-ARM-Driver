@@ -1821,8 +1821,8 @@ static uint32_t usb_hub_depth(io_service_t svc) {
 
 /* The attached SL 2 running its firmware (the caller releases it), or IO_OBJECT_NULL. */
 static io_service_t find_sl2_service(void) {
-    /* Every USB device with the SL 2's vendor and product IDs. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    /* Match the native host service that IOUSBHostDevice requires, not the legacy IOUSBDevice service. */
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return IO_OBJECT_NULL;
     int v = VID, p = PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
@@ -1864,6 +1864,11 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     IORegistryEntryGetChildIterator(g_dev.ioService, kIOServicePlane, &it);
     io_service_t ch;
     while ((ch = IOIteratorNext(it))) {
+        /* IOUSBHostInterface must be initialized with its native host-interface service. */
+        if (!IOObjectConformsTo(ch, kIOUSBHostInterfaceClassName)) {
+            IOObjectRelease(ch);
+            continue;
+        }
         CFNumberRef n = IORegistryEntryCreateCFProperty(ch, CFSTR("bInterfaceNumber"), kCFAllocatorDefault, 0);
         if (n) {
             int idx = -1;
@@ -2581,11 +2586,11 @@ static void start_hotplug_monitor(void) {
     CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
 
     /* Notifications for the box arriving and leaving (both delivered on the hot-plug queue). */
-    CFMutableDictionaryRef m1 = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m1 = IOServiceMatching(kIOUSBHostDeviceClassName);
     CFDictionarySetValue(m1, CFSTR(kUSBVendorID), vn);
     CFDictionarySetValue(m1, CFSTR(kUSBProductID), pn);
     kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, m1, on_usb_added, NULL, &g_added_iter);
-    CFMutableDictionaryRef m2 = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m2 = IOServiceMatching(kIOUSBHostDeviceClassName);
     CFDictionarySetValue(m2, CFSTR(kUSBVendorID), vn);
     CFDictionarySetValue(m2, CFSTR(kUSBProductID), pn);
     kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, m2, on_usb_removed, NULL, &g_removed_iter);
