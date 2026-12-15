@@ -478,7 +478,8 @@ done
 echo; echo "==== Together ($(list "${DEVS[@]}"))"
 for i in $ALL; do
     v=$(verdict "${STATUS[$i]}")
-    case $v in PASS) ran=1 ;; FAIL) bad=1; ran=1 ;; esac
+    # A box given but not tested is a failure too: the PASS at the end is for every box asked for.
+    case $v in PASS) ran=1 ;; FAIL) bad=1; ran=1 ;; *) bad=1; v="FAIL, not run: $(grep . "$T/${SLUGS[$i]}/out" | tail -1 | sed 's/^not run: //')" ;; esac
     [ ${STUCK[$i]} = 0 ] || v="FAIL, stopped: nothing happened for $STUCK_S s"
     echo "${DEVS[$i]}: $v"
 done

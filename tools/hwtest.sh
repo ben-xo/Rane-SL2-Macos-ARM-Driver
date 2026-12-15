@@ -414,8 +414,7 @@ not_testable() {
     if [ -n "$why" ]; then why="its status says $why"
     elif on_usb 0; then why="it is in its bootloader"
     else return 1; fi
-    echo "The $DEV can't be tested: $why, so it has no audio."
-    echo "To put it right: $FW_RESTORE_HINT. Not running the tests."
+    echo "not run: the $DEV can't be tested: $why, so it has no audio. To put it right: $FW_RESTORE_HINT."
     return 0
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
@@ -570,13 +569,15 @@ if ! txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
     exit 1
 fi
 # A box that can't be tested (in its bootloader, say): nothing here can run until that is put right.
-if not_testable; then
+# The reason comes last, as validate gives a step's last line.
+if why=$(not_testable); then
     "$PANEL" status
+    echo "$why"
     exit 2
 fi
 if ! connected; then
-    echo "No $DEV connected (or the driver isn't loaded): connect the $UNIT and run again."
     "$PANEL" status
+    echo "not run: no $DEV connected, or the driver isn't loaded. Connect the $UNIT and run again."
     exit 2
 fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.

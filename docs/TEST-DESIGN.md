@@ -47,7 +47,8 @@ word for word, in all four drivers.
    end of a line without a newline isn't seen until after the step, which defeats the point.
 7. **Generous waits, and lateness isn't failure.** A wait allows for walking to the box: 300 s or more, and
    longer for the first physical step, which is also the gate. A physical step nobody does is reported as
-   SKIP with the reason, not as a failure of the driver.
+   SKIP with the reason, not as a failure of the driver. A test that needed nobody and didn't run (the box went missing,
+   say) is a FAIL with the reason, so a run can't pass without its tests.
 
 ## Several boxes at once
 

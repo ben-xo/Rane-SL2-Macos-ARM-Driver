@@ -19,7 +19,8 @@
 #      play, quit; the log must show the decks kept off thru while it ran and back on thru about 1 s after it
 #      stopped. The result names the copy that ran, with a note if it wasn't 2.5.5.
 #   5. The driver's log is checked, and one summary is printed: every step, each failure with its reason,
-#      what wasn't tested and why, and the test configuration, ready to paste.
+#      what wasn't tested and why, and the test configuration, ready to paste. A step that had to run and
+#      didn't is a FAIL; only one somebody may leave out (Serato, the test kit, the power supply) is "not run".
 # Each step is a phase, lettered in order: its line, `--- Phase M. HH:MM:SS <name>`, gives its letter and the
 # time it started, so the times above can be measured again. hwtest's own steps are numbered, on indented
 # dividers (`  == Step N. ...`).
@@ -28,7 +29,7 @@
 # hwtest's own, hwtest-timings.txt), which the summary's last block sets against the times above
 # (tools/timings.sh --compare), with lines for the maintainers where they are not yet timed or off by
 # a quarter. The summary, which people paste, gives the home folder as ~.
-# Exit status: 0 = nothing failed, 1 = something failed, 2 = not run (the box or the driver isn't there).
+# Exit status: 0 = nothing failed, 1 = something failed, 2 = not run (no box or no driver when it starts).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # The device's facts: its name, log subsystem, driver, panel, USB identity, repository and package.
@@ -143,6 +144,9 @@ phase_letter() {
 # anything else FAIL. The detail is its last line that isn't PASS or FAIL. Its first line gives its phase
 # letter and the time it started; its file in the run folder keeps the number, so the files sort in order.
 NSTEP=0
+# An exit status of 2 is "not run". A step that had to run is then a FAIL, so a run can't end in PASS without its
+# tests. Only a step someone can leave out (optional) is a SKIP then, and only while the driver has the box.
+optional() { local NOT_RUN=SKIP; "$@"; }
 step() {
     local name=$1; shift
     local t0; t0=$(date +%s)
@@ -156,7 +160,8 @@ step() {
     local detail; detail=$(grep -vE '^(PASS|FAIL)$' "$out" | grep -v '^ *$' | tail -1)
     case $rc in
         0) result PASS "$name" "$detail" ;;
-        2) result SKIP "$name" "not run: ${detail#not run: }" ;;
+        2)  if [ "${NOT_RUN:-FAIL}" = SKIP ] && ! connected; then NOT_RUN=FAIL; detail="the driver doesn't have the $DEV (${detail#not run: })"; fi
+            result "${NOT_RUN:-FAIL}" "$name" "not run: ${detail#not run: }" ;;
         *) result FAIL "$name" "$detail" ;;
     esac
     LAST_OUT=$out
@@ -188,7 +193,7 @@ hwtest_step() {
         step "hwtest, $label" tools/hwtest.sh "$@"
     local rc=$?
     local counts; counts=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "$LAST_OUT" | tail -1)
-    [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || { [ $rc = 2 ] && echo SKIP || echo FAIL; } )${US}hwtest, $label$US$counts"
+    [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || echo FAIL )${US}hwtest, $label$US$counts"
     # Each test's result, before hwtest's own summary, for the summary's "not tested" (tests skipped in every run):
     # `<status>|<test>|<detail>|<run>`. Only the detail can hold a "|" (a command in it), so readers take the run
     # from the last field and the detail from the fields between (hwtest_detail).
@@ -381,14 +386,15 @@ rerun_alone() {
 }
 # The last steps, for the one box left attached: the test kit, in its own window, which shares validate's Serato
 # session, then the power supply. only_box waits for this box's turn and opens the kit; NOT_ALONE is why they can't
-# run; KIT_FIRST leads the Serato prompt while the kit is open. It asks for a count of five first: the driver restores
-# thru about 1 s after the kit's last stream, and a restore after Serato has opened counts against the Serato step.
-NOT_ALONE=""; KIT_FIRST=""; KIT_T0=""
+# run, NOT_ALONE_IS their result: SKIP, or FAIL if the box is missing; KIT_FIRST leads the Serato prompt while the kit
+# is open. It asks for a count of five first: the driver restores thru about 1 s after the kit's last stream, and a
+# restore after Serato has opened counts against the Serato step.
+NOT_ALONE=""; NOT_ALONE_IS=SKIP; KIT_FIRST=""; KIT_T0=""
 only_box() {
     together || return 0
     meet last; turn last
     [ "$SAID" = ready ] || NOT_ALONE=${SAID:-another box may be attached}
-    [ -n "$NOT_ALONE" ] || wait_box || NOT_ALONE="the driver doesn't have the $DEV"
+    [ -n "$NOT_ALONE" ] || wait_box || { NOT_ALONE="the driver doesn't have the $DEV"; NOT_ALONE_IS=FAIL; }
     [ -z "$NOT_ALONE" ] || return 0
     if [ -f "build/$ZIP_FILE" ]; then
         rm -rf "$RUN/kit"; KIT_T0="$RUN/kit-opened"; touch "$KIT_T0"
@@ -399,17 +405,18 @@ only_box() {
 only_box_end() {
     together || return 0
     if [ -n "$NOT_ALONE" ]; then
-        result SKIP "${SERATO:-Serato} and the test kit" "not run: $NOT_ALONE"; result SKIP "power supply" "not run: $NOT_ALONE"
+        result $NOT_ALONE_IS "${SERATO:-Serato} and the test kit" "not run: $NOT_ALONE"
+        result $NOT_ALONE_IS "power supply" "not run: $NOT_ALONE"
     else
-        step "test kit" check_kit
-        step "power supply" check_power
+        optional step "test kit" check_kit
+        optional step "power supply" check_power
     fi
     turn_done
 }
 # The kit's results: the zip it leaves on the Desktop when it's done.
 check_kit() {
     local w=0 zip
-    [ -n "$KIT_T0" ] || { echo "not run: no test kit opened from build/$ZIP_FILE"; return 2; }
+    [ -n "$KIT_T0" ] || { echo "no test kit could be opened from build/$ZIP_FILE"; return 1; }
     listen
     act kit.finish "Finish the test kit in its own window." 1800
     while :; do
@@ -516,9 +523,9 @@ trap cleanup EXIT
 capture_start
 
 # The tools the steps use, the setup checked (the loopback, and what the box reports), then the pre-checks, if
-# the device has any: each must pass, or nothing else runs. A setup that can't be measured is said and
-# passed over.
-# make exits 2 when it fails, which step takes for "not run": mk makes that a failure.
+# the device has any: each must pass, or nothing else runs. A setup that can't be measured is a FAIL, but the rest
+# runs: the tests show what the loopback does.
+# make exits 2 when it fails, which step takes for "not run": mk gives make's failure as 1.
 mk() { make "$@" || return 1; }
 build_tools() { mk $TOOLS && echo "make $TOOLS: built"; }
 step "tools built" build_tools || STOPPED=1
@@ -576,7 +583,7 @@ if [ -z "${STOPPED:-}" ]; then
                 echo
                 echo "== $SERATO"
                 tm "serato_start $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
-                step "$SERATO: thru kept while it runs, back after it quits" check_serato
+                optional step "$SERATO: thru kept while it runs, back after it quits" check_serato
                 tm "serato_end $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
             fi
             [ $PHYSICAL = 0 ] || only_box_end
