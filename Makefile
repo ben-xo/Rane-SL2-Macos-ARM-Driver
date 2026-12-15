@@ -90,7 +90,7 @@ mixtest:
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
-tools/latency/bin/%: tools/latency/%.c tools/latency/common.h
+tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
 	@mkdir -p tools/latency/bin
 	$(CC) -O2 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 

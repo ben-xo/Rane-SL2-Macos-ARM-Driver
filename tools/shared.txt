@@ -29,7 +29,9 @@ tools/stoplog.sh                                   whole    acc05380b992a47e5b96
 tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
+tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
+tools/latency/run.h                                whole    49019da6e82b4f1df2050ad17bfcf690 all
 tools/check-kernel-buffers.sh                      whole    7522402dae0e5bb64269a84f98ad70c3 sl2,sl3,sl4
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 

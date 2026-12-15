@@ -83,6 +83,8 @@ int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: startcheck <device> <out-ch> <in-ch> [runs]\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { printf("RESULT: FAILED: device \"%s\" not found\n", argv[1]); return 1; }
+    stop_if_device_changes(d, "startcheck");   // a replug or a rate change stops it (run.h)
+    setvbuf(stdout, NULL, _IOLBF, 0);   // each run's line as it ends, even through a pipe
     g_out = atoi(argv[2]) - 1; g_in = atoi(argv[3]) - 1;
     int runs = argc > 4 ? atoi(argv[4]) : 10, bad = 0;
     if (runs < 1) runs = 1;

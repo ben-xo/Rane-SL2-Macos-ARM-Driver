@@ -68,6 +68,17 @@ need the debug build's counters and hooks; run it again with a debug build to co
 
 ## Tools
 
+Each tool takes the device, its channels and its rate once, at the start. `rtlat`, `sinetest`, `startcheck`,
+`meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the box unplugged, the
+driver reloaded) or its rate changes while they run, rather than report what they measured after it: run the
+tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
+stops only if the device goes away. `run.h` has this, the same in all four drivers.
+
+They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
+`sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and
+Ctrl-C (or SIGTERM) ends a run early, with the results so far marked "cut short" rather than nothing. A
+second Ctrl-C quits at once.
+
 | Tool | What it does | Pass |
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
@@ -81,12 +92,12 @@ need the debug build's counters and hooks; run it again with a debug build to co
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sl2dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl2panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
-| `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
+| `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording in 100 ms windows | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check | — |
 | `bin/setrate <device> [rate]` | Prints or sets a device's sample rate | — |
 | `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — |
-| `bin/meters <device> [seconds]` | Reads the SL 2 driver's level meters (`sl2m`, what the control panel shows) for a while and prints each input and output channel's highest peak in dB. They move only while an app is streaming | — |
+| `bin/meters <device> [seconds] [every]` | Reads the SL 2 driver's level meters (`sl2m`, what the control panel shows) for a while and prints each input and output channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. They move only while an app is streaming | — |
 | `ratetest.sh <device> <rate> <back>` | Speaks a sentence on the device and switches its rate mid-sentence | speech continues at the right pitch |
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 

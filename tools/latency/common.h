@@ -1,7 +1,9 @@
-// common.h — shared by the latency tools.
+// common.h — shared by the latency tools: what is particular to this device, and run.h.
 #pragma once
 #include <CoreAudio/CoreAudio.h>
+#include <stdbool.h>
 #include <string.h>
+#include "run.h"
 
 // The first CoreAudio device whose name contains `sub` (e.g. "SL 2"), or kAudioObjectUnknown.
 static AudioObjectID find(const char *sub) {
@@ -20,3 +22,6 @@ static AudioObjectID find(const char *sub) {
     }
     return kAudioObjectUnknown;
 }
+
+// A captured sample that is silence: the box's samples arrive as it sent them, so exactly 0 (chrec's dropouts).
+static inline bool is_silence(float v) { return v == 0.0f; }
