@@ -6,6 +6,8 @@
 #      fixture app bundles; the kit's Serato step (serato_step) with the box's hook (serato_check, SERATO_FRESH);
 #      the diagnostic's list; validate's Serato step.
 #   2. validate's check of the driver's log (check_driver_log, with tools/stoplog.sh) on made-up logs.
+#   3. The kit and the diagnostic find tools/device.sh in a checkout and in the download's folder, and stop with one
+#      line, in English or Spanish, without it. Only the kit's opening lines run, up to its helpers.
 SLUG=${1:?usage: kittest.sh <slug>, e.g. sl2}
 R=$(cd "$(dirname "$0")/../.." && pwd)
 KIT=$R/tools/kit/${SLUG}kit.sh; DIAG=$R/tools/kit/${SLUG}diag.sh; V=$R/tools/validate.sh; H=$R/tools/hwtest.sh
@@ -215,5 +217,30 @@ keys "$A_RE" "$R_RE" 1 "1 'assumption broken' line(s)" "LOG_ASSUMPTION set: the 
 keys "" "$R_RE" 0 "broken assumption not checked: the $DEV driver doesn't log it" "LOG_ASSUMPTION empty: not checked"
 keys "" "$R_RE" 0 "replug routing: 137 ms 90 ms" "LOG_ROUTED: both routing times"
 keys "" "" 0 "replug routing not checked: the $DEV driver doesn't log it" "LOG_ROUTED empty: not checked"
+
+# ---------------------------------------------------------------------------- 3. the device's facts
+
+# facts <folder>: the kit's opening lines and the diagnostic's usage line, from <folder>/tools/kit. The kit is cut
+# where its helpers start, so nothing in it can reach a box.
+facts() {
+    local k="$1/tools/kit"
+    { sed '/^# -*- helpers$/,$d' "$KIT"; echo 'echo "kit: $DEV|$SLUG|$PANEL|$USB_ID_ALL|$NAME"'; } > "$k/${SLUG}kit.sh"
+    cp "$DIAG" "$k/${SLUG}diag.sh"
+    (cd / && TMPDIR=$D /bin/bash "$k/${SLUG}kit.sh" 2>&1; echo "exit $?"; /bin/bash "$k/${SLUG}diag.sh" --no-such-option 2>&1; echo "exit $?")
+}
+grep -q '^# -*- helpers$' "$KIT"; ok $? "kit: its helpers start at a \"helpers\" rule, where the cases below cut it"
+for d in "checkout" "the download/$ZIP_TOP"; do
+    mkdir -p "$D/$d/tools/kit"; cp "$R/tools/device.sh" "$D/$d/tools/"
+    out=$(UI_LANG=en facts "$D/$d")
+    printf '%s\n' "$out" | grep -qF "kit: $DEV|$SLUG|$PANEL_INSTALLED|$USB_ID_ALL|rane-$SLUG-results-" &&
+        printf '%s\n' "$out" | grep -qF "usage: ${SLUG}diag.sh " && ! printf '%s\n' "$out" | grep -qF 'no tools/device.sh'
+    ok $? "tools/device.sh read from ${d%%/*}"
+    rm "$D/$d/tools/device.sh"
+    for l in "en:no tools/device.sh" "es:falta tools/device.sh"; do
+        out=$(UI_LANG=${l%%:*} facts "$D/$d")
+        [ "$out" = "$(printf '%s\n' "$out" | grep -E "^(${SLUG}(kit|diag)\.sh: ${l#*:} |exit 2\$)")" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 4 ]
+        ok $? "no tools/device.sh in ${d%%/*} (${l%%:*}): one line and exit 2 from each"
+    done
+done
 
 [ $fails = 0 ] && echo "kittest: PASS" || { echo "kittest: FAIL ($fails)"; exit 1; }

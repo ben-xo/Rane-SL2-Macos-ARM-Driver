@@ -41,6 +41,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make package` (check-package, check 16) prints a NOTE, and passes, when a file the four drivers share was changed; it fails in the maintainers' strict mode (`git config rane.maintainer true`, or `make package STRICT=1`).
 - `make validate`'s summary gives the home folder as `~`, so it can be pasted without the Mac's user name, and marks its lines about times as for the maintainers; the test report form takes the summary too.
 - `CONTRIBUTING.md` starts with how to test the driver, asks a contributor to change this repository only, and no longer asks for signed commits. The flasher's read-only `sl2flash --check` may run with a box attached (`AGENTS.md`, "Safety first").
+- The download has `tools/device.sh`, the SL 2's details (its names, USB IDs and the driver's files), which the test kit and the diagnostic read; `make validate` and `make hwtest` read the same file.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.

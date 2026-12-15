@@ -23,7 +23,8 @@
 #      such lines must be found, and nothing else in it.
 #   6. The tools: sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the
 #      instructions and the package, tools/firmware's extractor, README and install script, and the test kit
-#      and the diagnostic (tools/kit), with their version stamped in and no firmware tool or command in them
+#      and the diagnostic (tools/kit), with their version stamped in and no firmware tool or command in them, and
+#      the device's facts they read (tools/device.sh), the repository's file byte for byte
 #      (check 14 checks it holds nothing else); and neither the package nor the zip holds a firmware image (a
 #      .bin file, or any file starting with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
@@ -69,7 +70,7 @@
 #  14. The zip's layout: one folder, Rane-SL2-Installer, holding exactly the English commands (Install,
 #      Uninstall, Control-Panel, Update-Firmware, Test-Kit, Diagnostic-Capture), README.txt, the package,
 #      Español/ (LEEME.txt and Instalar, Desinstalar, Panel-de-Control, Actualizar-Firmware and Pruebas),
-#      tools/kit/sl2diag.sh and sl2kit.sh, and the committed tools/firmware; names byte for byte (Español in
+#      tools/kit/sl2diag.sh and sl2kit.sh, tools/device.sh, and the committed tools/firmware; names byte for byte (Español in
 #      NFC). Each Español/ command is three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on
 #      its English twin in the folder above, resolved from its own path, and is executable; each one, run from a
 #      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
@@ -225,9 +226,10 @@ check_tools_zip() {
         for f in Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
                  Diagnostic-Capture.command README.txt "$PKG_FILE" "$ES/LEEME.txt" \
                  tools/firmware/extract-sl2-firmware.py tools/firmware/README.md tools/firmware/sl2-firmware-install.sh \
-                 tools/kit/sl2diag.sh tools/kit/sl2kit.sh; do
+                 tools/kit/sl2diag.sh tools/kit/sl2kit.sh tools/device.sh; do
             [ -f "$TOP/$f" ] || fail "the zip has no $ZIP_TOP/$f"
         done
+        [ ! -f "$TOP/tools/device.sh" ] || cmp -s "$TOP/tools/device.sh" "$ROOT/tools/device.sh" || fail "the zip's tools/device.sh isn't the repository's"
         # The test kit and the diagnostic: their version stamped in, and nothing in them that writes firmware (the
         # flasher, the dump tool, or the EEPROM and identity commands 0x02, 0x03, 0x16, 0x17, 0x1a, 0x1b).
         for f in "$TOP/tools/kit"/*; do
@@ -241,7 +243,7 @@ check_tools_zip() {
         case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
         [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
     done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-    if [ "$FAILS" = "$mark" ]; then pass "sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the instructions, the package, tools/firmware and the test kit and diagnostic (no firmware tool in them); no firmware image"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the instructions, the package, tools/firmware and the test kit and diagnostic (no firmware tool in them) with tools/device.sh; no firmware image"; fi
 }
 check_tools_zip
 
@@ -585,7 +587,7 @@ check_layout() {
         printf '%s\n' Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
             Diagnostic-Capture.command README.txt "$PKG_FILE" "$ES/LEEME.txt" "$ES/Instalar.command" \
             "$ES/Desinstalar.command" "$ES/Panel-de-Control.command" "$ES/Actualizar-Firmware.command" "$ES/Pruebas.command" \
-            tools/kit/sl2diag.sh tools/kit/sl2kit.sh
+            tools/kit/sl2diag.sh tools/kit/sl2kit.sh tools/device.sh
         (cd "$ROOT" && git ls-files tools/firmware)
     } | sed "s#^#$ZIP_TOP/#" | LC_ALL=C sort)
     got=$(zipinfo -1 "$ZIP" 2>/dev/null | grep -v '/$' | LC_ALL=C sort)

@@ -25,20 +25,18 @@ msg() {
 }
 # <<< ui-lang
 
+HERE=$(cd "$(dirname "$0")" && pwd)
+# The device's facts, one folder up, in the download and in a checkout: its name, driver, panel, USB identity.
+[ -r "$HERE/../device.sh" ] || {
+    msg "${0##*/}: no tools/device.sh (the device's facts): run it from the download's folder, or from a checkout." \
+        "${0##*/}: falta tools/device.sh (los datos del dispositivo): ejecútalo desde la carpeta de la descarga o desde un checkout."
+    exit 2
+}
+. "$HERE/../device.sh"
+PANEL=$PANEL_INSTALLED
+
 # ============================================================================================================
-# The device: everything here is particular to the SL 2.
-BOX_NAME="SL 2"                              # as printed on the box, and in its issue form's name
-BOX_SLUG=sl2                                 # in file names: rane-sl2-results-<date>.zip
-REPO=pepeleedj/Rane-SL2-Macos-ARM-Driver
-PANEL=/usr/local/bin/sl2panel
-DRIVER_PLIST=/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/Info.plist
-SUBSYS=com.rane.sl2                          # the driver's log
-LOG_TAG=SL2                                  # its lines' "[SL2] "
-HOST_BUNDLE='SL2Device\.driver'              # its host process, "Core Audio Driver (SL2Device.driver)"
-USB_ID="7365 19"                             # USB vendor and product pairs, decimal (1CC5:0013); any one
-USB_FIRMWARE=bcdDevice                       # firmware shows as bcdDevice > 0, or "name" (a USB Product Name)
-USB_BOOT_BCD=""                              # a bcdDevice meaning no firmware (an updater's), if not 0
-SERIAL_ALL=SL2.01.00                         # the serial every box has; any other is recorded only as "other"
+# The device: everything here is particular to the SL 2, with its facts in tools/device.sh.
 NEEDS=1.4.6                                  # the driver and panel with `stream` and `watch`
 WAIT_S=${SL2KIT_WAIT_S:-300}
 # The questions the shared steps answer (docs/OPEN-QUESTIONS.md).
@@ -97,14 +95,13 @@ device_special() {
 # ============================================================================================================
 
 KIT_VERSION=@VERSION@
-HERE=$(cd "$(dirname "$0")" && pwd)
 # The package stamps its version in; run from a checkout, it is VERSION's.
 case $KIT_VERSION in @*@) KIT_VERSION=$(tr -d '[:space:]' < "$HERE/../../VERSION" 2>/dev/null || echo unknown) ;; esac
 KIT_T0=$(date +%s)
 STAMP=$(date -r "$KIT_T0" '+%Y-%m-%d-%H%M%S')
 START=$(date -r "$KIT_T0" '+%Y-%m-%d %H:%M:%S')
-NAME=rane-$BOX_SLUG-results-$STAMP
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-$BOX_SLUG-kit.XXXXXX") || exit 1
+NAME=rane-$SLUG-results-$STAMP
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/rane-$SLUG-kit.XXXXXX") || exit 1
 OUT=$WORK/$NAME
 mkdir -p "$OUT"
 RES=$OUT/results.txt
@@ -227,9 +224,9 @@ serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applic
         *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
 }
 # The box on USB with its firmware running, from the USB registry: by bcdDevice > 0, or (USB_FIRMWARE=name)
-# by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID's vendor and product pairs.
+# by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID_ALL's vendor and product pairs.
 on_usb() {
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v fw="$USB_FIRMWARE" -v boot="$USB_BOOT_BCD" '
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" -v fw="$USB_FIRMWARE" -v boot="$USB_BOOT_BCD" '
         BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
         /\+-o /{ v = 0; p = 0; b = -1; n = 0 }
         /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } /"bcdDevice" = /{ b = $NF } /"USB Product Name" = /{ n = 1 }
@@ -265,7 +262,7 @@ finish() {
         fi
         echo "run_end $(date -r "$t1" +%H:%M:%S) $((t1 - KIT_T0))"
         echo "run_seconds $((t1 - KIT_T0))"
-        echo "config $BOX_NAME, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
+        echo "config $DEV, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
     } > "$OUT/timings.txt"
     # The whole run, and the time with the box from the tester's first change to the last step, in minutes.
     all=$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')
@@ -278,22 +275,22 @@ finish() {
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
         printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
         if [ -n "$at" ]; then
-            msg "Time: $all min in all; $at min of it with the $BOX_NAME." "Tiempo: $all min en total; $at min de ellos con la $BOX_NAME."
+            msg "Time: $all min in all; $at min of it with the $DEV." "Tiempo: $all min en total; $at min de ellos con la $DEV."
         else
             msg "Time: $all min in all." "Tiempo: $all min en total."
         fi
-        printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$BOX_NAME" "$(device_config)" \
+        printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$DEV" "$(device_config)" \
             "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
             "$(sysctl -n hw.model 2>/dev/null)"
     } | tee -a "$RES"
     echo ""
     msg "Collecting the diagnostic for the results..." "Recogiendo el diagnóstico para los resultados..."
-    /bin/bash "$HERE/${BOX_SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
+    /bin/bash "$HERE/${SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
     local zip="$HOME/Desktop/$NAME.zip"
     if (cd "$WORK" && zip -qr "$zip" "$NAME"); then
         msg "Your results: $zip" "Tus resultados: $zip"
-        msg "Attach that zip to a new issue (the \"$BOX_NAME test report\" form):" \
-            "Adjunta ese zip a un issue nuevo (el formulario \"$BOX_NAME test report\"):"
+        msg "Attach that zip to a new issue (the \"$DEV test report\" form):" \
+            "Adjunta ese zip a un issue nuevo (el formulario \"$DEV test report\"):"
         msg "  https://github.com/$REPO/issues/new/choose" "  https://github.com/$REPO/issues/new/choose"
         rm -rf "${WORK:?}"
         # A Finder window on the Desktop with the zip selected, said before it opens, so the tester sees which
@@ -334,8 +331,8 @@ if ! on_usb; then
     echo ""
     act phys.connect "$WAIT_S" change "$CONNECT_EN" "$CONNECT_ES"
     if ! wait_until "$WAIT_S" on_usb; then
-        record SKIP phys.connect - "no $BOX_NAME seen on USB within ${WAIT_S} s"
-        for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $BOX_NAME connected"; done
+        record SKIP phys.connect - "no $DEV seen on USB within ${WAIT_S} s"
+        for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $DEV connected"; done
         ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
             "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
         case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
@@ -345,7 +342,7 @@ if ! on_usb; then
 fi
 
 # The box's USB identity and link, from the registry; the serial only as SERIAL_ALL or other.
-ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID" -v all="$SERIAL_ALL" '
+ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" -v all="$SERIAL_ALL" '
     BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
     /\+-o / { if ((v " " p) in want) { found = 1; exit } v = 0; p = 0; b = ""; prod = ""; ser = ""; sp = "" }
     /"idVendor" = / { v = $NF } /"idProduct" = / { p = $NF } /"bcdDevice" = / { b = $NF }

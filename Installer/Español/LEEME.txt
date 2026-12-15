@@ -114,6 +114,7 @@ En la carpeta de arriba:
 - tools/kit                    -> El kit de pruebas y el diagnóstico que
                                   ejecutan Pruebas.command y
                                   Diagnostic-Capture.command.
+- tools/device.sh              -> Los datos de la SL2 que leen.
 
 
 3. CÓMO INSTALARLO EN CUALQUIER MAC

@@ -3,7 +3,7 @@
 # names tools/device.sh gives them:
 #   build/<PKG_FILE>   what Install.command installs
 #   build/<ZIP_FILE>   one folder, <ZIP_TOP>: the commands, the instructions, the package, Español/,
-#                      tools/firmware and tools/kit, as published
+#                      tools/firmware, tools/kit and tools/device.sh, as published
 # Nothing committed is touched: copy the results over Installer/<PKG_FILE> and <ZIP_FILE> to publish them.
 # Run by `make package` (VERSION=x.y.z).
 #
@@ -91,13 +91,15 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
 # its top the English commands (install, uninstall, control panel, firmware update, test kit, diagnostic
 # capture), README.txt and the new package; Español/, the Spanish instructions (LEEME.txt) and the Spanish
 # commands, each of which runs its English twin in Spanish; tools/firmware as committed (the extractor, its
-# README and the install script; never an image, which git ignores); and tools/kit, the community test kit and
+# README and the install script; never an image, which git ignores); tools/kit, the community test kit and
 # the diagnostic (docs/COMMUNITY-TESTING.md), with their version stamped in, which Test-Kit.command and
-# Diagnostic-Capture.command run from the download, so the diagnostic works before the driver is installed.
+# Diagnostic-Capture.command run from the download, so the diagnostic works before the driver is installed; and
+# tools/device.sh, the device's facts, which both read, as it is in the repository.
 T="$WORK/zip/$ZIP_TOP"
 mkdir -p "$T/Español" "$T/tools/kit"
 cp Installer/*.command Installer/README.txt "$OUT/$PKG_FILE" "$T/"
 cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
+cp tools/device.sh "$T/tools/"
 git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
 for f in "tools/kit/${SLUG}diag.sh" "tools/kit/${SLUG}kit.sh"; do
     sed "s/@VERSION@/$VERSION/g" "$f" > "$T/$f"
