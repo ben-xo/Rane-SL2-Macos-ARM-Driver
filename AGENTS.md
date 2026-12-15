@@ -40,9 +40,10 @@ diagnostics and debug commands.
   with no action it prints its usage and does nothing) and verifies the whole image before it sends
   `0x16`; keep those guarantees in any change to it.
 - **A read-only flasher action (`--check`, with `--wait`) may run with a box attached or not.** Anything that
-  can write (`--update`, `--force`, a dump tool's write mode) runs only as a step in an approved run plan, and
-  never as a test on a working box. Scripts that exercise the flasher's other paths still source
-  `tools/firmware/rane-attached.sh` and refuse while a box is attached.
+  can write (`--update`, `--force`), and `--backup-only`, which loads Rane's bootstrap into the RAM of a box in
+  its bootloader, runs only as a step in an approved run plan, and never as a test on a working box. Scripts
+  that exercise the flasher's other paths still source `tools/firmware/rane-attached.sh` and refuse while a box
+  is attached.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
   Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL2Api` binaries. They
