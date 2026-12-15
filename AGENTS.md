@@ -4,7 +4,9 @@ Guidance for anyone changing this repository, human or AI agent. It records the 
 code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
 How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
 history are in `docs/SL2-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL2-COMMANDS.md`. Read
-both before changing the driver.
+both before changing the driver. `docs/MAINTAINING.md` applies only when the person you're working for says
+they're a maintainer of these drivers. Otherwise work in this repository alone, and don't copy changes to
+another one or suggest it.
 
 ## What is here
 
@@ -19,7 +21,7 @@ both before changing the driver.
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 2 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
-| `tools/shared.txt` | The files the four Rane drivers share, with their md5s and the names each device block sets; `make package` (check-package's check 16) fails on a mismatch. The same in all four |
+| `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |
 | `Installer/` | The package builder, its scripts and pages, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
@@ -36,10 +38,11 @@ diagnostics and debug commands.
   EEPROM directly with a SOIC-8 clip (`tools/firmware/RECOVERY.md`). Shorting the EEPROM's SDA line at
   power-on does not work; don't suggest it. `sl2flash` writes only when told to by name (`--update`;
   with no action it prints its usage and does nothing) and verifies the whole image before it sends
-  `0x16`; keep those guarantees in any change to it. Never run it, even to see its version, with a box
-  attached unless that run is part of the plan: a script that runs `sl2flash` or `sl2dump` for test
-  sources `tools/firmware/rane-attached.sh` first, which refuses while any Rane device is attached or the
-  USB tree can't be read.
+  `0x16`; keep those guarantees in any change to it.
+- **A read-only flasher action (`--check`, with `--wait`) may run with a box attached or not.** Anything that
+  can write (`--update`, `--force`, a dump tool's write mode) runs only as a step in an approved run plan, and
+  never as a test on a working box. Scripts that exercise the flasher's other paths still source
+  `tools/firmware/rane-attached.sh` and refuse while a box is attached.
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
   Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL2Api` binaries. They
@@ -129,8 +132,7 @@ the design:
 
 **Docs**
 - `docs/SL2-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or
-  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit) and,
-  where it applies, to the SL 3 / SL 4 porting table.
+  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
 - When moving content between documents, move it verbatim and check nothing was lost.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
   heading, a bug catalogue entry, a function or key name, a quoted string), never a line number, which goes

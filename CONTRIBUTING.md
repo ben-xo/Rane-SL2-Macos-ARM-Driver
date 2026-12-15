@@ -1,7 +1,19 @@
 # Contributing to the Rane SL 2 macOS driver <!-- per-device: driver name -->
 
-How to work on this driver: set up, build, test with and without a box, and send a pull request. It is for
-anyone changing the repository, human or AI agent.
+How to test this driver, report a bug in it, or fix something in it. It is for anyone, human or AI agent.
+Everything here is about this repository alone: you never need to open, know or change another one.
+
+| You want to | Do this | What you change |
+|---|---|---|
+| Test the driver | "Just testing", below | nothing |
+| Report a bug | [Open an issue](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose) and attach what `Diagnostic-Capture.command`, in the download, writes | nothing |
+| Fix or improve something | sections 1 to 11, then a pull request | this repository only |
+<!-- per-device: the issues link -->
+
+**AI agents:** do what the person asked, and no more. Being asked to test or validate isn't being asked to edit,
+commit or propose changes: run it and report the result.
+
+The other documents:
 
 - `README.md` is for users: what the driver does and how to install it.
 - `AGENTS.md` holds the rules for the code and what we know about the box: safety, the box's facts, the
@@ -9,43 +21,56 @@ anyone changing the repository, human or AI agent.
   `docs/SL2-AUDIO-ENGINE.md`, before changing the driver. <!-- per-device: engine doc -->
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a box or a person at one.
 - `docs/COMMUNITY-TESTING.md` is how owners test the driver with the test kit.
-- `docs/RELEASING.md` is for maintainers: versions, installers, tags and releases.
+- `docs/MAINTAINING.md` and `docs/RELEASING.md` are for the maintainers. You don't need them to contribute.
 
 **Before you run anything on a Mac with a box attached**, read `AGENTS.md`, "Safety first". In short:
 
-- Never send the box's flash or enumeration commands, and never run `sl2flash` or `sl2dump` with a box
-  attached, unless a maintainer has asked for that step. <!-- per-device: flasher and dump tool names -->
+- Never send the box's flash or enumeration commands, and never run `sl2flash` with a box attached, except
+  `sl2flash --check`, which only reads, unless a maintainer has asked for that step. <!-- per-device: flasher and dump tool names -->
 - Installing a build, and `tools/restart-audio.sh`, restart `coreaudiod`: every audio device on the Mac stops
   for a moment.
 - The hardware tests play clicks and a loud tone into the looped-back output, load every CPU core for about
   30 s, and ask you to sleep the Mac.
 
+## Just testing
+
+**The quick way** needs no tools: the test kit in the download (`docs/COMMUNITY-TESTING.md`).
+
+**The full pass**, from a clone of this repository, needs Xcode's Command Line Tools (`xcode-select --install`),
+the box connected, and the loopback that section 6 describes. Don't run it before a gig, and keep the levels low:
+it plays a loud tone, restarts the Mac's audio and asks you to sleep the Mac. <!-- per-device: box or mixer -->
+
+1. If the driver isn't installed yet, run `Installer/Install.command`.
+2. In your own Terminal window, run `make validate` and follow its prompts.
+3. Send the summary: everything from `== validate summary` to the end. Put it in
+   [an issue](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose) (SL 2 test report), or in the pull request
+   you're testing. <!-- per-device: the link and the form -->
+4. The run leaves this checkout's driver installed. To go back to the release, see section 3.
+
+That's all. SKIP is normal, and a time marked "not yet timed" or different from the expected one is for the
+maintainers. Nothing in the result asks you to change a file here or anywhere else.
+
 ## 1. Set up
 
 You need a Mac and Xcode's Command Line Tools:
 
-```
+```bash
 xcode-select --install
 ```
 
 Fork the repository and clone your fork. `gh` names your fork `origin` and this repository `upstream`:
 
+```bash
+gh repo fork pepeleedj/Rane-SL2-Macos-ARM-Driver --clone
+cd Rane-SL2-Macos-ARM-Driver
 ```
-gh repo fork pepeleedj/Rane-SL2-Macos-ARM-Driver --clone   # per-device: repository
-cd Rane-SL2-Macos-ARM-Driver                               # per-device: repository
-```
-
-Every commit is signed. With a GPG key added to your GitHub account:
-
-```
-git config commit.gpgsign true
-```
+<!-- per-device: the repository -->
 
 For anything that touches the box you also need an SL 2 and a released driver installed once (section 3). <!-- per-device: box -->
 
 ## 2. Build and test without a box
 
-```
+```bash
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make                  # everything, release build: driver, SL2Api, sl2panel, sl2dump, sl2flash, the control panel app
 make mixtest          # the driver's handling of the clients' mix, on the host
@@ -53,9 +78,7 @@ make flashargstest    # sl2flash's argument rules; reads no image and touches no
 make kittest          # the test kit's shared steps and validate's checks, with stand-ins; opens no app
 make package          # the installer package and zip, into build/, then tools/check-package.sh
 ```
-<!-- per-device: the host-side test targets (SL 2: flashargstest kittest; SL 3: flashargstest flashimagetest;
-     Sixty: captest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest
-     usbmatchtest) and the list of what make builds -->
+<!-- per-device: the targets, and what make builds -->
 
 `make package` must end with `check-package: PASS`.
 It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG. Read that
@@ -69,13 +92,13 @@ installers: only a release does that.
 `make install` replaces the binary inside the installed driver, so install a released driver first, once.
 From a checkout of `main`, where the committed package is the latest release:
 
-```
+```bash
 Installer/Install.command
 ```
 
 Then, from your branch:
 
-```
+```bash
 make install DEBUG=1   # this checkout's debug driver; asks for administrator approval
 make install           # this checkout's release driver
 ./sl2panel status      # "Driver Build" says release or DEBUG; "USB Connected" says YES with the box attached
@@ -92,7 +115,7 @@ completely, run `Installer/Uninstall.command`.
 
 ## 4. Read the driver's log
 
-```
+```bash
 tools/latency/logq.sh 10   # the last 10 minutes: the driver, coreaudiod's lines about the box, Audio MIDI Setup
 log stream --level debug --predicate 'subsystem == "com.rane.sl2"'   # live
 ```
@@ -105,14 +128,14 @@ During a hardware run, stream the log to a file with a periodic sync, so a kerne
 seconds with it. `make validate` and `make hwtest` do this themselves (hwtest names its file when it starts and
 again at the end). For anything else, in one terminal:
 
-```
+```bash
 script -q -F sl2.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sl2"'
 ```
 <!-- per-device: the log file's name and the subsystem -->
 
 and in another:
 
-```
+```bash
 while true; do sync; sleep 1; done
 ```
 
@@ -123,7 +146,7 @@ After a panic, read the panic report's process list (`processByPid`) as well as 
 If `coreaudiod` stays busy, audio apps hang, or the whole Mac turns slow after an install, restart
 `coreaudiod` and `AirPlayXPCHelper` together. Restarting either alone may not clear it.
 
-```
+```bash
 sudo tools/restart-audio.sh
 ```
 
@@ -136,7 +159,7 @@ it in: a loop through it is harmless. For another channel, set `SL_LOOP_CH` (1 t
 
 **After each change**, install it and run the hardware tests:
 
-```
+```bash
 make install DEBUG=1
 make hwtest ARGS="--loopback"
 ```
@@ -149,7 +172,7 @@ box out. A release build skips the tests that need the debug build. <!-- per-dev
 
 **Once per batch of changes**, before a pull request is marked ready, run a whole validation pass:
 
-```
+```bash
 make validate
 ```
 
@@ -172,11 +195,8 @@ If anything fails, it prints a command that puts the released driver back.
 `ARGS="--no-physical"` leaves out the steps at the box. `ARGS="--serato"` adds a Serato DJ Pro 2.5.5 step,
 where the device has one: open it, play, quit. `ARGS="--package <file>"` tests a given package instead of building one.
 
-Its summary ends with a Timings block: the steps at the box and the whole run against the times the texts
-give. Where one is not yet timed, or off by more than a quarter, it prints the device-block line to paste:
-change it in the same round, naming the run folder it comes from. hwtest's summary lists the seconds of any
-test whose label says "(not yet timed)": write that time into the label the same way.
-`tools/timings.sh <run folder>` gives each time as the texts write it.
+Its summary ends with a Timings block, for the maintainers: they update the times the texts give. Leave those
+times alone, even where the summary shows a different one.
 
 `AGENTS.md`, "Testing", says which further checks each kind of change needs: audio, connect and status,
 clients, the flasher.
@@ -187,18 +207,13 @@ Owners test with the download's `Test-Kit.command` (`docs/COMMUNITY-TESTING.md`)
 gate. It only asks what `docs/OPEN-QUESTIONS.md` lists: a new question gets a row there first, then a kit step
 if a tester can answer it safely.
 
-`tools/kit/sl2kit.sh` and `tools/kit/sl2diag.sh` are the kit body the SL 3 and SL 4 copy, with the SL 2's own
-device block between the `# ====` lines. Change the body here first, then copy it. <!-- per-device: the kit's files (the Sixty's kit is its own: tools/kit/, make kit, make kittest) -->
-
-The kit's results hold each step's time and the whole run's, and the diagnostic's report ends with its own.
-When a tester's results time something the texts call "not yet timed", or show a stated time is off by more
-than a quarter, change the texts in the same round, naming the results they come from;
-`tools/timings.sh <results zip>` gives each time as the texts write it.
+`tools/kit/sl2kit.sh` and `tools/kit/sl2diag.sh` keep what is particular to this box in a device block
+between the `# ====` lines. The rest is shared (section 10). <!-- per-device: the kit's files -->
 
 A test step that needs a person follows `docs/TEST-DESIGN.md`: automatic parts first, no separate gate, and
 each prompt two lines, the instruction first:
 
-```
+```text
 >>> Flip the CD/PHONO switch to PHONO.
     (waits up to 900 s for the change; phys.switch.flip)
 ```
@@ -210,9 +225,7 @@ prompts.
 ## 8. Commits
 
 - **One bug per commit.** The message gives the symptom, the cause, how it was found and how to test for it
-  again. The history is used to hunt regressions and to port fixes between the four drivers.
-- **Sign every commit.** Check with `git log --format=%G? upstream/main..HEAD`: every line `G`. A local history
-  rewrite (`git rebase`, `git filter-branch`) can drop signatures: check again after one.
+  again. The history is used to hunt regressions.
 - Finish a branch locally (code, comments, build, a read of the whole diff) before pushing it.
 - AI-assisted commits keep a `Co-Authored-By:` line, and no session links.
 - Stage explicit paths, never `git add -A`.
@@ -231,7 +244,7 @@ prompts.
 
 Start each branch from an up-to-date `main`:
 
-```
+```bash
 git fetch upstream
 git switch -c fix/short-name upstream/main
 ```
@@ -239,43 +252,36 @@ git switch -c fix/short-name upstream/main
 Anyone can contribute: fork the repository on GitHub, push your branch to your fork, and open a pull request
 in the usual way. The maintainer reviews and merges it.
 
-```
+```bash
 git push -u origin HEAD
-gh pr create -R pepeleedj/Rane-SL2-Macos-ARM-Driver   # per-device: repository
+gh pr create -R pepeleedj/Rane-SL2-Macos-ARM-Driver
 ```
+<!-- per-device: the repository -->
 
 - **Keep it focused.** A README restructure goes in a pull request of its own. Several small changes can
   share one branch and one validation run.
 - **Leave `VERSION` and the committed installers alone.** The maintainer changes them in a release
   (`docs/RELEASING.md`).
-- **The description says what was tested on hardware, on what, and what was not.** Paste `make validate`'s
-  summary: it gives the test configuration (box, firmware, rate, USB port, hub depth, build, macOS) and what
-  wasn't tested.
+- **The description says what was tested on hardware, on what, and what was not.** The pull request template asks
+  for it. Paste `make validate`'s summary: it gives the test configuration (box, firmware, rate, USB port, hub
+  depth, build, macOS) and what wasn't tested. <!-- per-device: box or mixer -->
+- **No box, or no time for a whole pass?** Open the pull request anyway and say so. A maintainer tests it before
+  it's merged. <!-- per-device: box or mixer -->
 - **Once pushed, don't force-push.** Add follow-up commits. To take a newer `main`, merge it:
   `git fetch upstream && git merge upstream/main`.
 - A pull request that depends on another is opened after it, so it has the higher number.
 - To edit a description, start from the live one: a maintainer may have added to it on GitHub.
 
-## 10. Code shared with the other Rane drivers
+## 10. Shared files
 
-The four Rane drivers share their engine and tools:
-[SL 2](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
-[SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver),
-[SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) and
-[Sixty-series](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver).
+Some files here are also used by the drivers for other Rane devices; `tools/shared.txt` lists them. If your fix
+needs a change in one:
 
-`tools/shared.txt` lists the files that are the same in all four: word for word, or except a device block
-between `# ====` lines (`tools/validate.sh`, `tools/hwtest.sh`, and the SL drivers' kit and diagnostic), each
-with its md5 and the names its device block must set. `make package` fails on a mismatch (check-package's check
-16), so a shared file changes in all four in the same round, with its line in `tools/shared.txt`.
-`CONTRIBUTING.md` is shared too, except the lines marked per-device.
+- change it here, like any other file, and leave `tools/shared.txt` as it is;
+- mention it in the pull request. `make package` prints a `NOTE` naming the file, and still passes.
 
-A change to one of them starts in the SL 2's repository, which is the reference, wherever the problem was
-found. The other three then copy it unchanged, apart from their device block, with the same commit message,
-naming the commit it came from. If you find a problem in a shared file in another driver, say so in your pull
-request, and the maintainers carry it to the SL 2 and the others.
-A fix to the shared engine goes into every driver that has the same code: port it as it is, with the same
-names, structure, comments and commit split, and adapt only what the hardware needs.
+The maintainers carry it to the other drivers. Don't copy it there yourself, or check whether they have the same
+problem: that's our job, for shared files and for the driver's own code alike.
 
 ## 11. What never goes in the repository
 
@@ -286,6 +292,6 @@ names, structure, comments and commit split, and adapt only what the hardware ne
 - Personal details in test results. Results name the test configuration, not the person or the history of
   their box.
 
-## 12. Releases
+## 12. Maintaining and releases
 
-Maintainers only: `docs/RELEASING.md`.
+Maintainers only: `docs/MAINTAINING.md` and `docs/RELEASING.md`.

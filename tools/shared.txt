@@ -19,7 +19,7 @@ LICENSE                                            whole    1ebbd3e34237af26da5d
 docs/LOCALISATION.md                               whole    0cb22f5551d7040a767bd54256e37438 all
 docs/MAINTAINING.md                                whole    2766b6fba46659428538d9b42c97515c all
 docs/PHRASES.md                                    whole    999372f478cad71ee5262388543961ca all
-docs/TEST-DESIGN.md                                whole    b06d812d517dc48ab70a6545325bf8b5 all
+docs/TEST-DESIGN.md                                whole    26aad916f9648680cea2a0c6f0210a7d all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
@@ -43,7 +43,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     ee893758c233b30095aa14d440f147ef all
-tools/hwtest.sh                                    body     0a3123296ae92cc05ad884c1e259cce7 all
+tools/hwtest.sh                                    body     c9510d6d8bd98ce6e9c5e636f8f16068 all
 tools/kit/BOXkit.sh                                body     f6c8905b211c4b0865e6b7be89729f0d sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
 tools/device.sh                                    body     c5b22d246a1cf2ce9c66617368985179 all

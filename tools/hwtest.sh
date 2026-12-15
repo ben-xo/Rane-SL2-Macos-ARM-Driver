@@ -1375,9 +1375,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         [ -n "$FLASHER" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
         [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
-        # The flasher, while the box is surely gone (before the replug prompt), must find no box. It runs a
-        # flasher (review lens 40), so only with no Rane device on USB, by the attached-device guard, which also
-        # stops when the USB tree can't be read. This box has left, so a trip isn't the driver's failure.
+        # The flasher, while the box is surely gone (before the replug prompt), must find no box: so
+        # only with no Rane device on USB, by the attached-device guard, which also stops when the USB tree can't
+        # be read. This box has left, so a trip isn't the driver's failure.
         if [ -n "$FLASHER" ]; then
             guard=$(g="$ROOT/tools/firmware/rane-attached.sh"
                     [ -f "$g" ] || { echo "guard: there is no attached-device guard (tools/firmware/rane-attached.sh)"; exit 1; }

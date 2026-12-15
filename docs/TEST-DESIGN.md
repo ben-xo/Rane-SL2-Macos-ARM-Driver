@@ -23,9 +23,10 @@ word for word, in all four drivers.
 3. **Physical steps are minimised.** Every step must test something the change needs. Never add one for a
    condition that doesn't matter: the loopback cable stays in (a loop through it is harmless), and the wiring
    and hub depth stay as they are.
-4. **Safe with whatever is attached.** Nothing writes to a box's firmware or EEPROM in a test run. A flasher
-   runs only as an approved step, behind the attached-device guard (`rane-attached.sh`) where a script runs
-   it.
+4. **Safe with whatever is attached.** Nothing writes to a box's firmware or EEPROM in a test run. A
+   flasher's read-only check (`--check`) may run with a box attached or not; anything that can write runs only
+   as a step in an approved run plan. A script that exercises the flasher's other paths refuses while a box is
+   attached (`rane-attached.sh`).
 
 ## Prompts
 
