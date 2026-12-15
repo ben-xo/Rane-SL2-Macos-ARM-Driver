@@ -46,7 +46,7 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     60f512d12d5e1ceb85795dd2dc3b8fd7 all
+tools/validate.sh                                  body     1ff6ee2ef8b3943d4a4b84bb2fa76fe8 all
 tools/hwtest.sh                                    body     71a4edf9abdf3f54346c62e830957515 all
 tools/kit/BOXkit.sh                                body     edeb4e41b2c54a4a5f44838a86939d3e sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4

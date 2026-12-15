@@ -518,7 +518,9 @@ capture_start
 # The tools the steps use, the setup checked (the loopback, and what the box reports), then the pre-checks, if
 # the device has any: each must pass, or nothing else runs. A setup that can't be measured is said and
 # passed over.
-build_tools() { make $TOOLS && echo "make $TOOLS: built"; }
+# make exits 2 when it fails, which step takes for "not run": mk makes that a failure.
+mk() { make "$@" || return 1; }
+build_tools() { mk $TOOLS && echo "make $TOOLS: built"; }
 step "tools built" build_tools || STOPPED=1
 if [ -z "${STOPPED:-}" ]; then
     meet setup; turn setup
@@ -535,22 +537,22 @@ if [ -z "${STOPPED:-}" ]; then
     echo
     echo "== the debug build"
     meet debug-install; turn debug-install
-    step "debug build installed" bash -c "make install DEBUG=1" && wait_box; rc=$?
+    step "debug build installed" mk install DEBUG=1; rc=$?
+    [ $rc != 0 ] || wait_box || { rc=1; result FAIL "debug build installed" "the box didn't come back within 60 s of the install"; }
     turn_done; meet debug-installed
-    if [ $rc = 0 ] && back_again; then
+    if [ $rc = 0 ] && { back_again || { result FAIL "debug build installed" "the box didn't come back after the installs"; false; }; }; then
         step "debug install checked" check_debug_install
         hwtest_step "debug build" --loopback --no-physical; rc=$?
         rerun_alone debug-tested $rc "debug build"
         for c in "${EXTRA_CHECKS[@]+"${EXTRA_CHECKS[@]}"}"; do step "$c" bash -c "$c"; done
-    else
-        result FAIL "debug build installed" "the box didn't come back within 60 s of the install"
     fi
 
     echo
     echo "== the release package"
     PKG=${PACKAGE:-$ROOT/build/$PKG_FILE}
     meet package       # with other boxes: no build while one is still being tested
-    [ -n "$PACKAGE" ] || step "package built" make package
+    # A build that fails leaves PKG empty: an older package may still be there, and isn't what is being tested.
+    [ -n "$PACKAGE" ] || step "package built" mk package || PKG=""
     if [ -f "$PKG" ]; then
         meet package-install; turn package-install
         since=$(now)
@@ -581,7 +583,7 @@ if [ -z "${STOPPED:-}" ]; then
         else
             result FAIL "package installed" "the install failed, or the box didn't come back within 60 s"
         fi
-    else
+    elif [ -n "$PKG" ]; then
         result FAIL "package" "no package at $PKG"
     fi
 fi
