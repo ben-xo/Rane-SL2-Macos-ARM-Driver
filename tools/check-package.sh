@@ -70,9 +70,9 @@
 #  14. The zip's layout: one folder, Rane-SL2-Installer, holding exactly the English commands (Install,
 #      Uninstall, Control-Panel, Update-Firmware, Test-Kit, Diagnostic-Capture), README.txt, the package,
 #      Español/ (LEEME.txt and Instalar, Desinstalar, Panel-de-Control, Actualizar-Firmware and Pruebas),
-#      tools/kit/sl2diag.sh and sl2kit.sh, tools/device.sh, and the committed tools/firmware; names byte for byte (Español in
-#      NFC). Each Español/ command is three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on
-#      its English twin in the folder above, resolved from its own path, and is executable; each one, run from a
+#      tools/kit/sl2diag.sh and sl2kit.sh, tools/device.sh, and the committed tools/firmware; names byte for
+#      byte (Español in NFC). Each Español/ command is three lines, its shebang, one comment and
+#      `UI_LANG=es exec /bin/bash` on its English twin in the folder above, resolved from its own path, and is executable; each one, run from a
 #      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
 #  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
 #      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
@@ -86,6 +86,9 @@
 #      10). In the maintainers' strict mode it fails, until the change is in all four (docs/MAINTAINING.md):
 #      `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make package STRICT=1) decides
 #      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
+#      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
+#      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
+#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing.
 #  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
 #      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
 #      changes; a reference anchors on a marker a search finds instead: a heading, a bug catalogue entry, a
@@ -690,10 +693,24 @@ shared_mode() {
         *) echo "STRICT is '$STRICT', not 1 or 0"; return 1 ;;
     esac
 }
+# DEVICE_LINE: a line tools/device.sh may have: blank, a comment, or NAME=value with nothing after it but a comment.
+# A value is bare or in double quotes, of plain characters and $NAMEs: no $( or backquote, and no ; & | < > outside
+# quotes.
+DEVICE_LINE='^([[:space:]]*(#.*)?|[A-Z][A-Z0-9_]*=("([^"`$\]|\\\\|\$[A-Z][A-Z0-9_]*)*"|([A-Za-z0-9_./:,+-]|\$[A-Z][A-Z0-9_]*)*)([[:space:]]+#.*)?)$'
+# check_device_sh <file>: the assignments-only rule; every value also set with nothing but the names above it.
+check_device_sh() {
+    local bad
+    bad=$(grep -nvE "$DEVICE_LINE" "$1" | head -n 3 || true)
+    if [ -n "$bad" ]; then fail "tools/device.sh may hold only comments and NAME=value lines, and has: $bad"; return; fi
+    bad=$(env -i /bin/bash -uc '. "$1"' _ "$1" 2>&1) || fail "tools/device.sh uses a name it hasn't set yet: ${bad##*: line }"
+}
+# sets_device_name <file> <names, joined with |>: the lines, with their numbers, that assign one of the names.
+sets_device_name() { grep -nE "(^|[[:space:];{(&|])($2)\+?=" "$1" | grep -vE '^[0-9]+:[[:space:]]*#' || true; }
 check_shared() {
-    local m=$ROOT/tools/shared.txt mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed=""
+    local m=$ROOT/tools/shared.txt d=$ROOT/tools/device.sh mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed="" facts=""
     if ! mode=$(shared_mode); then fail "check 16: $mode"; return; fi
     [ -f "$m" ] || { fail "no tools/shared.txt"; return; }
+    if [ -f "$d" ]; then check_device_sh "$d"; facts=$(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$d" | paste -sd '|' -); fi
     # Each file line: <path> <kind> <md5> <drivers>, BOX in a path standing for the driver's slug.
     while read -r path kind sum who; do
         case $path in '' | '#'* | keys) continue ;; esac
@@ -701,6 +718,13 @@ check_shared() {
         f=$ROOT/${path//BOX/$SLUG}
         if [ ! -f "$f" ]; then fail "tools/shared.txt lists ${path//BOX/$SLUG}, which isn't here"; continue; fi
         nf=$((nf + 1))
+        case $kind:$path in
+            whole:*.sh | body:*.sh | whole:*.command | body:*.command)
+                if [ -n "$facts" ] && [ "$f" != "$d" ]; then
+                    got=$(sets_device_name "$f" "$facts" | head -n 3)
+                    [ -z "$got" ] || fail "${path//BOX/$SLUG} sets a name that tools/device.sh sets: $got"
+                fi ;;
+        esac
         if ! got=$(shared_md5 "$kind" "$f"); then fail "tools/shared.txt: ${path//BOX/$SLUG}: $got"; continue; fi
         [ "$got" = "$sum" ] && continue
         if [ "$mode" = strict ]; then
@@ -730,7 +754,7 @@ check_shared() {
         echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"
         echo "      drivers. There's nothing more to do, here or in any other repository."
     fi
-    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set; tools/device.sh only assigns, and no shared script sets its names"; fi
 }
 check_shared
 

@@ -1,5 +1,5 @@
 # tools/device.sh: the device's facts, one name for each, for every script that needs one, which sources this
-# file; it is never run. No script sets these names itself. Every Rane driver has this file, the same but for
+# file; it is never run. No shared script sets these names itself (check-package's check 16). Every Rane driver has this file, the same but for
 # its device block (tools/shared.txt checks it).
 #
 # Only assignments and comments, so that sourcing it runs nothing: no command, no function, no array, no

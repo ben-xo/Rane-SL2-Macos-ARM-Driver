@@ -73,7 +73,7 @@ flashargstest:
 # kittest: the shared test-kit code (the Serato step, the diagnostic's Serato list) and validate's Serato step and
 # driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
 kittest:
-	tools/kit/kittest.sh $(SLUG)
+	tools/kit/kittest.sh
 
 # mixtest: what the driver does to the clients' mix (plugin/SL2Mix.h: data that isn't audio silenced,
 # the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)

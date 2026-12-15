@@ -1,15 +1,15 @@
 #!/bin/bash
-# kittest.sh <slug>: the shared test-kit code and validate's checks, with stand-ins: no box, no app opened, no
-# audio, nothing installed. <slug> is the device's file-name prefix (sl2, sl3, sl4: make kittest passes the
-# Makefile's SLUG). Prints PASS or FAIL per case and "kittest: PASS" or "kittest: FAIL (<n>)"; exit 0 or 1.
+# kittest.sh: the shared test-kit code and validate's checks, with stand-ins: no box, no app opened, no
+# audio, nothing installed. The device's names come from tools/device.sh. Prints PASS or FAIL per case and "kittest: PASS" or "kittest: FAIL (<n>)"; exit 0 or 1.
 #   1. Serato DJ Pro: the kit's, the diagnostic's and validate's copies of the finder are the same; the finder on
 #      fixture app bundles; the kit's Serato step (serato_step) with the box's hook (serato_check, SERATO_FRESH);
 #      the diagnostic's list; validate's Serato step.
 #   2. validate's check of the driver's log (check_driver_log, with tools/stoplog.sh) on made-up logs.
 #   3. The kit and the diagnostic find tools/device.sh in a checkout and in the download's folder, and stop with one
 #      line, in English or Spanish, without it. Only the kit's opening lines run, up to its helpers.
-SLUG=${1:?usage: kittest.sh <slug>, e.g. sl2}
 R=$(cd "$(dirname "$0")/../.." && pwd)
+[ -r "$R/tools/device.sh" ] || { echo "kittest: no tools/device.sh"; exit 1; }
+. "$R/tools/device.sh"
 KIT=$R/tools/kit/${SLUG}kit.sh; DIAG=$R/tools/kit/${SLUG}diag.sh; V=$R/tools/validate.sh; H=$R/tools/hwtest.sh
 for f in "$KIT" "$DIAG" "$V" "$H"; do [ -f "$f" ] || { echo "kittest: no $f"; exit 1; }; done
 # The fixtures live in a .noindex folder, so Spotlight never indexes their bundles (a tester's kit on this Mac
@@ -133,7 +133,6 @@ export HOME=$REAL_HOME
 # validate's check_driver_log, with the device's names from tools/device.sh: the CoreAudio name (DEV), and the
 # driver's binary, log subsystem and log tag for the made-up lines.
 eval "$(sed -n '/^check_driver_log() {/,/^}/p' "$V")"
-. "$R/tools/device.sh"
 ROOT=$R
 P="2026-12-09 10:00:00.000000+0000 0x1 x: ($DRIVER) [$SUBSYS:HAL] [$LOG_TAG]"
 mk() { mkdir -p "$D/logs/$1"; cat > "$D/logs/$1/driver.log"; }
