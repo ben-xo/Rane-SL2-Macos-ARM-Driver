@@ -128,13 +128,12 @@ export HOME=$REAL_HOME
 
 # ---------------------------------------------------------------------------- 2. the driver's log
 
-# validate's check_driver_log, with the device's names from the two device blocks: the CoreAudio name (BOX),
-# and the driver's bundle, log subsystem and log tag for the made-up lines.
+# validate's check_driver_log, with the device's names from tools/device.sh: the CoreAudio name (DEV), and the
+# driver's binary, log subsystem and log tag for the made-up lines.
 eval "$(sed -n '/^check_driver_log() {/,/^}/p' "$V")"
-eval "$(block "$V" | grep -E '^BOX=')"
-eval "$(block "$H" | grep -E '^(DRIVER_BUNDLE|SUBSYS|LOG_TAG)=')"
+. "$R/tools/device.sh"
 ROOT=$R
-P="2026-12-09 10:00:00.000000+0000 0x1 x: (${DRIVER_BUNDLE%.driver}) [$SUBSYS:HAL] [$LOG_TAG]"
+P="2026-12-09 10:00:00.000000+0000 0x1 x: ($DRIVER) [$SUBSYS:HAL] [$LOG_TAG]"
 mk() { mkdir -p "$D/logs/$1"; cat > "$D/logs/$1/driver.log"; }
 case_() {   # <name> <expected exit> <case>: the status and line, and the same through stoplog.sh's standard input
     local out rc out2 rc2
@@ -144,33 +143,33 @@ case_() {   # <name> <expected exit> <case>: the status and line, and the same t
     ok $? "driver log: $1 (exit $rc, standard input exit $rc2): $out"
 }
 mk slow <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 3 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 $P DBG stop: the last queued transfer completed 31.5 ms after the release
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 EOF
 mk still <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 192 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 $P DBG stop: still 192 transfer(s) queued 55.0 ms after the last release, at this stream's start
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 0 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 EOF
 mk abort-attached <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P Stop: the capture pipe's first abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P Streaming stopped
 EOF
 mk abort-gone <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 2 transfer(s) queued and not completed after the second abort
 $P DBG stop: the last queued transfer completed at the release
 $P Streaming stopped
-$P Streaming started on Rane $BOX (48000 Hz)
-$P Rane $BOX USB disconnected
+$P Streaming started on Rane $DEV (48000 Hz)
+$P Rane $DEV USB disconnected
 $P Stop: the playback pipe's first abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P Stop: the playback pipe's second abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P DBG stop: 64 transfer(s) queued and not completed after the second abort
@@ -178,12 +177,12 @@ $P Streaming stopped (box disconnected)
 EOF
 mk abort-gone-then-attached < "$D/logs/abort-gone/driver.log"
 cat >> "$D/logs/abort-gone-then-attached/driver.log" <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P Stop: the capture pipe's first abort failed: Error Domain=IOUSBHostErrorDomain Code=-536870160 "Unable to abort IO."
 $P Streaming stopped
 EOF
 mk undrained-at-end <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P DBG stop: 1 transfer(s) queued and not completed after the second abort
 $P Streaming stopped
 EOF
@@ -200,7 +199,7 @@ RUN=$D/logs/empty; out=$(check_driver_log); rc=$?
 # empty it is "not checked", never a PASS of the line; the routing times read by LOG_ROUTED, or "not checked"
 # without it.
 mk keys <<EOF
-$P Streaming started on Rane $BOX (48000 Hz)
+$P Streaming started on Rane $DEV (48000 Hz)
 $P capture: assumption broken: packet 3 has 44 bytes
 $P Decks routed as before the unplug; waiting 5 s for the stream to restart (routed 137 ms after the box appeared)
 $P Decks routed as before the unplug; waiting 5 s for the stream to restart (routed 90 ms after the box appeared)
@@ -213,8 +212,8 @@ keys() {   # <LOG_ASSUMPTION> <LOG_ROUTED> <expected exit> <expected text> <name
 }
 A_RE='capture: assumption broken'; R_RE='routed [0-9]+ ms after the box appeared'
 keys "$A_RE" "$R_RE" 1 "1 'assumption broken' line(s)" "LOG_ASSUMPTION set: the line counted"
-keys "" "$R_RE" 0 "broken assumption not checked: the $BOX driver doesn't log it" "LOG_ASSUMPTION empty: not checked"
+keys "" "$R_RE" 0 "broken assumption not checked: the $DEV driver doesn't log it" "LOG_ASSUMPTION empty: not checked"
 keys "" "$R_RE" 0 "replug routing: 137 ms 90 ms" "LOG_ROUTED: both routing times"
-keys "" "" 0 "replug routing not checked: the $BOX driver doesn't log it" "LOG_ROUTED empty: not checked"
+keys "" "" 0 "replug routing not checked: the $DEV driver doesn't log it" "LOG_ROUTED empty: not checked"
 
 [ $fails = 0 ] && echo "kittest: PASS" || { echo "kittest: FAIL ($fails)"; exit 1; }
