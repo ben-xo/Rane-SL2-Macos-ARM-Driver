@@ -3,16 +3,16 @@
 # zip (default: Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
 # Nothing is installed or run: the package is only expanded, and the zip unpacked, into a temporary folder.
 # The checks are numbered as in the list the SL 2, SL 3, SL 4 and Sixty-series drivers share
-# (docs/LOCALISATION.md, section 6); the package's contents (checks 1 and 2 of that list) are
+# (docs/LOCALISATION.md, section 6); the package's payload and stub kext (checks 1 and 4 of that list) are
 # docs/RELEASING.md step 3's. Check 3 is here since a release shipped tools with an unsigned x86_64 slice, 5
 # since a newer bash first on a maintainer's PATH passed a script macOS's own bash can't parse (the
 # Sixty-series' diagnostic, which then ran on no stock Mac), and 6 and 11 since the download carries the
 # community test kit.
+#   2. Every part has the version asked for: the driver, sl2panel and SL2Api, in both slices; the driver's and the
+#      control panel app's Info.plists; the package, its Distribution and its Welcome pages; and the test kit.
 #   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
 #      valid signature; the driver is a release build (no debug log lines); the driver, SL2Api and the control
 #      panel app each have a valid bundle signature.
-#   4. Every part has the version asked for: the driver, sl2panel and SL2Api, in both slices; the driver's and the
-#      control panel app's Info.plists; the package, its Distribution and its Welcome pages; and the test kit.
 #   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
 #      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
 #      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.) And no
@@ -117,35 +117,7 @@ else
     fail "no zip at $ZIP"
 fi
 
-# 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
-check_binaries() {
-    local mark=$FAILS n=0 f rel archs a minos b
-    while IFS= read -r -d '' f; do
-        file -b "$f" | grep -q 'Mach-O' || continue
-        n=$((n + 1))
-        rel=${f#"$P"/}
-        archs=$(lipo -archs "$f" 2>/dev/null || true)
-        for a in arm64 x86_64; do
-            case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
-        done
-        minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
-        [ "$minos" = "12.0 " ] || fail "$rel: built for macOS ${minos:-unknown}, not 12.0"
-        codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
-        for a in arm64 x86_64; do
-            codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
-        done
-    done < <(find "$P" -type f -print0)
-    local DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device"
-    [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
-    for b in "Library/Audio/Plug-Ins/HAL/SL2Device.driver" "Library/Frameworks/SL2Api.framework" "Applications/SL 2 Control Panel.app"; do
-        codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
-    done
-    [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-    if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a release build"; fi
-}
-check_binaries
-
-# 4. Every part has the version asked for.
+# 2. Every part has the version asked for.
 # same_version <part> <its version>: fails, naming the part, if it isn't the one asked for.
 same_version() { [ "$2" = "$VERSION" ] || fail "$1: version ${2:-unknown}, not $VERSION"; }
 check_versions() {
@@ -177,6 +149,34 @@ check_versions() {
     if [ "$FAILS" = "$mark" ]; then pass "every part is version $VERSION: the driver, sl2panel, SL2Api, the control panel app, the package and its pages, and the test kit"; fi
 }
 check_versions
+
+# 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
+check_binaries() {
+    local mark=$FAILS n=0 f rel archs a minos b
+    while IFS= read -r -d '' f; do
+        file -b "$f" | grep -q 'Mach-O' || continue
+        n=$((n + 1))
+        rel=${f#"$P"/}
+        archs=$(lipo -archs "$f" 2>/dev/null || true)
+        for a in arm64 x86_64; do
+            case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
+        done
+        minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
+        [ "$minos" = "12.0 " ] || fail "$rel: built for macOS ${minos:-unknown}, not 12.0"
+        codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
+        for a in arm64 x86_64; do
+            codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
+        done
+    done < <(find "$P" -type f -print0)
+    local DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device"
+    [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
+    for b in "Library/Audio/Plug-Ins/HAL/SL2Device.driver" "Library/Frameworks/SL2Api.framework" "Applications/SL 2 Control Panel.app"; do
+        codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
+    done
+    [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
+    if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a release build"; fi
+}
+check_binaries
 
 # 5. Every script parses, in macOS's own bash.
 # quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
