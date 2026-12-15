@@ -13,6 +13,7 @@ LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the s
 SECS=${1:?usage: dptest.sh <seconds>}
 LOADOUT=$(mktemp -t dptest-memload)
 trap 'rm -f "$LOADOUT"' EXIT
+. "$S/../together.sh"                       # the loaded run waits until no other box is being tested
 fail=0
 # Run twice: once idle, once under memload.
 for load in idle loaded; do
@@ -20,6 +21,7 @@ for load in idle loaded; do
     pid=""
     if [ "$load" = loaded ]; then
         [ -x "$B/memload" ] || { echo "FAIL: $B/memload missing (make latency)"; exit 1; }
+        alone memload
         "$B/memload" > "$LOADOUT" & pid=$!
         sleep 2                                  # its buffers allocated and the copying under way
     fi
@@ -34,6 +36,7 @@ for load in idle loaded; do
     if [ -n "$pid" ]; then
         kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
         cat "$LOADOUT"
+        alone_done
     fi
 
     # The driver's counters for that stream (debug build only).

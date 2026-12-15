@@ -49,6 +49,23 @@ word for word, in all four drivers.
    longer for the first physical step, which is also the gate. A physical step nobody does is reported as
    SKIP with the reason, not as a failure of the driver.
 
+## Several boxes at once
+
+7a. **One sitting for several boxes.** `tools/validate-together.sh` runs each driver's own `tools/validate.sh` at the same
+    time, and decides when each goes on. The runs stop for each other only through `tools/together.sh`, whose calls do
+    nothing in a run by itself, so one box's run is the same with or without it.
+7b. **What affects the whole Mac runs alone.** An install restarts `coreaudiod`, so every box waits with nothing streaming.
+    A test under memory load, or with the other boxes unplugged, stops the others. Everything else may overlap. A new
+    test that installs, loads the Mac, sleeps it or restarts a service needs `alone` or `turn`.
+7c. **The person does a thing once.** What every box needs at the same moment, the Mac's sleep and the idle unplug and
+    plug, is one prompt for all of them. Every other prompt starts with its box's name, and the steps at one box
+    are done before the next box's.
+7d. **One box's trouble stays its own.** A run that fails, ends or hangs doesn't hold up the others. An hwtest that failed
+    beside other boxes runs again by itself, to tell the driver from the company; the first failure still counts, and
+    the summary shows both.
+7e. **Say who is waited for.** Each stage's line says whether the person is needed and what is still to come, and it rings
+    when they are, unless the Mac's sound goes to a box under test.
+
 ## Output
 
 8. **Results print as the run goes,** not only at the end, so an interrupted run still leaves its results.

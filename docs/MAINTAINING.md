@@ -87,7 +87,18 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
 
 - **One validation run per batch**, not one per change. `CONTRIBUTING.md`, section 6, says how to run it.
 - **One run at a time on a Mac.** Every run installs a driver and restarts `coreaudiod`, so it disturbs a run on
-  any other box connected to that Mac.
+  any other box connected to that Mac. To test several boxes in one sitting, run them together, with the one command
+  that keeps them apart where they must be (`docs/TEST-DESIGN.md`, "Several boxes at once"):
+
+  ```
+  make validate-together WITH="<another driver's checkout> <another>"
+  ```
+  It tests this checkout's box and each of those, in that order. First copy the shared files to each (section 3): it
+  stops if their `tools/together.sh` differs. It asks once for the cables and once for administrator approval, then
+  says at each stage whether you're needed. `ARGS="--no-physical"` leaves out the steps at the boxes, and
+  `ARGS="--no-serato"` validate's Serato step. At the end it opens each driver's test kit, reads what each box reports for
+  its own power supply, and runs the flashers' stand-in tests with every box unplugged. The results are in
+  `build/together-<date>-<time>/`, and each run's own folder in its checkout.
 - **The person at the box runs it**, in their own Terminal, from one message with every command in order. Nobody
   follows the output while it runs: read the results once, when they say it's finished.
 - **Keep the run folder.** `build/` goes with the worktree and with `make clean`, so copy
