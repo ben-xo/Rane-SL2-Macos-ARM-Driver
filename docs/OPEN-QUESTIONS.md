@@ -59,7 +59,7 @@ the kit is built from this table.
 
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
-| LAT-01 | Does the driver's reported latency still match the measured one at 48 kHz, and on other Macs and USB controllers? | Within 0.15 ms at 44.1 kHz [measured]; the same elsewhere [inferred: most of it is fixed by design or by the box]; a different USB controller might shift it slightly | `docs/SL2-AUDIO-ENGINE.md`, "4. Reported properties", "Only 44.1 kHz has been measured" | guided (the loopback cable): `rtlat` at both rates, with the Mac and its USB controller recorded | — (not in the kit: it needs the loopback cable) |
+| LAT-01 | Does the driver's reported latency still match the measured one on other Macs and USB controllers? | Within about 0.15 ms at 44.1 and 48 kHz on one Mac [measured]; the same elsewhere [inferred: most of it is fixed by design or by the box]; a different USB controller might shift it slightly | `docs/SL2-AUDIO-ENGINE.md`, "4. Reported properties", "Both rates have been measured on one Mac" | guided (the loopback cable): `rtlat` at both rates, with the Mac and its USB controller recorded | — (not in the kit: it needs the loopback cable) |
 | LAT-02 | Would shorter playback transfers or a smaller write guard save up to ~1 ms on the output side, safely? | Possibly [untested] | `docs/SL2-AUDIO-ENGINE.md`, "Still open", "The output side (2 ms safety offset" | none: a maintainer's experiment with a changed build | — |
 
 ## FW: firmware and the firmware tools

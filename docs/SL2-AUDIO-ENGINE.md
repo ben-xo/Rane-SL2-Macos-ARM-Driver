@@ -291,11 +291,12 @@ At a 64-frame IO buffer, the round trip breaks down as:
 | Input stream latency | 0 |
 | Zero-timestamp period | 16384 frames |
 
-Clients add device and stream latency, so the reported total is 66 + 32 + 32 + 0 = 130 frames, or 2.95 ms.
-The loopback measures 2.8–2.9 ms (`rtlat`'s unreported latency, since input moved to bus time): the report
-is within 0.15 ms, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
+Clients add device and stream latency, so the reported total is 66 + 32 + 32 + 0 = 130 frames, or 2.95 ms,
+at 44.1 kHz, and 72 + 32 + 32 + 0 = 136 frames, or 2.83 ms, at 48 kHz. The loopback measures 2.8–2.9 ms and
+2.7 ms (129 frames, at IO buffers from 32 to 512 frames): `rtlat`'s unreported latency, since input moved to bus
+time. The report is within about 0.15 ms at both rates, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
 the box's converters and buffers, so it should not vary between Macs; a different USB controller might
-shift it slightly. Only 44.1 kHz has been measured.
+shift it slightly. Both rates have been measured on one Mac.
 
 ### 4a. Output volume (`vol_*`)
 
