@@ -86,6 +86,13 @@ kittest:
 mixtest:
 	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
+# paneltest: `sl2panel stream` shows a NaN at an input wherever it is in a buffer (hwtest's "input peaks" relies on
+# it), on the panel's own code with CoreAudio's calls replaced: no box needed (tools/test-panel-peaks.m)
+paneltest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SL2Passthrough.m -o build/test-panel-peaks
+	build/test-panel-peaks
+
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
@@ -114,4 +121,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest flashstandintest mixtest kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest flashstandintest mixtest paneltest kittest
