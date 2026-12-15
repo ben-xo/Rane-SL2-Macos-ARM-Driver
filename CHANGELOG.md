@@ -37,6 +37,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest`, where the box sets the rate (the SL 4's SAMPLE RATE switch) and has thru, holds a stream open across the rate change it asks for at the box, and the decks must stay on USB audio through it, with one thru restore after it ("thru held across a rate change", in the steps at the box; it adds no step). Where the host sets the rate it is as before; a fixed rate SKIPs it.
 - `tools/latency/bin/chrec <device> <seconds> -` only holds a stream open: it counts the frames and keeps none, so its memory stays the same however long it runs.
 - `make kittest` (`tools/kit/kittest.sh`, shared with the SL 3 and SL 4): the test kit's Serato step, the diagnostic's Serato list, and validate's Serato step and driver-log check, with stand-ins; it needs no box and opens no app.
+- `docs/MAINTAINING.md`, for the maintainers of the four Rane drivers: how a change to a shared file gets into all four, box runs, and reviewing a pull request. A pull request template asks what changed, what it was tested on, and for `make validate`'s summary.
+- `make package` (check-package, check 16) prints a NOTE, and passes, when a file the four drivers share was changed; it fails in the maintainers' strict mode (`git config rane.maintainer true`, or `make package STRICT=1`).
+- `make validate`'s summary gives the home folder as `~`, so it can be pasted without the Mac's user name, and marks its lines about times as for the maintainers; the test report form takes the summary too.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.

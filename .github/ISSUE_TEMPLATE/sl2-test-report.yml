@@ -11,8 +11,8 @@ body:
   - type: textarea
     id: zip
     attributes:
-      label: The results zip
-      description: Drag rane-sl2-results-<date>.zip from your Desktop into this box.
+      label: The results zip, or `make validate`'s summary
+      description: Drag the kit's zip, rane-sl2-results-<date>.zip, from your Desktop into this box, or paste the summary.
     validations:
       required: true
   - type: dropdown

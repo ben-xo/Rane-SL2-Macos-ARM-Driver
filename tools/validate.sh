@@ -26,7 +26,8 @@
 # Everything goes to build/validate-<date>-<time>/ too: this run's output, each step's (numbered, for sorting),
 # the driver's log, and timings.txt: each phase, the steps at the box, the Serato step and the whole run (with
 # hwtest's own, hwtest-timings.txt), which the summary's last block sets against the times above
-# (tools/timings.sh --compare), with the lines to paste where they are not yet timed or off by a quarter.
+# (tools/timings.sh --compare), with lines for the maintainers where they are not yet timed or off by
+# a quarter. The summary, which people paste, gives the home folder as ~.
 # Exit status: 0 = nothing failed, 1 = something failed, 2 = not run (the box or the driver isn't there).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -109,6 +110,16 @@ US=$'\x1f'
 result() {
     RESULTS+=("$1$US$2$US${3:-}")
     printf '%-7s %s%s\n' "$1" "$2" "${3:+  ($3)}" | wrap
+}
+# no_home: standard input with the home folder as ~, for the summary, which people paste: its path holds their name.
+no_home() {
+    awk 'BEGIN { h = ENVIRON["HOME"]; sub(/\/+$/, "", h); n = length(h) }
+         { out = ""; s = $0
+           while (n && (i = index(s, h))) {
+               c = substr(s, i + n, 1)   # only the whole folder: not /Users/ann in /Users/anna
+               out = out substr(s, 1, i - 1) (c ~ /[A-Za-z0-9._-]/ ? h : "~"); s = substr(s, i + n)
+           }
+           print out s }'
 }
 # wrap: standard input's lines, each broken at spaces to at most 120 columns, the rest of it on lines indented 6
 # spaces; a word longer than that stays whole. So a step's detail is printed whole, a path in it included.
@@ -476,7 +487,7 @@ echo "== validate summary"
 pass=0; fail=0; skip=0
 for r in "${RESULTS[@]}"; do
     IFS=$US read -r s name detail <<< "$r"
-    printf '%-4s  %s%s\n' "$s" "$name" "${detail:+: $detail}" | wrap
+    printf '%-4s  %s%s\n' "$s" "$name" "${detail:+: $detail}" | no_home | wrap
     case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skip=$((skip + 1)) ;; esac
 done
 echo
@@ -487,7 +498,7 @@ HWTEST_DETAIL='function hwtest_detail(   d, i) { d = $3; for (i = 4; i < NF; i++
 if [ $fail -gt 0 ] || grep -q '^FAIL|' "$H" 2>/dev/null; then
     echo "Failed:"
     { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done
-      [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' $1 == "FAIL" { print "  hwtest (" $NF "), " $2 ": " hwtest_detail() }' "$H"; } | wrap
+      [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' $1 == "FAIL" { print "  hwtest (" $NF "), " $2 ": " hwtest_detail() }' "$H"; } | no_home | wrap
 fi
 # Not tested: steps that didn't run, and hwtest's tests that were skipped in every run that had them.
 nt=$( { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done
@@ -498,12 +509,11 @@ if [ -z "$SERATO" ]; then nt="$nt
   Serato: no Serato step for this device"
 elif [ $SERATO_STEP = 0 ]; then nt="$nt
   $SERATO: no --serato"; fi
-[ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$' | wrap; }
+[ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$' | no_home | wrap; }
 cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $DEV (no hwtest ran)"
-# The run's times against the device block's, with the lines to paste where they're not yet timed or off.
+# The run's times against the device block's, with lines for the maintainers where they're not yet timed or off.
 "$ROOT/tools/timings.sh" --compare "$AT_BOX_AFTER_MIN" "$AT_BOX_FOR_MIN" "$RUN_MIN" "${RUN#"$ROOT"/}"
-echo "Driver log: $RUN/driver.log"
-echo "Run folder: $RUN"
+{ echo "Driver log: $RUN/driver.log"; echo "Run folder: $RUN"; } | no_home
 if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then echo "PASS"; exit 0; fi
 [ -n "$RESTORE" ] && echo "To put the released driver back: $RESTORE"
 echo "FAIL"; exit 1

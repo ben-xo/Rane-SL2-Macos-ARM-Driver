@@ -1,6 +1,7 @@
 # tools/shared.txt: the files the four Rane drivers share (the SL 2, SL 3, SL 4 and Sixty-series drivers), the
-# same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`;
-# CONTRIBUTING.md, section 10, says how a shared file changes.
+# same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`.
+# Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
+# Maintainers: docs/MAINTAINING.md, section 3.
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
@@ -10,14 +11,14 @@
 #   drivers  all, or the slugs of the drivers that have it, separated by commas
 # A keys line: keys <path> <drivers> <name>...: the names that file's device block must set, as NAME= or, for
 #   name(), as a function.
-# A shared file changes in the SL 2 first, which is the reference; its line here changes with it, and both are
-# copied to the other three in the same round.
 
 # The texts.
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
+.github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
-docs/LOCALISATION.md                               whole    f2448ebdc5c25b6df628c69ccf223e81 all
-docs/PHRASES.md                                    whole    9a41393f8cd393ce7cbd519a36a7aa8b all
+docs/LOCALISATION.md                               whole    e03c92441e31113c7cee87e8a345a155 all
+docs/MAINTAINING.md                                whole    2766b6fba46659428538d9b42c97515c all
+docs/PHRASES.md                                    whole    89dd302fb12cae7f1da85a83088009e1 all
 docs/TEST-DESIGN.md                                whole    b084a01a4c366308977a9b941cdaa406 all
 
 # The scripts, whole.
@@ -25,7 +26,7 @@ tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec
 tools/hwtest-tests.txt                             whole    9e73da1e45b8e63753792233cd60152a all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
-tools/timings.sh                                   whole    a20dbb4797d0f73d41b66025d5d48a9b all
+tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
@@ -41,8 +42,8 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     d575fccfb63def66cb3a764457a9a249 all
-tools/hwtest.sh                                    body     937dd44de7569d72eec41bd61dc88cf3 all
+tools/validate.sh                                  body     ee893758c233b30095aa14d440f147ef all
+tools/hwtest.sh                                    body     6820f663299f1347a18ee5dd367a9761 all
 tools/kit/BOXkit.sh                                body     f6c8905b211c4b0865e6b7be89729f0d sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     f320393fe96ce4f0b23cc7478a1de71e sl2,sl3,sl4
 tools/device.sh                                    body     c5b22d246a1cf2ce9c66617368985179 all

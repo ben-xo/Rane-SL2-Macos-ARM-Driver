@@ -33,7 +33,7 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and 
 ## 3. Build and check the installers
 
 ```
-make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
+make package STRICT=1   # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
 For a test package with its own numeric version, pass it without changing `VERSION` (for example,
@@ -54,7 +54,11 @@ folder, `Rane-SL2-Installer`), with each `Español/` command only setting the la
 twin (check 14). `pkgbuild` prints "write: Permission denied" four times on every build; that is harmless, and the
 package is still built.
 
-Go on only if the last line `make package` prints is `check-package: PASS`. Never pipe `make package` through
+`STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting
+(`docs/MAINTAINING.md`, section 1).
+
+Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
+`the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
 
 Before committing the result, check it:

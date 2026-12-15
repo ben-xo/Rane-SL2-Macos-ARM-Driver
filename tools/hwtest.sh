@@ -1563,7 +1563,7 @@ fi
 # Tests whose progress label is not yet timed: what this run measured, for the device block's T_* key
 # (docs/PHRASES.md, section 2).
 if [ ${#UNTIMED[@]} -gt 0 ]; then
-    echo "Timed in this run (their labels say \"$UNTIMED_LABEL\"):"
+    echo "For the maintainers, timed in this run (their labels say \"$UNTIMED_LABEL\"):"
     for u in "${UNTIMED[@]}"; do printf '  %s: %s s\n' "${u#*|}" "${u%%|*}"; done
 fi
 echo "Configuration: $CONFIG"

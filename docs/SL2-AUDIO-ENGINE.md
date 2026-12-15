@@ -17,7 +17,7 @@ SL 4 drivers, which share much of this architecture.
 >    packets), and read the driver's log with `tools/latency/logq.sh`.
 > 5. The [bug catalogue](#bug-catalogue) gives each past bug's symptom and regression test.
 
-> **Porting these fixes to the SL 3 / SL 4?** See [Porting](#porting-to-the-sl-3--sl-4) for which fixes apply
+> **For maintainers: porting these fixes to the SL 3 / SL 4?** See [Porting](#porting-to-the-sl-3--sl-4) for which fixes apply
 > directly, which only with the deep-schedule design, and which are SL 2 only.
 
 ## Results
@@ -472,7 +472,7 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 
 ## Porting to the SL 3 / SL 4
 
-Entries refer to the [bug catalogue](#bug-catalogue).
+For maintainers (`docs/MAINTAINING.md`, section 5). Entries refer to the [bug catalogue](#bug-catalogue).
 
 | Applies | Entries |
 |---|---|

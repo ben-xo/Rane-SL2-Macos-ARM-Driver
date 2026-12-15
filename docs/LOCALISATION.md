@@ -158,7 +158,8 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
   as file:line. The shared wording itself is `docs/PHRASES.md`.
 - 16: each file `tools/shared.txt` lists for the driver has the md5 its line gives (of the whole file, of what's
   outside its device block, or of its ui-lang snippet), and each device block sets the names its `keys` line
-  gives. `tools/shared.txt` is the same in all four, so a shared file changes in all four with its line.
+  gives. A changed shared file is a NOTE for a contributor and fails in the maintainers' strict mode
+  (`docs/MAINTAINING.md`).
 - 17: no file git tracks cites a source or doc file by line number (`file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
   "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)"), but `UPSTREAM.md` (or `docs/UPSTREAM.md`),
   which quotes history; a reference names a heading, a bug catalogue entry, a function or key name, or a quoted

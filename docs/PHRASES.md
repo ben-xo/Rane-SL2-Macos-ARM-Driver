@@ -1,8 +1,8 @@
 # Shared phrases
 
 The SL 2, SL 3, SL 4 and Sixty-series drivers word the same things the same way. This file is identical in all
-four (`docs/PHRASES.md`). To change a phrase, change it here in one repo, then copy the file to the other three in
-the same round. `make package` fails (check 15, `docs/LOCALISATION.md` section 6) if a text uses a retired
+four (`docs/PHRASES.md`). To change a phrase, change it here and mention it in the pull request (`CONTRIBUTING.md`,
+section 10). `make package` fails (check 15, `docs/LOCALISATION.md` section 6) if a text uses a retired
 phrase.
 
 Each phrase is given in English and Spanish. A text may change its capital letter and add its own words before
@@ -38,8 +38,8 @@ code comment, or `docs/COMMUNITY-TESTING.md`'s maintainer notes), not in the tex
 
 | A run's own summary of its time (the test kit) | Time: `<N>` min in all; `<M>` min of it with `<the model>`. | Tiempo: `<N>` min en total; `<M>` min de ellos con `<la SL n>`. |
 
-Minutes are rounded to the nearest; under 2 minutes, give seconds ("about `<N>` s" / "unos `<N>` s"). A time
-replaces "not yet timed" in the same round as the run that measured it.
+Minutes are rounded to the nearest; under 2 minutes, give seconds ("about `<N>` s" / "unos `<N>` s"). The
+maintainers replace "not yet timed" with a time in the same round as the run that measured it.
 
 ## 3. Prompts at the box
 

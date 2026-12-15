@@ -80,8 +80,11 @@
 #      as file:line, the line it starts on.
 #  16. The files the four drivers share (tools/shared.txt, itself the same in all four): each one listed for this
 #      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
-#      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here
-#      fails until its line changes, and the line changes in all four, with the file.
+#      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here is a
+#      NOTE, and passes: a contributor changes it here and says so in the pull request (CONTRIBUTING.md, section
+#      10). In the maintainers' strict mode it fails, until the change is in all four (docs/MAINTAINING.md):
+#      `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make package STRICT=1) decides
+#      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
 #  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
 #      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
 #      changes; a reference anchors on a marker a search finds instead: a heading, a bug catalogue entry, a
@@ -494,7 +497,7 @@ check_recorders() {
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
     out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
           RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
-          eval "$(sed -n '/^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
+          eval "$(sed -n '/^no_home() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
     want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check while unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
     [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole, or a long detail wrapped whole: $(printf '%s' "$out" | tr '\n' '/')"
@@ -676,8 +679,19 @@ shared_md5() {
 }
 # for_us <drivers>: whether a line's driver list (all, or slugs with commas) includes this driver.
 for_us() { case ",$1," in ,all, | *",$SLUG,"*) return 0 ;; *) return 1 ;; esac; }
+# shared_mode: strict or contributor: STRICT (1 or 0) if it's set, else git's rane.maintainer, which every worktree
+# of a clone has, and every clone on the Mac if it's set with --global.
+shared_mode() {
+    case ${STRICT:-} in
+        1) echo strict ;;
+        0) echo contributor ;;
+        '') if [ "$(git -C "$ROOT" config --get --bool rane.maintainer 2>/dev/null || true)" = true ]; then echo strict; else echo contributor; fi ;;
+        *) echo "STRICT is '$STRICT', not 1 or 0"; return 1 ;;
+    esac
+}
 check_shared() {
-    local m=$ROOT/tools/shared.txt mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk
+    local m=$ROOT/tools/shared.txt mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed=""
+    if ! mode=$(shared_mode); then fail "check 16: $mode"; return; fi
     [ -f "$m" ] || { fail "no tools/shared.txt"; return; }
     # Each file line: <path> <kind> <md5> <drivers>, BOX in a path standing for the driver's slug.
     while read -r path kind sum who; do
@@ -687,7 +701,12 @@ check_shared() {
         if [ ! -f "$f" ]; then fail "tools/shared.txt lists ${path//BOX/$SLUG}, which isn't here"; continue; fi
         nf=$((nf + 1))
         if ! got=$(shared_md5 "$kind" "$f"); then fail "tools/shared.txt: ${path//BOX/$SLUG}: $got"; continue; fi
-        [ "$got" = "$sum" ] || fail "tools/shared.txt: ${path//BOX/$SLUG} ($kind) is $got, not $sum: copy it from the reference driver, or change its line in all four"
+        [ "$got" = "$sum" ] && continue
+        if [ "$mode" = strict ]; then
+            fail "tools/shared.txt: ${path//BOX/$SLUG} ($kind) is $got, not $sum (strict: docs/MAINTAINING.md, \"Change a shared file\")"
+        else
+            changed="$changed${changed:+, }${path//BOX/$SLUG}"
+        fi
     done < "$m"
     # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (at a line's
     # start or after a `;`) or as a function, name() {.
@@ -705,7 +724,12 @@ check_shared() {
             esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
         done
     done < "$m"
-    if [ "$FAILS" = "$mark" ]; then pass "the shared files: $nf as tools/shared.txt gives them, and $nk device-block keys set"; fi
+    if [ -n "$changed" ]; then
+        echo "NOTE: other Rane drivers use these files too, and they aren't as tools/shared.txt lists them: $changed."
+        echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"
+        echo "      drivers. There's nothing more to do, here or in any other repository."
+    fi
+    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set"; fi
 }
 check_shared
 
