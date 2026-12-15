@@ -765,7 +765,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - Cause: after `0x16` sl2flash polled the device ID it found at the start, which leaves the HAL's list
       while the box restarts (entry 35).
     - Fix: the device is looked up again on each poll.
-    - Test: `sl2flash --firmware DIR --force` with the 2.00 images ends "running firmware 2.00", "done".
+    - Test: `sl2flash --firmware DIR --force` with the 2.00 images ends "done: the box is running firmware 2.00".
       `e817c64`.
 56. **The control panel showed driver 1.0.0 with a 1.3.0 build installed.**
     - Cause: `install-sl2.sh` replaced only the binary; the panel reads the bundle's `Info.plist`.

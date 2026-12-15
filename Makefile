@@ -70,6 +70,12 @@ flashargstest:
 	tools/firmware/test-sl2flash-args.sh
 	tools/firmware/test-rane-attached.sh
 
+# flashstandintest: every way out of sl2flash, its last line and what it would send, on a build whose box is a
+# stand-in. It runs the writing paths, so it refuses while a Rane device is attached
+# (tools/firmware/test-sl2flash-standin.sh).
+flashstandintest:
+	tools/firmware/test-sl2flash-standin.sh
+
 # kittest: the shared test-kit code (the Serato step, the diagnostic's Serato list) and validate's Serato step and
 # driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
 kittest:
@@ -108,4 +114,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest mixtest kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest flashstandintest mixtest kittest
