@@ -64,7 +64,7 @@ The direct‑EEPROM reflash below fixes *all* of these and is the surest route, 
 ### Step 1 — build the firmware image (on a Mac, from your own driver copy)
 Unzip `SL2-2.0.1f2.zip` and give the extractor its `SL2.pkg`, or mount the Scratch Live
 installer DMG and give it the volume:
-```
+```bash
 python3 extract-sl2-firmware.py SL2-2.0.1f2/SL2.pkg .
 python3 extract-sl2-firmware.py "/Volumes/ScratchLive Installer" .
 ```
@@ -74,7 +74,7 @@ of `SL2Api.framework`, XOR‑deobfuscates them, and writes **`eeprom-image-24lc5
 It self‑checks the Rane header and CRC, so a wrong/garbled extract fails loudly.
 
 ### Step 2 — prepare the Pi (once)
-```
+```bash
 sudo raspi-config nonint do_i2c 0      # enable the GPIO I2C bus
 sudo reboot                            # /dev/i2c-1 appears after reboot
 sudo apt install -y i2c-tools ; pip3 install smbus2   # (--break-system-packages if needed)
@@ -97,7 +97,7 @@ orientation with a continuity probe: **1 A0=VCC, 2 A1=GND, 3 A2=GND, 4 VSS=GND,
 5 SDA, 6 SCL, 7 WP=GND, 8 VCC** (pins 1↔8 beep together; 2‑3‑4‑7 all to GND).
 
 ### Step 4 — flash it (on the Pi)
-```
+```bash
 python3 pi-eeprom-24lc512.py scan                    # expect 0x51
 python3 pi-eeprom-24lc512.py check                   # want "bus looks quiet"
 python3 pi-eeprom-24lc512.py read bricked-dump.bin   # keep a dump (confirms the brick)
@@ -109,7 +109,7 @@ full‑verifies after writing. Worst case is a clean refusal, never a half‑wri
 
 ### Step 5 — test
 Shut down / disconnect the Pi, **remove the clip**, then plug the SL 2 into USB. Confirm:
-```
+```bash
 ioreg -p IOUSB -l -w0 | grep -iA6 rane      # macOS (system_profiler may be sandboxed/empty)
 ```
 You want **"Rane SL 2", `bcdDevice 0x0100`** — a fully running, recovered box.

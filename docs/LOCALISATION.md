@@ -39,7 +39,7 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
 
 - **The download** is one folder, `Rane-<X>-Installer` (`docs/RELEASING.md`; `tools/check-package.sh`, check 14,
   checks the layout exactly):
-  ```
+  ```text
   Rane-<X>-Installer/
     README.txt                 the instructions, in English
     Install.command            Uninstall.command   Control-Panel.command

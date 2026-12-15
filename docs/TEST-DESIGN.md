@@ -35,7 +35,7 @@ word for word, in all four drivers.
    only for checks the box can show: the SL 2 has no THRU lamps, so its thru is checked by ear at the mixer,
    in Serato's deck display or with the panel; only the SL 4 has THRU lamps. Machine detail (the wait, the step
    id) goes on the next line, after it, never translated:
-   ```
+   ```text
    >>> Flip the LEFT (3-4) switch to PHONO.
        (waits up to 300 s for the change; phys.switch.left.flip)
    ```

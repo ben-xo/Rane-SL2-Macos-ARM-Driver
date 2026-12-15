@@ -46,7 +46,7 @@ maintainers replace "not yet timed" with a time in the same round as the run tha
 A prompt is two lines: the instruction, then a hint in brackets, indented four spaces, that says what completes
 the step and gives its id.
 
-```
+```text
 >>> <instruction>.
     (<what completes it>; <id>)
 ```

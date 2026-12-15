@@ -16,10 +16,10 @@
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
-docs/LOCALISATION.md                               whole    e03c92441e31113c7cee87e8a345a155 all
+docs/LOCALISATION.md                               whole    0cb22f5551d7040a767bd54256e37438 all
 docs/MAINTAINING.md                                whole    2766b6fba46659428538d9b42c97515c all
-docs/PHRASES.md                                    whole    89dd302fb12cae7f1da85a83088009e1 all
-docs/TEST-DESIGN.md                                whole    b084a01a4c366308977a9b941cdaa406 all
+docs/PHRASES.md                                    whole    999372f478cad71ee5262388543961ca all
+docs/TEST-DESIGN.md                                whole    b06d812d517dc48ab70a6545325bf8b5 all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all

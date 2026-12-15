@@ -46,7 +46,7 @@ driver package installs, or from a checkout, with `./sl2flash` if built.
 
 ## Usage
 
-```
+```bash
 make flash dump
 ./sl2flash --check                  # check the images and the box; change nothing
 ./sl2flash --backup-only            # save the EEPROM to sl2-eeprom-backup-<date>.bin; never writes it
