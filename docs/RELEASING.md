@@ -41,7 +41,9 @@ For a test package with its own numeric version, pass it without changing `VERSI
 
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into the
 installer's pages, and draws the installer's background. `make package` then runs `tools/check-package.sh`,
-which checks that every part has the package's version (check 2), the installer's languages
+which checks that the payload is exactly `Installer/package/payload.txt` (check 1; a file added to the package is
+added there too), that every part has the package's version (check 2), that the stub kext's version passes Serato
+DJ Pro 2.5.5's check (check 4), the installer's languages
 (`docs/LOCALISATION.md`, section 6) and that each CHANGELOG entry is
 one line (check 12), every binary's slices, macOS 12.0 and signatures (check 3), and that every script parses
 in macOS's own `/bin/bash` 3.2, whatever bash is first on the build Mac's PATH (check 5), that the commands
@@ -60,24 +62,6 @@ package is still built.
 Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
 `the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
-
-Before committing the result, check it:
-
-```bash
-pkgutil --expand-full build/RaneSL2-macOS-Universal.pkg /tmp/pkgcheck
-P=/tmp/pkgcheck/RaneSL2-Core.pkg/Payload
-find "$P" -type f                                   # 17 files: driver, SL2Api, kext Info.plist, app (with its firmware script), 3 tools
-defaults read "$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/Info.plist" CFBundleShortVersionString
-defaults read "$P/Applications/SL 2 Control Panel.app/Contents/Info.plist" CFBundleShortVersionString
-"$P/usr/local/bin/sl2panel" --version
-# Every binary, the app included: both architectures, and the macOS it needs (12.0). A build host's SDK
-# default would show here as a newer minos.
-find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "%s: %s, minos %s\n" "${1#$2}" \
-    "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;
-strings "$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device" | grep -c 'DBG '   # 0: a release build
-grep -h 'subtitle">' /tmp/pkgcheck/Resources/*/Welcome.html                              # X.Y.Z in English and Spanish
-unzip -l build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip   # Rane-SL2-Installer/, with Español/, tools/firmware, tools/kit and tools/device.sh
-```
 
 The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
 it. Then copy the results over the committed installers and commit them on their own:

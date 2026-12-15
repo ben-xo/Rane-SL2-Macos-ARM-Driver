@@ -1,0 +1,48 @@
+.
+./Applications
+./Applications/SL 2 Control Panel.app
+./Applications/SL 2 Control Panel.app/Contents
+./Applications/SL 2 Control Panel.app/Contents/Info.plist
+./Applications/SL 2 Control Panel.app/Contents/MacOS
+./Applications/SL 2 Control Panel.app/Contents/MacOS/SL2ControlPanel
+./Applications/SL 2 Control Panel.app/Contents/Resources
+./Applications/SL 2 Control Panel.app/Contents/Resources/AppIcon.icns
+./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware
+./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware/Update-Firmware.command
+./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware/extract-sl2-firmware.py
+./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware/sl2-firmware-install.sh
+./Applications/SL 2 Control Panel.app/Contents/_CodeSignature
+./Applications/SL 2 Control Panel.app/Contents/_CodeSignature/CodeResources
+./Library
+./Library/Audio
+./Library/Audio/Plug-Ins
+./Library/Audio/Plug-Ins/HAL
+./Library/Audio/Plug-Ins/HAL/SL2Device.driver
+./Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents
+./Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/Info.plist
+./Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS
+./Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device
+./Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/_CodeSignature
+./Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/_CodeSignature/CodeResources
+./Library/Extensions
+./Library/Extensions/SL2.10.9.kext
+./Library/Extensions/SL2.10.9.kext/Contents
+./Library/Extensions/SL2.10.9.kext/Contents/Info.plist
+./Library/Frameworks
+./Library/Frameworks/SL2Api.framework
+./Library/Frameworks/SL2Api.framework/Resources
+./Library/Frameworks/SL2Api.framework/SL2Api
+./Library/Frameworks/SL2Api.framework/Versions
+./Library/Frameworks/SL2Api.framework/Versions/A
+./Library/Frameworks/SL2Api.framework/Versions/A/Resources
+./Library/Frameworks/SL2Api.framework/Versions/A/Resources/Info.plist
+./Library/Frameworks/SL2Api.framework/Versions/A/SL2Api
+./Library/Frameworks/SL2Api.framework/Versions/A/_CodeSignature
+./Library/Frameworks/SL2Api.framework/Versions/A/_CodeSignature/CodeResources
+./Library/Frameworks/SL2Api.framework/Versions/Current
+./usr
+./usr/local
+./usr/local/bin
+./usr/local/bin/sl2dump
+./usr/local/bin/sl2flash
+./usr/local/bin/sl2panel

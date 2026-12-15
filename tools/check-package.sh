@@ -1,18 +1,22 @@
 #!/bin/bash
 # check-package.sh <package> [version] [zip] — static checks of a built installer package and its download
 # zip (default: Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
-# Nothing is installed or run: the package is only expanded, and the zip unpacked, into a temporary folder.
-# The checks are numbered as in the list the SL 2, SL 3, SL 4 and Sixty-series drivers share
-# (docs/LOCALISATION.md, section 6); the package's payload and stub kext (checks 1 and 4 of that list) are
-# docs/RELEASING.md step 3's. Check 3 is here since a release shipped tools with an unsigned x86_64 slice, 5
-# since a newer bash first on a maintainer's PATH passed a script macOS's own bash can't parse (the
-# Sixty-series' diagnostic, which then ran on no stock Mac), and 6 and 11 since the download carries the
-# community test kit.
-#   2. Every part has the version asked for: the driver, sl2panel and SL2Api, in both slices; the driver's and the
-#      control panel app's Info.plists; the package, its Distribution and its Welcome pages; and the test kit.
+# Nothing is installed or run: the package is only listed and expanded, and the zip listed and unpacked,
+# into a temporary folder. The checks are numbered as in the list the SL 2, SL 3, SL 4 and Sixty-series
+# drivers share (docs/LOCALISATION.md, section 6). Check 3 is here since a release shipped tools with an
+# unsigned x86_64 slice, 5 since a newer bash first on a maintainer's PATH passed a script macOS's own bash
+# can't parse (the Sixty-series' diagnostic, which then ran on no stock Mac), and 6 and 11 since the download
+# carries the community test kit.
+#   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
+#   2. Its receipt ID is tools/device.sh's PKG_ID, and every part has the version asked for (default: VERSION):
+#      the driver, sl2panel and SL2Api, in both slices; the driver's and the control panel app's Info.plists; the
+#      package, its Distribution and its Welcome pages; and the test kit. No page is left with @VERSION@; the
+#      installer's background (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
 #      valid signature; the driver is a release build (no debug log lines); the driver, SL2Api and the control
 #      panel app each have a valid bundle signature.
+#   4. The stub kext's CFBundleVersion (SL2.10.9.kext, Info.plist only, where Serato DJ Pro 2.5.5 looks for
+#      Rane's kext) passes Serato's version check: at least 2.0.0b3, with each dotted part read as hex.
 #   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
 #      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
 #      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.) And no
@@ -124,11 +128,25 @@ else
     fail "no zip at $ZIP"
 fi
 
-# 2. Every part has the version asked for.
+# 1. The payload listing against the expected one.
+check_payload() {
+    pkgutil --payload-files "$PKG" | LC_ALL=C sort > "$WORK/payload.txt"
+    if diff -u "$ROOT/Installer/package/payload.txt" "$WORK/payload.txt" > "$WORK/payload.diff"; then
+        pass "payload matches Installer/package/payload.txt ($(wc -l < "$WORK/payload.txt" | tr -d ' ') entries)"
+    else
+        fail "payload differs from Installer/package/payload.txt (- expected, + built):"
+        tail -n +3 "$WORK/payload.diff" | grep '^[-+]' | sed 's/^/    /'
+    fi
+}
+check_payload
+
+# 2. The receipt ID, and every part has the version asked for.
 # same_version <part> <its version>: fails, naming the part, if it isn't the one asked for.
 same_version() { [ "$2" = "$VERSION" ] || fail "$1: version ${2:-unknown}, not $VERSION"; }
 check_versions() {
     local mark=$FAILS a b f k v
+    v=$(sed -nE '/<pkg-info /s/.* identifier="([^"]*)".*/\1/p' "$COMP/PackageInfo")
+    [ "$v" = "$PKG_ID" ] || fail "the package's receipt ID is '$v', not $PKG_ID"
     # The version a tool prints or logs, from its binary: SL2_VERSION is a string of its own there.
     for b in "Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device" usr/local/bin/sl2panel; do
         for a in arm64 x86_64; do
@@ -152,8 +170,11 @@ check_versions() {
     for f in "$WORK/x/Resources"/*.lproj/Welcome.html; do
         grep -qF -- "$VERSION" "$f" || fail "${f#"$WORK/x/"}: doesn't say $VERSION"
     done
+    v=$(cd "$WORK/x" && grep -rl '@VERSION@' Distribution Resources | tr '\n' ' ' || true)
+    [ -z "$v" ] || fail "@VERSION@ left in: $v"
+    file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
     [ ! -d "$WORK/zip" ] || same_version "the zip's tools/kit/${SLUG}kit.sh" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/tools/kit/${SLUG}kit.sh" 2>/dev/null | head -n 1)"
-    if [ "$FAILS" = "$mark" ]; then pass "every part is version $VERSION: the driver, sl2panel, SL2Api, the control panel app, the package and its pages, and the test kit"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "every part is version $VERSION: the driver, sl2panel, SL2Api, the control panel app, the package and its pages, and the test kit; the receipt is $PKG_ID, and the background is there"; fi
 }
 check_versions
 
@@ -184,6 +205,42 @@ check_binaries() {
     if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a release build"; fi
 }
 check_binaries
+
+# 4. The stub kext's CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
+# digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
+# strips text after a space; a version with a space fails here rather than being guessed at.
+serato_parts() {
+    local IFS=. parts=() out="" i h
+    read -ra parts <<< "$1"
+    for i in 0 1 2 3; do
+        h=$(printf '%s' "${parts[$i]:-}" | sed -E 's/^([0-9A-Fa-f]*).*/\1/')
+        out+="$((16#${h:-0})) "
+    done
+    echo "$out"
+}
+at_least_2_0_0b3() {
+    local -a have want
+    read -ra have <<< "$(serato_parts "$1")"
+    read -ra want <<< "$(serato_parts 2.0.0b3)"
+    local i
+    for i in 0 1 2 3; do
+        [ "${have[$i]}" -gt "${want[$i]}" ] && return 0
+        [ "${have[$i]}" -lt "${want[$i]}" ] && return 1
+    done
+    return 0
+}
+check_stub_kext() {
+    local k=SL2.10.9.kext v parts
+    v=$(plutil -extract CFBundleVersion raw -o - "$P/Library/Extensions/$k/Contents/Info.plist" 2>/dev/null) || v=
+    case $v in
+        '') fail "$k: no CFBundleVersion"; return ;;
+        *' '*) fail "$k: CFBundleVersion '$v' has a space"; return ;;
+    esac
+    parts="($(serato_parts "$v" | sed 's/ $//; s/ /, /g'))"
+    if at_least_2_0_0b3 "$v"; then pass "$k: CFBundleVersion $v reads as $parts, at least 2.0.0b3"
+    else fail "$k: CFBundleVersion $v reads as $parts, older than 2.0.0b3"; fi
+}
+check_stub_kext
 
 # 5. Every script parses, in macOS's own bash.
 # quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
