@@ -40,6 +40,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.
+- `make hwtest`'s "thru switching" waits for the previous test's thru restore, and for every deck on thru, before it switches them to USB audio; that restore could land inside the test, which then passed even if `sl2panel usb` did nothing, or failed though it worked (found by the SL 4 and SL 3).
 
 ## [1.4.6] — 2026-12-09
 

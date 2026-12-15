@@ -383,7 +383,10 @@ restore_volume() {
 
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 thru_count() { status | grep -cE "$THRU_RE"; }
-both_thru() { [ "$(thru_count)" = "$NDECKS_THRU" ]; }   # every deck with thru on it (none to check without thru)
+# both_thru: every deck with thru on it (none to check without thru). all_usb: every one on USB audio. Each leaves
+# the count it judged in nthru or nusb, for a result's detail: a second read could differ.
+both_thru() { nthru=$(thru_count); [ "$nthru" = "$NDECKS_THRU" ]; }
+all_usb() { nusb=$(usb_count); [ "$nusb" = "$NDECKS_THRU" ]; }
 # restore_done: no thru restore pending, by the driver's log. The driver restores thru STOP_WAIT_MS (1 s) after
 # the last stream stops, and the status can't show one pending; so the last stream stop in the past 10 s, if
 # any, must have "Analogue thru restored" after it.
@@ -392,7 +395,6 @@ restore_done() {
         grep -q 'Streaming stopped'
 }
 usb_count() { status | grep -cE "$USB_RE"; }
-all_usb() { [ "$(usb_count)" = "$NDECKS_THRU" ]; }       # every deck with thru on USB audio
 # The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
 thru_said() { case $NDECKS_THRU in 0) ;; 2) echo "both decks on thru, " ;; *) echo "all $NDECKS_THRU decks on thru, " ;; esac; }
 # rate_order: the rates the rate-dependent tests run at, the one the device was found at (orig) first, then the
@@ -735,17 +737,25 @@ esac
 # Every deck with thru between USB audio and analogue thru, by the panel's usb and thru commands (each deck's
 # thru note, Note Off = USB audio, Note On = thru), the status following the box's confirmations each way. It
 # ends on thru, as the box is left with nothing streaming.
+# A stream leaves the decks on USB audio until the driver restores thru, STOP_WAIT_MS (1 s) after it stops. So the
+# test first waits for the restore after the previous test's stream, then for every deck on thru: from there, only
+# the panel's usb command can put them on USB audio.
 if [ "$NDECKS_THRU" = 0 ]; then
     record SKIP "thru switching" "the $DEV has no analogue thru"
 else
-    ok=1
-    "$PANEL" usb >/dev/null || ok=0
-    WAIT_S=5 wait_until "every deck with thru on USB audio" all_usb || ok=0
-    nusb=$(usb_count)
-    "$PANEL" thru >/dev/null || ok=0
-    WAIT_S=5 wait_until "every deck with thru back on thru" both_thru || ok=0
-    [ $ok = 1 ] && record PASS "thru switching" "USB audio on $nusb, then thru on $(thru_count)" \
-        || record FAIL "thru switching" "USB audio on $nusb/$NDECKS_THRU, then thru on $(thru_count)/$NDECKS_THRU"
+    WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
+    if ! WAIT_S=5 wait_until "every deck with thru on thru before the test" both_thru; then
+        record FAIL "thru switching" "not tested: thru on $nthru/$NDECKS_THRU before it, so the decks didn't go back on thru after the previous test's stream"
+        "$PANEL" thru >/dev/null
+    else
+        ok=1
+        "$PANEL" usb >/dev/null || ok=0
+        WAIT_S=5 wait_until "every deck with thru on USB audio" all_usb || ok=0
+        "$PANEL" thru >/dev/null || ok=0
+        WAIT_S=5 wait_until "every deck with thru back on thru" both_thru || ok=0
+        [ $ok = 1 ] && record PASS "thru switching" "USB audio on $nusb, then thru on $nthru" \
+            || record FAIL "thru switching" "USB audio on $nusb/$NDECKS_THRU, then thru on $nthru/$NDECKS_THRU"
+    fi
 fi
 
 # A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
