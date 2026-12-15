@@ -72,13 +72,14 @@ isn't needed.
 ## 5. Shared sentences
 
 The same fact in every text that states it. `<model>` is the box's name, with its article from section 4 in
-Spanish.
+Spanish. `<how many>` is the number of boxes this repo's driver has been tested on, as a word with the model's
+name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "dos SL 3".
 
 | What | English | Spanish |
 |---|---|---|
 | Serato | Serato DJ Pro 2.5.5 is the last official version to support the `<model>`. | Serato DJ Pro 2.5.5 es la última versión oficial compatible con `<la SL n>`. |
-| How far it's tested | Tested on one `<model>` so far. | De momento, probado con `<una SL n>`. |
-| A tester's thanks (forms, kit) | Thank you for testing. Tested on one `<model>` so far: your results help. | Gracias por probarlo. De momento, probado con `<una SL n>`: tus resultados ayudan. |
+| How far it's tested | Tested on `<how many>` so far. | De momento, probado con `<how many>`. |
+| A tester's thanks (forms, kit) | Thank you for testing. Tested on `<how many>` so far: your results help. | Gracias por probarlo. De momento, probado con `<how many>`: tus resultados ayudan. |
 | Gigs | Never test before a gig. | Nunca pruebes antes de una actuación. |
 | Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
 | Restart | No restart needed. | No hace falta reiniciar el Mac. |
