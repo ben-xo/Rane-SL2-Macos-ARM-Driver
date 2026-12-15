@@ -190,7 +190,7 @@ check_versions() {
     for f in "${API_FRAMEWORKS[@]}"; do
         b=Library/Frameworks/$f.framework/Versions/A/$f
         for a in arm64 x86_64; do
-            v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }')
+            v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }' || true)
             same_version "$b ($a)" "$v"
         done
     done
