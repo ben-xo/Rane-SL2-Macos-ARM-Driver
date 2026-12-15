@@ -77,8 +77,9 @@ The zip holds:
   seen), then a summary and your setup: the SL 2's firmware and USB link, the driver's version, macOS, and the
   Mac's model;
 - `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
-- the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details, `sl2panel`'s
-  status, Serato DJ Pro's version, the driver's log during the run, and how long the diagnostic took.
+- the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details and the actual
+  service classes matched by the legacy and host device/interface queries, `sl2panel`'s status, Serato DJ Pro's
+  version, the driver's log during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
 becomes `~`), the SL 2's serial number (only "SL2.01.00", which every SL 2 has, or "other"), other devices'

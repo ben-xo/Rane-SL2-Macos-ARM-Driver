@@ -90,18 +90,29 @@ probe_installed() {
     return 0
 }
 
-# The box and its interfaces, from the USB registry (read only), the listed keys only. The serial becomes
-# SERIAL_ALL or other.
+# The box and its interfaces, from the USB registry (read only), the listed keys only. For each matching
+# registry service, include its actual class so the IOUSBDevice and IOUSBHostDevice match queries can be compared.
+# The serial becomes SERIAL_ALL or other.
 probe_usb() {
     local cls
-    for cls in IOUSBHostDevice IOUSBHostInterface; do
+    for cls in IOUSBDevice IOUSBHostDevice IOUSBInterface IOUSBHostInterface; do
         ioreg -r -c "$cls" -l -w0 -d1 2>/dev/null | awk -v cls="$cls" -v ids="$USB_ID" -v all="$SERIAL_ALL" '
             BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
             function flush() {
-                if ((vendor " " product) in want) { print "  " cls ":"; printf "%s", keep }
-                vendor = 0; product = -1; keep = ""
+                if ((vendor " " product) in want) {
+                    print "  " cls " class query:";
+                    print "    matched service class: " service_class;
+                    printf "%s", keep
+                }
+                vendor = 0; product = -1; keep = ""; service_class = "not reported"
             }
-            /^\+-o / { flush(); next }
+            /^\+-o / {
+                flush()
+                service_class = $0
+                sub(/^.*<class /, "", service_class)
+                sub(/,.*/, "", service_class)
+                next
+            }
             {
                 line = $0; sub(/^[ |]*/, "", line)
                 if (line ~ /^"idVendor" = /) { vendor = line; sub(/.* = /, "", vendor) }
