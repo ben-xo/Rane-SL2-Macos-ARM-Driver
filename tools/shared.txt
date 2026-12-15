@@ -22,7 +22,7 @@ docs/PHRASES.md                                    whole    999372f478cad71ee526
 docs/TEST-DESIGN.md                                whole    81942e08503543f18b3df3127501fd48 all
 
 # The scripts, whole.
-tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all
+tools/check-txlists.sh                             whole    bddd1053f65b659e4b54bcf60dae362c all
 tools/hwtest-tests.txt                             whole    9e73da1e45b8e63753792233cd60152a all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
@@ -34,7 +34,7 @@ tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6
 tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
 tools/latency/run.h                                whole    49019da6e82b4f1df2050ad17bfcf690 all
-tools/check-kernel-buffers.sh                      whole    7522402dae0e5bb64269a84f98ad70c3 sl2,sl3,sl4
+tools/check-kernel-buffers.sh                      whole    adbc8bd1fdb3c1d7b64abea69b93d4e4 sl2,sl3,sl4
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 
 # The end-user commands: the Spanish wrappers, and the language snippet.
@@ -47,7 +47,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     1ff6ee2ef8b3943d4a4b84bb2fa76fe8 all
-tools/hwtest.sh                                    body     71a4edf9abdf3f54346c62e830957515 all
+tools/hwtest.sh                                    body     e7d41865061a4b428b289d27136345d0 all
 tools/kit/BOXkit.sh                                body     edeb4e41b2c54a4a5f44838a86939d3e sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
