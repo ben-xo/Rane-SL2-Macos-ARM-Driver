@@ -33,5 +33,10 @@
 			<string>D2973368-B8A2-426C-B131-D5BD5CDDF682</string>
 		</array>
 	</dict>
+	<key>AudioServerPlugIn_IOKitUserClients</key>
+	<array>
+		<string>AppleUSBHostFrameworkInterfaceClient</string>
+		<string>AppleUSBHostFrameworkDeviceClient</string>
+	</array>
 </dict>
 </plist>

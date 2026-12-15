@@ -43,6 +43,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `CONTRIBUTING.md` starts with how to test the driver, asks a contributor to change this repository only, and no longer asks for signed commits. The flasher's read-only `sl2flash --check` may run with a box attached (`AGENTS.md`, "Safety first").
 - The download has `tools/device.sh`, the SL 2's details (its names, USB IDs and the driver's files), which the test kit and the diagnostic read; `make validate` and `make hwtest` read the same file.
 - `make package` also checks the package's list of files (`Installer/package/payload.txt`), its receipt, its pages and the version of the kext `Info.plist` Serato DJ Pro 2.5.5 looks for; its checks are now the same script in all four drivers.
+- The driver's `Info.plist` names the two USB user clients it opens (`AudioServerPlugIn_IOKitUserClients`). On macOS 27 this changes nothing; on macOS 12 to 26 a driver without it may be refused access to the box (inferred, not measured).
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.
