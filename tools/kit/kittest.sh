@@ -111,7 +111,7 @@ val_step() {   # <OPENED>: the step's prompt, result and status
       eval "$(sed -n '/^check_serato() {/,/^}/p' "$V")"
       SERATO="Serato DJ Pro"; OPENED=$1; export OPENED; touch "$F/running"
       act() { echo "ACT $1 | $2"; }; pgrep() { [ -n "$OPENED" ] && [ -f "$F/running" ] && echo 4242; }; sleep() { rm -f "$F/running"; }
-      now() { echo 0; }; log_since() { printf "%s\n" "2026-12-09 10:00:00.000 Streaming started" "2026-12-09 10:00:05.000 Streaming stopped" \
+      now() { echo 0; }; listen() { :; }; log_since() { printf "%s\n" "2026-12-09 10:00:00.000 Streaming started" "2026-12-09 10:00:05.000 Streaming stopped" \
           "2026-12-09 10:00:06.000 Analogue thru restored"; }
       check_serato; echo "STATUS $?" )
 }
