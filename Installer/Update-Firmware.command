@@ -18,7 +18,7 @@
 #   5. checks the attached box with sl2flash and, if its EEPROM does not already hold this
 #      firmware, asks before writing it. sl2flash never writes older firmware than the box runs.
 # Nothing else from either download is installed or kept, and a download found in ~/Downloads is
-# left untouched. Uninstall.command removes the installed firmware with the driver.
+# left untouched. Uninstall.command removes the firmware image on this Mac with the driver.
 #
 # It needs the SL 2 audio driver installed (Install.command). It runs from the download (tools from
 # its tools/firmware), from the control panel app, which carries it with those tools ("Update
