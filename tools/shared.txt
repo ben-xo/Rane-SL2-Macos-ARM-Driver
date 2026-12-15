@@ -47,7 +47,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     60f512d12d5e1ceb85795dd2dc3b8fd7 all
-tools/hwtest.sh                                    body     d34ff4ee38c2569bff6df426a8915111 all
+tools/hwtest.sh                                    body     71a4edf9abdf3f54346c62e830957515 all
 tools/kit/BOXkit.sh                                body     edeb4e41b2c54a4a5f44838a86939d3e sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all

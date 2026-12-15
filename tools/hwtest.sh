@@ -702,9 +702,12 @@ fi
 # The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
 # the driver's status following each time; hwtest ends at the rate found. Where the box sets it: one of RATES,
 # the driver's and the box's the same, and a change asked of the driver from the Mac refused, the rate staying
-# as it was (setrate's try, in that device's tools). Where the rate is fixed: the driver reports it.
-orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); orig=${orig:-${RATES%% *}}
-case $RATE_CONTROL in
+# as it was (setrate's try, in that device's tools). Where the rate is fixed: the driver reports it. A rate that
+# can't be read is a FAIL; the later tests then take the first of RATES.
+orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); how=$RATE_CONTROL
+[ -n "$orig" ] || { orig=${RATES%% *}; how=unread; }
+case $how in
+    unread) record FAIL "sample rate" "the driver's rate can't be read (setrate)" ;;
     host)
         ok=1; path=$orig
         for r in $(rate_order | tail -n +2) $orig; do
@@ -720,10 +723,10 @@ case $RATE_CONTROL in
         after=$(rate_now)
         case " $RATES " in *" $orig "*) [ "$box" = "$orig" ] && [ $refused = 0 ] && [ "$after" = "$orig" ] ;; *) false ;; esac &&
             record PASS "sample rate" "$orig Hz; a host change is refused" \
-            || record FAIL "sample rate" "driver ${orig:-?} Hz, $UNIT ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
+            || record FAIL "sample rate" "driver $orig Hz, $UNIT ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
     fixed)
         [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
-            || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
+            || record FAIL "sample rate" "the driver reports $orig, not $RATES Hz" ;;
 esac
 
 # The thru tests read the driver's thru lines as they are ("Analogue thru restored", "Decks routed as before

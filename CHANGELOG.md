@@ -53,6 +53,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest`'s "thru switching" waits for the previous test's thru restore, and for every deck on thru, before it switches them to USB audio; that restore could land inside the test, which then passed even if `sl2panel usb` did nothing, or failed though it worked (found by the SL 4 and SL 3).
 - `make package VERSION=x.y.z`, and `Installer/build-pkg.sh x.y.z` run by itself, give every part that version: the control panel app, and run by itself the driver, `sl2panel` and SL2Api too, kept the `VERSION` file's. `make package` (check-package, check 2) fails on a package whose parts disagree (reported by pepeleedj on the SL 3).
 - `Uninstall.command` says it removes "the firmware image on this Mac" ("la imagen de firmware de este Mac"), not "the installed firmware", which could be read as the firmware in the SL 2. What it removes is the same.
+- `make hwtest`'s "sample rate" fails when the driver's rate can't be read; on a device with one fixed rate it passed, and with more it gave another reason (found by the Sixty-series).
 - `sl2panel stream` shows a NaN at an input wherever it is in a buffer; an ordinary sample after it, in the buffer or on the pair's other channel, hid it, so `make hwtest`'s "input peaks" could pass with a NaN at an input. `make paneltest` checks it with no box (found by the SL 3).
 - `make package` (check-package, check 2) names an Api framework that is missing from the package, instead of stopping there with no message (found by the SL 3).
 
