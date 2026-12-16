@@ -46,9 +46,10 @@ PANEL=./$PANEL_NAME                          # the status tool (make panel): "Dr
 # The device: everything here is particular to the SL 2, with its facts in tools/device.sh. The rest of this file
 # is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 TOOLS="panel apitest latency flash"          # make targets built first, before the pre-checks
-# The loopback's setup, for the prologue and validate-together's opening: the cable, between sockets named as
-# printed ("": none, the loop is inside the device), and the control it needs, with its position.
-LOOP_CABLE="Left Deck Out L to Left Deck In L"
+# The loopback's setup, for the prologue and validate-together's opening: where the stereo cable goes, from a deck's
+# output to its input, named as printed ("": no cable, the loop is inside the device), and the control it needs, with
+# its position.
+LOOP_CABLE="Left Deck Out to Left Deck In"
 LOOP_AT="CD/PHONO on CD"
 # When the person is needed, in minutes from the run's start. AT_BOX_FOR_MIN measured in
 # build/validate-20261209-112025 (SL 2, 44.1 kHz, 2026-12-09): 1.2 min from the first change made at the box
@@ -547,7 +548,7 @@ else
 fi
 ! asked serato || echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
 if [ $LOOPED = 1 ]; then
-    printf '>>> %s%s.\n    (press Return when it'\''s set up; validate.setup)\n' "${LOOP_CABLE:+Connect a cable from $LOOP_CABLE, with }" "$LOOP_AT"
+    printf '>>> %s%s.\n    (press Return when it'\''s set up; validate.setup)\n' "${LOOP_CABLE:+Connect a stereo cable from $LOOP_CABLE, with }" "$LOOP_AT"
 else printf '>>> Press Return to start.\n    (no cable is needed; validate.setup)\n'; fi
 read -r _ || true      # at the end of input (no terminal), go on: the setup check still measures it
 # Without the debug build, the package is all there is to install: built first, so that the approval is asked only

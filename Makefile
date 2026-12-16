@@ -94,7 +94,7 @@ paneltest:
 	build/test-panel-peaks
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
+LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h

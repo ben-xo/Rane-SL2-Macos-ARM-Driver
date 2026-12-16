@@ -42,6 +42,7 @@ thru switching thru-panel
 thru held across a stream restart thru
 thru held across a rate change thru-rate
 loopback gain loopback
+loopback channels loopback
 input peaks loopback-stream
 restarts loopback
 no stale audio at stream start loopback
