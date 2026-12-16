@@ -75,7 +75,12 @@ kit_step() {
 }
 block "$KIT" | grep -qE '^SERATO_FRESH=(yes|no)( |$)'; ok $? "kit: the device block sets SERATO_FRESH to yes or no"
 block "$KIT" | grep -q '^serato_check() {'; ok $? "kit: the device block has serato_check"
-[ "$(grep -c '^serato_step$' "$KIT")" = 1 ]; ok $? "kit: the body runs serato_step once"
+[ "$(grep -c '; else serato_step; fi$' "$KIT")" = 1 ]; ok $? "kit: the body runs serato_step once"
+# What validate leaves out when it opens the kit (left_out, from the kit's leave-out file): nothing without one.
+leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$D/leave-out"
+    eval "$(grep -E '^(LEAVE_OUT=|left_out\(\))' "$KIT")"; for w in listening serato; do left_out $w && printf '%s ' $w; done ); }
+[ "$(leaves "")" = "" ] && [ "$(leaves listening)" = "listening " ] && [ "$(leaves "$(printf 'listening\nserato')")" = "listening serato " ]
+ok $? "kit: asks everything with no leave-out file, and leaves out what one names"
 out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" no 0)
 echo "$out" | grep -qF 'ACT guided.serato.open | Open _Serato DJ Pro 2.5.5 from Applications. Or type n to skip. | Abre _Serato DJ Pro 2.5.5 desde Aplicaciones. O escribe n para saltar.' &&
     [ "$(echo "$out" | tail -1)" = CHECKED ]; ok $? "kit: names the renamed 2.5.5 copy, then the box's check"
@@ -109,16 +114,18 @@ want=$(printf 'serato_dj_pro: %s\n' "2.4.0 at ~/Applications/Older/Serato DJ Pro
 val_step() {   # <OPENED>: the step's prompt, result and status
     ( eval "$(helpers "$V")"; SERATO_DIRS=("$HOME/Applications"); mdfind() { :; }
       eval "$(sed -n '/^check_serato() {/,/^}/p' "$V")"
-      SERATO="Serato DJ Pro"; OPENED=$1; export OPENED; touch "$F/running"
+      SERATO="Serato DJ Pro"; KIT_T0=${2:-}; OPENED=$1; export OPENED; touch "$F/running"
       act() { echo "ACT $1 | $2"; }; pgrep() { [ -n "$OPENED" ] && [ -f "$F/running" ] && echo 4242; }; sleep() { rm -f "$F/running"; }
       now() { echo 0; }; listen() { :; }; log_since() { printf "%s\n" "2026-12-09 10:00:00.000 Streaming started" "2026-12-09 10:00:05.000 Streaming stopped" \
           "2026-12-09 10:00:06.000 Analogue thru restored"; }
       check_serato; echo "STATUS $?" )
 }
 out=$(val_step "$A/_Serato DJ Pro 2.5.5.app")
-echo "$out" | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 from Applications with the decks in REL" &&
+echo "$out" | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 from Applications. Wait until its decks appear, then quit it." &&
     echo "$out" | grep -qF "thru restored once after it stopped (10:00:05.000 10:00:06.000); Serato DJ Pro 2.5.5 at ~/Applications/_Serato DJ Pro 2.5.5.app" &&
     echo "$out" | grep -q "^STATUS 0"; ok $? "validate: names the 2.5.5 copy; the result names the copy that ran (~), PASS"
+val_step "$A/_Serato DJ Pro 2.5.5.app" kit-open | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 when the test kit asks. Answer the kit's questions about it, then quit it."
+ok $? "validate: with the test kit open, the prompt waits for the kit's"
 out=$(val_step "$A/Serato DJ Pro.app")
 echo "$out" | grep -qF "; Serato DJ Pro 9.9.9 at ~/Applications/Serato DJ Pro.app; Serato DJ Pro 9.9.9 was opened, not 2.5.5" && echo "$out" | grep -q "^STATUS 0"
 ok $? "validate: another version opened: the note in the result"

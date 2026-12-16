@@ -2,7 +2,7 @@
 # validate.sh [--package <pkg>] [--serato] [--no-physical] — a whole validation pass of this checkout on the
 # box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
 # attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
-#   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
+#   0. A prologue: the setup (LOOP_CABLE and LOOP_AT below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
 #      AT_BOX_FOR_MIN, of RUN_MIN in all: minutes from a measured run, if any, rounded as docs/PHRASES.md
 #      says), confirmed with Return, then the one sudo prompt. Once the tools are built, hwtest checks the
 #      setup (hwtest.sh --check-setup): what the box reports of it, and the loop's gain while a tone plays
@@ -42,7 +42,10 @@ PANEL=./$PANEL_NAME                          # the status tool (make panel): "Dr
 # The device: everything here is particular to the SL 2, with its facts in tools/device.sh. The rest of this file
 # is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 TOOLS="panel apitest latency flash"          # make targets built first, before the pre-checks
-LOOPBACK="a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD"   # for the prologue
+# The loopback's setup, for the prologue and validate-together's opening: the cable, between sockets named as
+# printed ("": none, the loop is inside the device), and the control it needs, with its position.
+LOOP_CABLE="Left Deck Out L to Left Deck In L"
+LOOP_AT="CD/PHONO on CD"
 # When the person is needed, in minutes from the run's start. AT_BOX_FOR_MIN measured in
 # build/validate-20261209-112025 (SL 2, 44.1 kHz, 2026-12-09): 1.2 min from the first change made at the box
 # (11:39:56) to the end of the last step (11:41:07); 1.4 min in build/validate-20261210-122418. AT_BOX_AFTER_MIN
@@ -339,9 +342,11 @@ serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applic
     case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
         *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
 }
-# Serato DJ Pro 2.5.5: its copy found by bundle ID and named in the prompt, then opened, played and quit by the
-# person; then the log over that time must show the decks kept off thru while it streamed (no restore before its
-# last stop) and one restore about 1 s after that stop. The result names the copy that ran, from its process,
+# Serato DJ Pro 2.5.5: its copy found by bundle ID and named in the prompt, then opened and quit by the person. Its
+# decks open the stream by themselves, so nothing has to be played: the loopback is in, with no timecode and
+# nothing to hear. Then the log, from its first stream on (a thru restore before that is an earlier stream's), must
+# show the decks kept off thru while it streamed (no restore before its last stop) and one restore about 1 s after
+# that stop. The result names the copy that ran, from its process,
 # with a note if it wasn't 2.5.5.
 check_serato() {
     local t0 t1 w=0 lines last_stop restores copies c run v a who
@@ -351,7 +356,8 @@ check_serato() {
     [ -n "$c" ] || { echo "not run: no copy of $SERATO 2.5.5 on this Mac$([ -z "$copies" ] ||
         printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"; return 2; }
     listen
-    act client.serato "${KIT_FIRST}Open $(basename "$c" .app) $(serato_from "$c" en) with the decks in REL, play timecode, then quit $SERATO." 900
+    if [ -n "$KIT_T0" ]; then act client.serato "Open $(basename "$c" .app) when the test kit asks. Answer the kit's questions about it, then quit it." 900
+    else act client.serato "Open $(basename "$c" .app) $(serato_from "$c" en). Wait until its decks appear, then quit it." 900; fi
     until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ $w -ge 900 ] && { echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
     # The copy that runs: its version and path; another version than 2.5.5 gets a note.
     run=$(serato_running); v=${run%%$'\t'*}; a=${run#*$'\t'}
@@ -362,8 +368,8 @@ check_serato() {
     w=0
     while pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { echo "not run: $SERATO still running after 30 min; $who"; return 2; }; done
     sleep 3; t1=$(now)
-    lines=$(log_since "$t0" | grep -E 'Streaming started|Streaming stopped|Analogue thru restored')
-    echo "$lines" | grep -q 'Streaming started' || { echo "no stream started while $SERATO ran; $who"; return 1; }
+    lines=$(log_since "$t0" | grep -E 'Streaming started|Streaming stopped|Analogue thru restored' | awk '/Streaming started/ { s = 1 } s')
+    [ -n "$lines" ] || { echo "no stream started while $SERATO ran; $who"; return 1; }
     last_stop=$(echo "$lines" | grep 'Streaming stopped' | tail -1 | cut -c1-23)
     restores=$(echo "$lines" | awk -v s="$last_stop" '/Analogue thru restored/{ t = substr($0, 1, 23); if (t < s) b++; else a++ } END { print b + 0, a + 0 }')
     set -- $restores
@@ -390,10 +396,9 @@ rerun_alone() {
 }
 # The last steps, for the one box left attached: the test kit, in its own window, which shares validate's Serato
 # session, then the power supply. only_box waits for this box's turn and opens the kit; NOT_ALONE is why they can't
-# run, NOT_ALONE_IS their result: SKIP, or FAIL if the box is missing; KIT_FIRST leads the Serato prompt while the kit
-# is open. It asks for a count of five first: the driver restores thru about 1 s after the kit's last stream, and a
-# restore after Serato has opened counts against the Serato step.
-NOT_ALONE=""; NOT_ALONE_IS=SKIP; KIT_FIRST=""; KIT_T0=""
+# run, NOT_ALONE_IS their result: SKIP, or FAIL if the box is missing; KIT_T0 is a file made as the kit was opened.
+# The kit leaves out what needs the box on a mixer, as the loopback cable is in (its leave-out file).
+NOT_ALONE=""; NOT_ALONE_IS=SKIP; KIT_T0=""
 only_box() {
     together || return 0
     meet last; turn last
@@ -402,8 +407,8 @@ only_box() {
     [ -z "$NOT_ALONE" ] || return 0
     if [ -f "build/$ZIP_FILE" ]; then
         rm -rf "$RUN/kit"; KIT_T0="$RUN/kit-opened"; touch "$KIT_T0"
-        ditto -x -k "build/$ZIP_FILE" "$RUN/kit" && open "$RUN/kit/$ZIP_TOP/Test-Kit.command" || KIT_T0=""
-        [ -z "$KIT_T0" ] || KIT_FIRST="When the test kit asks for Serato, count to five. "
+        ditto -x -k "build/$ZIP_FILE" "$RUN/kit" && mkdir -p "$RUN/kit/$ZIP_TOP/tools/kit" &&
+            echo listening > "$RUN/kit/$ZIP_TOP/tools/kit/leave-out" && open "$RUN/kit/$ZIP_TOP/Test-Kit.command" || KIT_T0=""
     fi
 }
 only_box_end() {
@@ -432,34 +437,40 @@ check_kit() {
 }
 # What the box reports for its power supply (POWER_READ, the device block's command), without it, with it and
 # without it again. The readings are a measurement, so only a box that doesn't work after a change fails. A
-# reading that never changes is an answer too: Return says the supply is in, or out.
+# reading that never changes is an answer too, but only where the person types y: the supply is in, or out. Return
+# alone leaves the step out, so a supply nobody has can't count as tested.
 power_read() { bash -c "$POWER_READ" 2>/dev/null | tail -1; }
-power_change() {   # <id> <instruction> <reading before>: 0 done, 2 skipped or not seen; LEFT_USB=1 if the box went
+power_change() {   # <id> <instruction> <reading before>: 0 done, 2 left out or not seen; LEFT_USB=1 if the box went
     local t0=$SECONDS now
     listen
     act "$1" "$2" 300; sleep 1
     while [ $((SECONDS - t0)) -lt 300 ]; do
-        skipped && return 2
         on_usb || LEFT_USB=1
         now=$(power_read)
-        { [ -n "$now" ] && [ "$now" != "$3" ]; } || returned || { sleep 1; continue; }
-        sleep 1; on_usb || LEFT_USB=1
-        t0=$SECONDS; until connected || [ $((SECONDS - t0)) -ge 30 ]; do LEFT_USB=1; sleep 1; done
-        return 0
+        if { [ -n "$now" ] && [ "$now" != "$3" ]; } || typed y; then
+            sleep 1; on_usb || LEFT_USB=1
+            t0=$SECONDS; until connected || [ $((SECONDS - t0)) -ge 30 ]; do LEFT_USB=1; sleep 1; done
+            return 0
+        fi
+        [ "$1" = power.plug ] && { typed "" || skipped; } && return 2
+        sleep 1
     done
     return 2
 }
 box_streams() { "$B/chrec" "$DEV" 2 - 2>/dev/null | grep -qE '^captured [1-9][0-9]* frames'; }
 check_power() {
-    local r0 r1 r2 bad="" LEFT_USB=0
+    local r0 r1 r2 said bad="" LEFT_USB=0
     [ -n "${POWER_READ:-}" ] || { echo "not run: the device block sets no POWER_READ"; return 2; }
-    r0=$(power_read)
-    power_change power.plug "Plug the $DEV's own power supply into it, and no other box's." "$r0" ||
-        { echo "not run: no power supply plugged in; without one it reads ${r0:-nothing}"; return 2; }
-    r1=$(power_read); box_streams || bad="no stream with the supply in"
-    power_change power.unplug "Unplug the power supply from the $DEV." "$r1" || bad="$bad${bad:+; }the supply wasn't seen unplugged"
-    r2=$(power_read); box_streams || bad="$bad${bad:+; }no stream after it was unplugged"
-    echo "reads ${r0:-nothing} without it, ${r1:-nothing} with it, ${r2:-nothing} without it again; $([ $LEFT_USB = 1 ] && echo "it left USB at a change and came back" || echo "it stayed on USB")${bad:+; $bad}"
+    without power && { echo "not run: no power supply"; return 2; }
+    r0=$(power_read); r0=${r0:-nothing}
+    power_change power.plug "Plug the $DEV's own power supply into it." "$r0" || { echo "not run: no power supply"; return 2; }
+    r1=$(power_read); r1=${r1:-nothing}; box_streams || bad="no stream with the supply in"
+    if [ "$r1" = "$r0" ]; then said="stayed $r0"; else said="went from $r0 to $r1"; fi
+    if power_change power.unplug "Unplug the power supply from the $DEV." "$r1"; then
+        r2=$(power_read); r2=${r2:-nothing}; box_streams || bad="$bad${bad:+; }no stream after it was unplugged"
+        [ "$r2" = "$r1" ] || said="$said, then $r2 without it"
+    else said="$said; not seen unplugged"; fi
+    echo "supply plugged in, the reading $said; the $UNIT $([ $LEFT_USB = 1 ] && echo "left USB at a change and came back" || echo "stayed on USB")${bad:+; $bad}"
     [ -z "$bad" ]
 }
 
@@ -508,9 +519,9 @@ else
     echo "setup, and then works by itself. How long it takes is not yet timed on this model."
 fi
 [ $SERATO_STEP = 1 ] && echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
-printf '>>> Connect %s.\n    (press Return when it'\''s set up; validate.setup)\n' "$LOOPBACK"
+printf '>>> %s%s.\n    (press Return when it'\''s set up; validate.setup)\n' "${LOOP_CABLE:+Connect a cable from $LOOP_CABLE, with }" "$LOOP_AT"
 read -r _ || true      # at the end of input (no terminal), go on: the setup check still measures it
-tell loopback "$LOOPBACK"; meet ready
+tell loopback "$LOOP_CABLE|$LOOP_AT"; meet ready
 # The one sudo prompt: sudo -k first, so it always comes. sudo is then kept alive for the run, and dropped at
 # the end. With other boxes, validate-together does all of that, once for every run.
 if ! together; then

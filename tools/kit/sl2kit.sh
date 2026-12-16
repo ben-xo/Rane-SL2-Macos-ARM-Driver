@@ -94,6 +94,12 @@ device_special() {
 }
 # ============================================================================================================
 
+# What validate leaves out when it opens the kit in a run with the loopback cable in (tools/validate.sh writes the
+# file; a tester's download has none, so a tester is asked everything): "listening", what needs the box on a
+# mixer, and "serato", the Serato step. left_out <name>: whether it is.
+LEAVE_OUT=" $(cat "$HERE/leave-out" 2>/dev/null | tr '\n' ' ') "
+left_out() { case $LEAVE_OUT in *" $1 "*) return 0 ;; esac; return 1; }
+
 KIT_VERSION=@VERSION@
 # The package stamps its version in; run from a checkout, it is VERSION's.
 case $KIT_VERSION in @*@) KIT_VERSION=$(tr -d '[:space:]' < "$HERE/../../VERSION" 2>/dev/null || echo unknown) ;; esac
@@ -393,7 +399,8 @@ tone_step() {   # <step id> <question IDs>
         record SKIP "$1" "$2" "no answer"
     fi
 }
-if [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.tone "$Q_TONE" "the installed driver is older than $NEEDS"; fi
+if left_out listening; then record SKIP guided.tone "$Q_TONE" "left out: the loopback cable is in, so there is nothing to hear"
+elif [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.tone "$Q_TONE" "the installed driver is older than $NEEDS"; fi
 
 device_guided
 
@@ -426,7 +433,7 @@ serato_step() {
     if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
     serato_check
 }
-serato_step
+if left_out serato; then record SKIP guided.serato SERATO-01 "left out of this run"; else serato_step; fi
 
 ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
     "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."

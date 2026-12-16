@@ -94,10 +94,10 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
   make validate-together WITH="<another driver's checkout> <another>"
   ```
   It tests this checkout's box and each of those, in that order. First copy the shared files to each (section 3): it
-  stops if their `tools/together.sh` differs. It asks once for the cables and once for administrator approval, then
-  says at each stage whether you're needed. `ARGS="--no-physical"` leaves out the steps at the boxes, and
-  `ARGS="--no-serato"` validate's Serato step. At the end it opens each driver's test kit, reads what each box reports for
-  its own power supply, and runs the flashers' stand-in tests with every box unplugged. The results are in
+  stops if their `tools/together.sh` differs. It opens with when you're needed and for how long, and asks once for the
+  cables and once for administrator approval. When you're needed at the boxes, the Mac says so out loud. `ARGS="--no-physical"` leaves out the steps at the boxes, and
+  `ARGS="--no-serato"` validate's Serato step. At the end it opens each driver's test kit, which leaves out what needs the box on a mixer, reads what each box
+  reports for its own power supply (type n at the start if you don't have them), and runs the flashers' stand-in tests with every box unplugged. The results are in
   `build/together-<date>-<time>/`, and each run's own folder in its checkout.
 - **The person at the box runs it**, in their own Terminal, from one message with every command in order. Nobody
   follows the output while it runs: read the results once, when they say it's finished.

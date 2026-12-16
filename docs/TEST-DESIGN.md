@@ -64,8 +64,11 @@ word for word, in all four drivers.
 7d. **One box's trouble stays its own.** A run that fails, ends or hangs doesn't hold up the others. An hwtest that failed
     beside other boxes runs again by itself, to tell the driver from the company; the first failure still counts, and
     the summary shows both.
-7e. **Say who is waited for.** Each stage's line says whether the person is needed and what is still to come, and it rings
-    when they are, unless the Mac's sound goes to a box under test.
+7e. **Say when the person is needed.** The opening gives each time they are, with how long it takes, and each stage's
+    line when the next one is. Where they're needed at the boxes, the Mac says so out loud, once at the start of each
+    such part, not at each step. It never speaks through a box under test: it takes the Mac's own speakers then, or says
+    on screen that it can't. What somebody may not have, such as the boxes' power supplies, is asked at the start, so
+    those steps can be left out at once.
 
 ## Output
 

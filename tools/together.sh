@@ -11,8 +11,10 @@
 #   pause_point          stop here while another box is alone, or waiting to be: only where nothing is under way
 #   tell <name> <value>  say something to validate-together, without waiting
 #   listen               what the person typed before now doesn't count: before a prompt that the next two go with
+#   typed <text>         the person typed this, then Return; "": Return alone
 #   skipped              the person asked to skip this step (s, then Return)
 #   returned             the person pressed Return, with or without anything typed
+#   without <name>       the person said at the start that they haven't got this (power: the boxes' power supplies)
 #
 # A box waits by writing "<n> <kind> <name>" to its ask file, and goes on when validate-together writes go.<n>, whose
 # text is then in SAID. n counts up, in a file, since validate, hwtest and dptest each ask for the same box.
@@ -41,5 +43,7 @@ alone_done() { together || return 0; together_ask alone_done -; }
 pause_point() { together || return 0; [ ! -e "$RANE_TOGETHER/hold" ] || together_ask pause -; }
 tell() { together || return 0; echo "$2" > "$TOGETHER_BOX/told.$1.new"; mv "$TOGETHER_BOX/told.$1.new" "$TOGETHER_BOX/told.$1"; }
 listen() { together || return 0; rm -f "$RANE_TOGETHER/key"; }
-skipped() { together && [ "$(cat "$RANE_TOGETHER/key" 2>/dev/null)" = s ]; }
 returned() { together && [ -e "$RANE_TOGETHER/key" ]; }
+typed() { returned && [ "$(cat "$RANE_TOGETHER/key")" = "$1" ]; }
+skipped() { typed s; }
+without() { together && [ -e "$RANE_TOGETHER/without.$1" ]; }
