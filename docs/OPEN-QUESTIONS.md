@@ -37,7 +37,7 @@ the kit is built from this table.
 
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
-| BOX-01 | What is the board input PC7 (note `0x60`) wired to? It decides whether the decks power up on thru, and whether the audio side powers down on USB suspend. | [unknown: not traced]; its effects [read] | `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", note `0x60`; `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", "PE0 is the LINE/PHONO switch"; `docs/SL2-COMMANDS.md`, "Running-firmware hardware map", PC7; `docs/SL2-AUDIO-ENGINE.md`, "6. Connect, disconnect and status", "passes thru or not depending on a board input"; `docs/SL2-AUDIO-ENGINE.md`, entry 37; `plugin/SL2Device.m`, `SL2_NOTE_PC7`; `plugin/SL2Device.m`, `connect_box()`, its comment | auto: the state dump's note `0x60` (`sl2panel watch`), on every box, with the rest of its setup. What it is wired to: none, the board isn't traced | `auto.status` (from the state dump, with the panel of 1.4.6 or later) |
+| BOX-01 | Does the board input PC7 (note `0x60`) read "external power present" on every box? It decides whether the decks power up on thru, and whether the audio side powers down on USB suspend. | On with a 7.5 V power supply in, off without it, and reported as soon as that changes [measured: one SL 2, 2026-12-16]; how it's wired, not traced; its effects [read] | `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", note `0x60`; `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", "PE0 is the LINE/PHONO switch"; `docs/SL2-COMMANDS.md`, "Running-firmware hardware map", PC7; `docs/SL2-AUDIO-ENGINE.md`, "6. Connect, disconnect and status", "passes thru or not depending on a board input"; `docs/SL2-AUDIO-ENGINE.md`, entry 37; `plugin/SL2Device.m`, `SL2_NOTE_PC7`; `plugin/SL2Device.m`, `connect_box()`, its comment | auto: the state dump's note `0x60` (`sl2panel watch`), on every box, with the rest of its setup. With the supply in and out: `make validate-together`'s power step | `auto.status` (from the state dump, with the panel of 1.4.6 or later) |
 
 ## FX2: the firmware's hardware
 
@@ -118,5 +118,4 @@ Kept for where the answer is recorded:
 | SYS | 5 | 2 | 1 | 1 | 0 | 1 |
 | **All** | **25** | **7** | **3** | **6** | **1** | **8** |
 
-A row is counted by the first way its answer column gives. BOX-01's other half, what PC7 is wired to, is
-static.
+A row is counted by the first way its answer column gives.

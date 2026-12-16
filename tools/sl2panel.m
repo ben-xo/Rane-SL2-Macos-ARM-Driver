@@ -35,7 +35,7 @@
 #define SL2_REPORT_HIDI     0x40      /* the box's report: [5] length, [6..] messages (notes below) */
 #define SL2_EVT_RATE        0x4F      /* the driver's own event: the sample rate changed, [5..7] big-endian */
 #define SL2_NOTE_THRU_DECK1 0x5C      /* Left Deck analogue thru (0x5D the Right Deck): On = thru */
-#define SL2_NOTE_PC7        0x60      /* board input PC7 (not traced; docs/OPEN-QUESTIONS.md, BOX-01) */
+#define SL2_NOTE_PC7        0x60      /* board input PC7: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
 #define SL2_NOTE_LINE_PHONO 0x61      /* the one CD/PHONO switch: On = PHONO */
 
 #include "SL2Status.h"

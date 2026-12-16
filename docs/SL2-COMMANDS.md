@@ -161,7 +161,8 @@ velocity `0x40`):
 
 These reports are sent **only after `0x36` has enabled them**; until then, queued messages
 are discarded. The bootstrap contains the same sender but nothing in it ever queues a
-message. PE0 is the LINE/PHONO switch (verified on the hardware by flipping it); what PC7 is wired to was not traced.
+message. PE0 is the LINE/PHONO switch (verified on the hardware by flipping it). PC7 is on with the power supply
+plugged in and off without it (measured on one SL 2; the board isn't traced).
 
 ## Running-firmware hardware map (as far as traced)
 
@@ -173,7 +174,7 @@ message. PE0 is the LINE/PHONO switch (verified on the hardware by flipping it);
 | PC0, PC1, PC2 | in, in, out | FPGA configuration — by their use in the loading sequence: INIT, DONE, PROG |
 | PC5 | out (only in `0x16`) | pulsed low after disconnecting in `0x16`; most likely resets the FX2 so it reboots from EEPROM |
 | PC6, PE4, PE5 | out | audio clock / power: PE4 = 44.1 kHz, PE5 = 48 kHz; all raised when powering down |
-| PC7 | in | unknown input (debounced, 6 ms); reported as note `0x60`; decides the thru default and whether the audio side is powered down on suspend |
+| PC7 | in | on with the power supply in (debounced, 6 ms); reported as note `0x60`; decides the thru default and whether the audio side is powered down on suspend |
 | PE0 | in | the LINE/PHONO switch; reported as note `0x61` (On = phono). Any change, in either direction, also sends the constant word `0x8000` to the FPGA: a change notification, without the switch position (also sent once when the FPGA has loaded) |
 | PE1, PE2 | out | Right Deck / Left Deck analogue thru |
 | PE6 | out | select line for 16-bit writes to the FPGA over serial port 0 |

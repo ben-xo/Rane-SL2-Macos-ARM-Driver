@@ -1052,21 +1052,29 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
-87. **One glitch in a loopback test, with every driver counter clean.** Open: what the driver counts to narrow the
-    cause down.
+87. **The audio slips by one sample while another Rane box is being stress-tested on the same Mac.** Open: the cause.
     - Symptom: on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac, hwtest's 30 s glitch
       test had 1 glitch and no level drop, and `dptest.sh` failed straight after it. Both passed when they ran again
       with the other boxes idle [measured: `build/validate-20261216-092355`].
-    - Seen: late 0, enqueue refused 0, resyncs 0, no capture error and no gap in the HAL's timestamps in those streams.
-      The SL 4 was starting and stopping 50 streams, each with a 20 ms stall of its own USB queue, beside the glitch
-      test and dptest's idle half. That is a match in time; the cause isn't known.
+    - Reproduced: the same 30 s test 10 times beside the SL 4's `stopstress.sh` (streams started and stopped about every
+      1.4 s, each with a 20 ms stall of the SL 4 driver's USB queue), and 10 times without it, turn and turn about. 8 of
+      10 had a glitch beside it, and 0 of 10 without [measured: debug builds, 48 kHz, 2026-12-16].
+    - What it is: in all 8 the sine carries on at the same level, exactly one sample later, the join spread over 10 to 21
+      samples. One sample was added somewhere in the loop, and none was lost. One a stream at most, 1.2 to 3.7 s into it
+      (the first second isn't checked) [measured: the samples `sinetest` saves].
+    - Ruled out as a trace of it: the driver's counters are the same with and without one. 0 playback packets failed on USB,
+      late 0, resyncs 0, sent − captured within 2 frames, the same capture packet sizes and clock rate. Nor do the glitches
+      line up with the SL 4's stream starts, stops or stalls.
+    - Cause, not known. The candidate that fits: with the SL 4's packets on the bus, the SL 2's arrive later in each
+      microframe, so the box's converter runs short by one sample once and repeats it, and has room after that [inferred].
+      Not known either: whether the first test's glitch was one of these (its samples weren't kept), and whether
+      the SL 4 streaming without the stress is enough.
     - Diagnostics, debug builds only, no change to behaviour: the playback completion counts the packets whose status
-      isn't success (`dbg_dp_count`), which nothing in the driver looked at. The result line at stream stop ends
-      "playback packets failed on USB N of M", and the first 8 in a stream are logged with their status and time.
-      A count of 0 means the Mac sent every packet. It can't show one damaged on the way: isochronous packets aren't
-      acknowledged.
-    - Test: `make plugin` before and after gives the same file, byte for byte. Not yet run on a box, so what a clean
-      stream counts isn't measured.
+      isn't success (`dbg_dp_count`). The result line at stream stop ends "playback packets failed on USB N of M", and
+      the first 8 in a stream are logged with their status and time. A count of 0 means the Mac sent every packet. It
+      can't show one damaged on the way: isochronous packets aren't acknowledged.
+    - Test: `make plugin` before and after the diagnostics gives the same file, byte for byte. A clean stream counts 0.
+    - `506b4f3` (the count), `ed8a54c` (the glitch's time and samples).
 
 ## Testing
 

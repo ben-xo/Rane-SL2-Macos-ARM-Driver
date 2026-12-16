@@ -91,7 +91,7 @@ enum {
     SL2_REJECTED           = 0xFF,   /* reply to a command the box refuses */
     SL2_NOTE_THRU_DECK1    = 0x5C,   /* Note On = analogue thru, Note Off = USB audio */
     SL2_NOTE_THRU_DECK2    = 0x5D,
-    SL2_NOTE_PC7           = 0x60,   /* board input PC7 (not traced) */
+    SL2_NOTE_PC7           = 0x60,   /* board input PC7: on with the power supply in (BOX-01) */
     SL2_NOTE_LINE_PHONO    = 0x61,   /* the one LINE/PHONO switch: On = phono (reported only) */
     /* Reports the driver makes itself (not from the box), queued for clients like the box's: */
     SL2_EVT_SAMPLE_RATE    = 0x4F,   /* [5..7] rate, big-endian */
