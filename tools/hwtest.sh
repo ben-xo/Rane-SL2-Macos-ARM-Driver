@@ -47,7 +47,8 @@
 # Instructions name each switch and socket by the text printed on the device (the device block's names).
 #
 # The summary at the end gives the counts, each failure with its reason, what wasn't tested and why (each
-# SKIP), and the test configuration, ready to paste.
+# SKIP), and the test configuration, ready to paste. A test that fails keeps its whole output beside the timings,
+# and its reason names the file; a glitch's has its time and the samples around it.
 #
 # Exit status 0 = nothing failed. The full output goes to a log file, named at the end.
 set -u
@@ -223,7 +224,11 @@ exec > >(tee "$LOG") 2>&1
 TIMINGS=${HWTEST_TIMINGS:-${LOG%.log}-timings.txt}
 # Raw tool output kept to diagnose a failure (the test's FAIL detail names its file): in the same folder as the
 # timings, each file named after this run's log, so validate's several hwtest runs keep theirs apart.
+# keep_in <test>: OUT, the file that test's whole output goes to. kept <passed: 0 or 1>: after it, the file
+# removed if the test passed; else KEPT names it, for the end of the detail.
 KEEP=$(dirname "$TIMINGS")/$(basename "${LOG%.log}")
+keep_in() { OUT="$KEEP-$(printf '%s' "$1" | tr -cs 'A-Za-z0-9' '-').txt"; : > "$OUT"; }
+kept() { if [ "$1" = 0 ]; then rm -f "$OUT"; KEPT=""; else KEPT="; its output: ${OUT#"$ROOT"/}"; fi; return 0; }
 T_START=$(date +%s)
 printf 'hwtest_start %s %s %s\n' "$(date -r "$T_START" +%H:%M:%S)" "$T_START" "${HWTEST_LABEL:-hwtest $*}" >> "$TIMINGS"
 
@@ -672,10 +677,14 @@ api="${APITEST##*/}${API_ARGS:+ $API_ARGS}"
 if [ -z "$API_NAMES" ]; then
     for t in "Api framework, arm64" "Api framework, x86_64 (Rosetta)"; do record SKIP "$t" "the $DEV has no Api framework"; done
 else
-    if "$APITEST" $API_ARGS > /dev/null 2>&1; then record PASS "Api framework, arm64" "$API_NAMES"; else record FAIL "Api framework, arm64" "$API_NAMES: run ./$api"; fi
+    keep_in "api arm64"
+    "$APITEST" $API_ARGS > "$OUT" 2>&1; rc=$?; kept $rc
+    if [ $rc = 0 ]; then record PASS "Api framework, arm64" "$API_NAMES"; else record FAIL "Api framework, arm64" "$API_NAMES, exit $rc from ./$api$KEPT"; fi
     if arch -x86_64 /usr/bin/true 2>/dev/null; then
-        if arch -x86_64 "$APITEST" $API_ARGS > /dev/null 2>&1; then record PASS "Api framework, x86_64 (Rosetta)" "$API_NAMES"
-        else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES: run arch -x86_64 ./$api"; fi
+        keep_in "api x86_64"
+        arch -x86_64 "$APITEST" $API_ARGS > "$OUT" 2>&1; rc=$?; kept $rc
+        if [ $rc = 0 ]; then record PASS "Api framework, x86_64 (Rosetta)" "$API_NAMES"
+        else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES, exit $rc from arch -x86_64 ./$api$KEPT"; fi
     else
         record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
     fi
@@ -797,12 +806,13 @@ elif [ "$RATE_CONTROL" = fixed ]; then
     record SKIP "thru held across a rate change" "the $DEV's rate is fixed"
 elif [ "$RATE_CONTROL" = host ]; then
     running "thru held across a rate change $(about "$T_RATETHRU")"
-    out=$("$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
-    detail=$(printf '%s\n' "$out" | grep -vxE 'PASS|FAIL' | tail -1)
+    keep_in "thru held across a rate change"
+    "$ROOT/tools/latency/ratechange-thru.sh" > "$OUT" 2>&1; rc=$?
+    detail=$(grep -vxE 'PASS|FAIL' "$OUT" | tail -1); kept $((rc % 2))
     case $rc in
         0) record PASS "thru held across a rate change" "$detail" ;;
         2) record SKIP "thru held across a rate change" "$detail" ;;
-        *) record FAIL "thru held across a rate change" "$detail" ;;
+        *) record FAIL "thru held across a rate change" "$detail$KEPT" ;;
     esac
 fi
 
@@ -898,31 +908,54 @@ else
     # rate_tests <rate>: the loopback tests whose result depends on the rate, at that rate (already set). Each
     # result's detail starts with the rate.
     rate_tests() {
-        local r=$1 out ok detail raw lat rt buf line h odd start sine er gap diff short margin hook starts seen sc balanced name
+        local r=$1 out ok detail raw lat rt buf line h odd start sine er gap diff short margin hook starts seen sc balanced name rc
+        # What sinetest found, from its output in OUT: "1 glitch, at 12.345 s (09:31:19.6)", or its last line if it
+        # gave no result; and, after a failure on a debug build, the playback packets that USB reports as failed
+        # since <start>.
+        found() { local f; f=$(sed -n 's/^FOUND: //p' "$OUT"); echo "${f:-$(tail -1 "$OUT")}"; }
+        lost() { driver_log_since "$1" 'playback packets failed on USB' | tail -1 | sed -nE 's/.*playback packets failed on USB ([0-9]+) of .*/, \1 playback packets failed on USB/p'; }
         # Three streams in a row, each starting cleanly and finding all its clicks.
         running "restarts, $r Hz $(about "$T_RESTARTS")"
-        if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts" "$r Hz"
-        else record FAIL "restarts" "$r Hz: run tools/latency/restartcheck.sh"; fi
+        keep_in "restarts $r"
+        "$ROOT/tools/latency/restartcheck.sh" > "$OUT" 2>&1; rc=$?; kept $rc
+        if [ $rc = 0 ]; then record PASS "restarts" "$r Hz"
+        else
+            # Its reasons: a stream without all its clicks, its own FAIL lines, or why it didn't run.
+            detail=$(grep -E '^(FAIL: |not run: )|^stream [0-9]+: ' "$OUT" | grep -v '(4/4 clicks)' | sed 's/^FAIL: //' | paste -sd ';' - | sed 's/;/; /g')
+            record FAIL "restarts" "$r Hz: ${detail:-exit $rc}$KEPT"
+        fi
 
         # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
         # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
         running "stale audio at stream start, $r Hz $(about "$T_STALE")"
-        out=$("$B/startcheck" "$DEV" $LOOP_OUT $LOOP_IN 10 | grep RESULT)
-        echo "$out" | grep -q 'RESULT: 0 of' && record PASS "no stale audio at stream start" "$r Hz: ${out#RESULT: }" \
-            || record FAIL "no stale audio at stream start" "$r Hz: ${out#RESULT: }"
+        keep_in "stale audio $r"
+        "$B/startcheck" "$DEV" $LOOP_OUT $LOOP_IN 10 > "$OUT" 2>&1
+        out=$(grep RESULT "$OUT" || tail -1 "$OUT"); ok=1
+        echo "$out" | grep -q 'RESULT: 0 of' && ok=0
+        kept $ok
+        [ $ok = 0 ] && record PASS "no stale audio at stream start" "$r Hz: ${out#RESULT: }" \
+            || record FAIL "no stale audio at stream start" "$r Hz: ${out#RESULT: }$KEPT"
 
         # A 30 s glitch test with the Mac idle.
         running "glitch test, $r Hz (30 s)"
-        out=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 30 128 | grep RESULT)
-        echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s, no heartbeat" "$r Hz" \
-            || record FAIL "glitch test, 30 s, no heartbeat" "$r Hz: $out"
+        keep_in "glitch test $r"; start=$(now)
+        "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 30 128 "${OUT%.txt}-samples.txt" > "$OUT" 2>&1
+        if grep -q 'RESULT: 0 glitches, 0 level drops' "$OUT"; then
+            kept 0; record PASS "glitch test, 30 s, no heartbeat" "$r Hz"
+        else
+            kept 1; record FAIL "glitch test, 30 s, no heartbeat" "$r Hz: $(found)$(lost "$start")$KEPT"
+        fi
 
         # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
         # a debug build only.
         if [ $BUILD = debug ]; then
             running "glitch test idle and under memory load, $r Hz $(about "$T_DPTEST")"
-            if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)" "$r Hz"
-            else record FAIL "glitch test idle + loaded (dptest)" "$r Hz: run tools/latency/dptest.sh 30"; fi
+            keep_in "dptest $r"
+            "$ROOT/tools/latency/dptest.sh" 30 "${OUT%.txt}" > "$OUT" 2>&1; rc=$?
+            # Its last line before PASS or FAIL: what each half found, and when.
+            detail=$(grep -vxE 'PASS|FAIL' "$OUT" | tail -1); kept $rc
+            if [ $rc = 0 ]; then record PASS "glitch test idle + loaded (dptest)" "$r Hz"
+            else record FAIL "glitch test idle + loaded (dptest)" "$r Hz: $detail$KEPT"; fi
         fi
 
         # IO buffer sizes: every click found at each, and the round trip measured (45 is 1 ms at 44.1 kHz).
@@ -995,16 +1028,18 @@ else
         running "early capture read under a 20 ms stall, $r Hz $(about "$T_EARLY")"
         start=$(now)
         ( sleep 3; "$DBG" stall 20 >/dev/null ) &
-        sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 | grep RESULT); wait
+        keep_in "early capture read $r"
+        "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 "${OUT%.txt}-samples.txt" > "$OUT" 2>&1; wait
+        sine=$(grep RESULT "$OUT")
         er=$(driver_log_since "$start" 'DBG early read result' | head -1)
         gap=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
         diff=$(echo "$er" | grep -oE 'completion found [0-9]+ different' | grep -oE '[0-9]+')
         short=$(echo "$er" | grep -oE 'SILENCE \(not captured yet\) [0-9]+' | grep -oE '[0-9]+$')
         margin=$(echo "$er" | grep -oE 'least margin -?[0-9.]+ ms')
         if echo "$sine" | grep -q ' 0 glitches' && [ -z "$gap" ] && [ "${diff:-x}" = 0 ] && [ "${short:-x}" = 0 ]; then
-            record PASS "early capture read" "$r Hz: 20 ms stall, no gap; $margin"
+            kept 0; record PASS "early capture read" "$r Hz: 20 ms stall, no gap; $margin"
         else
-            record FAIL "early capture read" "$r Hz: result '$sine', different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}"
+            kept 1; record FAIL "early capture read" "$r Hz: $(found), different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}$KEPT"
         fi
 
         # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 100 ms stall in USB
@@ -1015,7 +1050,9 @@ else
         for hook in "stall 100" "errpkts 20"; do
             start=$(now)
             ( sleep 3; "$DBG" $hook >/dev/null ) &
-            sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT); wait
+            keep_in "fault hook $hook $r"
+            "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 > "$OUT" 2>&1; wait
+            sine=$(grep RESULT "$OUT")
             starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
             if [ "$hook" = "stall 100" ]; then
                 name="fault hook: USB stall"
@@ -1029,9 +1066,9 @@ else
                 seen="$seen; sent-captured ${sc:-?}"
             fi
             if [ -n "$sine" ] && [ -n "${seen%%;*}" ] && [ "$balanced" = 1 ] && [ "$starts" -le 1 ]; then
-                record PASS "$name" "$r Hz: $seen"
+                kept 0; record PASS "$name" "$r Hz: $seen"
             else
-                record FAIL "$name" "$r Hz: result '$sine', log '$seen', $starts stream starts"
+                kept 1; record FAIL "$name" "$r Hz: ${sine:-$(tail -1 "$OUT")}, log '$seen', $starts stream starts$KEPT"
             fi
         done
     }
@@ -1144,11 +1181,13 @@ fi
 # surviving them all.
 if [ $BUILD = debug ]; then
     running "streams stopped under stress, 50 $(about "$T_STOPS")"
-    out=$("$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
+    keep_in "stops under stress"
+    "$ROOT/tools/latency/stopstress.sh" > "$OUT" 2>&1; rc=$?
+    detail=$(head -1 "$OUT"); kept $((rc % 2))
     case $rc in
-        0) record PASS "stops under stress" "$(echo "$out" | head -1)" ;;
-        2) record SKIP "stops under stress" "$(echo "$out" | head -1)" ;;
-        *) record FAIL "stops under stress" "$(echo "$out" | head -1)" ;;
+        0) record PASS "stops under stress" "$detail" ;;
+        2) record SKIP "stops under stress" "$detail" ;;
+        *) record FAIL "stops under stress" "$detail$KEPT" ;;
     esac
 else
     record SKIP "stops under stress" "release build (make install DEBUG=1)"
