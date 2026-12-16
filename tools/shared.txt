@@ -53,10 +53,10 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 tools/validate.sh                                  body     81ba0510edb2d8bb2f962873c39f9a32 all
 tools/hwtest.sh                                    body     ba61db0705dbc4d48779d04b76b88af2 all
 tools/kit/BOXkit.sh                                body     738b369931d3c42291c8db16c5711585 sl2,sl3,sl4
-tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4
+tools/kit/BOXdiag.sh                               body     da3dd7b5409127a867bd447d632627c5 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
 tools/check-package.sh                             body     0e1bcf73dc8d2c7e25f95f5034ccfa34 all
-tools/kit/kittest.sh                               whole    5ef38ef50319cab176abc6e935433e6e sl2,sl3,sl4
+tools/kit/kittest.sh                               whole    5bed4cbc4aae8e5b691852c9a735bf21 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_INSTALLER Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_check() SERATO_FRESH TONE_EN TONE_ES TONE_PAIR WAIT_S

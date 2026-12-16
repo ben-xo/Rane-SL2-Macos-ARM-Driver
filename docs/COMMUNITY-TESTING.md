@@ -78,7 +78,8 @@ The zip holds:
   Mac's model;
 - `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
 - the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details, `sl2panel`'s
-  status, Serato DJ Pro's version, the driver's log during the run, and how long the diagnostic took.
+  status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
+  version, the driver's log and that process's errors during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
 becomes `~`), the SL 2's serial number (only "SL2.01.00", which every SL 2 has, or "other"), other devices'
@@ -116,8 +117,8 @@ names, or network details. Read the files before you attach them: they are plain
   Spanish names ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a
   person has seen them, so `LEEME.txt` names no dialog button but "Abrir igualmente". `README.txt` ("IF MACOS
   BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the steps.
-- Timings, from real runs only. The whole kit is not yet timed on this model. The diagnostic took 0.96 s on
-  a Mac with no SL 2 attached (8 Dec 2026, `tools/kit/sl2diag.sh`); with one attached, not yet timed. The
+- Timings, from real runs only. The whole kit is not yet timed on this model. The diagnostic took 9.7 s with
+  an SL 2 attached and a day of test runs in the log (16 Dec 2026, `tools/kit/sl2diag.sh --stdout`). The
   kit's own fixed parts: the silent stream is 10 s, as `sl2panel stream` is told.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,
   generous waits, SKIP for a step nobody did, results printed as they come, and one zip.

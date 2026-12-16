@@ -7,16 +7,19 @@
 # It needs no sudo. It sends the box nothing but the queries the panel's status makes (the driver's status,
 # and the box's rate). It collects: macOS, Apple silicon or Intel, the Mac's model identifier; this driver's
 # version and which of its files and of Rane's own components for the box are installed; for the box only (its
-# USB vendor and product): product ID, bcdDevice, strings, link speed and its interfaces; the panel's status;
-# whether coreaudiod runs the driver in a host process of its own; Serato DJ Pro's version; and the driver's
-# log for the last 30 minutes, or since --since (its subsystem only).
+# USB vendor and product): product ID, bcdDevice, strings, link speed and its interfaces; the USB path to it (the
+# hubs between it and the Mac, by vendor and product ID and speed, and the location IDs); the panel's status, with
+# the rate and the latency the driver reports; the process that hosts the driver, and that process's errors and
+# sandbox refusals; Serato DJ Pro's version; and the driver's log (its subsystem only). The logs are the last 24
+# hours', or since --since.
 # It never collects user or host names, anything from the home folder (paths become ~), serial numbers (the
-# box's is only the one every box has, or "other"), other devices' names, network details, or any app's files.
+# box's is only the one every box has, or "other"), other devices' names (a hub is given by its IDs), other
+# drivers' names (their hosts are only counted), network details, or any app's files.
 # Everything particular to one box is in the device block below; the rest is the same in every SL driver's.
 #
 #   --out DIR    write the file in DIR (default: the Desktop)
 #   --stdout     print the report instead of writing a file
-#   --since TIME the driver's log from TIME ("YYYY-MM-DD HH:MM:SS"), not the last 30 minutes
+#   --since TIME the logs from TIME ("YYYY-MM-DD HH:MM:SS"), not the last 24 hours
 set -uo pipefail
 
 # >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
@@ -119,6 +122,56 @@ probe_usb() {
     return 0
 }
 
+# The USB path to the box, from the registry's USB plane (read only): the box's speed and location ID, then each
+# hub between it and the Mac, the box's side first, by vendor and product ID (never its name), speed and location
+# ID, then the Mac's USB controller, by its driver's class. A display or dock with USB ports counts as a hub, as
+# the registry shows it.
+usb_tree() { ioreg -p IOUSB -l -w0 2>/dev/null; }
+probe_usb_path() {
+    usb_tree | awk -v ids="$USB_ID_ALL" -v unit="$UNIT" -v dev="$DEV" '
+        BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
+        function speed(v) {
+            if (v == "") return "speed not known"
+            return v == 0 ? "low speed" : v == 1 ? "full speed (12 Mb/s)" : v == 2 ? "high speed (480 Mb/s)" : v == 3 ? "SuperSpeed (5 Gb/s)" : "SuperSpeed+ (10 Gb/s or more)"
+        }
+        function where(i) { return loc[i] == "" ? "" : sprintf(", location ID 0x%08x", loc[i]) }
+        /\+-o / {
+            n++; depth[n] = index($0, "+-o")
+            c = $0; sub(/.*<class /, "", c); sub(/,.*/, "", c); cls[n] = c
+            vid[n] = ""; pid[n] = ""; loc[n] = ""; spd[n] = ""; dcl[n] = ""
+            par[n] = 0
+            for (i = n - 1; i > 0; i--) if (depth[i] < depth[n]) { par[n] = i; break }
+            next
+        }
+        n {
+            line = $0; sub(/^[ |]*/, "", line); v = line; sub(/^[^=]*= /, "", v)
+            if (line ~ /^"idVendor" = /) vid[n] = v
+            else if (line ~ /^"idProduct" = /) pid[n] = v
+            else if (line ~ /^"locationID" = /) loc[n] = v
+            else if (line ~ /^"Device Speed" = /) spd[n] = v
+            else if (line ~ /^"bDeviceClass" = /) dcl[n] = v
+        }
+        END {
+            for (m = 1; m <= n; m++) {
+                if (cls[m] != "IOUSBHostDevice" || !((vid[m] " " pid[m]) in want)) continue
+                found++
+                printf "%s: %04x:%04x, %s%s\n", unit, vid[m], pid[m], speed(spd[m]), where(m)
+                hubs = 0; out = ""; ctl = "not known"
+                for (i = par[m]; i > 0; i = par[i]) {
+                    if (cls[i] == "IOUSBHostDevice") {
+                        hubs++
+                        out = out sprintf("  hub %d: %04x:%04x%s, %s%s\n", hubs, vid[i], pid[i], (dcl[i] == 9 ? "" : " (not a hub by its class)"), speed(spd[i]), where(i))
+                    } else if (cls[i] != "IORegistryEntry") { ctl = cls[i]; break }
+                }
+                if (hubs == 0) print "path: direct, in one of the Mac'"'"'s own USB ports"
+                else printf "path: through %d hub%s, the %s'"'"'s side first\n%s", hubs, (hubs == 1 ? "" : "s"), unit, out
+                printf "controller: %s\n", ctl
+            }
+            if (!found) print "no " dev " on USB"
+        }'
+    return 0
+}
+
 probe_panel() {
     if [ -x "$TOOLS/$PANEL_NAME" ]; then
         "$TOOLS/$PANEL_NAME" --version 2>&1
@@ -131,15 +184,61 @@ probe_panel() {
     return 0
 }
 
-# Whether coreaudiod runs the driver in a host process of its own.
+# The process that hosts the driver, and for how long: on macOS 27 its own, "Core Audio Driver (<bundle>)", earlier
+# coreaudiod. Other drivers' hosts are only counted.
+processes() { ps -axo pid=,etime=,comm= 2>/dev/null; }
 probe_host() {
-    if pgrep -f "^Core Audio Driver \\($HOST_BUNDLE\\)\$" >/dev/null 2>&1; then
-        printf 'driver_host_process: yes\n'
-    elif pgrep -f '^Core Audio Driver \(' >/dev/null 2>&1; then
-        printf 'driver_host_process: no (other drivers have one)\n'
-    else
-        printf 'driver_host_process: none for any driver\n'
-    fi
+    processes | awk -v host="Core Audio Driver ($DRIVER_BUNDLE)" '
+        length($0) >= length(host) && substr($0, length($0) - length(host) + 1) == host { printf "driver_host: %s, pid %s, running for %s\n", host, $1, $2; own = 1; next }
+        /Core Audio Driver \(/ { others++; next }
+        $3 ~ /(^|\/)coreaudiod$/ { printf "coreaudiod: pid %s, running for %s\n", $1, $2; cad = 1 }
+        END {
+            if (!own) print "driver_host: no process of its own (the driver isn'"'"'t loaded, or this macOS hosts drivers in coreaudiod)"
+            if (!cad) print "coreaudiod: not running"
+            printf "other_driver_hosts: %d\n", others
+        }'
+}
+
+# The system log's lines for a predicate, over the report's time: the last 24 hours, or since --since.
+syslog() {
+    local when=(--last 1d)
+    [ -n "$SINCE" ] && when=(--start "$SINCE")
+    /usr/bin/log show "${when[@]}" --style compact --predicate "$1" 2>/dev/null
+}
+# The driver's own lines, read once: both log sections are from them.
+DRIVER_LINES=
+driver_lines() { syslog "subsystem == \"$SUBSYS\""; }
+
+probe_log() { printf '%s\n' "$DRIVER_LINES" | tail -n 3000; }
+
+# What the driver's host logged of its own, beyond the driver's log: its errors and faults, its lines about USB and
+# IOKit, and the sandbox's refusals of anything it asked. The host's processes are the ones the driver's log names
+# (its pid changes at each restart). A pid is used again by other programs, so a line also has to come from a host, or
+# be a refusal that names one. When coreaudiod hosts the driver, only lines that name the driver are kept, as
+# coreaudiod serves every device. Refusals are looked for only where they come from, the kernel and sandboxd: asking
+# every process's messages for them takes minutes.
+probe_host_log() {
+    local tag="\\[${SUBSYS//./\\.}" own cad pids pred="" refused="" p
+    # The host's process, as the log names it: "com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]" on
+    # macOS 27, so the name is matched anywhere in its token.
+    own=$(printf '%s\n' "$DRIVER_LINES" | sed -nE "s/^.*Core-Audio-Driver-Service[^[ ]*\\[([0-9]+):[0-9a-fx]+\\] (\\([^)]*\\) )?$tag.*/\\1/p" | sort -un | tail -n 20)
+    cad=$(printf '%s\n' "$DRIVER_LINES" | sed -nE "s/^.* coreaudiod\\[([0-9]+):[0-9a-fx]+\\] (\\([^)]*\\) )?$tag.*/\\1/p" | sort -un | tail -n 20)
+    pids=$(printf '%s\n%s\n' "$own" "$cad" | grep -E '^[0-9]+$' || true)
+    [ -n "$pids" ] || { printf 'no host process found in the driver'"'"'s log\n'; return 0; }
+    printf 'host pids: %s\n' "$(printf '%s ' $pids)"
+    for p in $pids; do
+        pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"$SUBSYS\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"
+        refused="$refused${refused:+ OR }eventMessage CONTAINS \"($p)\""
+    done
+    syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s ' $cad)" -v names="$(printf '%s|%s|%s' "$DRIVER" "$DEV" "$SUBSYS" | tr '[:upper:]' '[:lower:]')" '
+        BEGIN { k = split(names, name, "|") }
+        /Sandbox: (com\.apple\.audio|Core ?Audio|coreaudiod)/ { print; next }
+        !/Core-Audio-Driver-Service[^[ ]*\[/ && !/ coreaudiod\[/ { next }
+        { if (match($0, /\[[0-9]+:/)) {
+              p = substr($0, RSTART + 1, RLENGTH - 2)
+              if (index(cad, " " p " ")) { low = tolower($0); hit = 0; for (i = 1; i <= k; i++) if (index(low, name[i])) hit = 1; if (!hit) next }
+          }
+          print }' | tail -n 300
 }
 
 # Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
@@ -191,12 +290,6 @@ probe_serato() {
     [ $n -gt 0 ] || printf 'serato_dj_pro: not installed\n'
 }
 
-probe_log() {
-    local when=(--last 30m)
-    [ -n "$SINCE" ] && when=(--start "$SINCE")
-    /usr/bin/log show "${when[@]}" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null | tail -n 3000
-}
-
 # What must never reach the report: the home folder, user and host names, the Mac's serial and UUID.
 private_strings() {
     printf '%s\n' "$(id -un)" "$(id -F 2>/dev/null)" "$(hostname)" "$(hostname -s)"
@@ -235,10 +328,13 @@ report() {
     section "The Mac" probe_mac
     section "Installed" probe_installed
     section "The $DEV on USB (registry)" probe_usb
+    section "The USB path to the $DEV (registry)" probe_usb_path
     section "$PANEL_NAME" probe_panel
     section "The driver's host process" probe_host
     section "Serato DJ Pro" probe_serato
-    section "The driver's log, ${SINCE:+since }${SINCE:-last 30 minutes}" probe_log
+    DRIVER_LINES=$(driver_lines)
+    section "The driver's log, ${SINCE:+since }${SINCE:-last 24 hours}" probe_log
+    section "The driver's host: its errors, its USB lines and sandbox refusals, ${SINCE:+since }${SINCE:-last 24 hours}" probe_host_log
     # How long this report took to collect, for the times the texts give (docs/PHRASES.md, section 2).
     printf '\n== Run time\n%s s\n' "$(awk -v a="$t0" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }')"
     printf '\n== end\n'

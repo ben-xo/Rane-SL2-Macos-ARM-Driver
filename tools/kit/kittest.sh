@@ -110,6 +110,28 @@ want=$(printf 'serato_dj_pro: %s\n' "2.4.0 at ~/Applications/Older/Serato DJ Pro
 [ "$(diag "$HOME/Applications" | sort)" = "$want" ]; ok $? "diag: every copy, its version, ~ for the home folder"
 [ "$(diag "$F/empty")" = "serato_dj_pro: not installed" ]; ok $? "diag: none: not installed"
 
+# The diagnostic's USB path and host sections, on canned answers: the box's hubs; the driver's host, its own lines and
+# refusals, and not those of a program that was given the same pid.
+diag_part() {   # <probe>: what it prints
+    ( . "$R/tools/device.sh"; SINCE=
+      eval "$(sed -n '/^usb_tree() /,/^probe_panel() {/p' "$DIAG" | sed '$d')"; eval "$(sed -n '/^processes() /,/^# Serato DJ Pro.s copies/p' "$DIAG" | sed '$d')"
+      read -r VID PID _ <<< "$USB_ID_ALL"
+      usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8142USBXHCI, id 2>\n    +-o A Named Hub@01  <class IOUSBHostDevice, id 3>\n    |   "idVendor" = 1507\n    |   "idProduct" = 1552\n    |   "Device Speed" = 2\n    |   "bDeviceClass" = 9\n    |   "locationID" = 1048576\n      +-o Box@02  <class IOUSBHostDevice, id 4>\n          "idVendor" = %s\n          "idProduct" = %s\n          "Device Speed" = 2\n          "locationID" = 1179648\n' "$VID" "$PID"; }
+      processes() { printf '  123 01:00:00 /usr/sbin/coreaudiod\n  456 00:30:00 Core Audio Driver (%s)\n  457 00:30:00 Core Audio Driver (Other.driver)\n' "$DRIVER_BUNDLE"; }
+      H=com.apple.audio.Core-Audio-Driver-Service.helper
+      DRIVER_LINES="2026-12-16 10:00:00.000 Df $H[456:1a] ($DRIVER) [$SUBSYS:HAL] connected"
+      syslog() { printf '%s\n' "Timestamp  Ty Process[PID:TID]" "2026-12-16 10:00:01.000 E  $H[456:1a] (IOUSBHost) HOST-LINE" "2026-12-16 09:00:01.000 E  otherapp[456:2b] usb OTHER-LINE" \
+          "2026-12-16 10:00:02.000 E  kernel[0:3c] (Sandbox) Sandbox: com.apple.audio.(456) deny(1) REFUSED" "2026-12-16 09:00:02.000 E  kernel[0:3c] (Sandbox) Sandbox: otherapp(456) deny(1) OTHER-REFUSED"; }
+      "$1" )
+}
+out=$(diag_part probe_usb_path)
+echo "$out" | grep -q 'high speed (480 Mb/s), location ID 0x00120000$' && echo "$out" | grep -q '^path: through 1 hub, ' && echo "$out" | grep -q '^  hub 1: 05e3:0610, high speed' &&
+    echo "$out" | grep -q '^controller: AppleT8142USBXHCI$' && ! echo "$out" | grep -q 'Named'; ok $? "diag: the USB path: the hub by its IDs, not its name, and the controller"
+out=$(diag_part probe_host)
+echo "$out" | grep -q '^driver_host: Core Audio Driver (.*), pid 456, running for 00:30:00$' && echo "$out" | grep -q '^other_driver_hosts: 1$' && ! echo "$out" | grep -q 'Other.driver'; ok $? "diag: the driver's host, the others only counted"
+out=$(diag_part probe_host_log)
+echo "$out" | grep -q '^host pids: 456 $' && echo "$out" | grep -q HOST-LINE && echo "$out" | grep -q ' REFUSED$' && ! echo "$out" | grep -q OTHER; ok $? "diag: the host's lines and refusals, and none from a program given its pid"
+
 # validate's Serato step: the 2.5.5 copy named in the prompt; the copy that ran, from its process, in the result.
 val_step() {   # <OPENED>: the step's prompt, result and status
     ( eval "$(helpers "$V")"; SERATO_DIRS=("$HOME/Applications"); mdfind() { :; }

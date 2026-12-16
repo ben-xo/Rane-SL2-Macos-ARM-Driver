@@ -60,6 +60,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
 - `sl2panel` has the same commands as the other SL drivers' panels. `rate` shows or sets the sample rate (`sr` still works); `usb` and `thru` take one deck; `--help` lists everything; and `status` says whether the box's power supply is plugged in ("Ext. Power"). `rate`, `usb` and `thru` check that the box did it. Wrong usage exits with 2, no box or a refusal with 1, and a box that goes away with 3.
 - The installer, README.txt and LEEME.txt say that an Intel Mac that had Rane's original driver loaded needs a restart. The last page reminds you to connect the SL 2's outputs to LINE inputs, and both text files say how to uninstall.
+- The diagnostic covers the last 24 hours, not 30 minutes, and adds the USB hubs between the SL 2 and the Mac, the process that runs the driver, and that process's errors. It still keeps no names.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.
