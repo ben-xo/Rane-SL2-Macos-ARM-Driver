@@ -46,7 +46,7 @@ driver package installs, or from a checkout, with `./sl2flash` if built.
 
 ## Usage
 
-```
+```bash
 make flash dump
 ./sl2flash --check                  # check the images and the box; change nothing
 ./sl2flash --backup-only            # save the EEPROM to sl2-eeprom-backup-<date>.bin; never writes it
@@ -74,7 +74,7 @@ EEPROM. So `--yes` and `--force` go with `--update` or `--backup-only`, never `-
 `sl2flash` prints its usage and does nothing.
 
 The box's LEDs show what it is doing: all off = bootloader mode (no firmware running); main
-LED blinking = the firmware is loading the FPGA, which takes a few seconds after power-up or
+LED blinking = the firmware is loading the FPGA, which takes a moment after power-up or
 after a flash; both on = running.
 
 ## Files
@@ -87,6 +87,13 @@ after a flash; both on = running.
 - `pi/pi-eeprom-24lc512.py` — safety-gated read / write / verify of the EEPROM from a Pi.
 - `sl2flash.m` — the over-USB flasher.
 - `test-sl2flash-args.sh` — sl2flash's argument rules, on a build that stops after parsing them
+  (`make flashargstest`).
+- `test-sl2flash-standin.sh`, `test-sl2flash-standin.m` — every way out of sl2flash, on a build whose box
+  is a stand-in (`make flashstandintest`); it refuses while a Rane device is attached.
+- `rane-attached.sh` — the check that no Rane USB device is attached, failing closed (it also stops when
+  the USB device tree can't be read), for any script that exercises more of the flasher than its
+  read-only `--check`: such a script sources it first, and refuses while a box is attached. `Update-Firmware.command` doesn't: it's the tool for
+  updating an attached box. `test-rane-attached.sh` tests the check against a stand-in `ioreg`
   (`make flashargstest`).
 - `sl2-firmware-install.sh` — install firmware images next to the HAL driver for `sl2flash`.
 - `RECOVERY.md`, `UPLOAD-PROTOCOL.md`, `BOOTSTRAP-ANALYSIS.md` — the guides and protocol spec.

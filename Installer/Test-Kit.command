@@ -20,14 +20,14 @@ msg "Never test before a gig. The kit checks the driver, then asks you a few sho
     "Nunca pruebes antes de una actuación. El kit comprueba el driver y después te hace unas preguntas y pasos cortos:"
 msg "listen for a quiet tone, and (if you use it) open Serato DJ Pro 2.5.5 and say what its decks show." \
     "escuchar un tono suave y (si lo usas) abrir Serato DJ Pro 2.5.5 y decir lo que muestran sus decks."
-msg "How long it takes is not yet timed on this model. Any question can be skipped: press Enter without typing anything." \
-    "Cuánto tarda: aún sin cronometrar en este modelo. Cualquier pregunta se puede saltar: pulsa Enter sin escribir nada."
-msg "Keep your mixer's master, booth and headphone levels low. Nothing is written to the SL 2." \
-    "Mantén bajos el master, la cabina y los auriculares de tu mezclador. No se escribe nada en la SL 2."
+msg "How long it takes is not yet timed on this model. Press Return without typing anything to skip a question." \
+    "Cuánto tarda: aún sin cronometrar en este modelo. Pulsa Retorno sin escribir nada para saltar una pregunta."
+msg "Keep the mixer's master, booth and headphone levels low. Nothing is written to the SL 2." \
+    "Mantén bajos el master, la cabina y los auriculares del mezclador. No se escribe nada en la SL 2."
 msg "At the end, one zip of results appears on your Desktop, with the diagnostic in it: attach it to the SL 2 test report on GitHub." \
     "Al final aparece en tu Escritorio un zip con los resultados y el diagnóstico: adjúntalo al test report de la SL 2 en GitHub."
-msg "If something's wrong and you only want to report it, run Diagnostic-Capture.command instead (no questions)." \
-    "Si algo va mal y solo quieres informar, ejecuta Diagnostic-Capture.command, en la carpeta de arriba (sin preguntas; en inglés)."
+msg "To report a problem only, run Diagnostic-Capture.command instead, for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report." \
+    "Para solo informar de un problema, ejecuta en su lugar Diagnostic-Capture.command, en la carpeta de arriba (en inglés), para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un \"Bug report\"."
 echo ""
 # The kit in this download, beside this command.
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -38,4 +38,4 @@ else
         "El kit de pruebas no está aquí: deja este comando en la carpeta de la descarga, junto a su carpeta tools."
 fi
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true
+read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

@@ -92,7 +92,7 @@ The address is **not** at bytes 1–2 — that layout writes to the wrong EEPROM
 ### `0x17` — begin / invalidate  (`CODE:0a0d`)
 Sets the "programming enabled" flag (bit `0x0d`), then writes boot-header byte **`0xC0`**
 (non-bootable) to EEPROM address 0 on device `0x51`:
-```
+```text
 SETB 0x0d; DAT_2042/2043 = 00 00 (address); DAT_2044 = 0xC0
 write 3 bytes @dev 0x51 (FUN_CODE_173f); ACK-poll (FUN_CODE_1580)
 EP1INBUF[0] = 0x17   ; ack
@@ -122,7 +122,7 @@ address to the EEPROM to set its read pointer, then **reads 32 bytes** into
 Writes boot-header byte **`0xC2`** (bootable) to EEPROM address 0, acks, waits for the
 reply to leave EP1-IN, then re-enumerates so the FX2 re-boots from the freshly written
 EEPROM:
-```
+```text
 DAT_2042/2043 = 00 00; DAT_2044 = 0xC2; write 3 bytes @dev 0x51; ACK-poll
 EP1INBUF[0] = 0x16   ; ack, then wait while EP1INCS busy
 clear EP1OUT/IN cfg (0xE610–E615); USBCS |= DISCON (0xE680); wait 1000 ms (FUN_CODE_14f6)

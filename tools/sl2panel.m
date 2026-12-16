@@ -35,7 +35,7 @@
 #define SL2_REPORT_HIDI     0x40      /* the box's report: [5] length, [6..] messages (notes below) */
 #define SL2_EVT_RATE        0x4F      /* the driver's own event: the sample rate changed, [5..7] big-endian */
 #define SL2_NOTE_THRU_DECK1 0x5C      /* Left Deck analogue thru (0x5D the Right Deck): On = thru */
-#define SL2_NOTE_PC7        0x60      /* board input PC7 (not traced; docs/OPEN-QUESTIONS.md, BOX-01) */
+#define SL2_NOTE_PC7        0x60      /* board input PC7: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
 #define SL2_NOTE_LINE_PHONO 0x61      /* the one CD/PHONO switch: On = PHONO */
 
 #include "SL2Status.h"
@@ -238,6 +238,10 @@ static float g_tone_amp;
 static _Atomic int g_stream_change;                   /* 1 the rate changed, 2 the device went away */
 static volatile sig_atomic_t g_stream_stop;
 
+/* The higher of a peak and a sample's size; a NaN, once met, stays. */
+static float peak_of(float pk, float v) { return isnan(pk) || v <= pk ? pk : v; }
+
+/* A NaN's bits are above every number's, so it stays here too. */
 static void stream_note_peak(int ch, float v) {
     uint32_t nb, cur;
     memcpy(&nb, &v, sizeof nb);
@@ -259,10 +263,7 @@ static OSStatus stream_io(AudioObjectID d, const AudioTimeStamp *now, const Audi
             const float *x = b->mData;
             for (UInt32 c = 0; c < nc && ch0 + (int)c < STREAM_MAX_CH; c++) {
                 float pk = 0;
-                for (UInt32 f = 0; f < frames; f++) {
-                    float v = fabsf(x[f * nc + c]);
-                    if (!(v <= pk)) pk = v;   /* a NaN is kept, to show */
-                }
+                for (UInt32 f = 0; f < frames; f++) pk = peak_of(pk, fabsf(x[f * nc + c]));
                 stream_note_peak(ch0 + (int)c, pk);
             }
         }
@@ -372,7 +373,7 @@ static int stream(AudioObjectID dev, double secs, int pair) {
                 uint32_t nb = atomic_exchange(&g_peak_bits[c], 0);
                 float v;
                 memcpy(&v, &nb, sizeof v);
-                if (!(v <= pk)) pk = v;
+                pk = peak_of(pk, v);
             }
             if (isnan(pk))      o += snprintf(line + o, sizeof line - o, "  %s NaN", pair_name(p));
             else if (pk <= 0)   o += snprintf(line + o, sizeof line - o, "  %s silent", pair_name(p));

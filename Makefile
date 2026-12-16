@@ -8,6 +8,13 @@ CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSL2_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl2dbg: test hooks); make install DEBUG=1 also installs it
 PLUGIN_DEFS = $(if $(DEBUG),-DSL2_DEBUG=1)
+# the device's slug (its file names, as tools/kit/<SLUG>kit.sh: make kittest) and its package's file, from
+# tools/device.sh
+SLUG := $(shell . tools/device.sh && echo "$$SLUG")
+PKG_FILE := $(shell . tools/device.sh && echo "$$PKG_FILE")
+ifeq ($(SLUG),)
+$(error no slug: tools/device.sh is missing or sets no SLUG)
+endif
 
 all: plugin api panel dump flash controlpanel
 
@@ -47,7 +54,7 @@ controlpanel:
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
 package:
 	Installer/build-pkg.sh $(VERSION)
-	tools/check-package.sh build/RaneSL2-macOS-Universal.pkg $(VERSION)
+	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
 # sl2apitest: checks SL2Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:
@@ -57,20 +64,40 @@ flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl2flash.m tools/SL2Passthrough.m -o sl2flash
 
 # flashargstest: sl2flash's argument rules (exactly one action, and the options that go with it), on a
-# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl2flash-args.sh)
+# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl2flash-args.sh);
+# and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
 flashargstest:
 	tools/firmware/test-sl2flash-args.sh
+	tools/firmware/test-rane-attached.sh
+
+# flashstandintest: every way out of sl2flash, its last line and what it would send, on a build whose box is a
+# stand-in. It runs the writing paths, so it refuses while a Rane device is attached
+# (tools/firmware/test-sl2flash-standin.sh).
+flashstandintest:
+	tools/firmware/test-sl2flash-standin.sh
+
+# kittest: the shared test-kit code (the Serato step, the diagnostic's Serato list) and validate's Serato step and
+# driver-log check, with stand-ins: no box, no app opened, nothing installed (tools/kit/kittest.sh)
+kittest:
+	tools/kit/kittest.sh
 
 # mixtest: what the driver does to the clients' mix (plugin/SL2Mix.h: data that isn't audio silenced,
 # the conversion to the box's samples), on the host: no box needed (tools/test-mix.c)
 mixtest:
 	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
+# paneltest: `sl2panel stream` shows a NaN at an input wherever it is in a buffer (hwtest's "input peaks" relies on
+# it), on the panel's own code with CoreAudio's calls replaced: no box needed (tools/test-panel-peaks.m)
+paneltest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SL2Passthrough.m -o build/test-panel-peaks
+	build/test-panel-peaks
+
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
+LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
-tools/latency/bin/%: tools/latency/%.c tools/latency/common.h
+tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
 	@mkdir -p tools/latency/bin
 	$(CC) -O2 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 
@@ -78,20 +105,26 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h
 # debug build and then the release package itself (it asks for administrator approval once), captures the
 # driver's log, runs every automatic check, the steps at the box last, and prints one summary. It opens with
 # the setup and when you're needed (measured times), and checks the setup before the long automatic part; the
-# package installed once before. ARGS="--package <pkg>" tests a given package, "--serato" adds a Serato DJ Pro 2.5.5
-# step, "--no-physical" leaves out the steps at the box.
+# package installed once before. ARGS="--package <pkg>" tests a given package. "--only-<section>" or
+# "--no-<section>" runs a part of it, which then isn't a full validation; "--help" lists the sections.
 validate: panel apitest latency
 	tools/validate.sh $(ARGS)
 
+# several boxes' validation passes at the same time, for the maintainers (docs/MAINTAINING.md, "Box runs"): this
+# checkout's box, then each of WITH's, all attached to this Mac:
+#   make validate-together WITH="<SL 3 checkout> <SL 4 checkout>"
+validate-together:
+	tools/validate-together.sh "$(CURDIR)" $(WITH) $(ARGS)
+
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
-#   make hwtest ARGS="--loopback"   with the loopback cable in; add --no-physical to skip the steps
+#   make hwtest ARGS="--loopback"   with the loopback cable in; add --no-physical to leave out the steps
 #                                   that need someone at the box (switch, unplug and replug)
-hwtest: panel apitest latency
+hwtest: panel apitest latency flash
 	tools/hwtest.sh $(ARGS)
 
 clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate clean flashargstest mixtest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest paneltest kittest

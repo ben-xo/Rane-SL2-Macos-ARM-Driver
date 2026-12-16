@@ -1,0 +1,131 @@
+# Maintaining the Rane drivers
+
+For the maintainers of the four Rane drivers: how a change to something they share gets into all of them, how
+box runs are done, and what to do with a contributor's pull request. **Contributors don't need any of this**:
+`CONTRIBUTING.md` is complete without it. An AI agent follows this file only when the person it works for says
+they're a maintainer of these drivers.
+
+This file is the same, word for word, in all four repositories:
+[SL 2](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
+[SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver),
+[SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) and
+[Sixty-series](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver).
+
+Releases are in `docs/RELEASING.md`.
+
+**Maintainers sign**: their own commits, the merges and the tags. Contributors don't have to.
+
+## 1. Set up a maintainer's Mac
+
+Once on each Mac:
+
+```bash
+git config --global rane.maintainer true
+```
+
+It turns on the strict mode of `make package`'s shared-file check (check-package, check 16), in every clone and
+worktree on that Mac. The check's line then says `the shared files (strict)`.
+
+| Mode | A shared file that isn't as `tools/shared.txt` lists it |
+|---|---|
+| contributor (the default) | a `NOTE`; `make package` passes |
+| strict | `make package` fails |
+
+`make package STRICT=1` asks for the strict mode whatever the setting, as a release does. `STRICT=0` shows what
+a contributor sees.
+
+## 2. What the drivers share
+
+- **Listed files.** `tools/shared.txt` gives each one's md5, and is itself the same in all four. A file is shared
+  whole, or all but its device block (the lines between its two `# ====` rules), or only for its language
+  snippet. The list also names what each device block must set.
+- **`CONTRIBUTING.md`**, but for the lines marked per-device. No check covers it: compare the four by eye.
+- **The engine**: the driver's source, which differs where the hardware does. No check covers it either.
+
+**The SL 2's repository is the reference.** A change to anything shared lands there first, wherever the problem
+was found.
+
+## 3. Change a shared file
+
+1. Make the change in the SL 2. In the same commit, put the file's new md5 in `tools/shared.txt`: the strict check's
+   failure prints it.
+2. Copy the file and `tools/shared.txt` to the SL 3, the SL 4 and the Sixty-series driver, in any order. Keep each one's own
+   device block. Use the same commit message, and name the SL 2's commit.
+3. If the list asks for a new name in the device block, set it in each driver, in the same commit.
+4. The round is finished when `tools/shared.txt` is the same file in all four and `make package STRICT=1` passes in each.
+
+Finish a round before starting the next. Several changes can share one.
+
+## 4. When a contributor changed a shared file
+
+Their pull request changes the file in one repository only, and their `make package` printed a `NOTE`. That's
+how it should be: don't ask them for more.
+
+1. Review and test it as usual. In the strict mode `make package` fails on it: expected, and the reminder for step 3.
+   `STRICT=0` checks the rest.
+2. Check that it leaves `tools/shared.txt` alone. If that changed too, both modes pass and nothing shows the
+   difference. Restore it before merging.
+3. Merge it, then run section 3 at once, starting from the merged file. Credit the contributor and link the pull
+   request in the SL 2's commit. Until the round is finished, strict runs fail on that repository's `main`, and it can't be
+   released.
+
+If the change shouldn't go to the others as it is, say so in the review, and agree on a form that can.
+
+## 5. Port a fix in the engine
+
+A fix to engine code goes into every driver that has the same code:
+
+- Port it as it is: the same names, structure, comments and commit split. Adapt only what the hardware needs.
+- Name the commit it came from in the message.
+- Add it to each driver's bug catalogue, saying what was measured on that driver's own box and what wasn't.
+- Update the records of what's been ported: the SL 2's porting table (`docs/SL2-AUDIO-ENGINE.md`) and the
+  Sixty-series driver's `docs/UPSTREAM.md`.
+
+Don't restructure one driver on its own. A refactor that isn't needed for a fix waits until it can be done in all four.
+
+## 6. Box runs
+
+- **One validation run per batch**, not one per change. `CONTRIBUTING.md`, section 6, says how to run it.
+- **One run at a time on a Mac.** Every run installs a driver and restarts `coreaudiod`, so it disturbs a run on
+  any other box connected to that Mac. To test several boxes in one sitting, run them together, with the one command
+  that keeps them apart where they must be (`docs/TEST-DESIGN.md`, "Several boxes at once"):
+
+  ```
+  make validate-together WITH="<another driver's checkout> <another>"
+  ```
+  It tests this checkout's box and each of those, in that order; without `WITH`, this one alone, with the parts
+  `make validate` doesn't have (the test kit, the power supply, the flashers' stand-in tests). First copy the shared
+  files to each (section 3): it stops if their `tools/together.sh` or `tools/sections.sh` differs.
+
+  It opens with when you're needed and for how long, and asks once for the cables and, if anything has to be
+  installed, once for administrator approval. When you're needed at the boxes, the Mac says so out loud. At the end it
+  opens each driver's test kit, which leaves out what needs the box on a mixer, reads what each box reports for a 7.5 V
+  power supply (type n at the start if you don't have one), and runs the flashers' stand-in tests with every box
+  unplugged.
+
+  To run some sections only, give them in `ARGS`, such as `ARGS="--only-serato --only-power"`, or leave some out, such as
+  `ARGS="--no-physical"` (`docs/TEST-DESIGN.md`, "Sections"). A plain PASS means everything ran; otherwise the verdict
+  names what didn't, and whether that matters for a merge or a release is yours to judge.
+
+  The results are in `build/together-<date>-<time>/`, and each run's own folder in its checkout.
+- **The person at the box runs it**, in their own Terminal, from one message with every command in order. Nobody
+  follows the output while it runs: read the results once, when they say it's finished.
+- **Keep the run folder.** `build/` goes with the worktree and with `make clean`, so copy
+  `build/validate-<date>-<time>/` somewhere lasting first.
+- **Nothing writes to a box's firmware** unless it's a step in a run plan the maintainers have approved.
+
+After a run:
+
+- **Times.** The summary's Timings block ends with lines for `tools/validate.sh`'s device block when a time is off by more
+  than a quarter or not yet timed. Paste them in, naming the run folder. hwtest's "Timed in this run" does the
+  same for its labels. A tester's kit results count too: `tools/timings.sh <results zip>` gives each time as
+  the texts write it.
+- **Facts.** Move what the run answered to "Answered" in `docs/OPEN-QUESTIONS.md`, and correct every text that
+  still calls it open. Give the test configuration, never the person or the history of their box.
+
+## 7. Review a pull request
+
+- A contributor's commits needn't be signed: review them, and sign the merge.
+- `VERSION` and the committed installers are unchanged: only a release changes them.
+- If the contributor had no box, a maintainer runs the tests and adds the summary.
+- A report or a test result from outside gets a reply, and its evidence goes into the docs.

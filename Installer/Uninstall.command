@@ -18,8 +18,8 @@ msg "   RANE SL2 DRIVER UNINSTALLER                            " \
     "   DESINSTALADOR DRIVER RANE SL2                          "
 echo "=========================================================="
 echo ""
-msg "This removes the SL2Device.driver driver, the installed firmware, SL2Api.framework, the SL 2 Control Panel app and the Terminal tools." \
-    "Se eliminarán el driver SL2Device.driver, el firmware instalado, SL2Api.framework, la app SL 2 Control Panel y las utilidades de Terminal."
+msg "This removes the SL2Device.driver driver, the firmware image on this Mac, SL2Api.framework, the SL 2 Control Panel app and the Terminal tools." \
+    "Se eliminarán el driver SL2Device.driver, la imagen de firmware de este Mac, SL2Api.framework, la app SL 2 Control Panel y las utilidades de Terminal."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
@@ -40,4 +40,4 @@ echo ""
 msg "The Rane SL2 driver has been uninstalled." \
     "Driver Rane SL2 desinstalado correctamente."
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true
+read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

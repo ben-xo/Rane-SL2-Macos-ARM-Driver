@@ -6,13 +6,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for testing. The driver has been tested on one SL 2 only: your results help.
-        How to run the test kit, and what each step finds out: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
+        Thank you for testing. Tested on one SL 2 so far: your results help.
+        How to test, and what each step finds out: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
   - type: textarea
     id: zip
     attributes:
-      label: The results zip
-      description: Drag rane-sl2-results-<date>.zip from your Desktop into this box.
+      label: The results zip, or `make validate`'s summary
+      description: Drag the kit's zip, rane-sl2-results-<date>.zip, from your Desktop into this box, or paste the summary.
     validations:
       required: true
   - type: dropdown
@@ -53,5 +53,5 @@ body:
     attributes:
       label: Before you submit
       options:
-        - label: I have looked at what I attach (plain text files), and it holds nothing I don't want public.
+        - label: I have read what I attach, and it holds nothing I don't want public.
           required: true

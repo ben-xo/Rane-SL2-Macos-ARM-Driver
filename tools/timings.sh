@@ -5,8 +5,8 @@
 #   timings.sh --about <minutes>    one time in that form (validate's prologue)
 #   timings.sh --compare <after> <for> <run> <run folder>
 #                                   validate's Timings block: the run's times against its device block's
-#                                   AT_BOX_AFTER_MIN, AT_BOX_FOR_MIN and RUN_MIN ("" = not yet timed), and a line
-#                                   to paste for each one not yet timed or off by more than a quarter
+#                                   AT_BOX_AFTER_MIN, AT_BOX_FOR_MIN and RUN_MIN ("" = not yet timed), and, for
+#                                   the maintainers, a line for each one not yet timed or off by more than a quarter
 # It reads what each tool writes: validate's timings.txt (one line per phase, the steps at the box, the Serato
 # step, the whole run), hwtest's hwtest-timings.txt (its steps, tests, progress labels and steps at the box),
 # the kit's timings.txt and steps.txt, and its diagnostic's "== Run time", or the Sixty-series kit's
@@ -228,7 +228,7 @@ kit_report() {
 compare() {
     local want_after=$1 want_for=$2 want_run=$3 d=$4 got
     got=$(device_mins "$d")
-    echo "Timings (this run; the device block's in brackets; tools/timings.sh $d for more):"
+    echo "Timings (this run; the expected time in brackets; tools/timings.sh $d for more):"
     printf '%s\n' "$got" | awk -v a="$want_after" -v f="$want_for" -v r="$want_run" -v d="$d" '
         function show(x) { return x == "" ? "not yet timed" : x }
         { m[$1] = $2; m3[$1] = $3 }
@@ -254,9 +254,9 @@ compare() {
                 x = m[k[i]] + 0; y = w[i] + 0
                 if (w[i] == "" || x - y > y / 4 || y - x > y / 4) out = out sprintf("    %s=%s   # measured in %s\n", k[i], m[k[i]], d)
             }
-            if (!("AT_BOX_AFTER_MIN" in m)) print "  No device-block lines from a run without the steps at the box."
-            else if (out == "") print "  All within a quarter of the device block'"'"'s: nothing to change."
-            else printf "  To paste into the device block (not yet timed, or off by more than a quarter):\n%s", out
+            if (!("AT_BOX_AFTER_MIN" in m)) print "  The expected times need a run with the steps at the box."
+            else if (out == "") print "  All within a quarter of the expected times."
+            else printf "  For the maintainers: not yet timed, or off by more than a quarter (nothing for you to change):\n%s", out
         }'
 }
 

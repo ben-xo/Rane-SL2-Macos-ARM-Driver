@@ -1,0 +1,70 @@
+# tools/hwtest-tests.txt: every name hwtest records a result under, the same in all four Rane drivers, in the order
+# hwtest runs them. tools/check-package.sh, check 11, fails if hwtest records a name that isn't here, or builds one
+# from a variable whose values aren't here. A result's detail says what this name leaves out (the Api's name, a
+# switch); a test that runs at each rate records once per rate, its detail starting "<rate> Hz: ".
+#
+# A line: <record name> <capability>. The name is everything before the last space; the capability says what a
+# device needs for the test to run:
+#   all              every device
+#   fw-check         a firmware flasher (FLASHER), whose --check reads the box
+#   api              Api frameworks to load (API_NAMES)
+#   rate             a rate the host sets, or a fixed one (RATE_CONTROL host or fixed)
+#   thru             decks with analogue thru (NDECKS_THRU > 0)
+#   thru-panel       the same, and the panel's thru and usb commands
+#   thru-rate        the same, and a rate that changes: set by the host (RATE_CONTROL host), or at the box (box),
+#                    where it runs in the rate step at the box
+#   box-hook         the device's own tests on the box alone (dev_box_tests)
+#   loopback         the loopback (--loopback)
+#   loopback-stream  the same, and the panel's stream command
+#   loopback-volume  the same, and the driver's output volume (VOLUME)
+#   loopback-debug   the same, and a debug build
+#   debug            a debug build
+#   debug-pad        the loopback and a debug build, and a capture pad byte (PAD_BYTE)
+#   at-box           the steps at the box
+#   at-box-switches  the same, and input switches the box reports (SWITCHES_REPORTED > 0)
+#   at-box-rate      the same, and the rate set at the box (RATE_CONTROL box)
+#   at-box-flasher   the same, and a firmware flasher (FLASHER), which must find no box while it is unplugged
+#   phys-hook        the device's own steps at the box (dev_phys_tests)
+
+status all
+firmware is the one the flasher would write fw-check
+transaction lists, the installed driver all
+Api framework, arm64 api
+Api framework, x86_64 (Rosetta) api
+channels all
+sample rate rate
+input safety offset setting all
+early capture read working all
+phono sensitivity box-hook
+MIDI channels box-hook
+beat clock box-hook
+thru switching thru-panel
+thru held across a stream restart thru
+thru held across a rate change thru-rate
+loopback gain loopback
+loopback channels loopback
+input peaks loopback-stream
+restarts loopback
+no stale audio at stream start loopback
+glitch test, 30 s, no heartbeat loopback
+glitch test idle + loaded (dptest) loopback-debug
+IO buffer sizes loopback
+capture packet sizes loopback-debug
+capture pad byte is 0 debug-pad
+early capture read loopback-debug
+fault hook: USB stall loopback-debug
+fault hook: errored capture packets loopback-debug
+output volume and mute loopback-volume
+level meters loopback
+early read reported not working loopback-debug
+stops under stress debug
+input switches reported at-box-switches
+the rate set at the box followed at-box-rate
+after the Mac sleeps at-box
+unplug and replug, idle at-box
+settings survive a replug at-box
+check while unplugged at-box-flasher
+unplug and replug, mid-stream at-box
+status reads after a replug at-box
+no unknown reports from the box phys-hook
+Deck 2's PHONO / CD switch phys-hook

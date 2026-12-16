@@ -30,18 +30,19 @@ msg() {
 }
 # <<< ui-lang
 
+HERE=$(cd "$(dirname "$0")" && pwd)
+# The device's facts, one folder up, in the download and in a checkout: its name, driver, panel, USB identity.
+[ -r "$HERE/../device.sh" ] || {
+    msg "${0##*/}: no tools/device.sh (the device's facts): run it from the download's folder, or from a checkout." \
+        "${0##*/}: falta tools/device.sh (los datos del dispositivo): ejecútalo desde la carpeta de la descarga o desde un checkout."
+    exit 2
+}
+. "$HERE/../device.sh"
+
 # ============================================================================================================
-# The device: everything here is particular to the SL 2.
-BOX_NAME="SL 2"
-BOX_SLUG=sl2
-PANEL_NAME=sl2panel
-DRIVER=/Library/Audio/Plug-Ins/HAL/SL2Device.driver
-SUBSYS=com.rane.sl2
-HOST_BUNDLE='SL2Device\.driver'
-USB_ID="7365 19"                             # USB vendor and product pairs, decimal (1CC5:0013)
-SERIAL_ALL=SL2.01.00                         # the serial every box has; any other becomes "other"
+# The device: everything here is particular to the SL 2, with its facts in tools/device.sh.
 # This driver's files (with the panel and the other tools, /usr/local/bin/sl2*).
-OURS=("$DRIVER" "/Library/Frameworks/SL2Api.framework" "/Library/Extensions/SL2.10.9.kext" "/Applications/SL 2 Control Panel.app")
+OURS=("$DRIVER_PATH" "/Library/Frameworks/SL2Api.framework" "/Library/Extensions/SL2.10.9.kext" "/Applications/SL 2 Control Panel.app")
 # Rane's own components for the box: what the package's preinstall removes.
 RANES=("/Library/LaunchDaemons/com.rane.sl2.daemon.plist" "/Library/PrivilegedHelperTools/SL2SettingsService"
        "/Library/PreferencePanes/SL 2 Audio Control Panel.prefPane")
@@ -52,12 +53,12 @@ TO_STDOUT=0
 SINCE=
 while [ $# -gt 0 ]; do
     case "$1" in
-        --out) [ $# -ge 2 ] || { msg "${BOX_SLUG}diag: --out needs a folder" "${BOX_SLUG}diag: --out necesita una carpeta"; exit 2; }; OUTDIR=$2; shift ;;
+        --out) [ $# -ge 2 ] || { msg "${SLUG}diag: --out needs a folder" "${SLUG}diag: --out necesita una carpeta"; exit 2; }; OUTDIR=$2; shift ;;
         --stdout) TO_STDOUT=1 ;;
-        --since) [ $# -ge 2 ] || { msg "${BOX_SLUG}diag: --since needs a time" "${BOX_SLUG}diag: --since necesita una hora"; exit 2; }; SINCE=$2; shift ;;
+        --since) [ $# -ge 2 ] || { msg "${SLUG}diag: --since needs a time" "${SLUG}diag: --since necesita una hora"; exit 2; }; SINCE=$2; shift ;;
         --help | -h) sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) msg "usage: ${BOX_SLUG}diag.sh [--out DIR] [--stdout] [--since TIME] | --help" \
-               "uso: ${BOX_SLUG}diag.sh [--out CARPETA] [--stdout] [--since HORA] | --help"; exit 2 ;;
+        *) msg "usage: ${SLUG}diag.sh [--out DIR] [--stdout] [--since TIME] | --help" \
+               "uso: ${SLUG}diag.sh [--out CARPETA] [--stdout] [--since HORA] | --help"; exit 2 ;;
     esac
     shift
 done
@@ -75,15 +76,15 @@ probe_mac() {
 # This driver's files, and Rane's own components for the box (what the package's preinstall removes).
 probe_installed() {
     local p
-    if [ -f "$DRIVER/Contents/Info.plist" ]; then
-        printf 'driver_installed: yes\ndriver_version: %s\n' "$(plutil -extract CFBundleVersion raw -o - "$DRIVER/Contents/Info.plist" 2>/dev/null)"
+    if [ -f "$DRIVER_PLIST" ]; then
+        printf 'driver_installed: yes\ndriver_version: %s\n' "$(plutil -extract CFBundleVersion raw -o - "$DRIVER_PLIST" 2>/dev/null)"
     else
         printf 'driver_installed: no\n'
     fi
-    for p in "${OURS[@]}" "$TOOLS/$BOX_SLUG"*; do
+    for p in "${OURS[@]}" "$TOOLS/$SLUG"*; do
         [ -e "$p" ] && printf '  present: %s\n' "$p"
     done
-    printf "Rane's own %s components:\n" "$BOX_NAME"
+    printf "Rane's own %s components:\n" "$DEV"
     for p in "${RANES[@]}"; do
         [ -e "$p" ] && printf '  present: %s\n' "$p"
     done
@@ -95,7 +96,7 @@ probe_installed() {
 probe_usb() {
     local cls
     for cls in IOUSBHostDevice IOUSBHostInterface; do
-        ioreg -r -c "$cls" -l -w0 -d1 2>/dev/null | awk -v cls="$cls" -v ids="$USB_ID" -v all="$SERIAL_ALL" '
+        ioreg -r -c "$cls" -l -w0 -d1 2>/dev/null | awk -v cls="$cls" -v ids="$USB_ID_ALL" -v all="$SERIAL_ALL" '
             BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
             function flush() {
                 if ((vendor " " product) in want) { print "  " cls ":"; printf "%s", keep }
@@ -230,10 +231,10 @@ now() { perl -MTime::HiRes=time -e 'printf "%.2f\n", time' 2>/dev/null || date +
 
 report() {
     local t0; t0=$(now)
-    printf 'Rane %s diagnostic\ndate: %s\n' "$BOX_NAME" "$(date '+%Y-%m-%d %H:%M')"
+    printf 'Rane %s diagnostic\ndate: %s\n' "$DEV" "$(date '+%Y-%m-%d %H:%M')"
     section "The Mac" probe_mac
     section "Installed" probe_installed
-    section "The $BOX_NAME on USB (registry)" probe_usb
+    section "The $DEV on USB (registry)" probe_usb
     section "$PANEL_NAME" probe_panel
     section "The driver's host process" probe_host
     section "Serato DJ Pro" probe_serato
@@ -248,7 +249,7 @@ if [ $TO_STDOUT = 1 ]; then
     exit 0
 fi
 mkdir -p "$OUTDIR" || exit 1
-REPORT="$OUTDIR/rane-$BOX_SLUG-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
+REPORT="$OUTDIR/rane-$SLUG-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
 msg "Collecting the diagnostic..." "Recogiendo el diagnóstico..."
 report | scrub > "$REPORT"
 msg "Written: $REPORT" "Escrito: $REPORT"

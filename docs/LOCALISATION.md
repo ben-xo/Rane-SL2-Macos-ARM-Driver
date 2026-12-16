@@ -39,7 +39,7 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
 
 - **The download** is one folder, `Rane-<X>-Installer` (`docs/RELEASING.md`; `tools/check-package.sh`, check 14,
   checks the layout exactly):
-  ```
+  ```text
   Rane-<X>-Installer/
     README.txt                 the instructions, in English
     Install.command            Uninstall.command   Control-Panel.command
@@ -76,9 +76,9 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
   `Install.command`'s, so they can't drift.
 - **Every message goes through `msg`, with the English first and the Spanish next to it:**
   ```bash
-  msg "Press ENTER to close this window..." \
-      "Pulsa ENTER para cerrar esta ventana..."
-  read -p "$(msg "Press ENTER to quit..." "Pulsa ENTER para salir...")"
+  msg "Press Return to close this window..." \
+      "Pulsa Retorno para cerrar esta ventana..."
+  read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")"
   ```
   `echo` prints only blank and ruled (`====`) lines. Text the same in both languages (a URL) is still
   given twice. A yes/no prompt accepts `y` and `s` in either language. A message that names another command
@@ -116,7 +116,7 @@ The diagnostic and the one-click test kit follow the same rules with the same co
 - **a prompt's second line is never translated**: in the test kit and every `hwtest`, each prompt is two
   lines, the instruction first, `>>> <instruction>`, then `    (waits up to <n> s for the change; <id>)`, or
   in the test kit `    (waits for your answer; <id>)` for a typed answer (`docs/TEST-DESIGN.md`, goals 5 and 6;
-  `AGENTS.md`, "Testing"). Only the instruction is in the user's language (a typed answer's keys end it); the
+  `CONTRIBUTING.md`, section 7). Only the instruction is in the user's language (a typed answer's keys end it); the
   wait and the id are not, so one pattern finds every prompt in either;
 - their commands are named in the instructions of their language (check 9 fails otherwise);
 - the GitHub issue forms that ask for their files (`.github/ISSUE_TEMPLATE`) are English only: maintainers
@@ -153,8 +153,15 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
   three-line wrapper, executable, and run from a path with a space beside a stand-in twin, runs that twin
   with `UI_LANG=es`.
 - 15: no file git tracks holds a phrase from `docs/PHRASES.md`'s retired list (its `- "<text>"` lines after the
-  `retired:` comment), case ignored, but `docs/PHRASES.md`, `CHANGELOG.md` and `UPSTREAM.md`, which quote
-  history; each hit is printed as file:line. The shared wording itself is `docs/PHRASES.md`.
+  `retired:` comment), case ignored, but `docs/PHRASES.md`, `CHANGELOG.md` and `UPSTREAM.md` (or
+  `docs/UPSTREAM.md`), which quote history. A phrase wrapped onto the next line is found too. Each hit is printed
+  as file:line. The shared wording itself is `docs/PHRASES.md`.
 - 16: each file `tools/shared.txt` lists for the driver has the md5 its line gives (of the whole file, of what's
   outside its device block, or of its ui-lang snippet), and each device block sets the names its `keys` line
-  gives. `tools/shared.txt` is the same in all four, so a shared file changes in all four with its line.
+  gives. A changed shared file is a NOTE for a contributor and fails in the maintainers' strict mode
+  (`docs/MAINTAINING.md`).
+- 17: no file git tracks cites a source or doc file by line number (`file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
+  "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)"), but `UPSTREAM.md` (or `docs/UPSTREAM.md`),
+  which quotes history; a reference names a heading, a bug catalogue entry, a function or key name, or a quoted
+  string instead. Its allowlist holds only test data, and a stand-in's citations must be found and its near
+  misses not.

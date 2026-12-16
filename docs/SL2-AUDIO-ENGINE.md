@@ -17,7 +17,7 @@ SL 4 drivers, which share much of this architecture.
 >    packets), and read the driver's log with `tools/latency/logq.sh`.
 > 5. The [bug catalogue](#bug-catalogue) gives each past bug's symptom and regression test.
 
-> **Porting these fixes to the SL 3 / SL 4?** See [Porting](#porting-to-the-sl-3--sl-4) for which fixes apply
+> **For maintainers: porting these fixes to the SL 3 / SL 4?** See [Porting](#porting-to-the-sl-3--sl-4) for which fixes apply
 > directly, which only with the deep-schedule design, and which are SL 2 only.
 
 ## Results
@@ -291,11 +291,12 @@ At a 64-frame IO buffer, the round trip breaks down as:
 | Input stream latency | 0 |
 | Zero-timestamp period | 16384 frames |
 
-Clients add device and stream latency, so the reported total is 66 + 32 + 32 + 0 = 130 frames, or 2.95 ms.
-The loopback measures 2.8–2.9 ms (`rtlat`'s unreported latency, since input moved to bus time): the report
-is within 0.15 ms, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
+Clients add device and stream latency, so the reported total is 66 + 32 + 32 + 0 = 130 frames, or 2.95 ms,
+at 44.1 kHz, and 72 + 32 + 32 + 0 = 136 frames, or 2.83 ms, at 48 kHz. The loopback measures 2.8–2.9 ms and
+2.7 ms (129 frames, at IO buffers from 32 to 512 frames): `rtlat`'s unreported latency, since input moved to bus
+time. The report is within about 0.15 ms at both rates, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
 the box's converters and buffers, so it should not vary between Macs; a different USB controller might
-shift it slightly. Only 44.1 kHz has been measured.
+shift it slightly. Both rates have been measured on one Mac.
 
 ### 4a. Output volume (`vol_*`)
 
@@ -472,7 +473,7 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 
 ## Porting to the SL 3 / SL 4
 
-Entries refer to the [bug catalogue](#bug-catalogue).
+For maintainers (`docs/MAINTAINING.md`, section 5). Entries refer to the [bug catalogue](#bug-catalogue).
 
 | Applies | Entries |
 |---|---|
@@ -733,7 +734,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - Cause: `connect_box` set them once. The SL 3's firmware resets both whenever its DSP boots, after
       connect and after a USB resume; the SL 2 keeps both (the test below), so the check is a safeguard.
     - Fix: the settle check (Design, section 6), which logs any correction.
-    - Test: `make hwtest`, "thru and rate after the Mac sleeps"; the log after a sleep shows whether the
+    - Test: `make hwtest`, "after the Mac sleeps"; the log after a sleep shows whether the
       box needed a correction. Seen on an SL 2 at both rates: it kept both (the SL 3's firmware doesn't).
       `19f00ce`.
 51. **`sl2flash` would take any blank FX2 for an SL 2, and kept no copy of the EEPROM it replaced.**
@@ -765,7 +766,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - Cause: after `0x16` sl2flash polled the device ID it found at the start, which leaves the HAL's list
       while the box restarts (entry 35).
     - Fix: the device is looked up again on each poll.
-    - Test: `sl2flash --firmware DIR --force` with the 2.00 images ends "running firmware 2.00", "done".
+    - Test: `sl2flash --firmware DIR --force` with the 2.00 images ends "done: the box is running firmware 2.00".
       `e817c64`.
 56. **The control panel showed driver 1.0.0 with a 1.3.0 build installed.**
     - Cause: `install-sl2.sh` replaced only the binary; the panel reads the bundle's `Info.plist`.
@@ -845,7 +846,7 @@ hardware. Test: `make hwtest` (every one is on the paths it runs).
     - Found on the SL 4, which shares this code, and confirmed in the SL 2's firmware and Rane's SL 2 kext.
       Measured on an SL 2 (firmware 2.00): 12 frames of the earlier stream's tone in 19 of 20 silent
       streams (3 in one), at both rates.
-    - Test: `tools/latency/bin/startcheck "SL 2" 1 10` with the loopback cable (in `make hwtest
+    - Test: `tools/latency/bin/startcheck "SL 2" 1 1 10` with the loopback cable (in `make hwtest
       ARGS="--loopback"`): "0 of 10". *(debug)* The "odd capture packet" log lines say "discarded at
       stream start", and every stream's `DBG dp result` has sent − captured within 2 frames. With the fix:
       0 of 10 at each rate, sent − captured within 2 frames in 80 streams, the latency unchanged (123
@@ -931,7 +932,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       `RH_set_update_firmware_from_embedded`.
 82. **A transaction list that crossed a memory page could panic the Mac.**
     - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
-      fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with this
+      fault). It came within seconds of a stream starting, three times in three runs, on macOS 27.0.1, with this
       driver, built from its round-p1 tree.
     - Cause: the playback schedule's transaction lists (8 × 28 = 224 bytes each) were one static array,
       whose position the build fixes.
@@ -1051,16 +1052,39 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
+87. **The audio slips by one sample while another Rane box is being stress-tested on the same Mac.** Open: the cause.
+    - Symptom: on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac, hwtest's 30 s glitch
+      test had 1 glitch and no level drop, and `dptest.sh` failed straight after it. Both passed when they ran again
+      with the other boxes idle [measured: `build/validate-20261216-092355`].
+    - Reproduced: the same 30 s test 10 times beside the SL 4's `stopstress.sh` (streams started and stopped about every
+      1.4 s, each with a 20 ms stall of the SL 4 driver's USB queue), and 10 times without it, turn and turn about. 8 of
+      10 had a glitch beside it, and 0 of 10 without [measured: debug builds, 48 kHz, 2026-12-16].
+    - What it is: in all 8 the sine carries on at the same level, exactly one sample later, the join spread over 10 to 21
+      samples. One sample was added somewhere in the loop, and none was lost. One a stream at most, 1.2 to 3.7 s into it
+      (the first second isn't checked) [measured: the samples `sinetest` saves].
+    - Ruled out as a trace of it: the driver's counters are the same with and without one. 0 playback packets failed on USB,
+      late 0, resyncs 0, sent − captured within 2 frames, the same capture packet sizes and clock rate. Nor do the glitches
+      line up with the SL 4's stream starts, stops or stalls.
+    - Cause, not known. The candidate that fits: with the SL 4's packets on the bus, the SL 2's arrive later in each
+      microframe, so the box's converter runs short by one sample once and repeats it, and has room after that [inferred].
+      Not known either: whether the first test's glitch was one of these (its samples weren't kept), and whether
+      the SL 4 streaming without the stress is enough.
+    - Diagnostics, debug builds only, no change to behaviour: the playback completion counts the packets whose status
+      isn't success (`dbg_dp_count`). The result line at stream stop ends "playback packets failed on USB N of M", and
+      the first 8 in a stream are logged with their status and time. A count of 0 means the Mac sent every packet. It
+      can't show one damaged on the way: isochronous packets aren't acknowledged.
+    - Test: `make plugin` before and after the diagnostics gives the same file, byte for byte. A clean stream counts 0.
+    - `506b4f3` (the count), `ed8a54c` (the glitch's time and samples).
 
 ## Testing
 
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and
 ends with a PASS / FAIL / SKIP summary (`ARGS="--loopback"` with the loopback cable in). It covers the
 status, SL2Api as Serato calls it, rate switching, the input safety offset setting, the early capture
-read working (no cable needed), restarts, no stale audio at stream start (at both rates), glitches (idle
-and loaded), the other sample rate, IO buffer sizes from 32 to 512 frames at both rates, the output volume and mute (and
-that they survive a replug), the level meters, the capture packet sizes, the early capture read, the fault
-hooks, the LINE/PHONO report, thru and the box's rate after the Mac sleeps, and unplug and replug while
+read working (no cable needed); at each rate, set in turn: restarts, no stale audio at stream start,
+glitches (idle and loaded), IO buffer sizes from 32 to 512 frames, the capture packet sizes, the early
+capture read and the fault hooks; then the output volume and mute (and that they survive a replug), the
+level meters, the LINE/PHONO report, thru and the box's rate after the Mac sleeps, and unplug and replug while
 idle and mid-stream.
 
 The tools are in `tools/latency/` (build them with `make latency`). Its README covers the loopback setup,
@@ -1095,10 +1119,12 @@ Each was removed from the tip in its own commit.
 - `unscheduled` flat after start-up;
 - `enqueue refused 0`;
 - `resyncs 0`;
+- `playback packets failed on USB 0` of those completed (the result line only);
 - sent − captured within ±2;
 - `rewritten samples 0`;
 - `capture packet errors` rarely above 0;
-- `DBG capture packet sizes` (at stream stop): 5 and 6 frames at 44.1 kHz, 6 at 48 kHz, and `not live: 0`;
+- `DBG capture packet sizes` (at stream stop): 5 and 6 frames at 44.1 kHz, 6 at 48 kHz, `not live: 0`, and
+  `pad byte not 0: 0` of the samples captured;
 - `DBG early read`: `completion found 0 different`, `SILENCE (not captured yet) 0`, and a least margin
   above 0.5 ms (at the 1.5 ms input safety offset).
 

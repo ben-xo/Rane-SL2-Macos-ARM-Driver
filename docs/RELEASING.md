@@ -21,7 +21,7 @@ The Makefile passes it to the driver and `sl2panel` (`-DSL2_VERSION`). `Installe
 Info.plists they install or package; the repo copies (`plugin/Device-Info.plist`,
 `tools/controlpanel/Info.plist`) hold `0.0.0`. All of them stop if `VERSION` is missing.
 
-```
+```bash
 echo X.Y.Z > VERSION
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
@@ -32,13 +32,19 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and 
 
 ## 3. Build and check the installers
 
+```bash
+make package STRICT=1   # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
 ```
-make package        # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
-```
+
+For a test package with its own numeric version, pass it without changing `VERSION` (for example,
+`make package VERSION=1.4.7`). The package, driver, tools, control panel and test kit all receive that version.
 
 `build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into the
 installer's pages, and draws the installer's background. `make package` then runs `tools/check-package.sh`,
-which checks the installer's languages (`docs/LOCALISATION.md`, section 6) and that each CHANGELOG entry is
+which checks that the payload is exactly `Installer/package/payload.txt` (check 1; a file added to the package is
+added there too), that every part has the package's version (check 2), that the stub kext's version passes Serato
+DJ Pro 2.5.5's check (check 4), the installer's languages
+(`docs/LOCALISATION.md`, section 6) and that each CHANGELOG entry is
 one line (check 12), every binary's slices, macOS 12.0 and signatures (check 3), and that every script parses
 in macOS's own `/bin/bash` 3.2, whatever bash is first on the build Mac's PATH (check 5), that the commands
 get past their screen clear with no terminal type, end with a closing read that exits 0, and run bash only as
@@ -50,31 +56,17 @@ folder, `Rane-SL2-Installer`), with each `Español/` command only setting the la
 twin (check 14). `pkgbuild` prints "write: Permission denied" four times on every build; that is harmless, and the
 package is still built.
 
-Go on only if the last line `make package` prints is `check-package: PASS`. Never pipe `make package` through
+`STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting
+(`docs/MAINTAINING.md`, section 1).
+
+Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
+`the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
-
-Before committing the result, check it:
-
-```
-pkgutil --expand-full build/RaneSL2-macOS-Universal.pkg /tmp/pkgcheck
-P=/tmp/pkgcheck/RaneSL2-Core.pkg/Payload
-find "$P" -type f                                   # 17 files: driver, SL2Api, kext Info.plist, app (with its firmware script), 3 tools
-defaults read "$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/Info.plist" CFBundleShortVersionString
-defaults read "$P/Applications/SL 2 Control Panel.app/Contents/Info.plist" CFBundleShortVersionString
-"$P/usr/local/bin/sl2panel" --version
-# Every binary, the app included: both architectures, and the macOS it needs (12.0). A build host's SDK
-# default would show here as a newer minos.
-find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "%s: %s, minos %s\n" "${1#$2}" \
-    "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;
-strings "$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device" | grep -c 'DBG '   # 0: a release build
-grep -h 'subtitle">' /tmp/pkgcheck/Resources/*/Welcome.html                              # X.Y.Z in English and Spanish
-unzip -l build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip   # Rane-SL2-Installer/, with Español/, tools/firmware and tools/kit
-```
 
 The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
 it. Then copy the results over the committed installers and commit them on their own:
 
-```
+```bash
 cp build/RaneSL2-macOS-Universal.pkg Installer/
 cp build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip .
 ```
@@ -83,17 +75,17 @@ cp build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip .
 
 Test the package you committed in step 3 with one validation run (`tools/validate.sh`; `docs/TEST-DESIGN.md`,
 goal 1a). Before it: the box attached and a released package installed once. It starts by listing the setup
-(the loopback cable, Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD), says when the steps at
-the box come and how long the run takes, and waits for ENTER; it then asks for administrator approval once
+(the stereo loopback cable, Left Deck Out to Left Deck In, with the CD/PHONO switch on CD), says when the steps at
+the box come and how long the run takes, and waits for Return; it then asks for administrator approval once
 and checks the setup.
 
     make validate ARGS="--package Installer/RaneSL2-macOS-Universal.pkg"
 
-It installs the debug build and runs hwtest at both rates and the extra checks, then installs the package and
-runs hwtest again with the steps at the box last, checks the driver's log, and prints one summary. It must end
-in `PASS`. When the release changes the audio, rate or thru path, add Serato DJ Pro 2.5.5:
-`ARGS="--package Installer/RaneSL2-macOS-Universal.pkg --serato"`. Paste the summary into the PR description:
-it gives the test configuration and what wasn't tested. The run's output and the driver's log stay in
+It installs the debug build and runs hwtest (which covers both rates by itself) and the extra checks, then
+installs the package and runs hwtest again with the steps at the box last, asks for Serato DJ Pro 2.5.5, checks the
+driver's log, and prints one summary. A plain `PASS` means everything ran. Otherwise the last line names each section
+that was left out or wasn't done, such as "PASS, but power wasn't done (not a full validation)": whether a missing one
+matters for this release is for you to judge. Paste the summary into the PR description: it gives the test configuration and what wasn't tested. The run's output and the driver's log stay in
 `build/validate-<date>-<time>/`.
 
 Then run the test kit once from the zip, as a tester would:
@@ -107,7 +99,7 @@ Just before merging, set the version's CHANGELOG date to the day of the merge. M
 After the merge, check the merge commit holds what was tested, then tag it. Tags are annotated and
 signed, like the commits.
 
-```
+```bash
 git fetch upstream
 C=$(gh pr view N -R pepeleedj/Rane-SL2-Macos-ARM-Driver --json mergeCommit -q .mergeCommit.oid)
 git diff --stat $C origin/<release branch>          # nothing: the merge holds the tested tree
@@ -120,13 +112,13 @@ git push origin vX.Y.Z
 The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
 install line, what to do if macOS blocks it, the version's CHANGELOG section and the files' SHA-256:
 
-```
+```bash
 D=$(mktemp -d)
 git show $C:Installer/RaneSL2-macOS-Universal.pkg > $D/RaneSL2-macOS-Universal.pkg
 git show $C:Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
 { echo '**Install:** download `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-SL2-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
   echo
-  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command (with your password or Touch ID, if asked). macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
+  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command. If macOS asks for your password or Touch ID, give it. macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'

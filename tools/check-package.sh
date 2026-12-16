@@ -1,23 +1,34 @@
 #!/bin/bash
-# check-package.sh <package> [version] [zip] — static checks of a built installer package and its download
-# zip (default: Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
-# Nothing is installed or run: the package is only expanded, and the zip unpacked, into a temporary folder.
-# The checks are numbered as in the list the SL 2, SL 3, SL 4 and Sixty-series drivers share
-# (docs/LOCALISATION.md, section 6); the package's contents and versions (checks 1, 2 and 4 of that list) are
-# docs/RELEASING.md step 3's. Check 3 is here since a release shipped tools with an unsigned x86_64 slice, 5
-# since a newer bash first on a maintainer's PATH passed a script macOS's own bash can't parse (the
-# Sixty-series' diagnostic, which then ran on no stock Mac), and 6 and 11 since the download carries the
-# community test kit.
+# check-package.sh [--<option>] <package> [version] [zip] — static checks of a built installer package and its
+# download zip (default: the one beside the package, under tools/device.sh's name), run by `make package`.
+# Nothing is installed or run: the package is only listed and expanded, and the zip listed and unpacked,
+# into a temporary folder. An option is the device's own (its dev_option; only the Sixty-series has one).
+#
+# The SL 2, SL 3, SL 4 and Sixty-series drivers share this file: everything particular to one is in its device
+# block below, with its facts in tools/device.sh, and the rest is the same in all four (tools/shared.txt). The
+# numbers are the same in all four too (docs/LOCALISATION.md, section 6). 10 is the Sixty-series' own, in its
+# device block (dev_checks, which run last).
+#   1. The payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
+#   2. The receipt ID is tools/device.sh's PKG_ID, and every part has the version asked for (default: VERSION):
+#      the binaries that hold it and the Api frameworks, in both slices; the bundles' Info.plists; the package, its
+#      Distribution and its Welcome pages; and the test kit. No page is left with @VERSION@; the installer's
+#      background (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
-#      valid signature; the driver is a release build (no debug log lines); the driver, SL2Api and the control
-#      panel app each have a valid bundle signature.
+#      valid signature, both slices signed (a release once shipped tools with an unsigned x86_64 slice); the
+#      driver is a release build (no debug log lines); every bundle and Api framework has a valid signature.
+#   4. Each stub kext's CFBundleVersion (Info.plist only, where Serato DJ Pro 2.5.5 looks for Rane's kext) passes
+#      Serato's version check: at least 2.0.0b3, with each dotted part read as hex.
 #   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
 #      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
-#      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.)
-#   6. The tools: sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the
-#      instructions and the package, tools/firmware's extractor, README and install script, and the test kit
-#      and the diagnostic (tools/kit), with their version stamped in and no firmware tool or command in them
-#      (check 14 checks it holds nothing else); and neither the package nor the zip holds a firmware image (a
+#      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.) And no
+#      script has a single quote in the word of a ${NAME:-word} expansion (the operators - = ? +, each with or
+#      without the colon), before any double quote in that word: 3.2 reads it as an opening quote and pairs it
+#      with a later one, so the script can still parse, as something else. In a double-quoted part of the word
+#      it is literal, and in a $(...) in the word 3.2 reads it right: both are allowed. A stand-in script's three
+#      such lines must be found, and nothing else in it.
+#   6. The tools are in /usr/local/bin. In the zip, the scripts an owner runs (the test kit and the diagnostic)
+#      have their version stamped in and no firmware tool or command in them, and tools/device.sh, which they
+#      read, is the repository's file byte for byte. Neither the package nor the zip holds a firmware image (a
 #      .bin file, or any file starting with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
@@ -25,7 +36,7 @@
 #      environment, es only when it is es and en otherwise (unset, en, es_ES, fr), under set -u, and exports
 #      it; every English .command in the zip but Diagnostic-Capture.command holds it and prints every message
 #      through msg, in English and Spanish; Diagnostic-Capture.command, English only, sets UI_LANG=en and
-#      has no msg; the test kit's scripts (tools/kit, in the zip) hold the snippet and give every msg both
+#      has no msg; the zip's scripts (the test kit's, the diagnostic) hold the snippet and give every msg both
 #      languages (the diagnostic's report, which stays English, it writes with printf).
 #   9. The instructions: README.txt names every English command and Español/LEEME.txt, and its first lines
 #      point to Español; Español/LEEME.txt names every Spanish command, Diagnostic-Capture.command and
@@ -33,16 +44,20 @@
 #  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
 #      tree's scripts are checked): its act() helper, run alone, prints the instruction first, `>>> <text>`,
 #      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
-#      `>>>` line but the one that ends the steps at the box, ">>> That's all the steps at the box."; there's
-#      no gate or step list; every act call has a stable id; and every wait for a person
-#      is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). Its dividers are
-#      `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented two spaces
-#      (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps at the
-#      box. The test kit's
-#      act() (tools/kit/sl2kit.sh), the same in English and Spanish, and its waits 300 s by default. hwtest's
-#      record(), the kit's record() and validate's result() return 0, with and without a progress label open, so
-#      a caller's `cond && record PASS ... || record FAIL ...` records one result, not two; and validate's summary
-#      prints a hwtest result whose detail holds a "|" (a command) whole, in "Failed:" and "Not tested:".
+#      `>>>` line but the one that ends the steps at the device, ">>> That's all the steps at the box." (or
+#      mixer: tools/device.sh's UNIT); there's no gate or step list; every act call has a stable id; and every
+#      wait for a person is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). Its
+#      dividers are `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented
+#      two spaces (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps
+#      at the device. The test kit's act(), where the kit is a script (KIT_SH), the same in English and Spanish,
+#      and its waits 300 s by default. hwtest's record(), the kit's record() and validate's result() return 0,
+#      with and without a progress label open, so a caller's `cond && record PASS ... || record FAIL ...` records
+#      one result, not two; and validate's summary prints a hwtest result whose detail holds a "|" (a command)
+#      whole, in "Failed:" and "Not tested:".
+#      Every name hwtest records a result under is in tools/hwtest-tests.txt, the record names the four
+#      drivers share: each literal one, and each value of a variable it records under ($t from its SKIP
+#      loops and PHYSICAL_TESTS, $name); the list has no name twice and gives each a capability its header
+#      defines; and a stand-in hwtest with an unlisted name fails.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -52,37 +67,84 @@
 #      install and uninstall commands' set -e it stopped them before they printed or did anything. The cut that
 #      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
 #      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
-#      And they end with exit status 0 at the end of input: a closing "Press ENTER" read is `read ... || true`.
+#      And they end with exit status 0 at the end of input: a closing "Press Return" read is `read ... || true`.
 #      Every bash a launcher runs is /bin/bash, macOS's own (3.2), never the first bash on PATH (a tester's
 #      Homebrew bash 5 would run what these checks never did); the checks here run /bin/bash too.
-#  14. The zip's layout: one folder, Rane-SL2-Installer, holding exactly the English commands (Install,
-#      Uninstall, Control-Panel, Update-Firmware, Test-Kit, Diagnostic-Capture), README.txt, the package,
-#      Español/ (LEEME.txt and Instalar, Desinstalar, Panel-de-Control, Actualizar-Firmware and Pruebas),
-#      tools/kit/sl2diag.sh and sl2kit.sh, and the committed tools/firmware; names byte for byte (Español in
-#      NFC). Each Español/ command is three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on
-#      its English twin in the folder above, resolved from its own path, and is executable; each one, run from a
-#      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
+#  14. The zip's layout: one folder, tools/device.sh's ZIP_TOP, holding exactly the English commands,
+#      README.txt, the package, Español/ (LEEME.txt and the Spanish commands), and the device block's files and
+#      committed folders (ZIP_FILES, ZIP_TREES); names byte for byte (Español in NFC). Each Español/ command is
+#      three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on its English twin in the folder
+#      above, resolved from its own path, and is executable; each one, run from a folder whose path has a space
+#      with a stand-in twin, runs that twin with UI_LANG=es.
 #  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
 #      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
-#      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. Each hit is printed as file:line.
+#      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. A phrase wrapped onto the next line is found
+#      too: each line is joined to the next, that one's comment marker and indent dropped. Each hit is printed
+#      as file:line, the line it starts on.
 #  16. The files the four drivers share (tools/shared.txt, itself the same in all four): each one listed for this
 #      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
-#      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here
-#      fails until its line changes, and the line changes in all four, with the file.
+#      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here is a
+#      NOTE, and passes: a contributor changes it here and says so in the pull request (CONTRIBUTING.md, section
+#      10). In the maintainers' strict mode it fails, until the change is in all four (docs/MAINTAINING.md):
+#      `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make package STRICT=1) decides
+#      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
+#      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
+#      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
+#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing. And
+#      docs/TEST-DESIGN.md's table of a run's sections is the one tools/sections.sh prints.
+#  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
+#      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
+#      changes; a reference anchors on a marker a search finds instead: a heading, a bug catalogue entry, a
+#      function or key name, or a quoted string. UPSTREAM.md (or docs/UPSTREAM.md) quotes history and is left
+#      out, as commit messages and pull request descriptions are. LINE_CITE_ALLOW lists the lines that are test
+#      data (a path and a text on the line), and a stand-in's lines marked F must be found, and none marked N.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-PKG=${1:?usage: check-package.sh <package> [version] [zip]}
+# The device's facts: its names, the package's file and receipt, the zip's file and folder.
+. "$ROOT/tools/device.sh"
+
+# ============================================================================================================
+# The device: everything here is particular to the SL 2, with its facts in tools/device.sh. The rest of this file
+# is the same in all four.
+# Paths in the payload are from its root. Check 2 reads each one's version, and check 3 each bundle's signature.
+VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "usr/local/bin/$PANEL_NAME")   # the version is a string in it
+VERSION_BUNDLES=("${DRIVER_PATH#/}" "Applications/SL 2 Control Panel.app")             # it is in the Info.plist
+API_FRAMEWORKS=(SL2Api)                      # in Library/Frameworks; it is the library's current version
+STUB_KEXTS=(SL2)                             # Library/Extensions/<name>.10.9.kext (check 4)
+TOOLS=(sl2panel sl2dump sl2flash)            # in /usr/local/bin (check 6)
+KIT_SH=tools/kit/sl2kit.sh                   # the test kit, from the repository's top; "": it isn't a script
+ZIP_SCRIPTS=(tools/kit/sl2diag.sh tools/kit/sl2kit.sh)                   # what an owner runs from the zip, stamped
+ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/device.sh)                          # the zip's files besides the commands,
+ZIP_TREES=(tools/firmware)                                               # and its folders, as git tracks them
+# The Spanish commands and their English twins; Diagnostic-Capture.command has no twin.
+ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Actualizar-Firmware:Update-Firmware
+             Pruebas:Test-Kit)
+# What writes firmware, as a pattern no line of ZIP_SCRIPTS may have: the flasher, the dump tool, and the EEPROM and
+# identity commands 0x02, 0x03, 0x16, 0x17, 0x1a, 0x1b.
+FIRMWARE_WORDS='sl2flash|sl2dump|0x(0[23]|1[67abAB])([^0-9a-fA-F]|$)'
+# dev_option <option>: sets up a run with one of the device's own options; fails for any other. None here.
+dev_option() { return 1; }
+# dev_checks: the checks only this driver has, run last. None here.
+dev_checks() { :; }
+# ============================================================================================================
+
+# What an option may change (dev_option): the zip checked by default, the driver's build (release or debug), and
+# what is in the payload besides Installer/package/payload.txt.
+OPTION_ZIP=""; DRIVER_BUILD=release; EXTRA_PAYLOAD=""
+USAGE="usage: check-package.sh [--<option>] <package> [version] [zip]"
+case ${1:-} in --*) dev_option "$1" || { echo "check-package.sh: no option $1; $USAGE" >&2; exit 1; }; shift ;; esac
+PKG=${1:?$USAGE}
 VERSION=${2:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}
-ZIP=${3:-$(dirname "$PKG")/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip}
+ZIP=${3:-$(dirname "$PKG")/${OPTION_ZIP:-$ZIP_FILE}}
 [ -n "$VERSION" ] || { echo "check-package.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FAILS=0
-TOPNAME=Rane-SL2-Installer                            # the zip's one folder (Installer/build-pkg.sh)
-SLUG=sl2                                              # this driver in tools/shared.txt's lists and file names (check 16)
-TOP="$WORK/zip/$TOPNAME"
+TOP="$WORK/zip/$ZIP_TOP"
 ES=Español                                            # NFC, as build-pkg.sh writes it and check 14 checks
+# commas <word>...: the words, with commas.
+commas() { local w out=""; for w in "$@"; do out="$out${out:+, }$w"; done; printf '%s' "$out"; }
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
 
@@ -97,6 +159,64 @@ if [ -f "$ZIP" ]; then
 else
     fail "no zip at $ZIP"
 fi
+
+# 1. The payload listing against the expected one.
+check_payload() {
+    pkgutil --payload-files "$PKG" | LC_ALL=C sort > "$WORK/payload.txt"
+    { cat "$ROOT/Installer/package/payload.txt"; [ -z "$EXTRA_PAYLOAD" ] || printf '%s\n' "$EXTRA_PAYLOAD"; } | LC_ALL=C sort > "$WORK/expected.txt"
+    if diff -u "$WORK/expected.txt" "$WORK/payload.txt" > "$WORK/payload.diff"; then
+        pass "payload matches Installer/package/payload.txt${EXTRA_PAYLOAD:+ and $EXTRA_PAYLOAD} ($(wc -l < "$WORK/payload.txt" | tr -d ' ') entries)"
+    else
+        fail "payload differs from Installer/package/payload.txt (- expected, + built):"
+        tail -n +3 "$WORK/payload.diff" | grep '^[-+]' | sed 's/^/    /'
+    fi
+}
+check_payload
+
+# 2. The receipt ID, and every part has the version asked for.
+# same_version <part> <its version>: fails, naming the part, if it isn't the one asked for.
+same_version() { [ "$2" = "$VERSION" ] || fail "$1: version ${2:-unknown}, not $VERSION"; }
+check_versions() {
+    local mark=$FAILS a b f k v
+    v=$(sed -nE '/<pkg-info /s/.* identifier="([^"]*)".*/\1/p' "$COMP/PackageInfo")
+    [ "$v" = "$PKG_ID" ] || fail "the package's receipt ID is '$v', not $PKG_ID"
+    # The version a tool prints or logs, from its binary: it is a string of its own there.
+    for b in "${VERSION_BINS[@]}"; do
+        for a in arm64 x86_64; do
+            v=$(strings -arch "$a" "$P/$b" 2>/dev/null || true)
+            if grep -qxF -- "$VERSION" <<< "$v"; then v=$VERSION; else v=$(grep -xE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$v" | sort -u | tr '\n' ' ' || true); fi
+            same_version "$b ($a)" "${v% }"
+        done
+    done
+    for f in "${API_FRAMEWORKS[@]}"; do
+        b=Library/Frameworks/$f.framework/Versions/A/$f
+        for a in arm64 x86_64; do
+            v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }' || true)
+            same_version "$b ($a)" "$v"
+        done
+    done
+    for b in "${VERSION_BUNDLES[@]}"; do
+        for k in CFBundleShortVersionString CFBundleVersion; do
+            same_version "$b, $k" "$(plutil -extract "$k" raw "$P/$b/Contents/Info.plist" 2>/dev/null || true)"
+        done
+    done
+    same_version "the package's receipt" "$(sed -nE '/<pkg-info /s/.* version="([^"]*)".*/\1/p' "$COMP/PackageInfo")"
+    same_version "Distribution's package" "$(sed -nE '/<pkg-ref .*version=/s/.* version="([^"]*)".*/\1/p' "$WORK/x/Distribution" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    for f in "$WORK/x/Resources"/*.lproj/Welcome.html; do
+        grep -qF -- "$VERSION" "$f" || fail "${f#"$WORK/x/"}: doesn't say $VERSION"
+    done
+    v=$(cd "$WORK/x" && grep -rl '@VERSION@' Distribution Resources | tr '\n' ' ' || true)
+    [ -z "$v" ] || fail "@VERSION@ left in: $v"
+    file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
+    if [ -n "$KIT_SH" ] && [ -d "$WORK/zip" ]; then
+        same_version "the zip's $KIT_SH" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/$KIT_SH" 2>/dev/null | head -n 1)"
+    fi
+    if [ "$FAILS" = "$mark" ]; then
+        v=$(for b in "${VERSION_BINS[@]}" "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]}" ${KIT_SH:+"$KIT_SH"}; do printf '%s, ' "${b##*/}"; done)
+        pass "every part is version $VERSION: ${v}the package and its pages; the receipt is $PKG_ID, and the background is there"
+    fi
+}
+check_versions
 
 # 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
 check_binaries() {
@@ -116,56 +236,112 @@ check_binaries() {
             codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
         done
     done < <(find "$P" -type f -print0)
-    local DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/MacOS/SL2Device"
-    [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
-    for b in "Library/Audio/Plug-Ins/HAL/SL2Device.driver" "Library/Frameworks/SL2Api.framework" "Applications/SL 2 Control Panel.app"; do
+    # A debug build has debug log lines in it.
+    f=$P$DRIVER_PATH/Contents/MacOS/$DRIVER
+    b=release
+    [ ! -f "$f" ] || [ "$(strings "$f" | grep -c 'DBG ' || true)" = 0 ] || b=debug
+    [ -f "$f" ] && [ "$b" = "$DRIVER_BUILD" ] || fail "the driver isn't a $DRIVER_BUILD build"
+    for b in "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]/%/.framework}"; do
+        case $b in */*) ;; *) b=Library/Frameworks/$b ;; esac
         codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
     done
     [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-    if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a release build"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a $DRIVER_BUILD build"; fi
 }
 check_binaries
 
+# 4. Each stub kext's CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
+# digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
+# strips text after a space; a version with a space fails here rather than being guessed at.
+serato_parts() {
+    local IFS=. parts=() out="" i h
+    read -ra parts <<< "$1"
+    for i in 0 1 2 3; do
+        h=$(printf '%s' "${parts[$i]:-}" | sed -E 's/^([0-9A-Fa-f]*).*/\1/')
+        out+="$((16#${h:-0})) "
+    done
+    echo "$out"
+}
+at_least_2_0_0b3() {
+    local -a have want
+    read -ra have <<< "$(serato_parts "$1")"
+    read -ra want <<< "$(serato_parts 2.0.0b3)"
+    local i
+    for i in 0 1 2 3; do
+        [ "${have[$i]}" -gt "${want[$i]}" ] && return 0
+        [ "${have[$i]}" -lt "${want[$i]}" ] && return 1
+    done
+    return 0
+}
+check_stub_kext() {   # <kext>
+    local k=$1 v parts
+    v=$(plutil -extract CFBundleVersion raw -o - "$P/Library/Extensions/$k/Contents/Info.plist" 2>/dev/null) || v=
+    case $v in
+        '') fail "$k: no CFBundleVersion"; return ;;
+        *' '*) fail "$k: CFBundleVersion '$v' has a space"; return ;;
+    esac
+    parts="($(serato_parts "$v" | sed 's/ $//; s/ /, /g'))"
+    if at_least_2_0_0b3 "$v"; then pass "$k: CFBundleVersion $v reads as $parts, at least 2.0.0b3"
+    else fail "$k: CFBundleVersion $v reads as $parts, older than 2.0.0b3"; fi
+}
+for k in "${STUB_KEXTS[@]}"; do check_stub_kext "$k.10.9.kext"; done
+
 # 5. Every script parses, in macOS's own bash.
-mark=$FAILS
-nscripts=0
-while IFS= read -r -d '' s; do
-    head -n 1 "$s" | grep -q '^#!.*sh' || continue
-    nscripts=$((nscripts + 1))
-    /bin/bash -n "$s" 2>"$WORK/err" || fail "/bin/bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
-    if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
-        sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
-    fi
-done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
-[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones)"
+# quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
+# any double quote there (comment lines aside), which bash 3.2 reads as an opening quote. Each $(...) on a line
+# (the innermost first, to the outermost) stands as $_ first: bash 3.2 reads a quote inside one right.
+quote_in_expansion() {
+    sed -E -e ':a' -e 's/\$\([^()]*\)/$_/' -e 'ta' "$1" |
+        grep -nE "\\\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=?+][^}\"]*'" | grep -vE '^[0-9]+:[[:space:]]*#'
+}
+check_scripts_parse() {
+    local mark=$FAILS nscripts=0 s q found
+    while IFS= read -r -d '' s; do
+        head -n 1 "$s" | grep -q '^#!.*sh' || continue
+        nscripts=$((nscripts + 1))
+        /bin/bash -n "$s" 2>"$WORK/err" || fail "/bin/bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+        if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
+            sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+        fi
+        quote_in_expansion "$s" > "$WORK/quote" &&
+            fail "${s#"$ROOT"/}: a single quote in an expansion's word, which macOS's bash reads as an opening quote (put the word's text in double quotes): $(cut -c1-120 "$WORK/quote" | tr '\n' ' ')"
+    done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
+    # The stand-in: lines 2, 3 and 9 must be found; a double-quoted word, a comment, a word with no quote, and quotes
+    # inside a $(...) in the word (nested too, and line 10, a record line from the SL 3's kit) must not.
+    q="'"
+    printf '%s\n' '#!/bin/bash' ": \"\${X?it${q}s gone}\"" "echo \"\${y:-the box${q}s}\"" "r=\${r:-\"it isn${q}t\"}" \
+        "# \"\${X?it${q}s}\" in a comment" 'echo "${y:+fine}"' \
+        "echo \"\${a:-\$(printf ${q}%s${q} \"\$b\")}\"" "x=\${a:-\${b:-\$(echo \$(printf ${q}%s${q} deep))}}" \
+        "echo \"\${a:-\$(printf ${q}%s${q} hi) it${q}s}\"" > "$WORK/quote-standin.sh"
+    cat >> "$WORK/quote-standin.sh" <<'EOF'
+record DONE guided.serato SERATO-01 "Serato played $(( $(date +%s) - s0 )) s; gaps: $n${gaps:+ ($(printf '%s' "$gaps" | head -3 | tr '\n' ';'))}"
+EOF
+    found=$(quote_in_expansion "$WORK/quote-standin.sh" | cut -d: -f1 | tr '\n' ' ')
+    [ "$found" = "2 3 9 " ] || fail "check 5's quote rule finds lines '$found' of its stand-in, not '2 3 9 '"
+    if [ "$FAILS" = "$mark" ]; then pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones), with no single quote in an expansion's word; a stand-in's three are found"; fi
+}
+check_scripts_parse
 
 # 6. The tools, the zip, and no firmware image anywhere.
 check_tools_zip() {
     local mark=$FAILS t f
-    for t in sl2panel sl2dump sl2flash; do
+    for t in "${TOOLS[@]}"; do
         [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
     if [ -d "$WORK/zip" ]; then
-        for f in Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
-                 Diagnostic-Capture.command README.txt RaneSL2-macOS-Universal.pkg "$ES/LEEME.txt" \
-                 tools/firmware/extract-sl2-firmware.py tools/firmware/README.md tools/firmware/sl2-firmware-install.sh \
-                 tools/kit/sl2diag.sh tools/kit/sl2kit.sh; do
-            [ -f "$TOP/$f" ] || fail "the zip has no $TOPNAME/$f"
-        done
-        # The test kit and the diagnostic: their version stamped in, and nothing in them that writes firmware (the
-        # flasher, the dump tool, or the EEPROM and identity commands 0x02, 0x03, 0x16, 0x17, 0x1a, 0x1b).
-        for f in "$TOP/tools/kit"/*; do
-            [ -f "$f" ] || continue
-            grep -q '@VERSION@' "$f" && fail "the zip's ${f#"$WORK/zip/"} still says @VERSION@"
-            grep -nE 'sl2flash|sl2dump|0x(0[23]|1[67abAB])([^0-9a-fA-F]|$)' "$f" | grep -vE '^[0-9]+: *#' | grep -q . &&
-                fail "the zip's ${f#"$WORK/zip/"} calls a firmware tool or names a firmware command"
+        [ ! -f "$TOP/tools/device.sh" ] || cmp -s "$TOP/tools/device.sh" "$ROOT/tools/device.sh" || fail "the zip's tools/device.sh isn't the repository's"
+        # The scripts an owner runs: their version stamped in, and nothing in them that writes firmware.
+        for f in "${ZIP_SCRIPTS[@]}"; do
+            [ -f "$TOP/$f" ] || { fail "the zip has no $ZIP_TOP/$f"; continue; }
+            if grep -q '@VERSION@' "$TOP/$f"; then fail "the zip's $f still says @VERSION@"; fi
+            if grep -nE "$FIRMWARE_WORDS" "$TOP/$f" | grep -vE '^[0-9]+: *#' | grep -q .; then fail "the zip's $f calls a firmware tool or names a firmware command"; fi
         done
     fi
     while IFS= read -r -d '' f; do
         case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
         [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
     done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-    if [ "$FAILS" = "$mark" ]; then pass "sl2panel, sl2dump and sl2flash are in /usr/local/bin; the zip holds the commands, the instructions, the package, tools/firmware and the test kit and diagnostic (no firmware tool in them); no firmware image"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "$(commas "${TOOLS[@]}") are in /usr/local/bin; the zip's $(commas "${ZIP_SCRIPTS[@]##*/}") have their version and no firmware tool in them, with the repository's tools/device.sh; no firmware image"; fi
 }
 check_tools_zip
 
@@ -241,9 +417,10 @@ EOF
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    [ $((n + dc)) -gt 0 ] || fail "no .command at the top of the zip's $TOPNAME folder"
-    # The test kit and the diagnostic, in the zip: the snippet, and every msg in both languages.
-    for f in "$TOP/tools/kit/sl2diag.sh" "$TOP/tools/kit/sl2kit.sh"; do
+    [ $((n + dc)) -gt 0 ] || fail "no .command at the top of the zip's $ZIP_TOP folder"
+    # The scripts an owner runs, in the zip: the snippet, and every msg in both languages.
+    for f in "${ZIP_SCRIPTS[@]}"; do
+        f=$TOP/$f
         [ -f "$f" ] || continue
         n=$((n + 1))
         name=${f#"$WORK"/}
@@ -254,7 +431,7 @@ EOF
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "the ui-lang snippet speaks Spanish only with UI_LANG=es and exports it; the English commands and the test kit's scripts, $n files, hold it (Diagnostic-Capture.command is English only) and give every message in both"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the ui-lang snippet speaks Spanish only with UI_LANG=es and exports it; the English commands and the zip's scripts, $n files, hold it (Diagnostic-Capture.command is English only) and give every message in both"; fi
 }
 check_ui_lang
 
@@ -296,10 +473,10 @@ check_hwtest_prompts() {
     body=$(sed -n '/^act() {/,/^}/p' "$H")
     [ "$(printf '%s\n' "$body" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 1 ] || fail "hwtest's act() prints its two lines with more than one printf"
     # Nothing else prints a '>>>' line but the one that ends the steps at the box, which waits for nothing.
-    local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the box\.\"$"
+    local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the \\\$UNIT\.\"$"
     grep -nE '>>>' "$H" | grep -vE "$other" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "$other" | head -1)"
-    [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the box\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the box.' line"
-    # No up-front list and no Enter gate (goal 2): the first step's own wait is the gate.
+    [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the \$UNIT\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the \$UNIT.' line"
+    # No up-front list and no Return gate (goal 2): the first step's own wait is the gate.
     old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
     [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
     # The prompt ids at every call of act.
@@ -310,43 +487,95 @@ check_hwtest_prompts() {
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
     # Its dividers, indented two spaces so they can't be taken for validate's: `  == Step N. <name> (<time>)`,
-    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box.
+    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box, in
+    # one line of the source (the shared body's; its times come from the device block). "box" or "mixer" is
+    # tools/device.sh's UNIT, written $UNIT in the divider and the header.
     local divs steps atbox
+    case "${UNIT:-}" in box | mixer) ;; *) fail "tools/device.sh sets no UNIT of box or mixer: '${UNIT:-}'" ;; esac
     divs=$(grep -nE '^ *echo " *==' "$H" || true)
     [ -n "$divs" ] || fail "hwtest prints no dividers"
     printf '%s\n' "$divs" | grep -vqE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' &&
         fail "hwtest has a divider that isn't '  == Step N. <name> (<time>)' or '  == summary (...)': $(printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' | head -1)"
     steps=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+' | grep -oE '[0-9]+$' | tr '\n' ' ')
     [ "$steps" = "$(seq 1 $(printf '%s' "$steps" | wc -w) | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
-    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the box' | grep -oE '[0-9]+' || true)
-    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the box' divider"
+    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the \$UNIT' | grep -oE '[0-9]+' || true)
+    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the \$UNIT' divider"
     else
-        [ "$(grep -cE "The steps at the box come last, in step $atbox[:,]" "$H")" = 2 ] ||
-            fail "hwtest's header doesn't say, with and without the loopback, that the steps at the box are in step $atbox"
+        [ "$(grep -cE "The steps at the \\\$UNIT come last, in step $atbox, " "$H")" = 1 ] ||
+            fail "hwtest's header doesn't say in one line of its source that the steps at the $UNIT are in step $atbox"
     fi
-    # The test kit's prompts (tools/kit/sl2kit.sh), in each language: the same two lines from its act(), each
+    # The test kit's prompts (KIT_SH, where it is a script), in each language: the same two lines from its act(), each
     # language's from one printf; no '>>>' line printed elsewhere; and 300 s for a person unless a test says less.
-    local K="$ROOT/tools/kit/sl2kit.sh" lang want
-    for lang in en es; do
-        out=$(UI_LANG=$lang; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
-              act kit.check 300 change "Do a step." "Haz un paso."; act kit.ask 300 answer "Answer." "Responde.")
-        if [ $lang = en ]; then
-            want=$'>>> Do a step.\n    (waits up to 300 s for the change; kit.check)\n>>> Answer.\n    (waits up to 300 s for your answer; kit.ask)'
-        else
-            want=$'>>> Haz un paso.\n    (espera hasta 300 s el cambio; kit.check)\n>>> Responde.\n    (espera hasta 300 s tu respuesta; kit.ask)'
-        fi
-        [ "$out" = "$want" ] || fail "the kit's act() in $lang doesn't print the instruction, then its wait and id: $(printf '%s\n' "$out" | head -2 | tr '\n' '|')"
-    done
-    [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
-    grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "the kit prints a '>>>' line outside act()"
-    grep -q 'WAIT_S=${SL2KIT_WAIT_S:-300}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the box in step $atbox"; fi
+    local K="$ROOT/$KIT_SH" lang want kits=""
+    if [ -n "$KIT_SH" ]; then
+        kits=" and the kit's"
+        for lang in en es; do
+            out=$(UI_LANG=$lang; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
+                  act kit.check 300 change "Do a step." "Haz un paso."; act kit.ask 300 answer "Answer." "Responde.")
+            if [ $lang = en ]; then
+                want=$'>>> Do a step.\n    (waits up to 300 s for the change; kit.check)\n>>> Answer.\n    (waits up to 300 s for your answer; kit.ask)'
+            else
+                want=$'>>> Haz un paso.\n    (espera hasta 300 s el cambio; kit.check)\n>>> Responde.\n    (espera hasta 300 s tu respuesta; kit.ask)'
+            fi
+            [ "$out" = "$want" ] || fail "the kit's act() in $lang doesn't print the instruction, then its wait and id: $(printf '%s\n' "$out" | head -2 | tr '\n' '|')"
+        done
+        [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
+        if grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null; then fail "the kit prints a '>>>' line outside act()"; fi
+        grep -qE '^WAIT_S=\$\{[A-Z0-9]+KIT_WAIT_S:-300\}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
+    fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's$kits prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $UNIT in step $atbox, named in one header line"; fi
 }
 check_hwtest_prompts
+
+# 11, continued. The record names: every name hwtest records under is in tools/hwtest-tests.txt, the list the four
+# drivers share. hwtest_record_names <hwtest> prints each name it records under, one a line: the literal ones, and
+# the values of the variables it records under ($t, from its SKIP loops' lists and PHYSICAL_TESTS; $name, from its
+# assignments). A record under any other variable prints "?<variable>", which no list holds. left_undone records under
+# the name it is given, so its calls count as records, and its own line ($1) doesn't.
+hwtest_record_names() {
+    local h=$1
+    # The literal names, and the variables.
+    grep -v '^left_undone() {' "$h" | grep -oE '(^|[^[:alnum:]_])(record (PASS|FAIL|SKIP)|left_undone) "[^"]*"' | sed -E 's/.*(record (PASS|FAIL|SKIP)|left_undone) "//; s/"$//' |
+        while IFS= read -r n; do
+            case "$n" in
+                '$t'|'$name') ;;
+                *'$'*) printf '?%s\n' "$n" ;;
+                *) printf '%s\n' "$n" ;;
+            esac
+        done
+    # $t: the quoted strings of every `for t in "..."` list and of PHYSICAL_TESTS.
+    { grep -E '^ *for t in "[^$]' "$h" | sed -E 's/^ *for t in //; s/; *do.*$//'
+      grep -E 'PHYSICAL_TESTS\+?=\(' "$h" | sed -E 's/.*PHYSICAL_TESTS\+?=\(//; s/\).*$//'; } | grep -oE '"[^"$]+"' | tr -d '"'
+    # $name: its assignments.
+    sed -nE 's/^ *name="([^"$]+)" *$/\1/p' "$h"
+}
+check_hwtest_record_names() {
+    local mark=$FAILS L="$ROOT/tools/hwtest-tests.txt" H="$ROOT/tools/hwtest.sh" caps names dup bad n
+    [ -f "$L" ] || { fail "tools/hwtest-tests.txt is missing"; return; }
+    # The list: each line a name and one capability its header defines, no name twice.
+    caps=$(sed -nE 's/^#   ([a-z][a-z-]*)  +[^ ].*/\1/p' "$L")
+    names=$(grep -vE '^(#|$)' "$L" | sed -E 's/ [^ ]+$//')
+    bad=$(grep -vE '^(#|$)' "$L" | awk '{ print $NF }' | grep -vxF -f <(printf '%s\n' "$caps") || true)
+    [ -z "$bad" ] || fail "tools/hwtest-tests.txt gives a capability its header doesn't define: $(printf '%s\n' "$bad" | sort -u | tr '\n' ' ')"
+    dup=$(printf '%s\n' "$names" | sort | uniq -d)
+    [ -z "$dup" ] || fail "tools/hwtest-tests.txt lists a name twice: $(printf '%s\n' "$dup" | head -1)"
+    # hwtest's names, each in the list.
+    bad=$(hwtest_record_names "$H" | sort -u | grep -vxF -f <(printf '%s\n' "$names") || true)
+    [ -z "$bad" ] || fail "hwtest records a name tools/hwtest-tests.txt doesn't list: $(printf '%s\n' "$bad" | tr '\n' '|' | sed 's/|$//')"
+    n=$(hwtest_record_names "$H" | sort -u | wc -l | tr -d ' ')
+    # A stand-in: a literal, a looped and an assigned name that aren't listed must each be found.
+    printf '%s\n' 'record PASS "status"' 'record FAIL "a stand-in name"' 'for t in "status" "a looped stand-in"; do' \
+        '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' 'left_undone "an undone stand-in" "x"' > "$WORK/hwtest-standin.sh"
+    bad=$(hwtest_record_names "$WORK/hwtest-standin.sh" | sort -u | grep -vxF -f <(printf '%s\n' "$names") | tr '\n' '|')
+    [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|an undone stand-in|' ] ||
+        fail "check 11's record-name rule misses an unlisted name in a stand-in hwtest: found '$bad'"
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's $n record names are all in tools/hwtest-tests.txt ($(printf '%s\n' "$names" | wc -l | tr -d ' ') shared names, each with a defined capability); a stand-in's unlisted names are found"; fi
+}
+check_hwtest_record_names
 # Each recorder, run with stand-ins for what it writes to: `true && <it> PASS ... || <it> FAIL ...` must record
 # one result, and `false && ...` one FAIL. hwtest's with no progress label open and with one.
 check_recorders() {
-    local mark=$FAILS out want tmp
+    local mark=$FAILS out want tmp kits=""
     tmp=$(mktemp -d)
     out=$(RESULTS=(); T_MARK=0; RUN_LABEL=; RUN_END=; tm() { :; }
           eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/tools/hwtest.sh")"
@@ -356,11 +585,14 @@ check_recorders() {
           printf '%s\n' "${RESULTS[@]}")
     want=$'PASS|a|\nPASS|b|\nFAIL|c|'
     [ "$out" = "$want" ] || fail "hwtest's record() doesn't return 0, so 'cond && record PASS || record FAIL' records twice: $(printf '%s' "$out" | tr '\n' ' ')"
-    out=$(RES=$tmp/results.txt; OUT=$tmp; T_MARK=$(date +%s); PROMPTED=0; AT_BOX_T0=; AT_BOX_T1=
-          eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/tools/kit/sl2kit.sh")"
-          { true && record DONE k.a - x || record FAIL k.a - x; } >/dev/null
-          cut -f1,2 "$tmp/results.txt" | tr '\t' '|')
-    [ "$out" = "DONE|k.a" ] || fail "the kit's record() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
+    if [ -n "$KIT_SH" ]; then
+        kits=", the kit's record()"
+        out=$(RES=$tmp/results.txt; OUT=$tmp; T_MARK=$(date +%s); PROMPTED=0; AT_BOX_T0=; AT_BOX_T1=
+              eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/$KIT_SH")"
+              { true && record DONE k.a - x || record FAIL k.a - x; } >/dev/null
+              cut -f1,2 "$tmp/results.txt" | tr '\t' '|')
+        [ "$out" = "DONE|k.a" ] || fail "the kit's record() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
+    fi
     out=$(RESULTS=(); US=$'\x1f'
           eval "$(sed -n '/^result() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           { true && result PASS v || result FAIL v; } >/dev/null
@@ -368,16 +600,16 @@ check_recorders() {
     [ "$out" = "PASS|v|" ] || fail "validate's result() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
     # validate's summary, from hwtest-results.txt's lines: a detail with a "|" in it, failed and skipped; and a step's
     # detail longer than a line, wrapped onto an indented line, not cut.
-    printf '%s\n' "FAIL|check with the box unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
+    printf '%s\n' "FAIL|check while unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
-    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
+    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato
           RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
-          eval "$(sed -n '/^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
+          eval "$(sed -n '/^no_home() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
-    want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check with the box unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
+    want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check while unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
     [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole, or a long detail wrapped whole: $(printf '%s' "$out" | tr '\n' '/')"
     rm -rf "$tmp"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole, and a long detail wrapped, not cut"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record()$kits and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole, and a long detail wrapped, not cut"; fi
 }
 check_recorders
 
@@ -418,7 +650,7 @@ check_launchers_clear() {
         n=$((n + 1)); name=${f#"$TOP"/}
         # Every bash it runs is macOS's own, /bin/bash, the one the checks here parse and run with.
         grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^/[:alnum:]_.-])bash([[:space:]]|$)' && fail "$name runs bash from PATH, not /bin/bash"
-        # Its closing "Press ENTER" read: at the end of input (stdin closed, or run from a script) it still exits 0.
+        # Its closing "Press Return" read: at the end of input (stdin closed, or run from a script) it still exits 0.
         last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)
         case $last in (read\ *) case $last in (*'|| true') ;; (*) fail "$name: its closing read isn't followed by || true, so it exits 1 at the end of input" ;; esac ;; esac
         grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on
@@ -433,7 +665,7 @@ check_launchers_clear() {
         [ "$(TERM=dumb /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
         [ "$(env -u TERM /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
     done
-    [ "$n" -gt 0 ] || fail "no .command in the zip's $TOPNAME folder"
+    [ "$n" -gt 0 ] || fail "no .command in the zip's $ZIP_TOP folder"
 }
 # The cut on stand-ins, never run: a bare clear ends it at the clear (what follows isn't in it), two clears and a
 # sudo before the clear are refused.
@@ -456,20 +688,19 @@ check_launchers_clear
 
 # 14. The zip's layout, exactly, and the Español/ commands: each only sets the language and runs its English twin.
 check_layout() {
-    local mark=$FAILS want got es en d out
+    local mark=$FAILS want got es en d out t
     want=$( {
-        printf '%s\n' Install.command Uninstall.command Control-Panel.command Update-Firmware.command Test-Kit.command \
-            Diagnostic-Capture.command README.txt RaneSL2-macOS-Universal.pkg "$ES/LEEME.txt" "$ES/Instalar.command" \
-            "$ES/Desinstalar.command" "$ES/Panel-de-Control.command" "$ES/Actualizar-Firmware.command" "$ES/Pruebas.command" \
-            tools/kit/sl2diag.sh tools/kit/sl2kit.sh
-        (cd "$ROOT" && git ls-files tools/firmware)
-    } | sed "s#^#$TOPNAME/#" | LC_ALL=C sort)
+        printf '%s\n' Diagnostic-Capture.command README.txt "$PKG_FILE" "$ES/LEEME.txt"
+        for es in "${ES_COMMANDS[@]}"; do printf '%s\n' "${es#*:}.command" "$ES/${es%%:*}.command"; done
+        printf '%s\n' "${ZIP_FILES[@]}"
+        for t in ${ZIP_TREES[@]+"${ZIP_TREES[@]}"}; do (cd "$ROOT" && git ls-files "$t"); done
+    } | sed "s#^#$ZIP_TOP/#" | LC_ALL=C sort)
     got=$(zipinfo -1 "$ZIP" 2>/dev/null | grep -v '/$' | LC_ALL=C sort)
     [ "$got" = "$want" ] || fail "the zip's files aren't the layout (- expected, + in the zip): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | grep '^[<>]' | sed 's/^</-/; s/^>/+/' | head -n 8 | tr '\n' ' ')"
     # Each wrapper: three lines, executable; run from a folder with a space in its path, beside a stand-in twin.
-    d="$WORK/wrap test/$TOPNAME"
+    d="$WORK/wrap test/$ZIP_TOP"
     mkdir -p "$d/$ES"
-    for es in Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Actualizar-Firmware:Update-Firmware Pruebas:Test-Kit; do
+    for es in "${ES_COMMANDS[@]}"; do
         en=${es#*:}; es=${es%%:*}
         f="$TOP/$ES/$es.command"
         [ -f "$f" ] || continue
@@ -482,13 +713,22 @@ check_layout() {
         out=$(cd / && env -u UI_LANG /bin/bash "$d/$ES/$es.command" 2>&1 </dev/null || true)
         [ "$out" = "ran $d/$en.command UI_LANG=es" ] || fail "$ES/$es.command, run, gives '$out', not 'ran $d/$en.command UI_LANG=es'"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $TOPNAME, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $ZIP_TOP, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
 }
 if [ -f "$ZIP" ]; then check_layout; fi
 
 # 15. The shared phrases: no tracked file holds a retired phrase (docs/PHRASES.md, its "retired:" list).
+# PHRASES_WRAPPED: an awk program printing file:line for each retired phrase (the file PF, one a line) that
+# starts on a line and ends on the next. The next line's indent and comment marker (#, //, *, <!--, >) are
+# dropped and the two joined with a space, case ignored; a phrase whole on either line is left to grep.
+PHRASES_WRAPPED='BEGIN { while ((getline l < PF) > 0) p[++n] = tolower(l) }
+    FNR == 1 { prev = "" }
+    { cur = tolower($0); sub(/^[ \t]*(#+|\/\/+|\*|<!--|>)?[ \t]*/, "", cur)
+      if (prev != "" && cur != "") { j = prev " " cur
+          for (i = 1; i <= n; i++) if (index(j, p[i]) && !index(prev, p[i]) && !index(cur, p[i])) print FILENAME ":" (FNR - 1) }
+      prev = tolower($0); sub(/[ \t]+$/, "", prev) }'
 check_phrases() {
-    local list phrase hits args=()
+    local list phrase hits args=() tmp out want
     if ! (cd "$ROOT" && git ls-files --error-unmatch docs/PHRASES.md >/dev/null 2>&1); then
         fail "docs/PHRASES.md isn't a file git tracks in $ROOT"; return
     fi
@@ -496,11 +736,27 @@ check_phrases() {
     list=$(sed -n '/^<!-- retired:/,$ s/^- "\(.*\)"$/\1/p' "$ROOT/docs/PHRASES.md")
     if [ -z "$list" ]; then fail "docs/PHRASES.md has no retired list (- \"<text>\" lines after its retired: comment)"; return; fi
     while IFS= read -r phrase; do args+=(-e "$phrase"); done <<< "$list"
+    tmp=$(mktemp -d)
+    printf '%s\n' "$list" > "$tmp/retired.txt"
+    # The wrapped-phrase search, tried first on a stand-in: a phrase wrapped in a comment, in an indented
+    # text, whole on a line (grep's), and two lines with none.
+    printf '%s\n' 'x' '# It was a stand-in' '# PHRASE for the test, then' '    Never a stand-in phrase for the test.' 'a b' \
+        '  a stand-in' '  phrase for the test' 'c' > "$tmp/stand-in.txt"
+    out=$(cd "$tmp" && printf 'a stand-in phrase for the test\n' > one.txt && LC_ALL=en_US.UTF-8 awk -v PF=one.txt "$PHRASES_WRAPPED" stand-in.txt)
+    want=$'stand-in.txt:2\nstand-in.txt:6'
+    [ "$out" = "$want" ] || fail "check 15's wrapped-phrase search, on a stand-in, gave $(printf '%s' "$out" | tr '\n' ' '), not $(printf '%s' "$want" | tr '\n' ' ')"
     # Every tracked text file but those that quote history (UPSTREAM.md at the top or in docs/, wherever a
     # driver keeps it), searched for all of them at once.
     hits=$(cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
         ':(exclude)docs/UPSTREAM.md' \
         | xargs -0 grep -HIinF "${args[@]}" -- 2>/dev/null | cut -d: -f1,2 || true)
+    # The same files, text only, for a phrase wrapped onto the next line.
+    hits=$(printf '%s\n' "$hits"
+           cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
+               ':(exclude)docs/UPSTREAM.md' | xargs -0 grep -Il --null '' -- \
+               | LC_ALL=en_US.UTF-8 xargs -0 awk -v PF="$tmp/retired.txt" "$PHRASES_WRAPPED" || true)
+    hits=$(printf '%s\n' "$hits" | grep -v '^$' | sort -t: -k1,1 -k2,2n -u || true)
+    rm -rf "$tmp"
     if [ -n "$hits" ]; then
         fail "a retired phrase (docs/PHRASES.md) at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places: $(printf '%s\n' "$hits" | tr '\n' ' ')"
     else
@@ -529,9 +785,34 @@ shared_md5() {
 }
 # for_us <drivers>: whether a line's driver list (all, or slugs with commas) includes this driver.
 for_us() { case ",$1," in ,all, | *",$SLUG,"*) return 0 ;; *) return 1 ;; esac; }
+# shared_mode: strict or contributor: STRICT (1 or 0) if it's set, else git's rane.maintainer, which every worktree
+# of a clone has, and every clone on the Mac if it's set with --global.
+shared_mode() {
+    case ${STRICT:-} in
+        1) echo strict ;;
+        0) echo contributor ;;
+        '') if [ "$(git -C "$ROOT" config --get --bool rane.maintainer 2>/dev/null || true)" = true ]; then echo strict; else echo contributor; fi ;;
+        *) echo "STRICT is '$STRICT', not 1 or 0"; return 1 ;;
+    esac
+}
+# DEVICE_LINE: a line tools/device.sh may have: blank, a comment, or NAME=value with nothing after it but a comment.
+# A value is bare or in double quotes, of plain characters and $NAMEs: no $( or backquote, and no ; & | < > outside
+# quotes.
+DEVICE_LINE='^([[:space:]]*(#.*)?|[A-Z][A-Z0-9_]*=("([^"`$\]|\\\\|\$[A-Z][A-Z0-9_]*)*"|([A-Za-z0-9_./:,+-]|\$[A-Z][A-Z0-9_]*)*)([[:space:]]+#.*)?)$'
+# check_device_sh <file>: the assignments-only rule; every value also set with nothing but the names above it.
+check_device_sh() {
+    local bad
+    bad=$(grep -nvE "$DEVICE_LINE" "$1" | head -n 3 || true)
+    if [ -n "$bad" ]; then fail "tools/device.sh may hold only comments and NAME=value lines, and has: $bad"; return; fi
+    bad=$(env -i /bin/bash -uc '. "$1"' _ "$1" 2>&1) || fail "tools/device.sh uses a name it hasn't set yet: ${bad##*: line }"
+}
+# sets_device_name <file> <names, joined with |>: the lines, with their numbers, that assign one of the names.
+sets_device_name() { grep -nE "(^|[[:space:];{(&|])($2)\+?=" "$1" | grep -vE '^[0-9]+:[[:space:]]*#' || true; }
 check_shared() {
-    local m=$ROOT/tools/shared.txt mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk
+    local m=$ROOT/tools/shared.txt d=$ROOT/tools/device.sh mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed="" facts=""
+    if ! mode=$(shared_mode); then fail "check 16: $mode"; return; fi
     [ -f "$m" ] || { fail "no tools/shared.txt"; return; }
+    if [ -f "$d" ]; then check_device_sh "$d"; facts=$(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$d" | paste -sd '|' -); fi
     # Each file line: <path> <kind> <md5> <drivers>, BOX in a path standing for the driver's slug.
     while read -r path kind sum who; do
         case $path in '' | '#'* | keys) continue ;; esac
@@ -539,11 +820,23 @@ check_shared() {
         f=$ROOT/${path//BOX/$SLUG}
         if [ ! -f "$f" ]; then fail "tools/shared.txt lists ${path//BOX/$SLUG}, which isn't here"; continue; fi
         nf=$((nf + 1))
+        case $kind:$path in
+            whole:*.sh | body:*.sh | whole:*.command | body:*.command)
+                if [ -n "$facts" ] && [ "$f" != "$d" ]; then
+                    got=$(sets_device_name "$f" "$facts" | head -n 3)
+                    [ -z "$got" ] || fail "${path//BOX/$SLUG} sets a name that tools/device.sh sets: $got"
+                fi ;;
+        esac
         if ! got=$(shared_md5 "$kind" "$f"); then fail "tools/shared.txt: ${path//BOX/$SLUG}: $got"; continue; fi
-        [ "$got" = "$sum" ] || fail "tools/shared.txt: ${path//BOX/$SLUG} ($kind) is $got, not $sum: copy it from the reference driver, or change its line in all four"
+        [ "$got" = "$sum" ] && continue
+        if [ "$mode" = strict ]; then
+            fail "tools/shared.txt: ${path//BOX/$SLUG} ($kind) is $got, not $sum (strict: docs/MAINTAINING.md, \"Change a shared file\")"
+        else
+            changed="$changed${changed:+, }${path//BOX/$SLUG}"
+        fi
     done < "$m"
-    # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (at a line's
-    # start or after a `;`) or as a function, name() {.
+    # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (first on its line,
+    # indented or not, or after a `;`) or as a function, name() {.
     while read -r key path who names; do
         [ "$key" = keys ] || continue
         for_us "$who" || continue
@@ -554,12 +847,72 @@ check_shared() {
             nk=$((nk + 1))
             case $key in
                 *'()') grep -qE "^${key%()}\(\) *\{" <<< "$blk" ;;
-                *) grep -qE "(^|;[[:space:]]*)$key=" <<< "$blk" ;;
+                *) grep -qE "(^|;)[[:space:]]*$key=" <<< "$blk" ;;
             esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
         done
     done < "$m"
-    if [ "$FAILS" = "$mark" ]; then pass "the shared files: $nf as tools/shared.txt gives them, and $nk device-block keys set"; fi
+    # The sections a hardware run can be narrowed to: docs/TEST-DESIGN.md has the list as tools/sections.sh prints it.
+    cmp -s <(bash "$ROOT/tools/sections.sh") <(sed -n '/^<!-- sections -->$/,/^<!-- \/sections -->$/p' "$ROOT/docs/TEST-DESIGN.md" | sed '1d;$d') ||
+        fail "docs/TEST-DESIGN.md's table of sections isn't what tools/sections.sh prints"
+    if [ -n "$changed" ]; then
+        echo "NOTE: other Rane drivers use these files too, and they aren't as tools/shared.txt lists them: $changed."
+        echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"
+        echo "      drivers. There's nothing more to do, here or in any other repository."
+    fi
+    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set; tools/device.sh only assigns, and no shared script sets its names"; fi
 }
 check_shared
+
+# 17. No tracked file cites a source or doc file by line number.
+# LINE_CITE_RE: a file name with a source or doc extension (or Makefile) then :N or #LN; the name then ", line N";
+# "line(s) N of/in" then the name; or "(:N)". Case ignored.
+LINE_CITE_EXT='(m|mm|h|c|cc|cpp|swift|s|sh|command|py|md|txt|strings|plist|html|json|ya?ml|mk)'
+LINE_CITE_NAME="([A-Za-z0-9_][A-Za-z0-9_./-]*\.$LINE_CITE_EXT|Makefile)"
+LINE_CITE_RE="$LINE_CITE_NAME(:[0-9]+|#L[0-9]+)|$LINE_CITE_NAME[\`\"')]*,? lines? [0-9]|lines? [0-9]+((-|–)[0-9]+)? (of|in) [\`\"]*$LINE_CITE_NAME|\(:[0-9]+\)"
+# LINE_CITE_ALLOW: <path> <text>, one a line: a line of that file holding that text is test data, not a citation.
+LINE_CITE_ALLOW='tools/check-package.sh (stand-in)
+tools/check-package.sh stand-in.txt:'
+# line_cites <file>...: each line citing a file by line number, as path:line:text.
+line_cites() { LC_ALL=en_US.UTF-8 grep -HInEi "$LINE_CITE_RE" "$@" 2>/dev/null || true; }
+check_line_cites() {
+    local tmp got want raw hits mark=$FAILS
+    # The stand-in: each F line must be found, and no N line.
+    tmp=$(mktemp -d)
+    cat > "$tmp/stand-in.txt" <<'EOF'
+F see plugin/Device.m:687 (stand-in)
+F (`docs/AUDIO-ENGINE.md:1055-1056`) (stand-in)
+F https://github.com/o/r/blob/main/tools/hwtest.sh#L45 (stand-in)
+F in `tools/panel.m`, line 121 (stand-in)
+F lines 4–6 of `docs/COMMANDS.md` (stand-in)
+F Makefile:2 and `usb_open_hid()` (:1951) (stand-in)
+N `plugin/Device.m`, `usb_open_hid()`, "g_bootstrap_open" (stand-in)
+N `docs/AUDIO-ENGINE.md`, entry 82; frames 5–14 (stand-in)
+N firmware 1.10 `0x2EE`; `04b4:8613`; 10:00:05.000; port 8080:80 (stand-in)
+N lines 2, 3 and 9 must be found; a line 10 of its kit; the line count 3 of 4 (stand-in)
+EOF
+    got=$(line_cites "$tmp/stand-in.txt" | cut -d: -f2 | tr '\n' ' ')
+    want=$(grep -n '^F ' "$tmp/stand-in.txt" | cut -d: -f1 | tr '\n' ' ')
+    rm -rf "$tmp"
+    [ "$got" = "$want" ] || fail "check 17's line-number search finds lines '$got' of its stand-in, not '$want'"
+    # Every tracked text file, but those that quote history (grep finding none is no error).
+    raw=$(cd "$ROOT" && git ls-files -z -- . ':(exclude)UPSTREAM.md' ':(exclude)docs/UPSTREAM.md' | xargs -0 grep -Il --null '' -- |
+        xargs -0 grep -HInEi "$LINE_CITE_RE" -- 2>/dev/null || true)
+    # Less the allowed test data. The list goes through the environment: awk -v refuses a value with a newline.
+    if ! hits=$(printf '%s\n' "$raw" | LINE_CITE_ALLOW="$LINE_CITE_ALLOW" awk 'BEGIN { n = split(ENVIRON["LINE_CITE_ALLOW"], a, "\n")
+                for (i = 1; i <= n; i++) { p[i] = substr(a[i], 1, index(a[i], " ") - 1); t[i] = substr(a[i], index(a[i], " ") + 1) } }
+            $0 == "" { next } { f = $0; sub(/:.*/, "", f); for (i = 1; i <= n; i++) if (f == p[i] && index($0, t[i])) next; print }' |
+            cut -d: -f1,2); then
+        fail "check 17's allowlist filter failed"; return
+    fi
+    # The search must have found the stand-in's own lines here, for the allowlist to take out: a search that
+    # finds nothing would pass every file.
+    printf '%s\n' "$raw" | grep -qF '(stand-in)' || fail "check 17's search didn't find its own stand-in lines in tools/check-package.sh"
+    [ -z "$hits" ] || fail "a file cited by line number at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (cite a heading, entry, function, key or quoted string instead): $(printf '%s\n' "$hits" | tr '\n' ' ')"
+    if [ "$FAILS" = "$mark" ]; then pass "no tracked file cites a file by line number; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
+}
+check_line_cites
+
+# The device's own checks.
+dev_checks
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
