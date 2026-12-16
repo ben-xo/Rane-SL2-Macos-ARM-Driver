@@ -495,7 +495,7 @@ power_change() {
             return 0
         fi
         [ "$1" = power.plug ] && { typed "" || skipped; } && return 2
-        sleep 1
+        sleep 0.2      # a supply that comes and goes can be on for only half a second
     done
     return 2
 }
