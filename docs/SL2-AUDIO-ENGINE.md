@@ -1052,6 +1052,21 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
+87. **One glitch in a loopback test, with every driver counter clean.** Open: what the driver counts to narrow the
+    cause down.
+    - Symptom: on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac, hwtest's 30 s glitch
+      test had 1 glitch and no level drop, and `dptest.sh` failed straight after it. Both passed when they ran again
+      with the other boxes idle [measured: `build/validate-20261216-092355`].
+    - Seen: late 0, enqueue refused 0, resyncs 0, no capture error and no gap in the HAL's timestamps in those streams.
+      The SL 4 was starting and stopping 50 streams, each with a 20 ms stall of its own USB queue, beside the glitch
+      test and dptest's idle half. That is a match in time; the cause isn't known.
+    - Diagnostics, debug builds only, no change to behaviour: the playback completion counts the packets whose status
+      isn't success (`dbg_dp_count`), which nothing in the driver looked at. The result line at stream stop ends
+      "playback packets failed on USB N of M", and the first 8 in a stream are logged with their status and time.
+      A count of 0 means the Mac sent every packet. It can't show one damaged on the way: isochronous packets aren't
+      acknowledged.
+    - Test: `make plugin` before and after gives the same file, byte for byte. Not yet run on a box, so what a clean
+      stream counts isn't measured.
 
 ## Testing
 
@@ -1096,6 +1111,7 @@ Each was removed from the tip in its own commit.
 - `unscheduled` flat after start-up;
 - `enqueue refused 0`;
 - `resyncs 0`;
+- `playback packets failed on USB 0` of those completed (the result line only);
 - sent − captured within ±2;
 - `rewritten samples 0`;
 - `capture packet errors` rarely above 0;

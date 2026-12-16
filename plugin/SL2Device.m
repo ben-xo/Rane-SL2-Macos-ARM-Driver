@@ -151,6 +151,7 @@ static _Atomic uint32_t dbg_dp_written, dbg_dp_late, dbg_dp_unscheduled;   /* Wr
 static _Atomic uint32_t dbg_wm_thread_switches, dbg_wm_concurrent, dbg_wm_rewritten;
 static _Atomic uint64_t dbg_wm_last_thread, dbg_wm_high;
 static uint32_t dbg_dp_enq_fail, dbg_dp_resync, dbg_dp_retry_later, dbg_dp_n;   /* deep schedule, g_q */
+static uint32_t dbg_dp_pkts, dbg_dp_pkt_fail;   /* playback packets completed, and those USB reports as failed, g_q */
 /* Isochronous transfers queued and not yet completed, capture and playback, across streams (not reset
    with the rest: one left queued by a stream shows at the next stop) */
 static _Atomic int32_t dbg_xf_queued;
@@ -173,6 +174,7 @@ static void dbg_reset(void) {
     dbg_wm_thread_switches = dbg_wm_concurrent = dbg_wm_rewritten = 0;
     dbg_wm_last_thread = dbg_wm_high = 0;
     dbg_dp_enq_fail = dbg_dp_resync = dbg_dp_retry_later = dbg_dp_n = 0;
+    dbg_dp_pkts = dbg_dp_pkt_fail = 0;
     dbg_dp_err_max = 0;
 }
 
@@ -1001,6 +1003,25 @@ static bool dp_gone(IOReturn st) {
            st == kIOReturnOffline;
 }
 
+#if SL2_DEBUG
+/* Count a completed playback transfer's packets (its handler, on g_q), and those whose status isn't success.
+   Nothing else in the driver shows one that the controller didn't send: the transfer still completes, its slot is
+   queued again as usual, and every other counter stays clean, while the box has no audio for that 125 us. So a
+   glitch heard in a loopback test can be matched to a packet the Mac failed to send, or not. 0 doesn't clear USB
+   altogether: isochronous packets aren't acknowledged, so one damaged on the way to the box counts as sent. The
+   first 8 in a stream are logged, with the time into the stream, to match against the glitch's. */
+static void dbg_dp_count(IOReturn st, const IOUSBHostIsochronousTransaction *done, uint64_t f) {
+    for (int k = 0; k < PLAY_PKTS; k++) {
+        dbg_dp_pkts++;
+        if (done[k].status == kIOReturnSuccess) continue;
+        if (++dbg_dp_pkt_fail > 8) continue;
+        DBG_LOG("DBG playback packet failed: status 0x%x, %u of %u bytes, at %.3f ms into the stream (USB frame %llu "
+                "microframe %d of %d), transfer status 0x%x", done[k].status, done[k].completeCount,
+                done[k].requestCount, dbg_cap_fc0 ? (double)f - (double)dbg_cap_fc0 + k / 8.0 : -1.0, f, k, PLAY_PKTS, st);
+    }
+}
+#endif
+
 /* Queue `slot` for the next frame of the schedule, zero-filled, and publish where its samples go. */
 static void dp_submit(int slot, uint32_t gen) {
     for (int attempt = 0; attempt < DP_TRIES; attempt++) {
@@ -1045,6 +1066,8 @@ static void dp_submit(int slot, uint32_t gen) {
                                             options:IOUSBHostIsochronousTransferOptionsNone error:&err
                                   completionHandler:^(IOReturn st, IOUSBHostIsochronousTransaction *done) {
             DBG_DO(dbg_xf_done());
+            /* The packets of a running stream only: a stop or an unplug fails every transfer still queued. */
+            DBG_DO(if (stream_live(gen) && st != kIOReturnAborted && !dp_gone(st)) dbg_dp_count(st, done, f));
             if (stream_live(gen) && st != kIOReturnAborted && !dp_gone(st)) dp_submit(slot, gen);
         }];
         if (ok) {
@@ -2187,9 +2210,9 @@ static void usb_stop_streaming(bool box_attached) {
 #if SL2_DEBUG   /* this stream's results */
     if (g_dp_started)
         DBG_LOG("DBG dp result: written %u, late %u, unscheduled %u | enqueue refused %u, resyncs %u | "
-            "sent-captured now %.1f, max %.1f frames",
+            "sent-captured now %.1f, max %.1f frames | playback packets failed on USB %u of %u",
             atomic_load(&dbg_dp_written), atomic_load(&dbg_dp_late), atomic_load(&dbg_dp_unscheduled),
-            dbg_dp_enq_fail, dbg_dp_resync, g_dp_err, dbg_dp_err_max);
+            dbg_dp_enq_fail, dbg_dp_resync, g_dp_err, dbg_dp_err_max, dbg_dp_pkt_fail, dbg_dp_pkts);
     {
         const uint32_t *c = dbg_capdelay_hist;
         char hb[600] = ""; int o = 0;
