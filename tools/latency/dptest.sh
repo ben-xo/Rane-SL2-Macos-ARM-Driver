@@ -8,9 +8,10 @@
 # Exit status 0 = no glitches in either run and counters present.
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
-DEV=${SL_DEVICE:-SL 2}                       # CoreAudio device name (substring)
-SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl2}     # the driver's os_log subsystem
-LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Left deck L (hwtest sets it)
+. "$S/../device.sh"                          # the device's facts: DEV, SUBSYS, LOG_TAG
+# The output the loop starts from: hwtest sets it; by itself, the loop's channel in hwtest's device block.
+LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
 LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the same channel, unless set
 SECS=${1:?usage: dptest.sh <seconds> [keep]}
 KEEP=${2:-}
@@ -49,7 +50,7 @@ for load in idle loaded; do
     # The driver's counters for that stream (debug build only).
     sleep 1
     counters=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-        | grep -E 'dp result|dp enqueue refused|capture handler vs bus' | sed -E 's/.*\] \[SL[0-9]\] //' | tail -4)
+        | grep -E 'dp result|dp enqueue refused|capture handler vs bus' | sed -E "s/.*\] \[$LOG_TAG\] //" | tail -4)
     if [ -z "$counters" ]; then
         echo "no driver counters in the log (is the driver a debug build? make plugin DEBUG=1)"
         fail=1; half="$half, no driver counters in the log"

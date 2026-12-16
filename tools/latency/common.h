@@ -1,11 +1,12 @@
-// common.h — shared by the latency tools: what is particular to this device, and run.h.
+// common.h — shared by the latency tools: finding the device, what its samples look like, and run.h. The same in the
+// SL 2, SL 3 and SL 4 drivers; the Sixty-series driver has its own, as its mixers' samples differ.
 #pragma once
 #include <CoreAudio/CoreAudio.h>
 #include <stdbool.h>
 #include <string.h>
 #include "run.h"
 
-// The first CoreAudio device whose name contains `sub` (e.g. "SL 2"), or kAudioObjectUnknown.
+// The first CoreAudio device whose name contains `sub` (tools/device.sh's DEV), or kAudioObjectUnknown.
 static AudioObjectID find(const char *sub) {
     // List the devices (up to 64).
     AudioObjectPropertyAddress a = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };

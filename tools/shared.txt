@@ -38,6 +38,14 @@ tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6
 tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
 tools/latency/run.h                                whole    49019da6e82b4f1df2050ad17bfcf690 all
+tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
+tools/latency/startcheck.c                         whole    5e539adf9953d528c199e81ca8dc9062 sl2,sl3,sl4
+tools/latency/sinetest.c                           whole    5622adf7524c49c7fbdfe2a4e744fd1b sl2,sl3,sl4
+tools/latency/dptest.sh                            whole    098af9e8587bfed906ddbf5a3d6438c6 sl2,sl3,sl4
+tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
+tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
+tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb548991795939ef92 all
+tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/check-kernel-buffers.sh                      whole    adbc8bd1fdb3c1d7b64abea69b93d4e4 sl2,sl3,sl4
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 

@@ -5,18 +5,11 @@ the deck output, and whether that audio ever breaks up. They were used to take t
 DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO buffer and 9.3 ms at a 64-frame one,
 with no glitches under load. See `docs/SL2-AUDIO-ENGINE.md`.
 
-They are written for the SL 2 driver, but they are a model for testing the SL 3 and SL 4 drivers. The
-measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take the
-device name, the driver's log subsystem and the loopback from environment variables: `SL_LOOP_OUT` and
-`SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets; or `SL_LOOP_CH`,
-one channel for both (default 1). `restartcheck.sh` takes the driver's bundle too (the other tools take the
-device name and channels as arguments):
-
-```bash
-SL_DEVICE="SL 3" SL_LOG_SUBSYSTEM=com.rane.sl3 SL_LOOP_CH=3 SL_DRIVER_BUNDLE=SL3Device.driver tools/latency/restartcheck.sh
-```
-
-The log lines the scripts look for are the SL 2 driver's, so they need adapting for another driver.
+Most of them are the same in the SL 2, SL 3 and SL 4 drivers (`tools/shared.txt`), and the measurement tools work with any
+CoreAudio device. The scripts read the device's name and the driver's log subsystem from `tools/device.sh`, but for
+`restartcheck.sh`, which hwtest gives them; its log lines are this driver's. `dptest.sh` and `restartcheck.sh` take the
+loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
+`SL_LOOP_CH`, one channel for both. By themselves they use Left Deck L.
 
 ## Setup
 
