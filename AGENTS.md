@@ -167,7 +167,7 @@ and 6. Which tests each kind of change needs:
   each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
   answer it safely. Its shared parts are the same in every SL driver's kit; the SL 2's own steps are in each
   script's device block.
-- Audio changes: a loopback cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on
+- Audio changes: a stereo loopback cable from Left Deck Out to Left Deck In, with the CD/PHONO switch on
   CD (PHONO's preamp clips the test tones). Then `tools/latency/dptest.sh` and
   `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have changed. Use the debug
   hooks (`sl2dbg stall`, `sl2dbg errpkts`) to reproduce stalls and errors instead of waiting for them.

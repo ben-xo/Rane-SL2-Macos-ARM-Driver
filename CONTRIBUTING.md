@@ -154,8 +154,8 @@ sudo tools/restart-audio.sh
 
 Run every hardware test in your own Terminal window, so its prompts show as they come up.
 
-**The loopback cable:** a cable from Left Deck Out L to Left Deck In L, with the CD/PHONO switch on CD. Leave
-it in: a loop through it is harmless. For another channel, set `SL_LOOP_CH` (1 to 4). <!-- per-device: the loopback -->
+**The loopback cable:** a stereo cable from Left Deck Out to Left Deck In, with the CD/PHONO switch on CD. Leave
+it in: a loop through it is harmless. Most tests use one channel of it: for another, set `SL_LOOP_CH` (1 to 4). <!-- per-device: the loopback -->
 
 **After each change**, install it and run the hardware tests:
 
@@ -179,7 +179,7 @@ make validate
 Before it: the box attached and a released driver installed once (section 3). It starts by listing the
 setup (the loopback, and any switch it needs), says when the steps at the box come and how long the run
 takes, and waits for Return. It then asks for administrator approval once, checks the setup (any switch the
-box reports, then a tone through the loopback), and:
+box reports, then a tone through each side of the loopback), and:
 
 - streams the driver's log to disk, with a periodic sync;
 - builds and installs the debug build, and runs hwtest (which runs its rate-dependent tests at each of the box's
@@ -192,8 +192,13 @@ It leaves this checkout's release package installed. Everything goes to `build/v
 It ends with `PASS` (exit 0), `FAIL` (1), or "not run" (2) when the box or the installed driver is missing.
 If anything fails, it prints a command that puts the released driver back.
 
-`ARGS="--no-physical"` leaves out the steps at the box. `ARGS="--serato"` adds a Serato DJ Pro 2.5.5 step,
-where the device has one: open it, play, quit. `ARGS="--package <file>"` tests a given package instead of building one.
+Where the device has a Serato step, it comes last: open Serato DJ Pro 2.5.5, and quit it once its decks appear.
+`ARGS="--package <file>"` tests a given package instead of building one.
+
+To run a part of it, use `--only-<section>` or `--no-<section>`, as often as needed but not both kinds together:
+`ARGS="--only-audio"`, `ARGS="--no-serato"`. `--no-physical` leaves out everything that needs you at the box. `make hwtest`
+takes the same options for the sections it has, and `docs/TEST-DESIGN.md`, "Sections", lists them. A plain `PASS` means
+everything ran; otherwise the last line names what didn't.
 
 Its summary ends with a Timings block, for the maintainers: they update the times the texts give. Leave those
 times alone, even where the summary shows a different one.
