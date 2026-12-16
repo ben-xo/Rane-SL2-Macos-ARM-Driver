@@ -10,14 +10,20 @@
 #   sections_set                           after the last: 0, or 1 having said what is wrong
 #   asked <section>...                     whether any of these is chosen
 #   ran <section>                          something of it was tested (passed or failed)
+#   undone <section>                       something of it was left undone by whoever had to do it: nobody came, or they
+#                                          skipped it
+#   absent <section>                       this device has nothing in it, so nothing is missing
+#   ran_there <file>                       what another script noted, run with SECTIONS_RAN=<file>
+#   missed, in_part                        the chosen sections nothing of was done, and those done only in part
 #   section_flags <section>...             the options that give another script what is chosen of these, all the sections
 #                                          it has: nothing for a whole run. Only where at least one is asked
-#   narrowed                               for the end of a verdict: "" for a whole run; else what ran, and that it
-#                                          isn't a full validation
+#   narrowed <PASS|FAIL>                   for the end of a verdict: "" for a whole run; else what ran, for a PASS also
+#                                          what wasn't done, and that it isn't a full validation
 #   not_asked_for                          the sections left out, for the summary: never mixed with what should have run
 #   sections_help                          the options and this script's sections, for --help
 #
-# A narrowed run never says a plain PASS, so it can't be taken for the whole run before a merge or a release.
+# A run never says a plain PASS if a section was left out, or a chosen one wasn't done in full, whoever decided it: so
+# it can't be taken for the whole run before a merge or a release.
 # The same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 SECTIONS=(
     "debug|validate validate-together|auto|the debug build: installed, then its automatic tests, with its counters and faults"
@@ -31,7 +37,7 @@ SECTIONS=(
     "power|validate-together|you|the device's own power supply"
     "flash|validate-together|you|the flashers' tests on stand-ins, with every Rane device unplugged"
 )
-SEC_SCRIPT=""; SEC_HAVE=""; SEC_LACK=""; SEC_ON=""; SEC_ONLY=""; SEC_NO=""; SEC_BAD=""; SEC_RAN=""; SEC_PHYSICAL=1
+SEC_SCRIPT=""; SEC_HAVE=""; SEC_LACK=""; SEC_ON=""; SEC_ONLY=""; SEC_NO=""; SEC_RAN=""; SEC_UNDONE=""; SEC_ABSENT=""; SEC_PHYSICAL=1
 
 sec_part() {   # <section> <2: scripts, 3: who, 4: what>
     local s; for s in "${SECTIONS[@]}"; do [ "${s%%|*}" = "$1" ] && { echo "$s" | cut -d'|' -f"$2"; return; }; done
@@ -78,8 +84,18 @@ sections_set() {
     [ -n "$SEC_ON" ] || { echo "That leaves nothing to run. The sections: $have."; return 1; }
 }
 asked() { local s; for s in "$@"; do sec_in "$s" "$SEC_ON" && return 0; done; return 1; }
-# With SECTIONS_RAN, a file, a script that runs another learns what ran there.
-ran() { sec_in "$1" "$SEC_RAN" || SEC_RAN="$SEC_RAN $1"; [ -z "${SECTIONS_RAN:-}" ] || echo "$1" >> "$SECTIONS_RAN"; return 0; }
+# With SECTIONS_RAN, a file, a script that runs another learns what ran there: a line each, "<ran|undone|absent> <section>".
+sec_note() { [ -z "${SECTIONS_RAN:-}" ] || echo "$1 $2" >> "$SECTIONS_RAN"; return 0; }
+ran() { sec_in "$1" "$SEC_RAN" || SEC_RAN="$SEC_RAN $1"; sec_note ran "$1"; }
+undone() { sec_in "$1" "$SEC_UNDONE" || SEC_UNDONE="$SEC_UNDONE $1"; sec_note undone "$1"; }
+absent() { sec_in "$1" "$SEC_ABSENT" || SEC_ABSENT="$SEC_ABSENT $1"; sec_note absent "$1"; }
+ran_there() { local w s; while read -r w s; do case $w in ran | undone | absent) $w "$s" ;; esac; done < <(cat "$1" 2>/dev/null); return 0; }
+missed() {
+    local s out=""
+    for s in $SEC_ON; do sec_in "$s" "$SEC_RAN" || { sec_in "$s" "$SEC_ABSENT" && ! sec_in "$s" "$SEC_UNDONE"; } || out="$out $s"; done
+    echo "${out# }"
+}
+in_part() { local s out=""; for s in $SEC_ON; do sec_in "$s" "$SEC_RAN" && sec_in "$s" "$SEC_UNDONE" && out="$out $s"; done; echo "${out# }"; }
 section_flags() {
     local s f=""
     for s in "$@"; do
@@ -89,11 +105,18 @@ section_flags() {
 }
 not_asked_for() { local s out=""; for s in $SEC_HAVE; do asked "$s" || out="$out $s"; done; sec_list $out; }
 narrowed() {
-    local s did="" missed=""
-    [ -n "$(not_asked_for)" ] || return 0
-    if [ -z "$SEC_ONLY" ]; then echo ", all but $(not_asked_for) (not a full validation)"; return; fi
-    for s in $SEC_ON; do if sec_in "$s" "$SEC_RAN"; then did="$did $s"; else missed="$missed $s"; fi; done
-    echo ", only $([ -n "$did" ] && sec_list $did || echo "what prepares them") (not a full validation$([ -z "$missed" ] || echo "; chosen but not run: $(sec_list $missed)"))"
+    local s did="" base="" not part but=""
+    not=$(missed); part=$(in_part)
+    if [ -n "$SEC_ONLY" ] && [ -n "$(not_asked_for)" ]; then
+        for s in $SEC_ON; do sec_in "$s" "$SEC_RAN" && did="$did $s"; done
+        base=", only $([ -n "$did" ] && sec_list $did || echo "what prepares them")"
+    elif [ -n "$(not_asked_for)" ]; then base=", all but $(not_asked_for)"; fi
+    if [ "$1" = PASS ]; then
+        [ -z "$not" ] || { but="$(sec_list $not) $(case "$not" in (*' '* | switches) echo "weren't" ;; (*) echo "wasn't" ;; esac) done"; }
+        [ -z "$part" ] || but="$but${but:+, and }$(sec_list $part) $([ -n "$but" ] || case "$part" in (*' '* | switches) echo "were done " ;; (*) echo "was done " ;; esac)only in part"
+    fi
+    if [ -n "$base" ]; then but=${but:+; $but}; else but=${but:+, but $but}; fi
+    [ -z "$base$but" ] || echo "$base$but (not a full validation)"
 }
 # nothing_ran: in a run of chosen sections, none of them was tested: no verdict then.
 nothing_ran() { [ -n "$SEC_ONLY" ] && [ -z "$SEC_RAN" ]; }

@@ -83,8 +83,9 @@ and checks the setup.
 
 It installs the debug build and runs hwtest (which covers both rates by itself) and the extra checks, then
 installs the package and runs hwtest again with the steps at the box last, asks for Serato DJ Pro 2.5.5, checks the
-driver's log, and prints one summary. It must end in a plain `PASS`: "PASS, only …" and "PASS, all but …" are parts of a
-run, and don't count. Paste the summary into the PR description: it gives the test configuration and what wasn't tested. The run's output and the driver's log stay in
+driver's log, and prints one summary. A plain `PASS` means everything ran. Otherwise the last line names each section
+that was left out or wasn't done, such as "PASS, but power wasn't done (not a full validation)": whether a missing one
+matters for this release is for you to judge. Paste the summary into the PR description: it gives the test configuration and what wasn't tested. The run's output and the driver's log stay in
 `build/validate-<date>-<time>/`.
 
 Then run the test kit once from the zip, as a tester would:

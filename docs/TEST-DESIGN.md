@@ -47,7 +47,8 @@ word for word, in all four drivers.
    end of a line without a newline isn't seen until after the step, which defeats the point.
 7. **Generous waits, and lateness isn't failure.** A wait allows for walking to the box: 300 s or more, and
    longer for the first physical step, which is also the gate. A physical step nobody does is reported as
-   SKIP with the reason, not as a failure of the driver. A test that needed nobody and didn't run (the box went missing,
+   SKIP with the reason, not as a failure of the driver. Once a wait shows that nobody is there, the steps after it
+   don't wait again. A test that needed nobody and didn't run (the box went missing,
    say) is a FAIL with the reason, so a run can't pass without its tests.
 
 ## Several boxes at once
@@ -93,9 +94,11 @@ word for word, in all four drivers.
 | `flash` | The flashers' tests on stand-ins, with every Rane device unplugged | yes | `validate-together` |
 <!-- /sections -->
 
-7g. **A narrowed run doesn't pass for a whole one.** Its verdict names what ran, or what was left out, and says "not a
-    full validation", so it can't stand for the whole run before a merge or a release. What was left out is listed as
-    "Not asked for", apart from "Not tested": a test that should have run and didn't is still a FAIL.
+7g. **A plain PASS means everything ran.** Otherwise the verdict names each section that was left out, or that nobody
+    did or somebody skipped, and says "not a full validation": "PASS, only serato and power (…)", "PASS, but sleep wasn't
+    done, and replug only in part (…)". It's still a pass, with exit status 0: whether what's missing matters for a merge
+    or a release is for the maintainer to judge. What was left out is listed as "Not asked for", apart from "Not tested".
+    A test that needed nobody and didn't run is still a FAIL.
 7h. **Nothing is installed or asked for that the sections chosen don't need.** The package is installed only if what is
     installed differs, so there may be no administrator approval to give, and no cable is asked for without `audio` or
     `debug`. A run that installs the debug build always ends with the package installed.

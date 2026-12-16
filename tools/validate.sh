@@ -388,7 +388,7 @@ check_serato() {
     listen
     if [ -n "$KIT_T0" ]; then act client.serato "Open $(basename "$c" .app) when the test kit asks. Answer the kit's questions about it, then quit it." 900
     else act client.serato "Open $(basename "$c" .app) $(serato_from "$c" en). Wait until its decks appear, then quit it." 900; fi
-    until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ $w -ge 900 ] && { echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
+    until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ $w -ge 900 ] && { gone_away; echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
     # The copy that runs: its version and path; another version than 2.5.5 gets a note.
     run=$(serato_running); v=${run%%$'\t'*}; a=${run#*$'\t'}
     case $a in "$HOME"/*) a="~${a#"$HOME"}" ;; esac
@@ -429,6 +429,10 @@ rerun_alone() {
 # run, NOT_ALONE_IS their result: SKIP, or FAIL if the box is missing; KIT_T0 is a file made as the kit was opened.
 # The kit leaves out what needs the box on a mixer, as the loopback cable is in (its leave-out file).
 NOT_ALONE=""; NOT_ALONE_IS=SKIP; KIT_T0=""
+# gone_away: a wait for the person ran out, so nobody is there any more: the steps after it don't wait again, nor does
+# validate-together at the next box. nobody_there: whether that happened. A file, as each step runs in a shell of its own.
+gone_away() { touch "$RUN/gone-away"; tell gone yes; }
+nobody_there() { [ -e "$RUN/gone-away" ]; }
 only_box() {
     together || return 0
     meet last; turn last
@@ -456,13 +460,14 @@ only_box_end() {
 check_kit() {
     local w=0 zip
     [ -n "$KIT_T0" ] || { echo "no test kit could be opened from build/$ZIP_FILE"; return 1; }
-    listen
-    act kit.finish "Finish the test kit in its own window." 1800
+    # Nobody there: its results may be there all the same, but they aren't waited for.
+    if nobody_there; then w=1799; else listen; fi
+    nobody_there || act kit.finish "Finish the test kit in its own window." 1800
     while :; do
         zip=$(find "$HOME/Desktop/" -maxdepth 1 -name "rane-$SLUG-results-*.zip" -newer "$KIT_T0" 2>/dev/null | tail -1)
         [ -z "$zip" ] || { echo "its results: $zip"; return 0; }
         skipped && { echo "not run: skipped by the person at the box"; return 2; }
-        sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { echo "not run: no results on the Desktop within 1800 s"; return 2; }
+        sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { nobody_there && echo "not run: nobody at the $UNIT" || echo "not run: no results on the Desktop within 1800 s"; gone_away; return 2; }
     done
 }
 # What the box reports for its power supply (POWER_READ, the device block's command), without it, with it and
@@ -492,8 +497,10 @@ check_power() {
     local r0 r1 r2 said bad="" LEFT_USB=0
     [ -n "${POWER_READ:-}" ] || { echo "not run: the device block sets no POWER_READ"; return 2; }
     without power && { echo "not run: no power supply"; return 2; }
+    nobody_there && { echo "not run: nobody at the $UNIT"; return 2; }
     r0=$(power_read); r0=${r0:-nothing}
-    power_change power.plug "Plug the $DEV's own power supply into it." "$r0" || { echo "not run: no power supply"; return 2; }
+    power_change power.plug "Plug the $DEV's own power supply into it." "$r0" ||
+        { if typed "" || skipped; then echo "not run: no power supply"; else gone_away; echo "not run: no power supply plugged in within 300 s"; fi; return 2; }
     r1=$(power_read); r1=${r1:-nothing}; box_streams || bad="no stream with the supply in"
     if [ "$r1" = "$r0" ]; then said="stayed $r0"; else said="went from $r0 to $r1"; fi
     if power_change power.unplug "Unplug the power supply from the $DEV." "$r1"; then
@@ -639,12 +646,16 @@ if [ -z "${STOPPED:-}" ]; then
                 export SECTIONS_RAN="$RUN/sections-ran.txt"
                 $may hwtest_step "release package" --loopback $hw; rc=$?
                 unset SECTIONS_RAN
-                for s in $(cat "$RUN/sections-ran.txt" 2>/dev/null); do ran "$s"; done
+                ran_there "$RUN/sections-ran.txt"
                 if asked switches sleep replug; then at_box_times; else tm "at_box_none not asked for"; fi
                 rerun_alone release-tested $rc "release package" "$auto"
             fi
             ! asked serato kit power || only_box
-            if asked serato && [ -z "$NOT_ALONE" ]; then
+            # By itself, where nobody came to the steps at the box, nobody is there for Serato either: it isn't waited for.
+            # With other boxes, validate-together knows, and only_box has its answer.
+            if asked serato && ! together && grep -q '^at_box_nobody ' "$RUN/timings.txt"; then
+                result SKIP "$SERATO: thru kept while it runs, back after it quits" "not run: nobody at the $UNIT"
+            elif asked serato && [ -z "$NOT_ALONE" ]; then
                 echo
                 echo "== $SERATO"
                 tm "serato_start $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
@@ -705,10 +716,10 @@ else
     "$ROOT/tools/timings.sh" --compare "$AT_BOX_AFTER_MIN" "$AT_BOX_FOR_MIN" "$RUN_MIN" "${RUN#"$ROOT"/}"
 fi
 { echo "Driver log: $RUN/driver.log"; echo "Run folder: $RUN"; } | no_home
-tell ran "$SEC_RAN"
+tell ran "$(for s in $SEC_RAN; do echo "ran $s"; done; for s in $SEC_UNDONE $(missed); do echo "undone $s"; done; for s in $SEC_ABSENT; do echo "absent $s"; done)"
 if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then
     if nothing_ran; then echo "not run: nothing of $(sec_list $SEC_ON) was tested"; exit 2; fi
-    echo "PASS$(narrowed)"; exit 0
+    echo "PASS$(narrowed PASS)"; exit 0
 fi
 [ -n "$RESTORE" ] && echo "To put the released driver back: $RESTORE"
-echo "FAIL$(narrowed)"; exit 1
+echo "FAIL$(narrowed FAIL)"; exit 1

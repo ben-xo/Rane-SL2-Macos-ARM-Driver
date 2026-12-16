@@ -104,8 +104,8 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
   unplugged.
 
   To run some sections only, give them in `ARGS`, such as `ARGS="--only-serato --only-power"`, or leave some out, such as
-  `ARGS="--no-physical"` (`docs/TEST-DESIGN.md`, "Sections"). Its verdict then says it isn't a full validation: only a
-  whole run counts before a merge or a release.
+  `ARGS="--no-physical"` (`docs/TEST-DESIGN.md`, "Sections"). A plain PASS means everything ran; otherwise the verdict
+  names what didn't, and whether that matters for a merge or a release is yours to judge.
 
   The results are in `build/together-<date>-<time>/`, and each run's own folder in its checkout.
 - **The person at the box runs it**, in their own Terminal, from one message with every command in order. Nobody

@@ -530,11 +530,12 @@ check_hwtest_prompts
 # 11, continued. The record names: every name hwtest records under is in tools/hwtest-tests.txt, the list the four
 # drivers share. hwtest_record_names <hwtest> prints each name it records under, one a line: the literal ones, and
 # the values of the variables it records under ($t, from its SKIP loops' lists and PHYSICAL_TESTS; $name, from its
-# assignments). A record under any other variable prints "?<variable>", which no list holds.
+# assignments). A record under any other variable prints "?<variable>", which no list holds. left_undone records under
+# the name it is given, so its calls count as records, and its own line ($1) doesn't.
 hwtest_record_names() {
     local h=$1
     # The literal names, and the variables.
-    grep -oE '(^|[^[:alnum:]_])record (PASS|FAIL|SKIP) "[^"]*"' "$h" | sed -E 's/.*record (PASS|FAIL|SKIP) "//; s/"$//' |
+    grep -v '^left_undone() {' "$h" | grep -oE '(^|[^[:alnum:]_])(record (PASS|FAIL|SKIP)|left_undone) "[^"]*"' | sed -E 's/.*(record (PASS|FAIL|SKIP)|left_undone) "//; s/"$//' |
         while IFS= read -r n; do
             case "$n" in
                 '$t'|'$name') ;;
@@ -564,9 +565,9 @@ check_hwtest_record_names() {
     n=$(hwtest_record_names "$H" | sort -u | wc -l | tr -d ' ')
     # A stand-in: a literal, a looped and an assigned name that aren't listed must each be found.
     printf '%s\n' 'record PASS "status"' 'record FAIL "a stand-in name"' 'for t in "status" "a looped stand-in"; do' \
-        '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' > "$WORK/hwtest-standin.sh"
+        '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' 'left_undone "an undone stand-in" "x"' > "$WORK/hwtest-standin.sh"
     bad=$(hwtest_record_names "$WORK/hwtest-standin.sh" | sort -u | grep -vxF -f <(printf '%s\n' "$names") | tr '\n' '|')
-    [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|' ] ||
+    [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|an undone stand-in|' ] ||
         fail "check 11's record-name rule misses an unlisted name in a stand-in hwtest: found '$bad'"
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's $n record names are all in tools/hwtest-tests.txt ($(printf '%s\n' "$names" | wc -l | tr -d ' ') shared names, each with a defined capability); a stand-in's unlisted names are found"; fi
 }

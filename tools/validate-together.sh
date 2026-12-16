@@ -92,10 +92,10 @@ STAGES=(
     "package-installed|auto|$(s_if 39 audio)|$(t_if "Measuring each round trip" audio)"
     "release-tests|auto|$(($(s_if 35 basics) + $(s_if 195 audio)))|$(t_if "Testing the packages" basics audio)"
     "at-the-box|$(who switches sleep)|$(($(s_if 109 switches) + $(s_if 38 sleep)))|$BOX_STEPS"
-    "slept|$(who replug)|$(s_if 13 replug)|$BOX_STEPS"
-    "unplugged|$(who replug)|$(s_if 18 replug)|$BOX_STEPS"
+    "slept|$(who replug)|$(s_if 13 replug)|$(t_if "$BOX_STEPS" replug)"
+    "unplugged|$(who replug)|$(s_if 18 replug)|$(t_if "$BOX_STEPS" replug)"
     "replugged|$(who replug switches)|$(($(s_if 80 replug) + $(s_if 34 switches)))|$BOX_STEPS"
-    "box-steps-done|auto|$(($(s_if 42 replug) + $(s_if 1 audio) * $(s_if 130 switches)))|$(t_if "The last automatic tests" replug)"
+    "box-steps-done|auto|$(($(s_if 42 replug) + $(s_if 1 audio) * $(s_if 130 switches)))|$(if asked replug || { asked switches && asked audio; }; then echo "The last automatic tests"; fi)"
     "release-tested|auto|0|"
     "last|$(who serato kit power)|$((LAST_S * N))|$LAST_STEPS$([ $N = 1 ] || echo ", one box at a time")"
 )
@@ -108,9 +108,12 @@ until_you() {
         t=$((t + $(part "$k" 2))); k=$((k + 1))
     done
 }
-you_for() {   # <place>: the seconds from there that need the person, one stage after another
+# A stage with nothing in it (a section left out, or only for a run that failed) doesn't end the part it is in. The
+# last stage, one box at a time, is always a part of its own.
+empty() { [ "$(part "$1" 1)" = auto ] && [ "$(part "$1" 2)" = 0 ]; }                          # <place>
+you_for() {   # <place>: the seconds from there that need the person, one stage after another; then the place after
     local k=$1 t=0
-    while [ "$k" -lt ${#STAGES[@]} ] && [ "$(part "$k" 1)" = you ]; do t=$((t + $(part "$k" 2))); k=$((k + 1)); done
+    while [ "$k" -lt ${#STAGES[@]} ] && { [ "$k" = "$1" ] || [ "${STAGES[$k]%%|*}" != last ]; } && { [ "$(part "$k" 1)" = you ] || empty "$k"; }; do t=$((t + $(part "$k" 2))); k=$((k + 1)); done
     echo "$t $k"
 }
 stage() {   # <name>: its place in the order, or -1
@@ -311,6 +314,8 @@ read_once() {
 SHOWN=""
 read_people() {   # whether someone is at the boxes
     local i
+    # A wait of the last steps ran out: they have gone, and the boxes after it aren't waited for.
+    for i in $ALL; do [ -z "$(told $i gone)" ] || { SOMEONE=no; return; }; done
     for i in $ALL; do
         [ "$(told $i at_box)" != start ] && [ "$(told $i at_box)" != end ] || { SOMEONE=yes; return; }
         [ -z "$(told $i nobody)" ] || [ "$SOMEONE" = yes ] || SOMEONE=no
@@ -323,11 +328,12 @@ mins() { if [ "$1" -lt 120 ]; then echo "$1 s"; else echo "$((($1 + 30) / 60)) m
 # The stage line: what starts now, and when the person is needed next, or that they are now. Each part that needs them
 # starts with the spoken call.
 show_stage() {
-    local k=$1 what t next
+    local k=$1 what t next before
     what=$(part "$k" 3); [ -n "$what" ] || return 0
     if [ "$(part "$k" 1)" = you ]; then
         # Within a part the prompts say it all.
-        [ "$k" = 0 ] || [ "$(part $((k - 1)) 1)" != you ] || return 0
+        before=$((k - 1)); while [ $before -ge 0 ] && empty $before; do before=$((before - 1)); done
+        [ $before -lt 0 ] || [ "$(part $before 1)" != you ] || [ "${STAGES[$k]%%|*}" = last ] || return 0
         echo
         if [ "$SOMEONE" = no ]; then say "== Nobody came to the boxes, so this is left out: $what."; return 0; fi
         say "== You're needed at the boxes: $what."
@@ -395,7 +401,7 @@ next_turn() {
                     on_usb "$i" || text="${text:+$text, and plug $(the "$i") in}"
                     prompt "" "${text:-Plug $(the "$i") in}: only $(the "$i") on USB now." "$FIRST_WAIT" usb.only; return 0
                 elif [ "$(cat "$T/key" 2>/dev/null)" = s ]; then said="skipped by the person at the box"
-                elif [ $((SECONDS - TURN_T0)) -ge "$FIRST_WAIT" ]; then said="$(the $i) wasn't the only Rane box on USB within $FIRST_WAIT s"
+                elif [ $((SECONDS - TURN_T0)) -ge "$FIRST_WAIT" ]; then said="$(the $i) wasn't the only Rane box on USB within $FIRST_WAIT s"; echo yes > "$T/${SLUGS[$i]}/told.gone"
                 else return 0; fi ;;
         esac
         TURN=$i; TURN_NAME=${NAME[$i]}; go $i "$said"
@@ -603,14 +609,14 @@ echo; echo "==== Together ($(list "${DEVS[@]}"))"
     v=$(verdict "${STATUS[$i]}")
     # A box given but not tested is a failure too: the PASS at the end is for every box asked for.
     # A box's verdict is its run's own last line, which says what ran where not everything was asked for.
-    for s in $(told $i ran); do ran "$s"; done
+    ran_there "$T/${SLUGS[$i]}/told.ran"
     case $v in PASS) tested=1; v=$(tail -1 "$T/${SLUGS[$i]}/out") ;; FAIL) bad=1; tested=1 ;; *) bad=1; v="FAIL, not run: $(grep . "$T/${SLUGS[$i]}/out" | tail -1 | sed 's/^not run: //')" ;; esac
     [ ${STUCK[$i]} = 0 ] || v="FAIL, stopped: nothing happened for $STUCK_S s"
     echo "${DEVS[$i]}: $v"
 done
-for f in ${FLASH[@]+"${FLASH[@]}"}; do echo "$f"; case $f in FAIL*) bad=1; tested=1 ;; PASS*) tested=1 ;; esac; done
+for f in ${FLASH[@]+"${FLASH[@]}"}; do echo "$f"; case $f in SKIP*) undone flash ;; FAIL*) bad=1; tested=1 ;; PASS*) tested=1 ;; esac; done
 [ -z "$(not_asked_for)" ] || echo "Not asked for: $(not_asked_for)"
 echo "Folder: ${T#"$ROOT"/}, in this checkout"
 [ $tested = 1 ] || { echo "not run"; exit 2; }
-[ $bad = 0 ] && { echo "PASS$(narrowed)"; exit 0; }
-echo "FAIL$(narrowed)"; exit 1
+[ $bad = 0 ] && { echo "PASS$(narrowed PASS)"; exit 0; }
+echo "FAIL$(narrowed FAIL)"; exit 1

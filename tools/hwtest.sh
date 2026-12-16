@@ -179,7 +179,8 @@ FW_RESTORE_HINT="Installer/Update-Firmware.command, or tools/firmware"
 usb_socket() { :; }
 # The device's own tests: on the box alone (the basics section), with the loopback (audio), and at the box (switches).
 # Each is called where its section is chosen; dev_phys_tests with a reason ("nobody at the box: ...") where nobody
-# came: each test that needs somebody is recorded SKIP with it, and any that doesn't still runs. None for the SL 2.
+# came: each test that needs somebody is recorded SKIP with it, and any that doesn't still runs. A test there that nobody
+# does is left_undone <test> <reason>, not record SKIP. None for the SL 2.
 dev_box_tests() { :; }
 dev_loop_tests() { :; }
 dev_phys_tests() { :; }
@@ -267,6 +268,9 @@ record() {   # <PASS|FAIL|SKIP> <test> [detail]
     # Always 0: callers write `cond && record PASS ... || record FAIL ...`, which would record both on a 1.
     return 0
 }
+
+# left_undone <test> <reason>: a test that nobody did at the box: a SKIP, and its section isn't done in full.
+left_undone() { [ -z "$SECTION" ] || undone "$SECTION"; record SKIP "$1" "$2"; }
 
 # The timings (TIMINGS, above): one line each.
 tm() { echo "$*" >> "$TIMINGS"; }
@@ -1283,6 +1287,8 @@ if asked switches; then
     [ $RATE_CONTROL = box ] && [ "$NDECKS_THRU" != 0 ] && PHYSICAL_TESTS+=("thru held across a rate change")
     [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS+=("input switches reported")
 fi
+# A device with no switch its driver can see, whose rate isn't set on it, and with no steps of its own.
+if asked switches && [ ${#PHYSICAL_TESTS[@]} = 0 ] && [ "$(declare -f dev_phys_tests | tr -d ' \n')" = 'dev_phys_tests(){:;}' ]; then absent switches; fi
 asked sleep && PHYSICAL_TESTS+=("after the Mac sleeps")
 if asked replug; then
     PHYSICAL_TESTS+=("unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
@@ -1299,8 +1305,10 @@ gate_missed() {
     nobody=1; nobody_why="nobody at the $UNIT: $1 seen within ${GATE_S} s"
     for t in ${PHYSICAL_TESTS[@]+"${PHYSICAL_TESTS[@]}"}; do
         for r in ${RESULTS[@]+"${RESULTS[@]}"}; do case "$r" in *"|$t|"*) continue 2 ;; esac; done
-        record SKIP "$t" "$nobody_why"
+        left_undone "$t" "$nobody_why"
     done
+    # Every section that needs somebody, not only the one its first step was in.
+    for t in switches sleep replug; do asked $t && undone $t; done
 }
 read -r SW_A SW_B <<< "$SWITCH_POSITIONS"
 # The stream held across the rate change at the box ("thru held across a rate change", where the box sets the
@@ -1429,7 +1437,7 @@ if [ $PHYSICAL = 1 ]; then
         elif [ -n "$moved" ]; then
             record FAIL "input switches reported" "${moved#; }. It may be the wrong switch flipped, or the $UNIT${missed:+ (also: ${missed#; })}"
         elif [ -n "$missed" ]; then
-            record SKIP "input switches reported" "${missed#; }: not flipped, or not reported"
+            left_undone "input switches reported" "${missed#; }: not flipped, or not reported"
         else
             record PASS "input switches reported" "${names#, }"
         fi
@@ -1468,7 +1476,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         if [ $slept = 0 ] && [ $at_box = 0 ]; then
             gate_missed "no sleep and wake"
         elif [ $slept = 0 ]; then
-            record SKIP "after the Mac sleeps" "no sleep and wake seen within ${w} s"
+            left_undone "after the Mac sleeps" "no sleep and wake seen within ${w} s"
         else
             [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
             sleep 8   # the driver's settle check runs 4 s after the wake
@@ -1517,7 +1525,7 @@ if asked replug && [ $nobody = 0 ]; then
     if ! WAIT_S=$w wait_until "the $UNIT to leave USB" not on_usb && [ $at_box = 0 ]; then
         gate_missed "no unplug"
     elif on_usb; then
-        record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
+        left_undone "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "settings survive a replug" "not unplugged within ${WAIT_S} s"
         reads_skip="not unplugged within ${WAIT_S} s"
         [ -n "$FLASHER" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
@@ -1553,7 +1561,7 @@ if asked replug && [ $nobody = 0 ]; then
         else
             act phys.replug.idle.plug "Plug the $DEV's USB cable back in${sock:+, to $sock}."
             if ! wait_until "the $UNIT back on USB" on_usb; then
-                record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
+                left_undone "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "settings survive a replug" "not plugged back in within ${WAIT_S} s"
                 reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
@@ -1585,7 +1593,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     SECTION=replug
     if ! asked replug; then :
     elif ! on_usb; then
-        record SKIP "unplug and replug, mid-stream" "the $UNIT isn't attached (not plugged back in after the last step)"
+        left_undone "unplug and replug, mid-stream" "the $UNIT isn't attached (not plugged back in after the last step)"
         reads_skip=${reads_skip:-"the $UNIT isn't attached"}
     else
         caud=$(pgrep -x coreaudiod)
@@ -1598,13 +1606,13 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         act phys.replug.stream.unplug "Unplug the $DEV's USB cable now, while a stream runs."
         if ! wait_until "the $UNIT to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
-            record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
+            left_undone "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
             reads_skip=${reads_skip:-"the mid-stream unplug wasn't done within ${WAIT_S} s"}
         else
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             act phys.replug.stream.plug "Plug the $DEV's USB cable back in${sock:+, to $sock}."
             if ! wait_until "the $UNIT back on USB" on_usb; then
-                record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
+                left_undone "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
                 reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
             else
                 WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru
@@ -1724,5 +1732,5 @@ echo "Log: $LOG"
 echo "Driver log: $DRVLOG"
 echo "Timings: $TIMINGS"
 if nothing_ran; then echo "not run: nothing of $(sec_list $SEC_ON) was tested"; exit 2; fi
-[ $fail = 0 ] && echo "PASS$(narrowed)" || echo "FAIL$(narrowed)"
+[ $fail = 0 ] && echo "PASS$(narrowed PASS)" || echo "FAIL$(narrowed FAIL)"
 exit $([ $fail = 0 ] && echo 0 || echo 1)
