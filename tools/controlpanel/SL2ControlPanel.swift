@@ -305,6 +305,12 @@ func repeatingTimer(every interval: TimeInterval, _ body: @escaping @MainActor (
     return timer
 }
 
+/// A window of the app can be seen: not hidden, minimised or covered. What only a person looking needs waits for it.
+@MainActor
+func windowVisible() -> Bool {
+    NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
+}
+
 @MainActor
 final class PanelModel: ObservableObject {
     @Published var state: PanelState = .noBox
@@ -318,6 +324,7 @@ final class PanelModel: ObservableObject {
     /// What the box last said about its power supply, on this connection.
     private var externalPower: Bool?
     private var powerAsked: Date?
+    var visible: () -> Bool = windowVisible
     /// The device whose volume and mute changes we are told of, and the listener that hears them.
     private var watched: AudioObjectID?
     private lazy var volumeListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
@@ -353,11 +360,11 @@ final class PanelModel: ObservableObject {
     }
 
     /// Follow the box's power supply: its reports, after asking once for its present state. Asked again every 2 s
-    /// until it has answered, as it can be busy connecting.
+    /// until it has answered, as it can be busy connecting, but only while the window can be seen.
     private func followPower(_ dev: AudioObjectID) {
         let reported = SL2Driver.reportedPower(dev)   // read first: it starts this app's queue
         if let reported { externalPower = reported }
-        guard externalPower == nil, powerAsked.map({ Date().timeIntervalSince($0) >= 2 }) ?? true else { return }
+        guard externalPower == nil, powerAsked.map({ visible() && Date().timeIntervalSince($0) >= 2 }) ?? true else { return }
         powerAsked = Date()
         SL2Driver.sendHidi(dev, SL2Driver.askState)
         // The box reports within a few milliseconds.
@@ -477,7 +484,7 @@ final class MeterModel: ObservableObject {
     private func tick() {
         // Read the driver only while the window can be seen: once nothing reads them, the driver stops
         // measuring (after a second), so a hidden or minimised panel costs nothing.
-        guard NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) else { return }
+        guard windowVisible() else { return }
         let peaks = device().flatMap { SL2Driver.meters($0) } ?? Array(repeating: 0, count: 8)
         // A meter jumps up to a new peak and falls back fast, but not so fast that a short peak is gone
         // before it is drawn.

@@ -15,7 +15,7 @@ enum Standin {
     static var power = false
     static var deviceID = AudioObjectID(77)
     static var queue: [[UInt8]]?        // this app's reports; nil until its first read, as in the driver
-    static var asked = 0
+    static var asked = 0, tries = 0     // requests for its state it took, and those it was sent
     static var reply: [UInt8]?
 
     static func report(_ messages: [UInt8]) {
@@ -64,6 +64,7 @@ enum Standin {
         let command = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
         // The app may ask for the state and switch thru, nothing else: this box's other commands can write to it.
         guard command[0] == 0x41 else { fatalError("sent the box command \(command[0])") }
+        tries += 1
         guard answers else { return kAudioHardwareUnspecifiedError }
         reply = command
         if command[5] == 4, Array(command[6..<10]) == [0xF0, 0x17, 0x04, 0xF7] {
@@ -118,7 +119,9 @@ enum ControlPanelTest {
         Standin.unplug(); wait(0.8); check("the box unplugged", row(m), "no box")
         Standin.plug(power: false); wait(0.8); check("back, with the supply out", row(m), "No")
         Standin.answers = false; Standin.unplug(); wait(0.8); Standin.plug(power: true); wait(0.8); check("back, the box not answering", row(m), "—")
-        Standin.answers = true; wait(2.5); check("then answering", row(m), "Yes")
+        // Asked again only while the window can be seen; the test shows none, so it says so itself.
+        Standin.tries = 0; wait(2.5); check("asked again with the window hidden", "\(Standin.tries)", "0")
+        m.visible = { true }; Standin.answers = true; wait(2.5); check("then answering, the window in view", row(m), "Yes")
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.
