@@ -24,6 +24,10 @@ static OSStatus t_get(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt
     switch (a->mSelector) {
         case kAudioHardwarePropertyTranslateUIDToDevice: *(AudioObjectID *)d = b_driver ? 7 : 0; return 0;
         case kAudioDevicePropertyNominalSampleRate: *(Float64 *)d = b_rate; return 0;
+        case kAudioDevicePropertyStreams: *(AudioObjectID *)d = 8; return 0;
+        case kAudioDevicePropertyLatency:   /* the stream's (8) has the same code */
+            *(UInt32 *)d = o == 8 ? 24 : a->mScope == kAudioObjectPropertyScopeOutput ? 48 : 24; return 0;
+        case kAudioDevicePropertySafetyOffset: *(UInt32 *)d = 72; return 0;
         case 'sl2i': *(CFNumberRef *)d = CFNumberCreate(NULL, kCFNumberIntType, &b_safety); return 0;
         case 'sl2q': {
             if (b_leaves && ++b_reads > 5) b_driver = false;      /* the box goes while it is watched */
@@ -119,6 +123,7 @@ int main(void) {
     box(); b_driver = false; check("status", 1, "driver is not loaded");
     /* The status, with the supply asked of the box. */
     box(); check("", 0, "  Ext. Power    : no\n"); check("status", 0, "  Box Rate      : 48000 Hz");
+    check("status", 0, "  Latency       : output 3.0 ms, input 2.5 ms");
     b_power = true; check("status", 0, "  Ext. Power    : yes\n");
     b_answers = false; check("status", 0, "  Ext. Power    : not known\n");
     /* The rate. */

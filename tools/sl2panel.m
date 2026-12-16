@@ -164,6 +164,19 @@ static int ext_power(AudioObjectID dev) {
     return power;
 }
 
+static UInt32 u32(AudioObjectID o, AudioObjectPropertySelector what, AudioObjectPropertyScope scope) {
+    AudioObjectPropertyAddress a = { what, scope, kAudioObjectPropertyElementMain };
+    UInt32 v = 0, sz = sizeof v;
+    return AudioObjectGetPropertyData(o, &a, 0, NULL, &sz, &v) == noErr ? v : 0;
+}
+/* The latency the driver reports in one direction, in frames: the device's, its safety offset and the stream's. An app
+   adds its own buffer. */
+static UInt32 latency(AudioObjectID dev, AudioObjectPropertyScope scope) {
+    UInt32 stream = u32(dev, kAudioDevicePropertyStreams, scope);
+    return u32(dev, kAudioDevicePropertyLatency, scope) + u32(dev, kAudioDevicePropertySafetyOffset, scope) +
+           (stream ? u32(stream, kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal) : 0);
+}
+
 /* The status, printed; false if the driver doesn't give one. */
 static bool print_status(AudioObjectID dev) {
     /* Read the driver's status ('sl2s'). */
@@ -211,6 +224,10 @@ static bool print_status(AudioObjectID dev) {
     printf("  Deck 2 Input  : %s  |  Mode: %s\n", s.phono[1] ? "PHONO" : "LINE ", s.thru[1] ? "ANALOG THRU" : "USB AUDIO");
     printf("  Captured Frms : %llu\n", s.cap_frames);
     printf("  Playback Frms : %llu\n", s.play_frames);
+    if (s.sample_rate)
+        printf("  Latency       : output %.1f ms, input %.1f ms (as the driver reports it)\n",
+               latency(dev, kAudioObjectPropertyScopeOutput) * 1000.0 / s.sample_rate,
+               latency(dev, kAudioObjectPropertyScopeInput) * 1000.0 / s.sample_rate);
     if (s.in_safety_us) {
         printf("  Input Safety  : %g ms\n", s.in_safety_us / 1000.0);
         printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" : "not judged yet");
