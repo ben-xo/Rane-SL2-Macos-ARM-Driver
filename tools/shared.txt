@@ -30,6 +30,8 @@ tools/together.sh                                  whole    6a2e3f790f4b09964798
 tools/validate-together.sh                         whole    2c89ec2a206c3db21c3aea289a42d840 all
 tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
+tools/latency/stopstress.sh                        whole    32b3940793050e04d356624730f2ecdc all
+tools/latency/ratechange-thru.sh                   whole    3d49148c66b300c27a0b7645e674b208 sl2,sl3
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
@@ -47,7 +49,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     b0f07bd00183e815c4f34f0403b59efe all
-tools/hwtest.sh                                    body     c7f7edd3eed261e9c3f53b062e96f39f all
+tools/hwtest.sh                                    body     00c871e4ee235fd2af18c11a188637e4 all
 tools/kit/BOXkit.sh                                body     edeb4e41b2c54a4a5f44838a86939d3e sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all

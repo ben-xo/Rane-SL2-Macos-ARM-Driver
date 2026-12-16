@@ -797,8 +797,7 @@ elif [ "$RATE_CONTROL" = fixed ]; then
     record SKIP "thru held across a rate change" "the $DEV's rate is fixed"
 elif [ "$RATE_CONTROL" = host ]; then
     running "thru held across a rate change $(about "$T_RATETHRU")"
-    out=$(SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
-          "$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
+    out=$("$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
     detail=$(printf '%s\n' "$out" | grep -vxE 'PASS|FAIL' | tail -1)
     case $rc in
         0) record PASS "thru held across a rate change" "$detail" ;;
@@ -1141,10 +1140,11 @@ else
 fi
 
 # Streams stopped while the early capture read runs (debug build; no cable needed): stopstress.sh's 50 short
-# capture streams, each stopped after a 20 ms USB stall, the driver's host process surviving every one.
+# capture streams, each stopped after a 20 ms USB stall, every one recording and the driver's host process
+# surviving them all.
 if [ $BUILD = debug ]; then
     running "streams stopped under stress, 50 $(about "$T_STOPS")"
-    out=$(SL_DBG_TOOL="$DBG" "$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
+    out=$("$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
     case $rc in
         0) record PASS "stops under stress" "$(echo "$out" | head -1)" ;;
         2) record SKIP "stops under stress" "$(echo "$out" | head -1)" ;;
