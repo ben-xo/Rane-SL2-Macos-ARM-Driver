@@ -78,7 +78,7 @@ left_in() { asked debug && ! sec_in "$1" "$SEC_NO"; }                           
 things=()
 asked switches && things+=("the switches"); asked sleep && things+=("the Mac's sleep"); asked replug && things+=("the USB cables")
 BOX_STEPS=$(sec_list ${things[@]+"${things[@]}"}); things=()
-asked serato && things+=("Serato"); asked kit && things+=("the test kit"); asked power && things+=("the power supplies")
+asked serato && things+=("Serato"); asked kit && things+=("the test kit"); asked power && things+=("the power supply")
 LAST_STEPS=$(sec_list ${things[@]+"${things[@]}"})
 LAST_S=$(($(s_if 75 serato) + $(s_if 135 kit) + $(s_if 90 power)))
 STAGES=(
@@ -540,10 +540,10 @@ if [ $BOXES = 1 ]; then
         printf '  %-15s %-39s %s\n' "${DEVS[$i]}${port:+ (USB $port)}" "$cable" "$at"
     done
     [ $LOOPED = 0 ] || echo
-    ! asked power || echo "The last part uses each box's own power supply. Without them, type n and press Return: those steps are left out."
+    ! asked power || echo "The last part uses a 7.5 V power supply, which goes into each box in turn. Without one, type n and press Return: those steps are left out."
     if [ $LOOPED = 1 ]; then echo ">>> Connect the $([ ${#left[@]} = 1 ] && echo cable || echo "$(number ${#left[@]}) cables") above, then press Return."
     else echo ">>> Press Return to start."; fi
-    if asked power; then echo "    (or type n and press Return if you don't have the power supplies; together.setup)"
+    if asked power; then echo "    (or type n and press Return if you don't have a power supply; together.setup)"
     else echo "    (press Return when you're ready; together.setup)"; fi
     read -r ans <&3 || ans=""
     case $ans in n | N) touch "$T/without.power" ;; esac

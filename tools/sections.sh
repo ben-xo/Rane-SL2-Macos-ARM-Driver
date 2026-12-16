@@ -34,7 +34,7 @@ SECTIONS=(
     "replug|hwtest validate validate-together|you|unplugging and plugging back in, idle and with a stream running"
     "serato|validate validate-together|you|Serato DJ Pro 2.5.5, opened and quit"
     "kit|validate-together|you|the test kit"
-    "power|validate-together|you|the device's own power supply"
+    "power|validate-together|you|a power supply, plugged into the device and out again"
     "flash|validate-together|you|the flashers' tests on stand-ins, with every Rane device unplugged"
 )
 SEC_SCRIPT=""; SEC_HAVE=""; SEC_LACK=""; SEC_ON=""; SEC_ONLY=""; SEC_NO=""; SEC_RAN=""; SEC_UNDONE=""; SEC_ABSENT=""; SEC_PHYSICAL=1

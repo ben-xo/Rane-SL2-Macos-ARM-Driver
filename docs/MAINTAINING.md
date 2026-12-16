@@ -99,8 +99,8 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
 
   It opens with when you're needed and for how long, and asks once for the cables and, if anything has to be
   installed, once for administrator approval. When you're needed at the boxes, the Mac says so out loud. At the end it
-  opens each driver's test kit, which leaves out what needs the box on a mixer, reads what each box reports for its own
-  power supply (type n at the start if you don't have them), and runs the flashers' stand-in tests with every box
+  opens each driver's test kit, which leaves out what needs the box on a mixer, reads what each box reports for a 7.5 V
+  power supply (type n at the start if you don't have one), and runs the flashers' stand-in tests with every box
   unplugged.
 
   To run some sections only, give them in `ARGS`, such as `ARGS="--only-serato --only-power"`, or leave some out, such as

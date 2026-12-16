@@ -68,7 +68,7 @@ word for word, in all four drivers.
 7e. **Say when the person is needed.** The opening gives each time they are, with how long it takes, and each stage's
     line when the next one is. Where they're needed at the boxes, the Mac says so out loud, once at the start of each
     such part, not at each step. It never speaks through a box under test: it takes the Mac's own speakers then, or says
-    on screen that it can't. What somebody may not have, such as the boxes' power supplies, is asked at the start, so
+    on screen that it can't. What somebody may not have, such as a power supply, is asked at the start, so
     those steps can be left out at once.
 
 ## Sections
@@ -90,7 +90,7 @@ word for word, in all four drivers.
 | `replug` | Unplugging and plugging back in, idle and with a stream running | yes | `hwtest`, `validate`, `validate-together` |
 | `serato` | Serato DJ Pro 2.5.5, opened and quit | yes | `validate`, `validate-together` |
 | `kit` | The test kit | yes | `validate-together` |
-| `power` | The device's own power supply | yes | `validate-together` |
+| `power` | A power supply, plugged into the device and out again | yes | `validate-together` |
 | `flash` | The flashers' tests on stand-ins, with every Rane device unplugged | yes | `validate-together` |
 <!-- /sections -->
 

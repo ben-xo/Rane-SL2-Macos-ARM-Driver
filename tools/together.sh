@@ -14,7 +14,7 @@
 #   typed <text>         the person typed this, then Return; "": Return alone
 #   skipped              the person asked to skip this step (s, then Return)
 #   returned             the person pressed Return, with or without anything typed
-#   without <name>       the person said at the start that they haven't got this (power: the boxes' power supplies)
+#   without <name>       the person said at the start that they haven't got this (power: a power supply)
 #
 # A box waits by writing "<n> <kind> <name>" to its ask file, and goes on when validate-together writes go.<n>, whose
 # text is then in SAID. n counts up, in a file, since validate, hwtest and dptest each ask for the same box.

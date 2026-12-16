@@ -17,18 +17,18 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    0cb22f5551d7040a767bd54256e37438 all
-docs/MAINTAINING.md                                whole    e7c1112bc4a19127082cc57cab134e62 all
+docs/MAINTAINING.md                                whole    f98e156734375e53547cd3fb4126336e all
 docs/PHRASES.md                                    whole    999372f478cad71ee5262388543961ca all
-docs/TEST-DESIGN.md                                whole    016ffb042d6ae7476be98981a1cbfd76 all
+docs/TEST-DESIGN.md                                whole    aa78046d2df6bd1f7653cb302a425083 all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    bddd1053f65b659e4b54bcf60dae362c all
 tools/hwtest-tests.txt                             whole    ad5ec078e2bc6d546510ce7d9efc5948 all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
-tools/together.sh                                  whole    91f52f5cd86bd0672b7ff263efba3508 all
-tools/sections.sh                                  whole    a9aabadb9b849fb3afdd6653e7561537 all
-tools/validate-together.sh                         whole    f6a1cf48d84b52f19f895abc8973af1e all
+tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
+tools/sections.sh                                  whole    637354e70c09ae4560a4a7b36ce7cca5 all
+tools/validate-together.sh                         whole    6050de9b0475ebcb2d0eac372c5c014b all
 tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    688d83bf39372afd088ab55aed213ab1 sl2,sl3,sl4
@@ -50,13 +50,13 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     e2ea834079c6590ccb94003fa45c5020 all
+tools/validate.sh                                  body     233e7d5a88382d2c84aed52f7ea753b2 all
 tools/hwtest.sh                                    body     ba61db0705dbc4d48779d04b76b88af2 all
 tools/kit/BOXkit.sh                                body     738b369931d3c42291c8db16c5711585 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
 tools/check-package.sh                             body     0e1bcf73dc8d2c7e25f95f5034ccfa34 all
-tools/kit/kittest.sh                               whole    3efb4e1d00075dbcb2aa0eaf3dd818c0 sl2,sl3,sl4
+tools/kit/kittest.sh                               whole    c4556d71de3ed723ba7c34d102fb6132 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/validate.sh sl2,sl3,sl4 POWER_READ
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

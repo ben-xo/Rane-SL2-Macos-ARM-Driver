@@ -475,14 +475,22 @@ check_kit() {
 # reading that never changes is an answer too, but only where the person types y: the supply is in, or out. Return
 # alone leaves the step out, so a supply nobody has can't count as tested.
 power_read() { bash -c "$POWER_READ" 2>/dev/null | tail -1; }
-power_change() {   # <id> <instruction> <reading before>: 0 done, 2 left out or not seen; LEFT_USB=1 if the box went
-    local t0=$SECONDS now
+# power_change <id> <instruction> <reading before> [<reading without the supply>]: 0 done, 2 left out or not seen.
+# CHANGED is the reading that ended it ("" where y did), LATE one that came only now; LEFT_USB=1 if the box went. With
+# the fourth, the supply is being unplugged: only its return to that reading says so. Another one is the supply's going
+# in, reported late, as a driver may hear of it only with the box's next report.
+power_change() {
+    local t0=$SECONDS now before=$3 home=${4:-}
+    CHANGED=""; LATE=""
     listen
     act "$1" "$2" 300; sleep 1
     while [ $((SECONDS - t0)) -lt 300 ]; do
         on_usb || LEFT_USB=1
         now=$(power_read)
-        if { [ -n "$now" ] && [ "$now" != "$3" ]; } || typed y; then
+        if [ -n "$now" ] && [ "$now" != "$before" ]; then
+            if [ -z "$home" ] || [ "$now" = "$home" ]; then CHANGED=$now; else before=$now; LATE=$now; fi
+        fi
+        if [ -n "$CHANGED" ] || typed y; then
             sleep 1; on_usb || LEFT_USB=1
             t0=$SECONDS; until connected || [ $((SECONDS - t0)) -ge 30 ]; do LEFT_USB=1; sleep 1; done
             return 0
@@ -494,16 +502,21 @@ power_change() {   # <id> <instruction> <reading before>: 0 done, 2 left out or 
 }
 box_streams() { "$B/chrec" "$DEV" 2 - 2>/dev/null | grep -qE '^captured [1-9][0-9]* frames'; }
 check_power() {
-    local r0 r1 r2 said bad="" LEFT_USB=0
+    local r0 r1 r2 said bad="" LEFT_USB=0 CHANGED LATE
     [ -n "${POWER_READ:-}" ] || { echo "not run: the device block sets no POWER_READ"; return 2; }
     without power && { echo "not run: no power supply"; return 2; }
     nobody_there && { echo "not run: nobody at the $UNIT"; return 2; }
     r0=$(power_read); r0=${r0:-nothing}
-    power_change power.plug "Plug the $DEV's own power supply into it." "$r0" ||
+    power_change power.plug "Plug a 7.5 V power supply into the $DEV." "$r0" ||
         { if typed "" || skipped; then echo "not run: no power supply"; else gone_away; echo "not run: no power supply plugged in within 300 s"; fi; return 2; }
-    r1=$(power_read); r1=${r1:-nothing}; box_streams || bad="no stream with the supply in"
-    if [ "$r1" = "$r0" ]; then said="stayed $r0"; else said="went from $r0 to $r1"; fi
-    if power_change power.unplug "Unplug the power supply from the $DEV." "$r1"; then
+    # Read after a stream, which has the box report; a change seen before it counts, whatever the reading is then.
+    box_streams || bad="no stream with the supply in"
+    r1=$(power_read); r1=${r1:-nothing}
+    if [ "$r1" != "$r0" ]; then said="went from $r0 to $r1"
+    elif [ -n "$CHANGED" ]; then said="went from $r0 to $CHANGED, but didn't stay there: is the supply's plug firmly in?"
+    else said="stayed $r0"; fi
+    if power_change power.unplug "Unplug the power supply from the $DEV." "$r1" "$r0"; then
+        [ -z "$LATE" ] || { said="went from $r0 to $LATE, late"; r1=$LATE; }
         r2=$(power_read); r2=${r2:-nothing}; box_streams || bad="$bad${bad:+; }no stream after it was unplugged"
         [ "$r2" = "$r1" ] || said="$said, then $r2 without it"
     else said="$said; not seen unplugged"; fi

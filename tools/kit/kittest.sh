@@ -135,6 +135,28 @@ echo "$out" | grep -qF "not run: no copy of Serato DJ Pro 2.5.5 on this Mac (fou
 ok $? "validate: no 2.5.5: not run, with the versions found, before any prompt"
 export HOME=$REAL_HOME
 
+# validate's power supply step: what the box reports, read in turn from a list, and what the person types.
+power_step() {   # <readings, one each time it asks> <what is typed at the plug prompt> <at the unplug prompt>
+    ( echo "$1" | tr ' ' '\n' > "$D/readings"; KEY_PLUG=$2; KEY_OUT=$3; KEY=none
+      POWER_READ=x; without() { return 1; }; nobody_there() { return 1; }; gone_away() { :; }; listen() { KEY=none; }; on_usb() { return 0; }; connected() { return 0; }
+      sleep() { SECONDS=$((SECONDS + 1)); }; box_streams() { return 0; }; act() { case $1 in power.plug) KEY=$KEY_PLUG ;; *) KEY=$KEY_OUT ;; esac; }
+      typed() { [ "$KEY" = "$1" ]; }; skipped() { typed s; }
+      # The last reading stays.
+      power_read() { local v; v=$(head -1 "$D/readings"); [ "$(wc -l < "$D/readings")" -le 1 ] || { sed 1d "$D/readings" > "$D/r2"; mv "$D/r2" "$D/readings"; }; echo "$v"; }
+      eval "$(sed -n '/^power_change() {/,/^}/p; /^check_power() {/,/^}/p' "$V")"; check_power; echo "STATUS $?" )
+}
+while IFS='|' read -r what readings plug unplug want status; do
+    out=$(power_step "$readings" "$plug" "$unplug")
+    echo "$out" | grep -qF "$want" && echo "$out" | grep -q "^STATUS $status"; ok $? "validate: the power supply, $what"
+done <<'CASES'
+reported at once|off on on on off off|none|none|the reading went from off to on, then off without it;|0
+reported only with a stream, after y|0 0 1 1 0 0|y|none|the reading went from 0 to 1, then 0 without it;|0
+reported late, at the unplug prompt: not taken for the unplug|0 0 0 1 1 0 0|y|none|the reading went from 0 to 1, late, then 0 without it;|0
+on and off again|off on off off off|none|y|went from off to on, but didn't stay there|0
+never reported, y typed|off|y|y|the reading stayed off;|0
+Return: left out|off||none|not run: no power supply|2
+CASES
+
 # ---------------------------------------------------------------------------- 2. the driver's log
 
 # validate's check_driver_log, with the device's names from tools/device.sh: the CoreAudio name (DEV), and the
