@@ -1086,7 +1086,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       runs only when the box sends a report, so the audio path is as it was: in the release build only `hid_read`'s
       completion and `usb_open_hid` have different instructions [measured: both slices' disassembly, before and after].
     - Test: hwtest's "no unknown reports from the box" fails on any since the driver started, note `0x00` too; `make
-      kittest` has its parsing.
+      kittest` has its parsing. `make reporttest` runs the driver's own code on made-up reports.
 
 ## Testing
 

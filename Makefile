@@ -90,6 +90,13 @@ mixtest:
 controlpaneltest:
 	tools/controlpanel/test-control-panel.sh
 
+# reporttest: what the driver does with the reports the box sends, on a stand-in for its HID interface: a note or a type it
+# doesn't know is logged once a connection, and a late reply isn't taken for one (tools/test-reports.m)
+reporttest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
+	build/test-reports
+
 # paneltest: on the panel's own code with CoreAudio's calls replaced, so no box is needed: `sl2panel stream` shows a NaN
 # at an input wherever it is in a buffer (hwtest's "input peaks" relies on it; tools/test-panel-peaks.m), and each
 # command's output and exit status (tools/test-panel-commands.m)
@@ -134,4 +141,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest paneltest controlpaneltest kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest paneltest controlpaneltest kittest
