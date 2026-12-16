@@ -65,7 +65,8 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 - Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In sobre
   IOUSBHost) + puente nativo SL2Api.framework. NO utiliza extensiones de
   kernel (.kext) activas, por lo que NO requiere desactivar la seguridad
-  del Mac (SIP / Reduced Security). No hace falta reiniciar el Mac.
+  del Mac (SIP / Reduced Security). No hace falta reiniciar el Mac, salvo
+  en un Mac Intel que tuviera cargado el driver original de Rane.
 - Si el driver original de Rane está instalado, el instalador lo quita:
   este driver lo sustituye. Quita su kext, el panel "SL 2 Audio Control
   Panel" y el servicio SL2SettingsService.
@@ -120,7 +121,8 @@ En la carpeta de arriba:
 3. CÓMO INSTALARLO EN CUALQUIER MAC
 -----------------------------------
 Tienes dos formas de instalarlo, y ambas instalan exactamente lo mismo.
-No hace falta reiniciar el Mac.
+No hace falta reiniciar el Mac, salvo en un Mac Intel que tuviera
+cargado el driver original de Rane.
 
 OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
@@ -148,6 +150,8 @@ OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
     xattr -cr
   (con un espacio al final), arrastra la carpeta Rane-SL2-Installer dentro
   de la Terminal y pulsa Retorno. Luego abre "Instalar.command" o el ".pkg".
+
+Para desinstalar, haz doble clic en "Desinstalar.command", en esta carpeta.
 
 
 4. USO CON SERATO DJ PRO 2.5.5
