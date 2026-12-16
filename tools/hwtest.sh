@@ -74,6 +74,9 @@ LOG_ASSUMPTION='capture: assumption broken'                    # a capture packe
 LOG_DISCONNECT_STOP='Streaming stopped \(box disconnected\)'   # a stream ended by an unplug
 LOG_ROUTED='routed [0-9]+ ms after the box appeared'           # the decks routed again after a replug
 LOG_WOKE='After the Mac woke'                                  # the driver's check of the box after a wake
+# A message the box can send that the driver doesn't know, and what we know of it: "<as unknown_messages gives it>|<a
+# sentence>"; "": none. It fails hwtest like any other; the sentence goes with it.
+UNKNOWN_KNOWN="note 0x00|Note 0x00 is the one we know of: firmware 2.00 can send it, and nobody knows what it means (docs/OPEN-QUESTIONS.md, BOX-02)"
 LIVE_READ='"$PANEL" status'         # one live read, a whole command (run with eval, so a path may have spaces):
                                     # its output has PANEL_LIVE when the box answers
 BOX_RATE_FIELD='Box Rate'           # the panel's status field with the box's own rate; "" where it has none
@@ -413,6 +416,15 @@ thru_count() { status | grep -cE "$THRU_RE"; }
 # the count it judged in nthru or nusb, for a result's detail: a second read could differ.
 both_thru() { nthru=$(thru_count); [ "$nthru" = "$NDECKS_THRU" ]; }
 all_usb() { nusb=$(usb_count); [ "$nusb" = "$NDECKS_THRU" ]; }
+# unknown_messages: each message the box sent that the driver didn't know, since the driver's host started: "note 0x00",
+# "report type 0x44", a line each. The driver logs each once a connection, so one from before this run counts too, and
+# the run's own log wouldn't have it.
+unknown_messages() {
+    local since; since=$(date -j -f '%a %b %d %T %Y' "$(LC_ALL=C ps -o lstart= -p "$(host_pid)" 2>/dev/null | xargs)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+    /usr/bin/log show ${since:+--start "$since"} ${since:---last 1h} --style compact \
+        --predicate "subsystem == \"$SUBSYS\" AND eventMessage CONTAINS \"the driver doesn't know: \"" 2>/dev/null |
+        sed -nE 's/.* sent a (note|report) .*the driver doesn.t know: (0x[0-9a-f]{2}).*/\1 \2/p' | sed 's/^report /report type /' | sort -u
+}
 # restore_done: no thru restore pending, by the driver's log. The driver restores thru STOP_WAIT_MS (1 s) after
 # the last stream stops, and the status can't show one pending; so the last stream stop in the past 10 s, if
 # any, must have "Analogue thru restored" after it.
@@ -1689,6 +1701,21 @@ fi
 # The device's own tests at the box, when the steps at the box didn't run: SKIP with the reason, the rest run.
 SECTION=switches
 if asked switches && [ $nobody = 1 ]; then dev_phys_tests "$nobody_why"; fi
+
+# Last, so it covers the whole run: nothing from the box that the driver doesn't know. In no section: every run has it.
+SECTION=""
+if ! LC_ALL=C grep -qa "the driver doesn't know: " "$DRIVER_PATH/Contents/MacOS/$DRIVER" 2>/dev/null; then
+    record SKIP "no unknown reports from the box" "the installed driver doesn't log them"
+else
+    unknown=$(unknown_messages)
+    if [ -z "$unknown" ]; then record PASS "no unknown reports from the box" "none since the driver started"
+    else
+        detail="the $UNIT sent what the driver doesn't know: $(echo "$unknown" | paste -sd, - | sed 's/,/, /g')"
+        # The one we know of, if the device block names one.
+        [ -n "$UNKNOWN_KNOWN" ] && grep -qxF "${UNKNOWN_KNOWN%%|*}" <<< "$unknown" && detail="$detail. ${UNKNOWN_KNOWN#*|}"
+        record FAIL "no unknown reports from the box" "$detail"
+    fi
+fi
 echo
 
 # ---------------------------------------------------------------------------- summary

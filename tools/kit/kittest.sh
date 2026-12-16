@@ -157,6 +157,25 @@ echo "$out" | grep -qF "not run: no copy of Serato DJ Pro 2.5.5 on this Mac (fou
 ok $? "validate: no 2.5.5: not run, with the versions found, before any prompt"
 export HOME=$REAL_HOME
 
+# hwtest's "no unknown reports from the box": the driver's lines for what it doesn't know, each named once.
+unknown_of() {   # <the log's lines>: what hwtest makes of them
+    ( host_pid() { echo $$; }
+      eval "$(sed -n '/^unknown_messages() {/,/^}/p' "$H" | sed 's#/usr/bin/log show#fake_log#')"
+      fake_log() { printf '%s\n' "$LINES_"; }; LINES_=$1; unknown_messages | paste -sd, - )
+}
+N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
+[ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]")" ]; ok $? "hwtest: no unknown messages"
+[ "$(unknown_of "$N The box sent a note the driver doesn't know: 0x00 (81 00 00, passed on to clients; logged once a connection)
+$N The box sent a note the driver doesn't know: 0x00 (81 00 00, passed on to clients; logged once a connection)
+$N The box sent a report of a type the driver doesn't know: 0x44 (05 00 00 00 00 00 00 00, not passed on; logged once a connection)")" = "note 0x00,report type 0x44" ]
+ok $? "hwtest: an unknown note and an unknown report type, each once"
+[ "$(unknown_of "$N The box sent a report of a type the driver doesn't know: 0x0c, 01 02 03 04 05 06 07 08 (not passed on; logged once a type)")" = "report type 0x0c" ]
+ok $? "hwtest: an unknown report type in the SL 4 driver's words"
+# The driver's own words are the ones looked for: each driver that logs them has both parts.
+if grep -q "driver doesn't know: 0x%02x" "$R/plugin/$DRIVER.m"; then
+    grep -qE 'LOG\("The (box|mixer) sent a (note|report of a type) the driver doesn.t know: 0x%02x' "$R/plugin/$DRIVER.m"; ok $? "hwtest: looks for the words the driver logs"
+fi
+
 # validate's power supply step: what the box reports, read in turn from a list, and what the person types.
 power_step() {   # <readings, one each time it asks> <what is typed at the plug prompt> <at the unplug prompt>
     ( echo "$1" | tr ' ' '\n' > "$D/readings"; KEY_PLUG=$2; KEY_OUT=$3; KEY=none

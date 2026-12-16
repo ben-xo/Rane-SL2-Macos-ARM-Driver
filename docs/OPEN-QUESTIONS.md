@@ -38,6 +38,7 @@ the kit is built from this table.
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
 | BOX-01 | Does the board input PC7 (note `0x60`) read "external power present" on every box? It decides whether the decks power up on thru, and whether the audio side powers down on USB suspend. | On with a 7.5 V power supply in, off without it, and reported as soon as that changes [measured: one SL 2, 2026-12-16]; how it's wired, not traced; its effects [read] | `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", note `0x60`; `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", "PE0 is the LINE/PHONO switch"; `docs/SL2-COMMANDS.md`, "Running-firmware hardware map", PC7; `docs/SL2-AUDIO-ENGINE.md`, "6. Connect, disconnect and status", "passes thru or not depending on a board input"; `docs/SL2-AUDIO-ENGINE.md`, entry 37; `plugin/SL2Device.m`, `SL2_NOTE_PC7`; `plugin/SL2Device.m`, `connect_box()`, its comment | auto: the state dump's note `0x60` (`sl2panel watch`), on every box, with the rest of its setup. With the supply in and out: `make validate-together`'s power step | `auto.status` (from the state dump, with the panel of 1.4.6 or later) |
+| BOX-02 | Does the box send anything the driver doesn't know: a report that isn't `0x40`, or a note other than `0x5C`, `0x5D`, `0x60` and `0x61`? And what does note `0x00`, which only firmware 2.00 has, mean? | None seen. Note `0x00`: a signal from the FPGA that firmware 1.10 doesn't have [read]; its meaning [unknown] | `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports"; `plugin/SL2Device.m`, `first_seen`; `docs/SL2-AUDIO-ENGINE.md`, entry 88 | auto: the driver logs each once a connection; hwtest's "no unknown reports from the box", and the driver's log in the diagnostic | the diagnostic |
 
 ## FX2: the firmware's hardware
 
@@ -109,13 +110,13 @@ Kept for where the answer is recorded:
 | Area | Rows | auto | guided | special | unsafe | none |
 |---|---|---|---|---|---|---|
 | USB | 3 | 1 | 0 | 1 | 0 | 1 |
-| BOX | 1 | 1 | 0 | 0 | 0 | 0 |
+| BOX | 2 | 2 | 0 | 0 | 0 | 0 |
 | FX2 | 3 | 0 | 0 | 0 | 0 | 3 |
 | FMT | 3 | 1 | 0 | 0 | 0 | 2 |
 | LAT | 2 | 0 | 1 | 0 | 0 | 1 |
 | FW | 7 | 2 | 0 | 4 | 1 | 0 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
 | SYS | 5 | 2 | 1 | 1 | 0 | 1 |
-| **All** | **25** | **7** | **3** | **6** | **1** | **8** |
+| **All** | **26** | **8** | **3** | **6** | **1** | **8** |
 
 A row is counted by the first way its answer column gives.

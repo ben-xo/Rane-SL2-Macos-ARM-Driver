@@ -493,6 +493,16 @@ static void push_sr_unsol(int sr) {
    which updates the status and is queued for clients. */
 static void hid_read(void);
 static IOReturn g_hid_read_err;   /* the last HID read error logged, so a repeating one logs once (logging only) */
+/* The box's own messages that the driver doesn't know: report types, and notes in a 0x40 report, seen since the HID
+   pipe opened. Each is logged once a connection, so a box that reports something new is found (docs/OPEN-QUESTIONS.md,
+   BOX-02; hwtest fails on one). Set in hid_read's completions; cleared by usb_open_hid before it queues the new
+   pipe's first read. */
+static uint32_t g_unknown_reports[8], g_unknown_notes[8];
+static bool first_seen(uint32_t seen[8], uint8_t v) {
+    uint32_t bit = 1u << (v & 31), was = seen[v >> 5];
+    seen[v >> 5] = was | bit;
+    return !(was & bit);
+}
 /* Queue the next read after ms, if the pipe is still the one it was for (not closed or replaced). */
 static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_q, ^{
@@ -537,9 +547,20 @@ static void hid_read(void) {
                     } else if (note == SL2_NOTE_LINE_PHONO) {
                         /* the box's one LINE/PHONO switch (firmware input PE0), shared by both decks */
                         ST_LOCK(); g_st.phono[0] = g_st.phono[1] = on; ST_UNLOCK();
+                    } else if (note != SL2_NOTE_PC7 && first_seen(g_unknown_notes, note)) {
+                        LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, passed on to clients; "
+                            "logged once a connection)", note, st, note, b[6 + i + 2]);
                     }
                 }
                 unsol_push(b);
+            }
+            /* A report of the box's own (its USB IDs where a reply has its tag) of a type not known here: not for
+               clients. */
+            else if (!reply && b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && b[4] == 0x13) {
+                if (first_seen(g_unknown_reports, b[0]))
+                    LOG("The box sent a report of a type the driver doesn't know: 0x%02x (%02x %02x %02x %02x %02x %02x "
+                        "%02x %02x, not passed on; logged once a connection)",
+                        b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
             }
             /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
         }
@@ -1982,6 +2003,8 @@ static bool usb_open_hid(bool idle_routing, bool *routed) {
     pthread_mutex_lock(&g_hout_mtx);
     g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
+    memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
+    memset(g_unknown_notes, 0, sizeof g_unknown_notes);
     hid_read();
     /* The version first: Rane's bootstrap enumerates exactly like the firmware, and only its answer to
        0x01 tells them apart (catalogue entry 46), so the routing waits for it and never goes to the

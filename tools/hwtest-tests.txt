@@ -66,5 +66,5 @@ settings survive a replug at-box
 check while unplugged at-box-flasher
 unplug and replug, mid-stream at-box
 status reads after a replug at-box
-no unknown reports from the box phys-hook
 Deck 2's PHONO / CD switch phys-hook
+no unknown reports from the box all
