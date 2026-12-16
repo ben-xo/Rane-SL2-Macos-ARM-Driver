@@ -317,6 +317,7 @@ final class PanelModel: ObservableObject {
     @Published var driverVersion: String?
     /// A short-lived message about something the user just tried (shown with the warnings).
     @Published var notice: String?
+    private var noticeGeneration = 0
     /// The level meters, which read the device this model finds (not published: they redraw alone).
     let meters = MeterModel()
     private var timer: Timer?
@@ -431,10 +432,23 @@ final class PanelModel: ObservableObject {
         SL2Driver.setMuted(dev, muted)
     }
 
-    /// Switch a deck's analogue thru (deck 0 or 1), then show what the box reports.
+    /// Show a notice for 5 s, or until the next one.
+    private func show(_ text: String) {
+        notice = text
+        noticeGeneration += 1
+        let generation = noticeGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            if self.noticeGeneration == generation { self.notice = nil }
+        }
+    }
+
+    /// Switch a deck's analogue thru (deck 0 or 1), then show what the box reports. Say so if it didn't take it, as the
+    /// switch then only goes back.
     func setThru(deck: Int, on: Bool) {
         guard let dev = device else { return }
-        SL2Driver.sendHidi(dev, [on ? 0x90 : 0x80, SL2Driver.noteThru[deck], 0])
+        if !SL2Driver.sendHidi(dev, [on ? 0x90 : 0x80, SL2Driver.noteThru[deck], 0]) {
+            show("The \(deck == 0 ? "left" : "right") deck wasn't switched: the SL 2 didn't take the command.")
+        }
         // The box reports the change within a few milliseconds; the driver keeps it in its status.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
     }
@@ -445,8 +459,7 @@ final class PanelModel: ObservableObject {
         guard let dev = device else { return }
         // Refused if an app started using the SL 2 since the window last looked: say so, for a while.
         if !SL2Driver.setInputSafety(dev, us) {
-            notice = "The input safety offset wasn't changed: an app is using the SL 2."
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.notice = nil }
+            show("The input safety offset wasn't changed: an app is using the SL 2.")
             refresh()
             return
         }
@@ -593,10 +606,10 @@ struct PanelView: View {
                         text: "Install the Rane SL 2 driver package, then open this app again.")
             case .noBox:
                 Message(symbol: "cable.connector", title: "No SL 2 connected",
-                        text: "Connect the SL 2 by USB, directly or through a single hub.")
+                        text: "Connect the SL 2 by USB.")
             case .bootloader:
-                Message(symbol: "exclamationmark.triangle", title: "The SL 2 has no firmware loaded",
-                        text: "The box is in its USB bootloader and passes no audio until its firmware is restored.") {
+                Message(symbol: "exclamationmark.triangle", title: "The SL 2's firmware isn't running",
+                        text: "It passes no audio until its firmware is restored.") {
                     if SL2Driver.firmwareScript != nil {
                         Button("Restore Firmware…") { SL2Driver.updateFirmware() }
                     }

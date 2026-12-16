@@ -1,4 +1,4 @@
-// test-control-panel.swift — the control panel's "On External Power" row, on a stand-in driver (make controlpaneltest):
+// test-control-panel.swift — the control panel's "On External Power" row and its notice of a deck that doesn't switch, on a stand-in driver (make controlpaneltest):
 // no box and no CoreAudio. test-control-panel.sh builds it with the app's own source, where the functions below take
 // the place of CoreAudio's, as a module's own do over an imported one's.
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
@@ -122,6 +122,10 @@ enum ControlPanelTest {
         // Asked again only while the window can be seen; the test shows none, so it says so itself.
         Standin.tries = 0; wait(2.5); check("asked again with the window hidden", "\(Standin.tries)", "0")
         m.visible = { true }; Standin.answers = true; wait(2.5); check("then answering, the window in view", row(m), "Yes")
+        m.setThru(deck: 0, on: false); check("a deck switched", m.notice ?? "no notice", "no notice")
+        Standin.answers = false; m.setThru(deck: 1, on: false)
+        check("a deck the box doesn't switch", m.notice ?? "no notice", "The right deck wasn't switched: the SL 2 didn't take the command.")
+        wait(5.5); check("the notice, 5 s later", m.notice ?? "no notice", "no notice")
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.

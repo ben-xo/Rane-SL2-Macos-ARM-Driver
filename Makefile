@@ -86,7 +86,7 @@ kittest:
 mixtest:
 	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
-# controlpaneltest: the control panel's "On External Power" row, on a stand-in driver (tools/controlpanel/test-control-panel.sh)
+# controlpaneltest: the control panel's "On External Power" row and its notice of a deck that doesn't switch, on a stand-in driver (tools/controlpanel/test-control-panel.sh)
 controlpaneltest:
 	tools/controlpanel/test-control-panel.sh
 
