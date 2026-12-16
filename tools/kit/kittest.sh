@@ -138,7 +138,7 @@ export HOME=$REAL_HOME
 # validate's power supply step: what the box reports, read in turn from a list, and what the person types.
 power_step() {   # <readings, one each time it asks> <what is typed at the plug prompt> <at the unplug prompt>
     ( echo "$1" | tr ' ' '\n' > "$D/readings"; KEY_PLUG=$2; KEY_OUT=$3; KEY=none
-      POWER_READ=x; without() { return 1; }; nobody_there() { return 1; }; gone_away() { :; }; listen() { KEY=none; }; on_usb() { return 0; }; connected() { return 0; }
+      PANEL=true; grep() { :; }; without() { return 1; }; nobody_there() { return 1; }; gone_away() { :; }; listen() { KEY=none; }; on_usb() { return 0; }; connected() { return 0; }
       sleep() { SECONDS=$((SECONDS + 1)); }; box_streams() { return 0; }; act() { case $1 in power.plug) KEY=$KEY_PLUG ;; *) KEY=$KEY_OUT ;; esac; }
       typed() { [ "$KEY" = "$1" ]; }; skipped() { typed s; }
       # The last reading stays.

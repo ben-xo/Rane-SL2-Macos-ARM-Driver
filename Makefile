@@ -90,12 +90,15 @@ mixtest:
 controlpaneltest:
 	tools/controlpanel/test-control-panel.sh
 
-# paneltest: `sl2panel stream` shows a NaN at an input wherever it is in a buffer (hwtest's "input peaks" relies on
-# it), on the panel's own code with CoreAudio's calls replaced: no box needed (tools/test-panel-peaks.m)
+# paneltest: on the panel's own code with CoreAudio's calls replaced, so no box is needed: `sl2panel stream` shows a NaN
+# at an input wherever it is in a buffer (hwtest's "input peaks" relies on it; tools/test-panel-peaks.m), and each
+# command's output and exit status (tools/test-panel-commands.m)
 paneltest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SL2Passthrough.m -o build/test-panel-peaks
 	build/test-panel-peaks
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-commands.m -o build/test-panel-commands
+	build/test-panel-commands
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload

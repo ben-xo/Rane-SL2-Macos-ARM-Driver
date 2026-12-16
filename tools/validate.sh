@@ -61,8 +61,6 @@ AT_BOX_FOR_MIN=1.2
 RUN_MIN=14.9
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="44100:9.3 48000:8.9"              # the round trip measured before at that buffer, at each rate: "<Hz>:<ms> ..."
-# What the box reports for its power supply: input PC7, note 0x60, "on" or "off" (docs/OPEN-QUESTIONS.md, BOX-01).
-POWER_READ="./sl2panel watch 1 | sed -nE 's/.*note 60 (on|off).*/\\1/p'"
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
 EXTRA_CHECKS=()                              # commands, after the debug hwtest (none for the SL 2)
 SERATO="Serato DJ Pro"                       # the client's process name, for the Serato step ("" = none)
@@ -470,11 +468,12 @@ check_kit() {
         sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { nobody_there && echo "not run: nobody at the $UNIT" || echo "not run: no results on the Desktop within 1800 s"; gone_away; return 2; }
     done
 }
-# What the box reports for its power supply (POWER_READ, the device block's command), without it, with it and
+# What the box reports for its power supply (the panel's status, "Ext. Power : yes" or "no"), without it, with it and
 # without it again. The readings are a measurement, so only a box that doesn't work after a change fails. A
 # reading that never changes is an answer too, but only where the person types y: the supply is in, or out. Return
 # alone leaves the step out, so a supply nobody has can't count as tested.
-power_read() { bash -c "$POWER_READ" 2>/dev/null | tail -1; }
+# 1 and 0 are yes and no from an SL 3's older panel. Nothing where the panel has no such line, or the box didn't say.
+power_read() { panel_field 'Ext\. Power' | sed -nE 's/^(yes|1)$/yes/p; s/^(no|0)$/no/p'; }
 # power_change <id> <instruction> <reading before> [<reading without the supply>]: 0 done, 2 left out or not seen.
 # CHANGED is the reading that ended it ("" where y did), LATE one that came only now; LEFT_USB=1 if the box went. With
 # the fourth, the supply is being unplugged: only its return to that reading says so. Another one is the supply's going
@@ -503,7 +502,7 @@ power_change() {
 box_streams() { "$B/chrec" "$DEV" 2 - 2>/dev/null | grep -qE '^captured [1-9][0-9]* frames'; }
 check_power() {
     local r0 r1 r2 said bad="" LEFT_USB=0 CHANGED LATE
-    [ -n "${POWER_READ:-}" ] || { echo "not run: the device block sets no POWER_READ"; return 2; }
+    "$PANEL" status 2>/dev/null | grep -q '^  Ext\. Power ' || { echo "not run: ${PANEL#./} has no line for a power supply"; return 2; }
     without power && { echo "not run: no power supply"; return 2; }
     nobody_there && { echo "not run: nobody at the $UNIT"; return 2; }
     r0=$(power_read); r0=${r0:-nothing}
