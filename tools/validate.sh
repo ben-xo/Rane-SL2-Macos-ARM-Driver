@@ -52,7 +52,7 @@ AT_BOX_AFTER_MIN=12.9
 AT_BOX_FOR_MIN=1.2
 RUN_MIN=14.9
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
-RTLAT_REF="9.3 ms"                           # the round trip measured at that buffer, to compare with
+RTLAT_REF="44100:9.3 48000:8.9"              # the round trip measured before at that buffer, at each rate: "<Hz>:<ms> ..."
 # What the box reports for its power supply: input PC7, note 0x60, "on" or "off" (docs/OPEN-QUESTIONS.md, BOX-01).
 POWER_READ="./sl2panel watch 1 | sed -nE 's/.*note 60 (on|off).*/\\1/p'"
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
@@ -141,7 +141,7 @@ phase_letter() {
     printf '%s' "$s"
 }
 # <step> <command...>: run a step, its output shown and kept in the run folder; exit 0 PASS, 2 NOT RUN (SKIP),
-# anything else FAIL. The detail is its last line that isn't PASS or FAIL. Its first line gives its phase
+# anything else FAIL. The detail is its last line that isn't PASS or FAIL, or the last that matches DETAIL_RE if set. Its first line gives its phase
 # letter and the time it started; its file in the run folder keeps the number, so the files sort in order.
 NSTEP=0
 # An exit status of 2 is "not run". A step that had to run is then a FAIL, so a run can't end in PASS without its
@@ -157,7 +157,9 @@ step() {
     local rc=${PIPESTATUS[0]}
     local t1; t1=$(date +%s)
     tm "phase $(phase_letter $NSTEP) $(clock "$t0") $(clock "$t1") $((t1 - t0)) $name"
-    local detail; detail=$(grep -vE '^(PASS|FAIL)$' "$out" | grep -v '^ *$' | tail -1)
+    local detail=""
+    [ -z "${DETAIL_RE:-}" ] || detail=$(grep -E "$DETAIL_RE" "$out" | tail -1)
+    [ -n "$detail" ] || detail=$(grep -vE '^(PASS|FAIL)$' "$out" | grep -v '^ *$' | tail -1)
     case $rc in
         0) result PASS "$name" "$detail" ;;
         2)  if [ "${NOT_RUN:-FAIL}" = SKIP ] && ! connected; then NOT_RUN=FAIL; detail="the driver doesn't have the $DEV (${detail#not run: })"; fi
@@ -190,10 +192,8 @@ at_box_times() {
 hwtest_step() {
     local label=$1; shift
     HWTEST_TIMINGS="$RUN/hwtest-timings.txt" HWTEST_DRIVER_LOG="$RUN/driver.log" HWTEST_LABEL="hwtest, $label" \
-        step "hwtest, $label" tools/hwtest.sh "$@"
+        DETAIL_RE='^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' step "hwtest, $label" tools/hwtest.sh "$@"
     local rc=$?
-    local counts; counts=$(grep -E '^[0-9]+ passed, [0-9]+ failed, [0-9]+ skipped' "$LAST_OUT" | tail -1)
-    [ -n "$counts" ] && RESULTS[$((${#RESULTS[@]} - 1))]="$( [ $rc = 0 ] && echo PASS || echo FAIL )${US}hwtest, $label$US$counts"
     # Each test's result, before hwtest's own summary, for the summary's "not tested" (tests skipped in every run):
     # `<status>|<test>|<detail>|<run>`. Only the detail can hold a "|" (a command in it), so readers take the run
     # from the last field and the detail from the fields between (hwtest_detail).
@@ -267,12 +267,16 @@ check_package_install() {
     [ $bad = 0 ] || { echo "$bad of $n installed files differ from the package"; return 1; }
     echo "version $v; the driver logs $VERSION (release); all $n installed files are the package's"
 }
-# The round trip at one IO buffer: every click found, the mean shown beside the reference.
+# The round trip at one IO buffer: every click found, the mean shown beside the one measured before at the rate in
+# use (RTLAT_REF).
 check_rtlat() {
-    local out; out=$("$B/rtlat" "$DEV" "${RTLAT_ARGS[@]}" 2>&1); echo "$out" | tail -3
+    local out rate ref
+    rate=$(panel_field 'Sample Rate' | grep -oE '^[0-9]+')
+    ref=$(printf '%s\n' $RTLAT_REF | sed -n "s/^${rate:-none}://p")
+    out=$("$B/rtlat" "$DEV" "${RTLAT_ARGS[@]}" 2>&1); echo "$out" | tail -3
     echo "$out" | grep -oE '\([0-9]+/[0-9]+ clicks\)' | tail -1 | awk -F'[(/ ]' '{ exit !($2 > 0 && $2 == $3) }' ||
         { echo "not every click found"; return 1; }
-    echo "$(echo "$out" | grep -oE 'DVS round trip est\. [0-9.]+ ms' | tail -1) (reference $RTLAT_REF)"
+    echo "$(echo "$out" | grep -oE 'DVS round trip est\. [0-9.]+ ms' | tail -1 | grep -oE '[0-9.]+ ms') ($([ -n "$ref" ] && echo "before: $ref ms" || echo "not measured before at ${rate:-an unknown rate} Hz"))"
 }
 # The driver's log over the whole run: no broken data assumption (LOG_ASSUMPTION); what each stop left behind, by
 # tools/stoplog.sh's rule (shared with tools/latency/restartcheck.sh); and the replug routing times (LOG_ROUTED).
@@ -568,7 +572,7 @@ if [ -z "${STOPPED:-}" ]; then
         if [ $rc = 0 ] && back_again; then
             step "package install checked" check_package_install "$since"
             turn package-installed
-            step "round trip (${RTLAT_ARGS[*]})" check_rtlat
+            step "round trip" check_rtlat
             turn_done; meet release-tests
             if [ $PHYSICAL = 1 ]; then
                 hwtest_step "release package" --loopback; rc=$?

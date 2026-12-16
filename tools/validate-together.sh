@@ -248,7 +248,7 @@ read_once() {
                 [ ${#who[@]} -gt 0 ] || continue
                 text="Unplug the USB cables of $(the_list "${who[@]}")." ;;
             phys.replug.idle.plug) text=""
-                for i in "${who[@]}"; do sock=$(told $i socket); case $sock in 'USB '*) text="$text|$(the $i) ($sock)" ;; *) text="$text|$(the $i)" ;; esac; done
+                for i in "${who[@]}"; do sock=$(told $i socket); text="$text|$(the $i)${sock:+ ($sock)}"; done
                 IFS='|' read -r -a who <<< "${text#|}"; text="Plug the USB cables back into $(list "${who[@]}")." ;;
         esac
         prompt "" "$text" "$NEXT_WAIT" "$id"

@@ -23,11 +23,11 @@ docs/TEST-DESIGN.md                                whole    db2c9c33049af47774c3
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    bddd1053f65b659e4b54bcf60dae362c all
-tools/hwtest-tests.txt                             whole    9e73da1e45b8e63753792233cd60152a all
+tools/hwtest-tests.txt                             whole    2f6597ef0596485ee0d5810c23822eff all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    6a2e3f790f4b099647982fa2dd674e79 all
-tools/validate-together.sh                         whole    2c89ec2a206c3db21c3aea289a42d840 all
+tools/validate-together.sh                         whole    5cceb05122bd70b2a996a8da45dad3ad all
 tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/stopstress.sh                        whole    32b3940793050e04d356624730f2ecdc all
@@ -48,16 +48,16 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     b0f07bd00183e815c4f34f0403b59efe all
-tools/hwtest.sh                                    body     52fe583df8f95cbb93b856fc9f672add all
+tools/validate.sh                                  body     e2b89bdda3178b62c5d551666defa43b all
+tools/hwtest.sh                                    body     2c35cb4e3a4dfb4028e2acbcc57a6eaf all
 tools/kit/BOXkit.sh                                body     edeb4e41b2c54a4a5f44838a86939d3e sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
-tools/check-package.sh                             body     7b817e8f0245bf111bc8025c53bb574c all
+tools/check-package.sh                             body     0380402c0e45ef39499e24605cf08724 all
 tools/kit/kittest.sh                               whole    12715c7b4d13fd6771defcbcc07420df sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOPBACK PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/validate.sh sl2,sl3,sl4 POWER_READ
-keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
+keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_INSTALLER Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_check() SERATO_FRESH TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh sl2,sl3,sl4 OURS RANES
 keys tools/device.sh all DEV DRIVER FLASHER LOG_TAG PANEL_NAME PKG_FILE PKG_ID REPO SERIAL_ALL SLUG SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP

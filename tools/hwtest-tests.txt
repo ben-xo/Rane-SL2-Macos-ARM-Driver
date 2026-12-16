@@ -65,5 +65,5 @@ settings survive a replug at-box
 check while unplugged at-box-flasher
 unplug and replug, mid-stream at-box
 status reads after a replug at-box
-report types the driver doesn't know (BOX-02) phys-hook
-Deck 2 PHONO/CD flip phys-hook
+no unknown reports from the box phys-hook
+Deck 2's PHONO / CD switch phys-hook

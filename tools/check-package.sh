@@ -833,8 +833,8 @@ check_shared() {
             changed="$changed${changed:+, }${path//BOX/$SLUG}"
         fi
     done < "$m"
-    # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (at a line's
-    # start or after a `;`) or as a function, name() {.
+    # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (first on its line,
+    # indented or not, or after a `;`) or as a function, name() {.
     while read -r key path who names; do
         [ "$key" = keys ] || continue
         for_us "$who" || continue
@@ -845,7 +845,7 @@ check_shared() {
             nk=$((nk + 1))
             case $key in
                 *'()') grep -qE "^${key%()}\(\) *\{" <<< "$blk" ;;
-                *) grep -qE "(^|;[[:space:]]*)$key=" <<< "$blk" ;;
+                *) grep -qE "(^|;)[[:space:]]*$key=" <<< "$blk" ;;
             esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
         done
     done < "$m"
