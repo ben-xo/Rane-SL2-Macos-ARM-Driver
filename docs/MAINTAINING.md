@@ -93,12 +93,21 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
   ```
   make validate-together WITH="<another driver's checkout> <another>"
   ```
-  It tests this checkout's box and each of those, in that order. First copy the shared files to each (section 3): it
-  stops if their `tools/together.sh` differs. It opens with when you're needed and for how long, and asks once for the
-  cables and once for administrator approval. When you're needed at the boxes, the Mac says so out loud. `ARGS="--no-physical"` leaves out the steps at the boxes, and
-  `ARGS="--no-serato"` validate's Serato step. At the end it opens each driver's test kit, which leaves out what needs the box on a mixer, reads what each box
-  reports for its own power supply (type n at the start if you don't have them), and runs the flashers' stand-in tests with every box unplugged. The results are in
-  `build/together-<date>-<time>/`, and each run's own folder in its checkout.
+  It tests this checkout's box and each of those, in that order; without `WITH`, this one alone, with the parts
+  `make validate` doesn't have (the test kit, the power supply, the flashers' stand-in tests). First copy the shared
+  files to each (section 3): it stops if their `tools/together.sh` or `tools/sections.sh` differs.
+
+  It opens with when you're needed and for how long, and asks once for the cables and, if anything has to be
+  installed, once for administrator approval. When you're needed at the boxes, the Mac says so out loud. At the end it
+  opens each driver's test kit, which leaves out what needs the box on a mixer, reads what each box reports for its own
+  power supply (type n at the start if you don't have them), and runs the flashers' stand-in tests with every box
+  unplugged.
+
+  To run some sections only, give them in `ARGS`, such as `ARGS="--only-serato --only-power"`, or leave some out, such as
+  `ARGS="--no-physical"` (`docs/TEST-DESIGN.md`, "Sections"). Its verdict then says it isn't a full validation: only a
+  whole run counts before a merge or a release.
+
+  The results are in `build/together-<date>-<time>/`, and each run's own folder in its checkout.
 - **The person at the box runs it**, in their own Terminal, from one message with every command in order. Nobody
   follows the output while it runs: read the results once, when they say it's finished.
 - **Keep the run folder.** `build/` goes with the worktree and with `make clean`, so copy

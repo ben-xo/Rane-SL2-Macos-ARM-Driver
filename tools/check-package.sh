@@ -90,7 +90,8 @@
 #      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
 #      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
 #      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
-#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing.
+#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing. And
+#      docs/TEST-DESIGN.md's table of a run's sections is the one tools/sections.sh prints.
 #  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
 #      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
 #      changes; a reference anchors on a marker a search finds instead: a heading, a bug catalogue entry, a
@@ -600,7 +601,7 @@ check_recorders() {
     # detail longer than a line, wrapped onto an indented line, not cut.
     printf '%s\n' "FAIL|check while unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
-    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
+    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato
           RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
           eval "$(sed -n '/^no_home() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
@@ -849,6 +850,9 @@ check_shared() {
             esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
         done
     done < "$m"
+    # The sections a hardware run can be narrowed to: docs/TEST-DESIGN.md has the list as tools/sections.sh prints it.
+    cmp -s <(bash "$ROOT/tools/sections.sh") <(sed -n '/^<!-- sections -->$/,/^<!-- \/sections -->$/p' "$ROOT/docs/TEST-DESIGN.md" | sed '1d;$d') ||
+        fail "docs/TEST-DESIGN.md's table of sections isn't what tools/sections.sh prints"
     if [ -n "$changed" ]; then
         echo "NOTE: other Rane drivers use these files too, and they aren't as tools/shared.txt lists them: $changed."
         echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"

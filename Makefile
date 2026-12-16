@@ -105,8 +105,8 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.
 # debug build and then the release package itself (it asks for administrator approval once), captures the
 # driver's log, runs every automatic check, the steps at the box last, and prints one summary. It opens with
 # the setup and when you're needed (measured times), and checks the setup before the long automatic part; the
-# package installed once before. ARGS="--package <pkg>" tests a given package, "--serato" adds a Serato DJ Pro 2.5.5
-# step, "--no-physical" leaves out the steps at the box.
+# package installed once before. ARGS="--package <pkg>" tests a given package. "--only-<section>" or
+# "--no-<section>" runs a part of it, which then isn't a full validation; "--help" lists the sections.
 validate: panel apitest latency
 	tools/validate.sh $(ARGS)
 
@@ -118,7 +118,7 @@ validate-together:
 
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
-#   make hwtest ARGS="--loopback"   with the loopback cable in; add --no-physical to skip the steps
+#   make hwtest ARGS="--loopback"   with the loopback cable in; add --no-physical to leave out the steps
 #                                   that need someone at the box (switch, unplug and replug)
 hwtest: panel apitest latency flash
 	tools/hwtest.sh $(ARGS)

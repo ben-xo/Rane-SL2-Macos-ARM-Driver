@@ -56,7 +56,8 @@ fewest physical steps:
    separate gate: the first step, the switch, waits up to `HWTEST_GATE_WAIT` (default 900 s) for someone
    to walk to the box, and if nobody flips it, every step at the box is skipped. Each later step waits up
    to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step nobody does
-   is reported as SKIP with the reason, not as a failure. `ARGS="--no-physical"` skips the steps at the box.
+   is reported as SKIP with the reason, not as a failure. `ARGS="--no-physical"` leaves out the steps at the box, and `--only-<section>` or `--no-<section>` any part of the
+   run (`docs/TEST-DESIGN.md`, "Sections").
    Each instruction is two lines: the instruction first, `>>> <text>`, then
    `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts share, so a
    watcher can grep for `>>>`. Instructions name the box's switch and socket by the text printed on it

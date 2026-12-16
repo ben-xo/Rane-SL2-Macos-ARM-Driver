@@ -70,6 +70,36 @@ word for word, in all four drivers.
     on screen that it can't. What somebody may not have, such as the boxes' power supplies, is asked at the start, so
     those steps can be left out at once.
 
+## Sections
+
+7f. **Any part can be run by itself, or left out.** `tools/hwtest.sh`, `tools/validate.sh` and
+    `tools/validate-together.sh` take the same options, each for the sections it has: `--only-<section>` or
+    `--no-<section>`, as often as needed, but not both kinds together. `--no-physical` leaves out every section that
+    needs somebody. The list is in `tools/sections.sh`, which prints this table; `make package` (check 16) fails if they
+    differ.
+
+<!-- sections -->
+| Section | What it runs | Needs somebody | In |
+|---|---|---|---|
+| `debug` | The debug build: installed, then its automatic tests, with its counters and faults | no | `validate`, `validate-together` |
+| `basics` | The automatic tests that need no loopback | no | `hwtest`, `validate`, `validate-together` |
+| `audio` | The automatic tests through the loopback | no | `hwtest`, `validate`, `validate-together` |
+| `switches` | The switches, and the device's own steps | yes | `hwtest`, `validate`, `validate-together` |
+| `sleep` | The Mac's sleep | yes | `hwtest`, `validate`, `validate-together` |
+| `replug` | Unplugging and plugging back in, idle and with a stream running | yes | `hwtest`, `validate`, `validate-together` |
+| `serato` | Serato DJ Pro 2.5.5, opened and quit | yes | `validate`, `validate-together` |
+| `kit` | The test kit | yes | `validate-together` |
+| `power` | The device's own power supply | yes | `validate-together` |
+| `flash` | The flashers' tests on stand-ins, with every Rane device unplugged | yes | `validate-together` |
+<!-- /sections -->
+
+7g. **A narrowed run doesn't pass for a whole one.** Its verdict names what ran, or what was left out, and says "not a
+    full validation", so it can't stand for the whole run before a merge or a release. What was left out is listed as
+    "Not asked for", apart from "Not tested": a test that should have run and didn't is still a FAIL.
+7h. **Nothing is installed or asked for that the sections chosen don't need.** The package is installed only if what is
+    installed differs, so there may be no administrator approval to give, and no cable is asked for without `audio` or
+    `debug`. A run that installs the debug build always ends with the package installed.
+
 ## Output
 
 8. **Results print as the run goes,** not only at the end, so an interrupted run still leaves its results.

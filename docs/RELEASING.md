@@ -82,10 +82,9 @@ and checks the setup.
     make validate ARGS="--package Installer/RaneSL2-macOS-Universal.pkg"
 
 It installs the debug build and runs hwtest (which covers both rates by itself) and the extra checks, then
-installs the package and runs hwtest again with the steps at the box last, checks the driver's log, and prints
-one summary. It must end in `PASS`. When the release changes the audio, rate or thru path, add Serato DJ Pro 2.5.5:
-`ARGS="--package Installer/RaneSL2-macOS-Universal.pkg --serato"`. Paste the summary into the PR description:
-it gives the test configuration and what wasn't tested. The run's output and the driver's log stay in
+installs the package and runs hwtest again with the steps at the box last, asks for Serato DJ Pro 2.5.5, checks the
+driver's log, and prints one summary. It must end in a plain `PASS`: "PASS, only …" and "PASS, all but …" are parts of a
+run, and don't count. Paste the summary into the PR description: it gives the test configuration and what wasn't tested. The run's output and the driver's log stay in
 `build/validate-<date>-<time>/`.
 
 Then run the test kit once from the zip, as a tester would:

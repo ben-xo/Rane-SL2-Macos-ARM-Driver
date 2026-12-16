@@ -1,7 +1,8 @@
 #!/bin/bash
-# validate.sh [--package <pkg>] [--serato] [--no-physical] — a whole validation pass of this checkout on the
-# box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
-# attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
+# validate.sh [--package <pkg>] [--only-<section>... | --no-<section>... | --no-physical] | --help — a whole
+# validation pass of this checkout on the box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal
+# 1a), or the sections chosen (tools/sections.sh), whose PASS then says it isn't a full validation. Before running it:
+# the box attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
 #   0. A prologue: the setup (LOOP_CABLE and LOOP_AT below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
 #      AT_BOX_FOR_MIN, of RUN_MIN in all: minutes from a measured run, if any, rounded as docs/PHRASES.md
 #      says), confirmed with Return, then the one sudo prompt. Once the tools are built, hwtest checks the
@@ -13,10 +14,12 @@
 #      runs its rate-dependent tests at each of the box's rates itself), and the extra checks below.
 #   3. The release package: built by make package unless --package names one, installed, and checked
 #      (pkgutil's version, the driver's "(release)" log line, every installed file against the payload).
-#      Then the round-trip latency, and hwtest with the loopback and, unless --no-physical, the steps at the
-#      box last, prompted inline.
-#   4. With --serato, a step with Serato DJ Pro 2.5.5 (its copy found by bundle ID, whatever its name): open it,
-#      play, quit; the log must show the decks kept off thru while it ran and back on thru about 1 s after it
+#      Then the round-trip latency, and hwtest with the loopback and the steps at the box last, prompted inline.
+#      The sections but debug test this package. Where debug isn't chosen, it is built first, and installed only if
+#      what is installed differs: if not, no administrator approval is needed. A run that installs the debug build
+#      always ends with the package installed.
+#   4. A step with Serato DJ Pro 2.5.5, where the device has one (its copy found by bundle ID, whatever its name):
+#      open it, quit it; the log must show the decks kept off thru while it ran and back on thru about 1 s after it
 #      stopped. The result names the copy that ran, with a note if it wasn't 2.5.5.
 #   5. The driver's log is checked, and one summary is printed: every step, each failure with its reason,
 #      what wasn't tested and why, and the test configuration, ready to paste. A step that had to run and
@@ -36,6 +39,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 [ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
 . "$ROOT/tools/device.sh"
 . "$ROOT/tools/together.sh"                   # where this run waits for other boxes' runs, if it isn't by itself
+. "$ROOT/tools/sections.sh"                   # the sections, and the options that choose them
 PANEL=./$PANEL_NAME                          # the status tool (make panel): "Driver Build : release|DEBUG"
 
 # ============================================================================================================
@@ -60,23 +64,31 @@ RTLAT_REF="44100:9.3 48000:8.9"              # the round trip measured before at
 POWER_READ="./sl2panel watch 1 | sed -nE 's/.*note 60 (on|off).*/\\1/p'"
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
 EXTRA_CHECKS=()                              # commands, after the debug hwtest (none for the SL 2)
-SERATO="Serato DJ Pro"                       # the client's process name, for --serato ("" = no Serato step)
+SERATO="Serato DJ Pro"                       # the client's process name, for the Serato step ("" = none)
 RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/$REPO/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
                                              # printed (never run) if anything fails: puts the released driver back
                                              # (its postinstall, before 1.4.6, restarts coreaudiod but not AirPlayXPCHelper)
 # ============================================================================================================
 
-PACKAGE=""; SERATO_STEP=0; PHYSICAL=1
+# With other boxes it has validate-together's sections, but for the flashers' tests, which that runs itself.
+if together; then sections_for validate-together flash $([ -n "$SERATO" ] || echo serato)
+else sections_for validate $([ -n "$SERATO" ] || echo serato); fi
+PACKAGE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --package) PACKAGE=${2:?--package needs a .pkg}; shift ;;
-        --serato) [ -n "$SERATO" ] || { echo "not run: this device has no Serato step (SERATO is empty)"; exit 2; }
-                  SERATO_STEP=1 ;;
-        --no-physical) PHYSICAL=0 ;;
-        *) echo "usage: tools/validate.sh [--package <pkg>] [--serato] [--no-physical]"; exit 2 ;;
+        --help | -h) sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; echo; sections_help; exit 0 ;;
+        *) section_option "$1" || { echo "usage: tools/validate.sh [--package <pkg>] [--only-<section>... | --no-<section>... | --no-physical] | --help"; exit 2; } ;;
     esac
     shift
 done
+sections_set || exit 2
+# PHYSICAL: somebody is needed at the box. DEBUG_HW: the hwtest sections the debug pass runs, all of the automatic
+# ones unless left out by name. LOOPED: the loopback is needed.
+PHYSICAL=0; asked switches sleep replug serato kit power && PHYSICAL=1
+DEBUG_HW=""
+if asked debug; then for s in basics audio; do sec_in $s "$SEC_NO" || DEBUG_HW="$DEBUG_HW --only-$s"; done; fi
+LOOPED=0; { asked audio || sec_in --only-audio "$DEBUG_HW"; } && LOOPED=1
 # The driver's log lines the checks look for (LOG_*), as hwtest's device block declares them, so they are declared
 # once; "" where the driver doesn't log one.
 eval "$(sed -n '/^# =====/,/^# =====/p' "$ROOT/tools/hwtest.sh" | grep -E '^LOG_[A-Z_]+=')"
@@ -254,11 +266,17 @@ check_debug_install() {
 # The package install: pkgutil's version, the driver's "(release)" log line, and every file of the payload
 # installed as it is in the package.
 check_package_install() {
-    local since=$1 v x n=0 bad=0 f
-    v=$(pkgutil --pkg-info "$PKG_ID" 2>/dev/null | sed -n 's/^version: //p')
-    [ "$v" = "$VERSION" ] || { echo "pkgutil says $PKG_ID is ${v:-not installed}, not $VERSION"; return 1; }
+    local since=$1
     log_since "$since" | grep -q "$DRIVER $VERSION (release) AudioServerPlugIn Initialized" ||
         { echo "no \"$DRIVER $VERSION (release) AudioServerPlugIn Initialized\" in the driver's log since the install"; return 1; }
+    package_installed && echo "version $VERSION; the driver logs $VERSION (release); all $PKG_FILES installed files are the package's"
+}
+# package_installed: what is installed is the package (PKG): pkgutil's version, and every file of its payload. Says
+# what differs. PKG_FILES: how many files that is.
+package_installed() {
+    local v x n=0 bad=0 f
+    v=$(pkgutil --pkg-info "$PKG_ID" 2>/dev/null | sed -n 's/^version: //p')
+    [ "$v" = "$VERSION" ] || { echo "pkgutil says $PKG_ID is ${v:-not installed}, not $VERSION"; return 1; }
     x="$RUN/payload"; rm -rf "$x"
     pkgutil --expand-full "$PKG" "$x" >/dev/null || { echo "could not expand $PKG"; return 1; }
     while IFS= read -r f; do
@@ -268,7 +286,18 @@ check_package_install() {
     rm -rf "$x"
     [ $n -gt 0 ] || { echo "the package's payload has no files"; return 1; }
     [ $bad = 0 ] || { echo "$bad of $n installed files differ from the package"; return 1; }
-    echo "version $v; the driver logs $VERSION (release); all $n installed files are the package's"
+    PKG_FILES=$n
+}
+# make exits 2 when it fails, which step takes for "not run": mk gives make's failure as 1.
+mk() { make "$@" || return 1; }
+build_tools() { mk $TOOLS && echo "make $TOOLS: built"; }
+# The tools the steps use, built once: TOOLS_BUILT.
+TOOLS_BUILT=""
+tools_step() { TOOLS_BUILT=1; step "tools built" build_tools; }
+# The package built (or given), as PKG: a build that fails leaves it empty, as an older package may still be there.
+package_step() {
+    PKG=${PACKAGE:-$ROOT/build/$PKG_FILE}
+    [ -n "$PACKAGE" ] || step "package built" mk package || PKG=""
 }
 # The round trip at one IO buffer: every click found, the mean shown beside the one measured before at the rate in
 # use (RTLAT_REF).
@@ -382,15 +411,15 @@ check_serato() {
 
 # The box back after the other boxes' installs, each of which restarted coreaudiod since this one's.
 back_again() { ! together || wait_box; }
-# rerun_alone <meet> <hwtest's exit status> <label>: an hwtest that failed while other boxes were being tested, once
+# rerun_alone <meet> <hwtest's exit status> <label> <hwtest's options, without the steps at the box>: an hwtest that failed while other boxes were being tested, once
 # more with those stopped, to tell the driver from the company. Both results count, so the failure stays one. A FAIL
 # in the steps at the box doesn't ask for it, as this run leaves them out.
 rerun_alone() {
     together || return 0
     meet "$1"; turn "$1"
-    if [ "$2" = 1 ] && awk '/^ *== summary/ { exit } /^  == Step [0-9]+\. steps at the / { box = 1 } /^>>> That.s all the steps/ { box = 0 }
+    if [ "$2" = 1 ] && [ -n "$4" ] && [ -n "$RANE_TOGETHER_WITH" ] && awk '/^ *== summary/ { exit } /^  == Step [0-9]+\. steps at the / { box = 1 } /^>>> That.s all the steps/ { box = 0 }
             /^FAIL  / && !box { f = 1 } END { exit !f }' "$LAST_OUT"; then
-        hwtest_step "$3, again by itself" --loopback --no-physical
+        hwtest_step "$3, again by itself" $4
     fi
     turn_done
 }
@@ -405,21 +434,21 @@ only_box() {
     [ "$SAID" = ready ] || NOT_ALONE=${SAID:-another box may be attached}
     [ -n "$NOT_ALONE" ] || wait_box || { NOT_ALONE="the driver doesn't have the $DEV"; NOT_ALONE_IS=FAIL; }
     [ -z "$NOT_ALONE" ] || return 0
-    if [ -f "build/$ZIP_FILE" ]; then
+    if asked kit && [ -f "build/$ZIP_FILE" ]; then
         rm -rf "$RUN/kit"; KIT_T0="$RUN/kit-opened"; touch "$KIT_T0"
         ditto -x -k "build/$ZIP_FILE" "$RUN/kit" && mkdir -p "$RUN/kit/$ZIP_TOP/tools/kit" &&
-            echo listening > "$RUN/kit/$ZIP_TOP/tools/kit/leave-out" && open "$RUN/kit/$ZIP_TOP/Test-Kit.command" || KIT_T0=""
+            { echo listening; asked serato || echo serato; } > "$RUN/kit/$ZIP_TOP/tools/kit/leave-out" && open "$RUN/kit/$ZIP_TOP/Test-Kit.command" || KIT_T0=""
     fi
 }
 only_box_end() {
     together || return 0
-    if [ -n "$NOT_ALONE" ]; then
-        result $NOT_ALONE_IS "${SERATO:-Serato} and the test kit" "not run: $NOT_ALONE"
-        result $NOT_ALONE_IS "power supply" "not run: $NOT_ALONE"
-    else
-        optional step "test kit" check_kit
-        optional step "power supply" check_power
-    fi
+    local s
+    for s in serato kit power; do
+        asked $s || continue
+        case $s in serato) set -- "$SERATO" : ;; kit) set -- "test kit" check_kit ;; power) set -- "power supply" check_power ;; esac
+        if [ -n "$NOT_ALONE" ]; then result $NOT_ALONE_IS "$1" "not run: $NOT_ALONE"
+        elif [ $s != serato ]; then optional step "$1" "$2"; [ $? = 2 ] || ran $s; fi
+    done
     turn_done
 }
 # The kit's results: the zip it leaves on the Desktop when it's done.
@@ -503,28 +532,37 @@ echo "Run folder: $RUN"
 # (unless --package), installed and checked, and the round trip.
 K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
 echo
-if [ $PHYSICAL = 1 ] && [ -n "$RUN_MIN" ]; then
+if [ -n "$(not_asked_for)" ]; then
+    echo "Chosen: $(sec_list $SEC_ON). Not a full validation: $(not_asked_for) left out."
+    echo "After Return below, it asks for administrator approval if anything has to be installed, then works by itself$([ $PHYSICAL = 0 ] && echo . || echo ,)"
+    [ $PHYSICAL = 0 ] || echo "until the steps at the $UNIT, which come last."
+elif [ -n "$RUN_MIN" ]; then
     echo "When you're needed (times from a measured run): after Return below, it asks for administrator approval once,"
     echo "checks the setup, and then works by itself. The steps at the box start after $(about_min "$AT_BOX_AFTER_MIN"), in"
     echo "phase $(phase_letter $K) (hwtest on the release package), and take $(about_min "$AT_BOX_FOR_MIN"). The whole run takes $(about_min "$RUN_MIN")."
-elif [ $PHYSICAL = 1 ]; then
+else
     echo "When you're needed: after Return below, it asks for administrator approval once, checks the setup, and then"
     echo "works by itself until the steps at the box, in phase $(phase_letter $K) (hwtest on the release package). How long it takes is"
     echo "not yet timed on this model."
-elif [ -n "$RUN_MIN" ]; then
-    echo "No steps at the box (--no-physical): after Return below, it asks for administrator approval once, checks the"
-    echo "setup, and then works by itself for $(about_min "$(awk -v r="$RUN_MIN" -v f="$AT_BOX_FOR_MIN" 'BEGIN { print r - f }')") (times from a measured run)."
-else
-    echo "No steps at the box (--no-physical): after Return below, it asks for administrator approval once, checks the"
-    echo "setup, and then works by itself. How long it takes is not yet timed on this model."
 fi
-[ $SERATO_STEP = 1 ] && echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
-printf '>>> %s%s.\n    (press Return when it'\''s set up; validate.setup)\n' "${LOOP_CABLE:+Connect a cable from $LOOP_CABLE, with }" "$LOOP_AT"
+! asked serato || echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
+if [ $LOOPED = 1 ]; then
+    printf '>>> %s%s.\n    (press Return when it'\''s set up; validate.setup)\n' "${LOOP_CABLE:+Connect a cable from $LOOP_CABLE, with }" "$LOOP_AT"
+else printf '>>> Press Return to start.\n    (no cable is needed; validate.setup)\n'; fi
 read -r _ || true      # at the end of input (no terminal), go on: the setup check still measures it
-tell loopback "$LOOP_CABLE|$LOOP_AT"; meet ready
+# Without the debug build, the package is all there is to install: built first, so that the approval is asked only
+# if it isn't the one already there, running. INSTALL: something has to be installed.
+INSTALL=1; PKG=""
+if ! asked debug; then
+    if tools_step; then package_step; fi
+    [ -n "$PKG" ] || STOPPED=1
+    if [ -n "$PKG" ] && [ -f "$PKG" ] && package_installed > /dev/null && [ "$(panel_field 'Driver Build')" = release ]; then INSTALL=0; fi
+fi
+tell loopback "$([ $LOOPED = 0 ] || echo "$LOOP_CABLE|$LOOP_AT")"; tell install $INSTALL; meet ready
 # The one sudo prompt: sudo -k first, so it always comes. sudo is then kept alive for the run, and dropped at
 # the end. With other boxes, validate-together does all of that, once for every run.
-if ! together; then
+SUDO_PID=""
+if ! together && [ $INSTALL = 1 ]; then
     sudo -k
     sudo -v || { echo "not run: sudo is needed to install the driver"; exit 2; }
     ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
@@ -532,19 +570,16 @@ if ! together; then
 fi
 cleanup() {
     capture_stop
-    together || { kill "$SUDO_PID" 2>/dev/null; wait "$SUDO_PID" 2>/dev/null; sudo -k; }
+    [ -z "$SUDO_PID" ] || { kill "$SUDO_PID" 2>/dev/null; wait "$SUDO_PID" 2>/dev/null; sudo -k; }
 }
 trap cleanup EXIT
 capture_start
 
-# The tools the steps use, the setup checked (the loopback, and what the box reports), then the pre-checks, if
+# The tools built, if they aren't yet, the setup checked (the loopback, and what the box reports), then the pre-checks, if
 # the device has any: each must pass, or nothing else runs. A setup that can't be measured is a FAIL, but the rest
 # runs: the tests show what the loopback does.
-# make exits 2 when it fails, which step takes for "not run": mk gives make's failure as 1.
-mk() { make "$@" || return 1; }
-build_tools() { mk $TOOLS && echo "make $TOOLS: built"; }
-step "tools built" build_tools || STOPPED=1
-if [ -z "${STOPPED:-}" ]; then
+[ -n "$TOOLS_BUILT" ] || tools_step || STOPPED=1
+if [ -z "${STOPPED:-}" ] && [ $LOOPED = 1 ]; then
     meet setup; turn setup
     step "setup checked" tools/hwtest.sh --check-setup; rc=$?
     turn_done
@@ -555,53 +590,68 @@ for c in "${PRE_CHECKS[@]+"${PRE_CHECKS[@]}"}"; do
     step "pre-check: $c" bash -c "$c" || { echo "stopping: a pre-check didn't pass"; STOPPED=1; break; }
 done
 
-if [ -z "${STOPPED:-}" ]; then
+if [ -z "${STOPPED:-}" ] && asked debug; then
     echo
     echo "== the debug build"
     meet debug-install; turn debug-install
     step "debug build installed" mk install DEBUG=1; rc=$?
     [ $rc != 0 ] || wait_box || { rc=1; result FAIL "debug build installed" "the box didn't come back within 60 s of the install"; }
-    turn_done; meet debug-installed
+    turn_done; meet debug-installed; ran debug
     if [ $rc = 0 ] && { back_again || { result FAIL "debug build installed" "the box didn't come back after the installs"; false; }; }; then
         step "debug install checked" check_debug_install
-        hwtest_step "debug build" --loopback --no-physical; rc=$?
-        rerun_alone debug-tested $rc "debug build"
+        rc=0; [ -z "$DEBUG_HW" ] || { hwtest_step "debug build" $DEBUG_HW; rc=$?; }
+        rerun_alone debug-tested $rc "debug build" "$DEBUG_HW"
         for c in "${EXTRA_CHECKS[@]+"${EXTRA_CHECKS[@]}"}"; do step "$c" bash -c "$c"; done
     fi
+fi
 
+if [ -z "${STOPPED:-}" ]; then
     echo
     echo "== the release package"
-    PKG=${PACKAGE:-$ROOT/build/$PKG_FILE}
-    meet package       # with other boxes: no build while one is still being tested
-    # A build that fails leaves PKG empty: an older package may still be there, and isn't what is being tested.
-    [ -n "$PACKAGE" ] || step "package built" mk package || PKG=""
+    if asked debug; then
+        meet package       # with other boxes: no build while one is still being tested
+        package_step
+    fi
     if [ -f "$PKG" ]; then
-        meet package-install; turn package-install
-        since=$(now)
-        step "package installed" sudo installer -pkg "$PKG" -target / && wait_box; rc=$?
-        turn_done; meet package-installed
+        meet package-install; rc=0
+        if [ $INSTALL = 1 ]; then
+            turn package-install
+            since=$(now)
+            step "package installed" sudo installer -pkg "$PKG" -target / && wait_box; rc=$?
+            turn_done
+        else result PASS "package installed" "it already was: every file is the package's, so nothing was installed"; fi
+        meet package-installed
         if [ $rc = 0 ] && back_again; then
-            step "package install checked" check_package_install "$since"
-            turn package-installed
-            step "round trip" check_rtlat
-            turn_done; meet release-tests
-            if [ $PHYSICAL = 1 ]; then
-                hwtest_step "release package" --loopback; rc=$?
-                at_box_times
-            else
-                hwtest_step "release package" --loopback --no-physical; rc=$?
-                tm "at_box_none --no-physical"
+            [ $INSTALL = 0 ] || step "package install checked" check_package_install "$since"
+            if asked audio; then
+                turn package-installed
+                step "round trip" check_rtlat
+                turn_done
             fi
-            rerun_alone release-tested $rc "release package"
-            [ $PHYSICAL = 0 ] || only_box
-            if [ $SERATO_STEP = 1 ] && [ -z "$NOT_ALONE" ]; then
+            meet release-tests
+            # hwtest on the package: the sections chosen of those it has. auto: the same without the steps at the box.
+            hw=$(section_flags basics audio switches sleep replug); auto=""
+            for s in basics audio; do asked $s && auto="$auto --only-$s"; done
+            if asked basics audio switches sleep replug; then
+                # Only steps at the box: nobody coming is then "not run", as for any step somebody may leave out.
+                may=""; asked basics audio || may=optional
+                export SECTIONS_RAN="$RUN/sections-ran.txt"
+                $may hwtest_step "release package" --loopback $hw; rc=$?
+                unset SECTIONS_RAN
+                for s in $(cat "$RUN/sections-ran.txt" 2>/dev/null); do ran "$s"; done
+                if asked switches sleep replug; then at_box_times; else tm "at_box_none not asked for"; fi
+                rerun_alone release-tested $rc "release package" "$auto"
+            fi
+            ! asked serato kit power || only_box
+            if asked serato && [ -z "$NOT_ALONE" ]; then
                 echo
                 echo "== $SERATO"
                 tm "serato_start $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
                 optional step "$SERATO: thru kept while it runs, back after it quits" check_serato
+                [ $? = 2 ] || ran serato
                 tm "serato_end $(clock "$(date +%s)") $(( $(date +%s) - RUN_T0 ))"
             fi
-            [ $PHYSICAL = 0 ] || only_box_end
+            ! asked serato kit power || only_box_end
         else
             result FAIL "package installed" "the install failed, or the box didn't come back within 60 s"
         fi
@@ -640,19 +690,24 @@ nt=$( { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "
         [ -f "$H" ] && awk -F'|' "$HWTEST_DETAIL"' { seen[$2] = 1; if ($1 != "SKIP") ran[$2] = 1
                 else if (!index(why[$2], d = hwtest_detail())) why[$2] = why[$2] (why[$2] == "" ? "" : "; ") d }
             END { for (t in seen) if (!ran[t]) print "  " t ": " why[t] }' "$H" | sort; } )
-if [ -z "$SERATO" ]; then nt="$nt
+[ -n "$SERATO" ] || nt="$nt
   Serato: no Serato step for this device"
-elif [ $SERATO_STEP = 0 ]; then nt="$nt
-  $SERATO: no --serato"; fi
 [ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$' | no_home | wrap; }
+[ -z "$(not_asked_for)" ] || echo "Not asked for: $(not_asked_for)"
 cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $DEV (no hwtest ran)"
 # The run's times against the device block's, with lines for the maintainers where they're not yet timed or off.
 if together; then
-    echo "Run at the same time as the $RANE_TOGETHER_WITH (tools/validate-together.sh), so its times aren't compared."
+    echo "Run $([ -z "$RANE_TOGETHER_WITH" ] || echo "at the same time as the $RANE_TOGETHER_WITH ")by tools/validate-together.sh, so its times aren't compared."
+elif [ -n "$(not_asked_for)" ]; then
+    echo "Not a full validation, so its times aren't compared."
 else
     "$ROOT/tools/timings.sh" --compare "$AT_BOX_AFTER_MIN" "$AT_BOX_FOR_MIN" "$RUN_MIN" "${RUN#"$ROOT"/}"
 fi
 { echo "Driver log: $RUN/driver.log"; echo "Run folder: $RUN"; } | no_home
-if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then echo "PASS"; exit 0; fi
+tell ran "$SEC_RAN"
+if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then
+    if nothing_ran; then echo "not run: nothing of $(sec_list $SEC_ON) was tested"; exit 2; fi
+    echo "PASS$(narrowed)"; exit 0
+fi
 [ -n "$RESTORE" ] && echo "To put the released driver back: $RESTORE"
-echo "FAIL"; exit 1
+echo "FAIL$(narrowed)"; exit 1

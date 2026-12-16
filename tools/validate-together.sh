@@ -1,8 +1,10 @@
 #!/bin/bash
-# validate-together.sh <checkout> <checkout>... [--no-physical] [--no-serato] — a whole validation pass of several
-# drivers at the same time, each on its own box, all attached to this Mac: one window, one administrator approval,
+# validate-together.sh <checkout>... [--only-<section>... | --no-<section>... | --no-physical] | --help — a
+# whole validation pass of several drivers, or the sections chosen (tools/sections.sh), at the same time, each on its own box, all attached to this Mac: one window, one administrator approval,
 # one set of steps at the boxes. For the maintainers (docs/MAINTAINING.md, "Box runs"; docs/TEST-DESIGN.md, "Several
-# boxes at once"). `make validate-together WITH="<checkout> <checkout>"` runs it for this checkout and those.
+# boxes at once"). `make validate-together WITH="<checkout> <checkout>"` runs it for this checkout and those. With one
+# checkout it is that box's validation with the test kit, the power supply and the flashers' tests, which validate.sh
+# by itself doesn't have.
 #
 # It starts each checkout's own tools/validate.sh, whose output goes to a file, and decides when each goes on:
 # tools/together.sh has the calls validate, hwtest and dptest make, and says what each means. The boxes go in the
@@ -29,22 +31,26 @@ FIRST_WAIT=${HWTEST_GATE_WAIT:-900}      # how long the first step at the boxes 
 NEXT_WAIT=${HWTEST_WAIT:-300}            # how long each later one waits
 BACK_WAIT=60                             # how long to wait for every box after an install
 
-PHYSICAL=1; SERATO=1; ROOTS=()
+. "$ROOT/tools/sections.sh"
+sections_for validate-together
+ROOTS=()
 for a in "$@"; do
     case $a in
-        --no-physical) PHYSICAL=0 ;;
-        --no-serato) SERATO=0 ;;
-        -*) echo "usage: tools/validate-together.sh <checkout> <checkout>... [--no-physical] [--no-serato]"; exit 2 ;;
+        --help | -h) sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; echo; sections_help; exit 0 ;;
+        -*) section_option "$a" || { echo "usage: tools/validate-together.sh <checkout>... [--only-<section>... | --no-<section>... | --no-physical] | --help"; exit 2; } ;;
         *) r=$(cd "$a" 2>/dev/null && pwd) || { echo "not run: no folder $a"; exit 2; }; ROOTS+=("$r") ;;
     esac
 done
-[ ${#ROOTS[@]} -ge 2 ] || { echo "not run: give two checkouts or more (make validate-together WITH=\"<checkout> <checkout>\")"; exit 2; }
+[ ${#ROOTS[@]} -ge 1 ] || { echo "not run: give a checkout or more (make validate-together WITH=\"<checkout> <checkout>\")"; exit 2; }
 
+sections_set || exit 2
 # The boxes' facts, from each checkout's tools/device.sh; every checkout with the same hooks as this one.
 DEVS=(); SLUGS=(); USB_IDS=(); PANELS=()
 for r in "${ROOTS[@]}"; do
     [ -r "$r/tools/device.sh" ] || { echo "not run: $r has no tools/device.sh"; exit 2; }
-    cmp -s "$ROOT/tools/together.sh" "$r/tools/together.sh" || { echo "not run: $r/tools/together.sh isn't the same as this checkout's: copy the shared files first (docs/MAINTAINING.md, section 3)"; exit 2; }
+    for s in together sections; do
+        cmp -s "$ROOT/tools/$s.sh" "$r/tools/$s.sh" || { echo "not run: $r/tools/$s.sh isn't the same as this checkout's: copy the shared files first (docs/MAINTAINING.md, section 3)"; exit 2; }
+    done
     f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s\n' "$DEV" "$SLUG" "$USB_ID_ALL" "$PANEL_NAME")
     IFS='|' read -r dev slug ids panel <<< "$f"
     for s in ${SLUGS[@]+"${SLUGS[@]}"}; do [ "$s" != "$slug" ] || { echo "not run: two checkouts for the $dev"; exit 2; }; done
@@ -59,33 +65,40 @@ exec > >(tee "$T/together.txt") 2>&1
 
 # ---------------------------------------------------------------------------------------------------- the stages
 # The points where the runs wait for each other, in order: the names meet and turn use. Each has who it needs (you, or
-# auto), how many seconds it takes, and what is done from it on, as the person sees it ("": nothing to say, as it's
-# only for a run that failed). The seconds, for "in about N min": build/together-20261216-092353 (an SL 2, an SL 3 and
-# an SL 4, 2026-12-16), from each stage's line to the next's, without the two stages that test a failed run again. The
-# last one's is 5 min a box: the SL 2's took 4.6 min there, and the others' aren't timed yet.
+# auto), how many seconds it takes, and what is done from it on, as the person sees it ("": nothing to say, as no
+# section of it is chosen, or it's only for a run that failed). The seconds, for "in about N min", each with the section
+# that takes them: build/together-20261216-092353 (an SL 2, an SL 3 and an SL 4, 2026-12-16), from each stage's line
+# to the next's, without the two stages that test a failed run again; shared out between sections by its runs'
+# hwtest timings and decisions.txt. The last one's are for each box, 5 min in all: the SL 2's took 4.6 min there
+# (LAST_S), and the others' aren't timed yet.
+s_if() { local n=$1; shift; if asked "$@"; then echo "$n"; else echo 0; fi; }                # <seconds> <section>...
+who() { if asked "$@"; then echo you; else echo auto; fi; }                                    # <section>...
+t_if() { local t=$1; shift; asked "$@" && echo "$t"; return 0; }                               # <text> <section>...
+left_in() { asked debug && ! sec_in "$1" "$SEC_NO"; }                                          # <section>: in the debug pass
+things=()
+asked switches && things+=("the switches"); asked sleep && things+=("the Mac's sleep"); asked replug && things+=("the USB cables")
+BOX_STEPS=$(sec_list ${things[@]+"${things[@]}"}); things=()
+asked serato && things+=("Serato"); asked kit && things+=("the test kit"); asked power && things+=("the power supplies")
+LAST_STEPS=$(sec_list ${things[@]+"${things[@]}"})
+LAST_S=$(($(s_if 75 serato) + $(s_if 135 kit) + $(s_if 90 power)))
 STAGES=(
     "ready|auto|0|"
-    "setup|auto|15|Checking each loopback"
-    "debug-install|auto|27|Installing the debug builds"
-    "debug-installed|auto|642|Testing the debug builds"
+    "setup|auto|$(if asked audio || left_in audio; then echo "15|Checking each loopback"; else echo "0|"; fi)"
+    "debug-install|auto|$(s_if 27 debug)|$(t_if "Installing the debug builds" debug)"
+    "debug-installed|auto|$(($(left_in basics && echo 38 || echo 0) + $(left_in audio && echo 604 || echo 0)))|$(t_if "Testing the debug builds" debug)"
     "debug-tested|auto|0|"
-    "package|auto|21|Building the packages"
+    "package|auto|$(s_if 21 debug)|$(t_if "Building the packages" debug)"
     "package-install|auto|55|Installing the packages"
-    "package-installed|auto|39|Measuring each round trip"
-    "release-tests|auto|230|Testing the packages"
-    "at-the-box|you|147|the switches, the Mac's sleep and the USB cables"
-    "slept|you|13|unplugging every box"
-    "unplugged|you|18|plugging them back in"
-    "replugged|you|114|unplugging each with a stream running"
-    "box-steps-done|auto|172|The last automatic tests"
+    "package-installed|auto|$(s_if 39 audio)|$(t_if "Measuring each round trip" audio)"
+    "release-tests|auto|$(($(s_if 35 basics) + $(s_if 195 audio)))|$(t_if "Testing the packages" basics audio)"
+    "at-the-box|$(who switches sleep)|$(($(s_if 109 switches) + $(s_if 38 sleep)))|$BOX_STEPS"
+    "slept|$(who replug)|$(s_if 13 replug)|$BOX_STEPS"
+    "unplugged|$(who replug)|$(s_if 18 replug)|$BOX_STEPS"
+    "replugged|$(who replug switches)|$(($(s_if 80 replug) + $(s_if 34 switches)))|$BOX_STEPS"
+    "box-steps-done|auto|$(($(s_if 42 replug) + $(s_if 1 audio) * $(s_if 130 switches)))|$(t_if "The last automatic tests" replug)"
     "release-tested|auto|0|"
-    "last|you|$((300 * N))|Serato, the test kit and the power supplies, one box at a time"
+    "last|$(who serato kit power)|$((LAST_S * N))|$LAST_STEPS$([ $N = 1 ] || echo ", one box at a time")"
 )
-# Without the steps at the boxes, the runs never come to these.
-if [ $PHYSICAL = 0 ]; then
-    k=0; for s in "${STAGES[@]}"; do case $s in *"|you|"* | box-steps-done*) unset "STAGES[k]" ;; esac; k=$((k + 1)); done
-    STAGES=("${STAGES[@]}")
-fi
 part() { echo "${STAGES[$1]}" | cut -d'|' -f$(($2 + 1)); }   # <place> <1: who, 2: seconds, 3: what>
 # until_you <place>: the seconds from there to the next stage that needs the person, then that stage's place; "" if none.
 until_you() {
@@ -114,7 +127,7 @@ once_for_all() { case $1 in phys.sleep) stage slept ;; phys.replug.idle.unplug) 
 # (its number, kind and name; "" = it's running); the turns it has had; its output read so far; its last sign of
 # life; what its output last said it was doing; and a prompt's first line, until its second comes.
 PIDS=(); ENDED=(); STATUS=(); PASSED=(); ASKED=(); KIND=(); NAME=(); HAD=(); SEEN=(); DOING=(); PTEXT=(); STUCK=(); ONCE=(); TAIL=()
-for i in $ALL; do ENDED[i]=0; STATUS[i]=0; PASSED[i]=-1; ASKED[i]=0; KIND[i]=""; NAME[i]=""; HAD[i]=" "; SEEN[i]=$SECONDS; DOING[i]=starting; PTEXT[i]=""; STUCK[i]=0; ONCE[i]=" "; TAIL[i]=""; done
+for i in $ALL; do PIDS[i]=""; ENDED[i]=0; STATUS[i]=0; PASSED[i]=-1; ASKED[i]=0; KIND[i]=""; NAME[i]=""; HAD[i]=" "; SEEN[i]=$SECONDS; DOING[i]=starting; PTEXT[i]=""; STUCK[i]=0; ONCE[i]=" "; TAIL[i]=""; done
 TURN=-1                                  # the box whose turn it is
 ALONE=-1                                 # the box that is the only one running
 SOMEONE=""                               # someone has acted at a box (yes), or nobody came (no)
@@ -149,6 +162,12 @@ on_usb() {
     local p w k; p=$(rane_products)
     read -r -a w <<< "${USB_IDS[$1]}"
     for ((k = 1; k < ${#w[@]}; k += 2)); do echo "$p" | grep -qx "${w[k]}" && return 0; done
+    return 1
+}
+# A Rane device on USB that is none of these boxes.
+others_on_usb() {
+    local p ids; ids=" ${USB_IDS[*]} "
+    for p in $(rane_products); do case $ids in *" $p "*) ;; *) return 0 ;; esac; done
     return 1
 }
 only_on_usb() { on_usb "$1" && [ "$(rane_products | wc -l | tr -d ' ')" = 1 ]; }
@@ -285,7 +304,8 @@ read_once() {
                 for i in "${who[@]}"; do sock=$(told $i socket); text="$text|$(the $i)${sock:+ ($sock)}"; done
                 IFS='|' read -r -a who <<< "${text#|}"; text="Plug the USB cables back into $(list "${who[@]}")." ;;
         esac
-        prompt "" "$text" "$NEXT_WAIT" "$id"
+        # Where it's the first thing anybody is asked at the boxes, the runs wait longer.
+        prompt "" "$text" "$([ -n "$SOMEONE" ] && echo "$NEXT_WAIT" || echo "$FIRST_WAIT")" "$id"
     done
 }
 SHOWN=""
@@ -335,7 +355,7 @@ next_meet() {
     [ $low = "$(stage package-installed)" ] && drop_sudo
     # A cable put back into another of the box's sockets.
     if [ $low = "$(stage replugged)" ]; then
-        for i in $ALL; do live $i && [ "$(told $i socket)" != "$(told $i socket_now)" ] &&
+        for i in $ALL; do live $i && [ -e "$T/${SLUGS[$i]}/told.socket" ] && [ "$(told $i socket)" != "$(told $i socket_now)" ] &&
             say "${DEVS[$i]}: now on $(told $i socket_now), not $(told $i socket) as before: the rest is tested there."; done
     fi
     show_stage $low
@@ -370,6 +390,8 @@ next_turn() {
                 elif [ -z "$TURN_ASKED" ]; then
                     TURN_ASKED=1; who=(); for j in $ALL; do [ "$j" != "$i" ] && on_usb "$j" && who+=("$j"); done
                     text=""; [ ${#who[@]} = 0 ] || text="Unplug $(the_list "${who[@]}")"
+                    # A Rane device that isn't being tested here has to go too.
+                    others_on_usb && text="${text:+$text, and }$([ -n "$text" ] && echo unplug || echo Unplug) every other Rane device"
                     on_usb "$i" || text="${text:+$text, and plug $(the "$i") in}"
                     prompt "" "${text:-Plug $(the "$i") in}: only $(the "$i") on USB now." "$FIRST_WAIT" usb.only; return 0
                 elif [ "$(cat "$T/key" 2>/dev/null)" = s ]; then said="skipped by the person at the box"
@@ -424,102 +446,133 @@ check_runs() {   # the runs that have ended, and those with no sign of life
 
 # ------------------------------------------------------------------------------------------------------ the run
 
-say "$(list "${DEVS[@]}") validated together; this command's folder: ${T#"$ROOT"/}"
-# What `make validate` builds before it starts a run.
-for i in $ALL; do
-    make -C "${ROOTS[$i]}" panel apitest latency > "$T/${SLUGS[$i]}-make.txt" 2>&1 || { echo "not run: the ${DEVS[$i]}'s tools don't build: $T/${SLUGS[$i]}-make.txt"; exit 2; }
-done
-# Each run, with no keyboard and none of the settings for one box's tests that this shell may have.
-for i in $ALL; do
-    d="$T/${SLUGS[$i]}"; mkdir -p "$d"; : > "$d/ask"; : > "$d/out"
-    others=(); for j in $ALL; do [ $j = $i ] || others+=("${DEVS[$j]}"); done
-    args=(); [ $PHYSICAL = 1 ] || args+=(--no-physical)
-    [ $SERATO = 0 ] || [ $PHYSICAL = 0 ] || grep -q '^SERATO=""' "${ROOTS[$i]}/tools/validate.sh" || args+=(--serato)
-    env -u SL_LOOP_CH -u SL_LOOP_OUT -u SL_LOOP_IN -u SL_DEVICE -u SL_LOG_SUBSYSTEM -u SL_DRIVER_BUNDLE \
-        RANE_TOGETHER="$T" RANE_TOGETHER_BOX="${SLUGS[$i]}" RANE_TOGETHER_WITH="$(list "${others[@]}")" \
-        /bin/bash "${ROOTS[$i]}/tools/validate.sh" ${args[@]+"${args[@]}"} > "$d/out" 2>&1 < /dev/null 3<&- &
-    PIDS[i]=$!
-    eval "exec $((10 + i))< \"\$d/out\""
-done
-# Every run at its start, or ended because it can't run.
-until all_reached 0; do read_asks; read_output > /dev/null; check_runs > /dev/null; sleep 0.2; done
-for i in $ALL; do
-    live $i || say "The ${DEVS[$i]} isn't tested: $(grep . "$T/${SLUGS[$i]}/out" | tail -1)"
-done
-left=(); for i in $ALL; do live $i && left+=("$i"); done
-[ ${#left[@]} -gt 0 ] || { echo "not run: no box can be tested"; exit 2; }
+say "$(list "${DEVS[@]}") validated$([ $N = 1 ] || echo " together"); this command's folder: ${T#"$ROOT"/}"
+# The boxes' own runs. Not for the flashers' tests alone, which need no box.
+BOXES=0; if asked debug basics audio switches sleep replug serato kit power; then BOXES=1; fi
+if [ $BOXES = 1 ]; then
+    # What `make validate` builds before it starts a run.
+    for i in $ALL; do
+        make -C "${ROOTS[$i]}" panel apitest latency > "$T/${SLUGS[$i]}-make.txt" 2>&1 || { echo "not run: the ${DEVS[$i]}'s tools don't build: $T/${SLUGS[$i]}-make.txt"; exit 2; }
+    done
+    # Each run, with no keyboard and none of the settings for one box's tests that this shell may have.
+    for i in $ALL; do
+        d="$T/${SLUGS[$i]}"; mkdir -p "$d"; : > "$d/ask"; : > "$d/out"
+        others=(); for j in $ALL; do [ $j = $i ] || others+=("${DEVS[$j]}"); done
+        # The sections chosen, of those this device has: one with no Serato step has no serato.
+        args=$(section_flags debug basics audio switches sleep replug $(grep -q '^SERATO=""' "${ROOTS[$i]}/tools/validate.sh" || echo serato) kit power)
+        [ -z "$SEC_ONLY" ] || [ -n "$args" ] || { echo "not run: there is nothing for $(sec_list $SEC_ON) on the ${DEVS[$i]}"; exit 2; }
+        env -u SL_LOOP_CH -u SL_LOOP_OUT -u SL_LOOP_IN -u SL_DEVICE -u SL_LOG_SUBSYSTEM -u SL_DRIVER_BUNDLE \
+            RANE_TOGETHER="$T" RANE_TOGETHER_BOX="${SLUGS[$i]}" RANE_TOGETHER_WITH="$(list ${others[@]+"${others[@]}"})" \
+            /bin/bash "${ROOTS[$i]}/tools/validate.sh" $args > "$d/out" 2>&1 < /dev/null 3<&- &
+        PIDS[i]=$!
+        eval "exec $((10 + i))< \"\$d/out\""
+    done
+    asked debug || say "Building the packages, to see which have to be installed."
+    # Every run at its start, or ended because it can't run.
+    until all_reached 0; do read_asks; read_output > /dev/null; check_runs > /dev/null; sleep 0.2; done
+    for i in $ALL; do
+        live $i || say "The ${DEVS[$i]} isn't tested: $(grep . "$T/${SLUGS[$i]}/out" | tail -1)"
+    done
+    left=(); for i in $ALL; do live $i && left+=("$i"); done
+    [ ${#left[@]} -gt 0 ] || { echo "not run: no box can be tested"; exit 2; }
 
-# The opening: how long it takes and when the person is needed, from the stages' seconds; then each box's loopback.
-row() { printf '  %-17s %-62s %s\n' "$1" "$2" "${3:-}"; }
-often() { case $1 in 1) echo once ;; 2) echo twice ;; *) echo "$(number "$1") times" ;; esac; }
-number() { case $1 in 1) echo one ;; 2) echo two ;; 3) echo three ;; 4) echo four ;; *) echo "$1" ;; esac; }
-all=0; k=0; while [ $k -lt ${#STAGES[@]} ]; do all=$((all + $(part $k 2))); k=$((k + 1)); done
-times=1; at=0; k=0
-while read -r t next <<< "$(until_you $k)" && [ -n "$next" ]; do times=$((times + 1)); read -r t k <<< "$(you_for "$next")"; done
-echo
-echo "Testing $(the_boxes "${left[@]}") together. It takes about $(mins $all), and needs you $(often $times):"
-echo
-row Now "Connect the cables below, press Return, give the approval."
-k=0
-while read -r t next <<< "$(until_you $k)" && [ -n "$next" ]; do
-    at=$((at + t)); read -r t k <<< "$(you_for "$next")"
-    if [ "${STAGES[$next]%%|*}" = last ]; then
-        row "In about $(mins $at)" "Follow instructions on screen." "$(mins $((t / N))) per box"; row "" "(Serato and power supply tests.)"
+    # Whether any has something to install: if not, no administrator approval.
+    INSTALL=0; LOOPED=0
+    for i in "${left[@]}"; do [ "$(told $i install)" = 0 ] || INSTALL=1; [ -z "$(told $i loopback)" ] || LOOPED=1; done
+    [ $INSTALL = 1 ] || STAGES[$(stage package-install)]="package-install|auto|0|"
+
+    # in_about <seconds>: when a part starts; "Then" where nothing to speak of comes before it.
+    in_about() { if [ "$1" -lt 30 ]; then echo Then; else echo "In about $(mins "$1")"; fi; }
+    # The opening: how long it takes and when the person is needed, from the stages' seconds; then each box's loopback.
+    row() { printf '  %-17s %-62s %s\n' "$1" "$2" "${3:-}"; }
+    often() { case $1 in 1) echo once ;; 2) echo twice ;; *) echo "$(number "$1") times" ;; esac; }
+    number() { case $1 in 1) echo one ;; 2) echo two ;; 3) echo three ;; 4) echo four ;; *) echo "$1" ;; esac; }
+    # The steps of each part, in a few words: Ben's for a whole run, else those chosen.
+    box_said() {
+        local w=(); asked switches && w+=("flip switches"); asked sleep && w+=("sleep the Mac"); asked replug && w+=("replug the boxes")
+        if [ ${#w[@]} = 3 ]; then echo "Flip switches, sleep the Mac, replug the boxes etc"; return; fi
+        w=$(sec_list "${w[@]}"); echo "$(echo "${w:0:1}" | tr '[:lower:]' '[:upper:]')${w:1}"
+    }
+    last_said() {
+        local w=(); asked serato && w+=("Serato"); asked kit && w+=("test kit"); asked power && w+=("power supply")
+        if [ ${#w[@]} = 3 ]; then echo "Serato and power supply tests"; return; fi
+        w=$(sec_list "${w[@]}"); echo "$(echo "${w:0:1}" | tr '[:lower:]' '[:upper:]')${w:1}"
+    }
+    all=0; k=0; while [ $k -lt ${#STAGES[@]} ]; do all=$((all + $(part $k 2))); k=$((k + 1)); done
+    times=1; at=0; k=0
+    while read -r t next <<< "$(until_you $k)" && [ -n "$next" ]; do times=$((times + 1)); read -r t k <<< "$(you_for "$next")"; done
+    echo
+    echo "Testing $(the_boxes "${left[@]}")$([ ${#left[@]} = 1 ] || echo " together"). It takes about $(mins $all), and needs you $(often $times):"
+    echo
+    now=(); [ $LOOPED = 0 ] || now+=("connect the cables below"); now+=("press Return"); [ $INSTALL = 0 ] || now+=("give the approval")
+    now=$(printf ', %s' "${now[@]}"); now=${now#, }
+    row Now "$(echo "${now:0:1}" | tr '[:lower:]' '[:upper:]')${now:1}."
+    k=0
+    while read -r t next <<< "$(until_you $k)" && [ -n "$next" ]; do
+        at=$((at + t)); read -r t k <<< "$(you_for "$next")"
+        if [ "${STAGES[$next]%%|*}" = last ]; then
+            row "$(in_about $at)" "Follow instructions on screen." "$(mins $((t / N)))$([ $N = 1 ] || echo " per box")"; row "" "($(last_said).)"
+        else
+            row "$(in_about $at)" "Follow instructions on screen." "$(mins "$t")"; row "" "($(box_said).)"
+        fi
+        at=$((at + t))
+    done
+    echo
+    v=$(voice)
+    [ $times = 1 ] || if [ -n "$v" ]; then
+        echo "When it's time, the Mac says so out loud$([ "$v" = default ] || echo " (through $v)"). Then follow this screen: it gives one step at a time."
     else
-        row "In about $(mins $at)" "Follow instructions on screen." "$(mins "$t")"; row "" "(Flip switches, sleep the Mac, replug the boxes etc.)"
+        echo "It can't call you out loud: the Mac's sound goes to a Rane box, and the Mac has no speakers of its own."
+        echo "Watch this screen: it gives one step at a time."
     fi
-    at=$((at + t))
-done
-echo
-v=$(voice)
-[ $times = 1 ] || if [ -n "$v" ]; then
-    echo "When it's time, the Mac says so out loud$([ "$v" = default ] || echo " (through $v)"). Then follow this screen: it gives one step at a time."
-else
-    echo "It can't call you out loud: the Mac's sound goes to a Rane box, and the Mac has no speakers of its own."
-    echo "Watch this screen: it gives one step at a time."
-fi
-echo "In between, leave the boxes and the Mac alone. If a test fails, it runs again by itself, which adds up to 10 min."
-echo
-for i in "${left[@]}"; do
-    port=$("${PANELS[$i]}" status 2>/dev/null | sed -nE 's/^  USB Port *: *//p' | head -1)
-    IFS='|' read -r cable at <<< "$(told $i loopback)"
-    printf '  %-15s %-39s %s\n' "${DEVS[$i]}${port:+ (USB $port)}" "$cable" "$at"
-done
-echo
-[ $PHYSICAL = 0 ] || echo "The last part uses each box's own power supply. Without them, type n and press Return: those steps are left out."
-echo ">>> Connect the $([ ${#left[@]} = 1 ] && echo cable || echo "$(number ${#left[@]}) cables") above, then press Return."
-if [ $PHYSICAL = 1 ]; then echo "    (or type n and press Return if you don't have the power supplies; together.setup)"
-else echo "    (press Return when it's set up; together.setup)"; fi
-read -r ans <&3 || ans=""
-case $ans in n | N) touch "$T/without.power" ;; esac
-# The one approval, kept alive until the last install; a run works in the background, so it's tried from there.
-sudo -k
-sudo -v || { echo "not run: sudo is needed to install the drivers"; exit 2; }
-( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) < /dev/null &
-SUDO_PID=$!
-sudo -n true < /dev/null > /dev/null 2>&1 &
-wait $! || { echo "not run: the approval doesn't reach a run in the background"; exit 2; }
-# What the person types from here: key holds the last line.
-( while IFS= read -r l; do echo "$l" > "$T/key.new"; mv "$T/key.new" "$T/key"; done ) <&3 &
-KEYS_PID=$!
+    echo "In between, leave the boxes and the Mac alone.$(asked debug basics audio && echo " If a test fails, it runs again by itself, which adds up to 10 min.")"
+    [ -z "$(not_asked_for)" ] || echo "Not a full validation: $(not_asked_for) left out."
+    echo
+    [ $LOOPED = 0 ] || for i in "${left[@]}"; do
+        port=$("${PANELS[$i]}" status 2>/dev/null | sed -nE 's/^  USB Port *: *//p' | head -1)
+        IFS='|' read -r cable at <<< "$(told $i loopback)"
+        printf '  %-15s %-39s %s\n' "${DEVS[$i]}${port:+ (USB $port)}" "$cable" "$at"
+    done
+    [ $LOOPED = 0 ] || echo
+    ! asked power || echo "The last part uses each box's own power supply. Without them, type n and press Return: those steps are left out."
+    if [ $LOOPED = 1 ]; then echo ">>> Connect the $([ ${#left[@]} = 1 ] && echo cable || echo "$(number ${#left[@]}) cables") above, then press Return."
+    else echo ">>> Press Return to start."; fi
+    if asked power; then echo "    (or type n and press Return if you don't have the power supplies; together.setup)"
+    else echo "    (press Return when you're ready; together.setup)"; fi
+    read -r ans <&3 || ans=""
+    case $ans in n | N) touch "$T/without.power" ;; esac
+    # The one approval, kept alive until the last install; a run works in the background, so it's tried from there.
+    if [ $INSTALL = 0 ]; then say "Nothing has to be installed: no approval is needed."
+    else
+        sudo -k
+        sudo -v || { echo "not run: sudo is needed to install the drivers"; exit 2; }
+        ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) < /dev/null &
+        SUDO_PID=$!
+        sudo -n true < /dev/null > /dev/null 2>&1 &
+        wait $! || { echo "not run: the approval doesn't reach a run in the background"; exit 2; }
+    fi
+    # What the person types from here: key holds the last line.
+    ( while IFS= read -r l; do echo "$l" > "$T/key.new"; mv "$T/key.new" "$T/key"; done ) <&3 &
+    KEYS_PID=$!
 
-while :; do
-    read_asks; read_output; check_runs; read_people; read_once
-    if [ $ALONE = -1 ]; then
-        next_alone
-        # While a box is alone, or waits to be, no other starts.
-        [ -e "$T/hold" ] || { next_turn; next_meet; }
-    fi
-    show_waiting
-    going=0; for i in $ALL; do live $i && going=1; done
-    [ $going = 1 ] || break
-    sleep 0.2
-done
-read_output
+    while :; do
+        read_asks; read_output; check_runs; read_people; read_once
+        if [ $ALONE = -1 ]; then
+            next_alone
+            # While a box is alone, or waits to be, no other starts.
+            [ -e "$T/hold" ] || { next_turn; next_meet; }
+        fi
+        show_waiting
+        going=0; for i in $ALL; do live $i && going=1; done
+        [ $going = 1 ] || break
+        sleep 0.2
+    done
+    read_output
+fi
 
 # The flashers' tests on stand-ins, which run only with no Rane device on USB (tools/firmware/rane-attached.sh).
 FLASH=()
-if [ $PHYSICAL = 1 ] && [ "$SOMEONE" != no ]; then
+if asked flash && [ "$SOMEONE" != no ]; then
     if [ -n "$(rane_products)" ]; then
         who=(); for i in $ALL; do on_usb $i && who+=("$i"); done
         echo; prompt "" "Unplug ${who[0]+$(the_list "${who[@]}")}: the last tests need no Rane box on USB." "$NEXT_WAIT" usb.none
@@ -531,7 +584,7 @@ if [ $PHYSICAL = 1 ] && [ "$SOMEONE" != no ]; then
             grep -q "^$t:" "${ROOTS[$i]}/Makefile" 2>/dev/null || continue
             o="$T/${SLUGS[$i]}/$t.txt"
             if [ -n "$(rane_products)" ]; then FLASH+=("SKIP  ${DEVS[$i]}, make $t: a Rane device is still on USB")
-            elif make -C "${ROOTS[$i]}" $t > "$o" 2>&1; then FLASH+=("PASS  ${DEVS[$i]}, make $t")
+            elif ran flash; mkdir -p "$T/${SLUGS[$i]}"; make -C "${ROOTS[$i]}" $t > "$o" 2>&1; then FLASH+=("PASS  ${DEVS[$i]}, make $t")
             else FLASH+=("FAIL  ${DEVS[$i]}, make $t: ${o#"$ROOT"/}"); fi
         done
     done
@@ -539,22 +592,25 @@ fi
 
 # ---------------------------------------------------------------------------------------------------- the summary
 
-bad=0; ran=0
-for i in $ALL; do
+bad=0; tested=0
+[ $BOXES = 0 ] || for i in $ALL; do
     echo; echo "==== ${DEVS[$i]}"
     if grep -q '^== validate summary' "$T/${SLUGS[$i]}/out"; then sed -n '/^== validate summary/,$p' "$T/${SLUGS[$i]}/out" | sed 1d
     else echo "No summary: $(grep . "$T/${SLUGS[$i]}/out" | tail -1)"; fi
 done
 echo; echo "==== Together ($(list "${DEVS[@]}"))"
-for i in $ALL; do
+[ $BOXES = 0 ] || for i in $ALL; do
     v=$(verdict "${STATUS[$i]}")
     # A box given but not tested is a failure too: the PASS at the end is for every box asked for.
-    case $v in PASS) ran=1 ;; FAIL) bad=1; ran=1 ;; *) bad=1; v="FAIL, not run: $(grep . "$T/${SLUGS[$i]}/out" | tail -1 | sed 's/^not run: //')" ;; esac
+    # A box's verdict is its run's own last line, which says what ran where not everything was asked for.
+    for s in $(told $i ran); do ran "$s"; done
+    case $v in PASS) tested=1; v=$(tail -1 "$T/${SLUGS[$i]}/out") ;; FAIL) bad=1; tested=1 ;; *) bad=1; v="FAIL, not run: $(grep . "$T/${SLUGS[$i]}/out" | tail -1 | sed 's/^not run: //')" ;; esac
     [ ${STUCK[$i]} = 0 ] || v="FAIL, stopped: nothing happened for $STUCK_S s"
     echo "${DEVS[$i]}: $v"
 done
-for f in ${FLASH[@]+"${FLASH[@]}"}; do echo "$f"; case $f in FAIL*) bad=1 ;; esac; done
+for f in ${FLASH[@]+"${FLASH[@]}"}; do echo "$f"; case $f in FAIL*) bad=1; tested=1 ;; PASS*) tested=1 ;; esac; done
+[ -z "$(not_asked_for)" ] || echo "Not asked for: $(not_asked_for)"
 echo "Folder: ${T#"$ROOT"/}, in this checkout"
-[ $ran = 1 ] || { echo "not run"; exit 2; }
-[ $bad = 0 ] && { echo PASS; exit 0; }
-echo FAIL; exit 1
+[ $tested = 1 ] || { echo "not run"; exit 2; }
+[ $bad = 0 ] && { echo "PASS$(narrowed)"; exit 0; }
+echo "FAIL$(narrowed)"; exit 1

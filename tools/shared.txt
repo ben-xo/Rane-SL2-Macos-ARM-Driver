@@ -17,9 +17,9 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    0cb22f5551d7040a767bd54256e37438 all
-docs/MAINTAINING.md                                whole    65d39782d018ca71731178e1a913bc53 all
+docs/MAINTAINING.md                                whole    eb18252a56e466f2a5c18cabd46e5f96 all
 docs/PHRASES.md                                    whole    999372f478cad71ee5262388543961ca all
-docs/TEST-DESIGN.md                                whole    f5ca919bf1150c865ce45bcd52bc1931 all
+docs/TEST-DESIGN.md                                whole    33e76061cc78bbdf4c320c5464c51b1d all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    bddd1053f65b659e4b54bcf60dae362c all
@@ -27,7 +27,8 @@ tools/hwtest-tests.txt                             whole    2f6597ef0596485ee0d5
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    91f52f5cd86bd0672b7ff263efba3508 all
-tools/validate-together.sh                         whole    faa04a54a0054b5710d97f4de3c8936b all
+tools/sections.sh                                  whole    7a8e2d83e56511adf20ae687adb5e81e all
+tools/validate-together.sh                         whole    836a9a284060ab3beb916dfb4cce0c54 all
 tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/stopstress.sh                        whole    32b3940793050e04d356624730f2ecdc all
@@ -48,12 +49,12 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     d04f712011b7affb5bcf42b5c8a74d1b all
-tools/hwtest.sh                                    body     2c35cb4e3a4dfb4028e2acbcc57a6eaf all
+tools/validate.sh                                  body     e079a37fe2db01ded8941f9e3652c081 all
+tools/hwtest.sh                                    body     6dab06e73c1055989dad0405dff9e86a all
 tools/kit/BOXkit.sh                                body     738b369931d3c42291c8db16c5711585 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     235a25ce620b51e5c6893ca6b8e8fb10 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
-tools/check-package.sh                             body     0380402c0e45ef39499e24605cf08724 all
+tools/check-package.sh                             body     55aba225ebcdd6b374bdc201749f498c all
 tools/kit/kittest.sh                               whole    3efb4e1d00075dbcb2aa0eaf3dd818c0 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/validate.sh sl2,sl3,sl4 POWER_READ
