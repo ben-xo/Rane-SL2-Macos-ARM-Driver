@@ -96,6 +96,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `sl2dbg hold <n>` (debug build) sends the next n playback packets empty, to find out what the SL 2's note `0x00` means.
 - `sl2dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 87).
 - `make validate` and `make validate-together` say at the start if something, such as Internet Sharing, keeps the Mac from sleeping, and hwtest names it.
+- `make hwtest`'s "IO buffer sizes" also shows how many samples the driver had too late to send at each size (debug build).
 
 ## [1.4.6] — 2026-12-09
 

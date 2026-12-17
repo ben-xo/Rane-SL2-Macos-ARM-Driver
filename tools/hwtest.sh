@@ -1060,9 +1060,10 @@ if asked audio; then
         fi
 
         # IO buffer sizes: every click found at each, and the round trip measured (45 is 1 ms at 44.1 kHz).
-        # Records what each size gives.
+        # Records what each size gives, and in a debug build the samples the driver had too late to send at each: a
+        # click can come back with some of its neighbours missing.
         running "IO buffer sizes, 7 sizes, $r Hz $(about "$T_IO_SIZES")"
-        ok=1; detail=""; raw="$KEEP-io-buffer-sizes-$r.txt"; : > "$raw"
+        ok=1; detail=""; raw="$KEEP-io-buffer-sizes-$r.txt"; : > "$raw"; start=$(now)
         for buf in 32 45 48 64 128 256 512; do
             # rtlat's whole output kept for each size, then its result line read from it.
             out=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 4 $buf 2>&1)
@@ -1072,6 +1073,13 @@ if asked audio; then
             echo "$lat" | grep -q '(4/4 clicks)' || { ok=0; rt="FAIL"; }
             detail="$detail $buf:${rt:-?}"
         done
+        if [ $BUILD = debug ]; then
+            # The streams' result lines, the last 7, one for each size in order.
+            late=$(driver_log_since "$start" 'DBG dp result' | tail -7 | sed -nE 's/.* late ([0-9]+), .*/\1/p' |
+                awk 'BEGIN { split("32 45 48 64 128 256 512", b, " ") } $1 > 0 { printf "%s%s at %s", (s++ ? ", " : ""), $1, b[NR] }
+                     END { print (NR != 7 ? "not known: " NR " of 7 results in the log" : s ? "" : "none") }')
+            detail="$detail; samples sent too late: $late"
+        fi
         [ $ok = 1 ] && record PASS "IO buffer sizes" "$r Hz, round trip ms:$detail" \
             || record FAIL "IO buffer sizes" "$r Hz, round trip ms:$detail; rtlat's output: $raw"
 
