@@ -100,6 +100,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - After a sample rate change, CoreAudio is told of the driver's new timeline once the audio has restarted on it, not just before.
 - `make hwtest` passes "early capture read working" on an older Mac's USB 2 controller, where the driver says that it isn't possible and uses a longer input safety offset.
 - The driver knows the SL 2's note `0x00` (firmware 2.00): the box's input wasn't collected for a moment. That is expected as audio starts and stops; in between, the driver logs it. `make hwtest`'s "no unknown reports from the box" no longer fails on it.
+- The SL 2 Control Panel looks as it does on later macOS on macOS 12, where its sections had no boxes, their headings crowded the rows and the thru switches were checkboxes.
 - The SL 2 Control Panel marks the input safety offset that the driver chose for this Mac as the default: 6 ms on an older Mac's USB controller, where it marked 1.5 ms.
 
 ### Added
