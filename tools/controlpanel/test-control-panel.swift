@@ -138,6 +138,9 @@ enum ControlPanelTest {
               "The Mac missed input from the SL 2 once since it was connected, last at \(Date().formatted(date: .omitted, time: .shortened).prefix(4))")
         check("dropouts only", String(said(0, 2).prefix(45)), "Input dropped out 2 times since the SL 2 was ")
         check("neither", said(0, 0), "")
+        // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
+        check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
+        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(LevelMeter.color($0))" }.joined(separator: " "), "green yellow red red")
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32) -> String {

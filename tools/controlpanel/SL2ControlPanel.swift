@@ -492,8 +492,10 @@ final class MeterModel: ObservableObject {
     /// then outputs 1-4.
     @Published var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: 8)
     static let meterFloorDb: Float = -60
-    private static let ticksPerSecond = 60.0
-    private static let fallDbPerTick: Float = 3     // 180 dB a second
+    /// Each tick reads the driver (a round trip into its host process) and redraws the meters: on an old Mac at 60 a
+    /// second that cost about 30% of a core, enough to delay the box's input. 20 still follows the music.
+    static let ticksPerSecond = 20.0
+    static let fallDbPerTick: Float = 9             // 180 dB a second
     private var timer: Timer?
     /// The device to read, from PanelModel.
     var device: () -> AudioObjectID? = { nil }
@@ -518,8 +520,10 @@ final class MeterModel: ObservableObject {
     }
 }
 
-/// A horizontal level meter, from meterFloorDb to 0 dB: green, then yellow from -12 dB, red from -3 dB.
+/// A horizontal level meter, from meterFloorDb to 0 dB, one colour for its level: green, yellow from -12 dB, red from -3 dB.
+/// One plain fill: cheap to draw, many times a second.
 struct LevelMeter: View {
+    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
     let db: Float
     var label = "Level"
     var body: some View {
@@ -529,14 +533,8 @@ struct LevelMeter: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary)
                 Capsule()
-                    .fill(LinearGradient(stops: [.init(color: .green, location: 0),
-                                                 .init(color: .green, location: 0.78),
-                                                 .init(color: .yellow, location: 0.8),
-                                                 .init(color: .yellow, location: 0.93),
-                                                 .init(color: .red, location: 0.95)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: geo.size.width)
-                    .mask(alignment: .leading) { Capsule().frame(width: geo.size.width * max(0, min(1, fraction))) }
+                    .fill(Self.color(db))
+                    .frame(width: geo.size.width * max(0, min(1, fraction)))
             }
         }
         .frame(height: 6)
