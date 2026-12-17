@@ -406,7 +406,7 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 - **StartIO fails** (`kAudioHardwareNotRunningError`) when the box can't be opened, rather than running a
   timeline with no box behind it.
 
-### 7. The HID path for clients (`sl2h`, `sl2s`, `sl2q`, `sl2m`, `sl2i`)
+### 7. The HID path for clients (`sl2h`, `sl2s`, `sl2q`, `sl2m`, `sl2i`, `sl2d`)
 
 - **`sl2h`:** writing a 64-byte command sends it to the box and keeps the reply for the calling process; the
   next read returns it once, and a read never sends anything. The driver tags each request with its own
@@ -422,6 +422,10 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   added at the end, so a client copies what it knows and older drivers read as zeros.
 - **`sl2i`:** the input safety offset setting, in microseconds, as a CFNumber. Writing it is refused while a
   stream runs (see Capture).
+- **`sl2d`:** Serato asking for its decks back. SL2Api writes it inside Serato DJ Pro (`ask_for_decks`), any value, before its state
+  dump. With the decks on thru and the box open, the driver puts them as Serato left them, and back on thru if no stream starts
+  within 5 s (`app_decks`, entry 94); decks in use stay as they are. Reading it gives 1 from that ask until the decks go back on
+  thru, else 0.
 - **`sl2m`:** level meters for the control panel: the peak level (0–1) of each input channel as captured and
   each output channel as sent (after the volume) since the last read, which resets them. The driver
   measures only while some client has read them in the last second, so they cost nothing otherwise. There
