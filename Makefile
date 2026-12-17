@@ -4,7 +4,9 @@ VERSION ?= $(shell tr -d '[:space:]' < VERSION)
 ifeq ($(VERSION),)
 $(error no version: VERSION is missing or empty)
 endif
-CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSL2_VERSION=\"$(VERSION)\"
+# -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they
+# don't mark, check-macos-calls looks for in the built binaries
+CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -Werror=unguarded-availability -DSL2_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl2dbg: test hooks); make install DEBUG=1 also installs it
 PLUGIN_DEFS = $(if $(DEBUG),-DSL2_DEBUG=1)
@@ -23,6 +25,7 @@ all: plugin api panel dump flash controlpanel
 plugin:
 	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL2Device.m -o SL2Device
 	tools/check-kernel-buffers.sh SL2Device
+	tools/check-macos-calls.sh SL2Device
 
 # every buffer the driver and sl2flash hand to the kernel is page-safe: the transaction lists aligned in
 # the built driver (check-txlists, docs/SL2-AUDIO-ENGINE.md bug catalogue entry 82), and no IO buffer
@@ -34,6 +37,12 @@ check-kernel-buffers:
 check-txlists:
 	tools/check-txlists.sh SL2Device
 
+# macos-calls: the program that looks the calls up on a Mac with macOS 12, for tools/macos12-calls.txt; it builds for
+# that Mac, and runs there (tools/macos-calls.m)
+macos-calls:
+	@mkdir -p build
+	$(CC) $(ARCH) -fobjc-arc -O2 -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
+
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
 # (tools/install-sl2.sh; asks for administrator approval). The release package must be installed first.
 # make install DEBUG=1 installs a debug build; make install puts a release build back.
@@ -42,12 +51,15 @@ install: plugin
 
 api:
 	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SL2Api.framework/Versions/A/SL2Api -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SL2Api.m -o SL2Api
+	tools/check-macos-calls.sh SL2Api
 
 panel:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/sl2panel.m tools/SL2Passthrough.m -o sl2panel
+	tools/check-macos-calls.sh sl2panel
 
 dump:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio tools/sl2dump.m tools/SL2Passthrough.m -o sl2dump
+	tools/check-macos-calls.sh sl2dump
 
 # SL 2 Control Panel.app (SwiftUI, universal), in the repository root
 controlpanel:
@@ -64,6 +76,7 @@ apitest:
 
 flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl2flash.m tools/SL2Passthrough.m -o sl2flash
+	tools/check-macos-calls.sh sl2flash
 
 # flashargstest: sl2flash's argument rules (exactly one action, and the options that go with it), on a
 # build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl2flash-args.sh);
@@ -150,4 +163,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest paneltest controlpaneltest kittest
+.PHONY: all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest paneltest controlpaneltest kittest
