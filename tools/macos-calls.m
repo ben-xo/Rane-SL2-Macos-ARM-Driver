@@ -16,6 +16,7 @@ static const char *kFrameworks[] = {
     "/System/Library/Frameworks/CoreAudio.framework/CoreAudio",
     "/System/Library/Frameworks/IOKit.framework/IOKit",
     "/System/Library/Frameworks/IOUSBHost.framework/IOUSBHost",
+    "/System/Library/Frameworks/CoreMIDI.framework/CoreMIDI",
 };
 
 static bool has_method(Class c, SEL s) {
