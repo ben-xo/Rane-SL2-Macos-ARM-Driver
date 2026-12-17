@@ -6,6 +6,21 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [1.5.0] — unreleased
 
+### Added
+- `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
+- The SL 2 Control Panel shows whether the box's power supply is plugged in ("On External Power", Yes or No), and follows it as it changes. `make controlpaneltest` tests it on a stand-in driver.
+- `sl2panel status` shows the output and input latency the driver reports.
+- The driver logs any message from the SL 2 that it doesn't know, once each time the box connects, and `make hwtest` fails on one. Firmware 2.00 can send one that nobody has explained.
+- `make faulttest`: the driver against a stand-in box whose USB calls throw, and its USB clock on macOS 12 to 15.
+- The builds fail on a system call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`; `make macos-calls` builds the program that looks them up on such a Mac).
+- `make hwtest`'s tools (the latency tools and `sl2apitest`) are built for Intel and Apple silicon from macOS 12, as the driver is, so hwtest runs on an Intel Mac and on macOS 12 to 15; `make latency` and `make apitest` check their system calls against `tools/macos12-calls.txt`.
+- The SL 2 Control Panel says when the Mac missed input from the SL 2, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sl2panel status` shows it ("Input Lost"), and the status carries it (`in_lost`, `in_lost_at`).
+- `sl2dbg hold <n>` (debug build) sends the next n playback packets empty, to find out what the SL 2's note `0x00` means.
+- `sl2dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 87).
+- `make validate` and `make validate-together` say at the start if something, such as Internet Sharing, keeps the Mac from sleeping, and hwtest names it.
+- `make hwtest`'s "IO buffer sizes" also shows how many samples the driver had too late to send at each size (debug build).
+- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as the early input read doesn't work there. The round trip is then about 13.5 ms at a 64-frame buffer. Every other Mac keeps 1.5 ms.
+
 ### Changed
 - `make package` first runs `make hosttests`: every test that needs no box (`mixtest`, `flashargstest`, `kittest`, `reporttest`, `faulttest`, `paneltest`, `controlpaneltest`), so no package is built from a tree that fails one. They took about a minute.
 - `make hwtest` records its results under the names the four Rane drivers share, listed in `tools/hwtest-tests.txt`; `check-package.sh` (check 11) fails if hwtest records a name the list doesn't have. Results from before this change used these names:
@@ -105,21 +120,6 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The driver knows the SL 2's note `0x00` (firmware 2.00): the box's input wasn't collected for a moment. That is expected as audio starts and stops; in between, the driver logs it. `make hwtest`'s "no unknown reports from the box" no longer fails on it, and `sl2panel watch` names it.
 - The SL 2 Control Panel looks as it does on later macOS on macOS 12, where its sections had no boxes, their headings crowded the rows and the thru switches were checkboxes.
 - The SL 2 Control Panel marks the input safety offset that the driver chose for this Mac as the default: 6 ms on an older Mac's USB controller, where it marked 1.5 ms.
-
-### Added
-- `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
-- The SL 2 Control Panel shows whether the box's power supply is plugged in ("On External Power", Yes or No), and follows it as it changes. `make controlpaneltest` tests it on a stand-in driver.
-- `sl2panel status` shows the output and input latency the driver reports.
-- The driver logs any message from the SL 2 that it doesn't know, once each time the box connects, and `make hwtest` fails on one. Firmware 2.00 can send one that nobody has explained.
-- `make faulttest`: the driver against a stand-in box whose USB calls throw, and its USB clock on macOS 12 to 15.
-- The builds fail on a system call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`; `make macos-calls` builds the program that looks them up on such a Mac).
-- `make hwtest`'s tools (the latency tools and `sl2apitest`) are built for Intel and Apple silicon from macOS 12, as the driver is, so hwtest runs on an Intel Mac and on macOS 12 to 15; `make latency` and `make apitest` check their system calls against `tools/macos12-calls.txt`.
-- The SL 2 Control Panel says when the Mac missed input from the SL 2, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sl2panel status` shows it ("Input Lost"), and the status carries it (`in_lost`, `in_lost_at`).
-- `sl2dbg hold <n>` (debug build) sends the next n playback packets empty, to find out what the SL 2's note `0x00` means.
-- `sl2dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 87).
-- `make validate` and `make validate-together` say at the start if something, such as Internet Sharing, keeps the Mac from sleeping, and hwtest names it.
-- `make hwtest`'s "IO buffer sizes" also shows how many samples the driver had too late to send at each size (debug build).
-- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as the early input read doesn't work there. The round trip is then about 13.5 ms at a 64-frame buffer. Every other Mac keeps 1.5 ms.
 
 ## [1.4.6] — 2026-12-09
 
