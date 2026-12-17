@@ -3255,6 +3255,18 @@ static OSStatus vol_set_property(AudioObjectID oid, AudioObjectPropertySelector 
     return 0;
 }
 
+/* The driver's own properties, declared so that the HAL passes them on to clients (SL2Api.framework, sl2panel): one that
+   isn't here gives a client 'who?'. */
+static const AudioServerPlugInCustomPropertyInfo kCustomProps[] = {
+    { kSL2PropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL2PropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL2PropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL2PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL2PropAppDecks,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL2PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+};
+#define CUSTOM_PROPS_N (sizeof kCustomProps / sizeof *kCustomProps)
+
 static Boolean SL2_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr) {
     if (!addr) return false;
     AudioObjectPropertySelector s = addr->mSelector;
@@ -3467,7 +3479,7 @@ static OSStatus SL2_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObjec
             case kSL2PropMeters: *outSize = sizeof(CFDataRef); return 0;
             case kSL2PropAppDecks:
             case kSL2PropInSafety: *outSize = sizeof(CFNumberRef); return 0;
-            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = 6 * sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
+            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof kCustomProps; return 0;
         }
     }
     /* The input and output streams */
@@ -3619,19 +3631,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyCustomPropertyInfoList: {
-                /* Declares the custom properties so the HAL marshals them to clients
-                   (SL2Api.framework, sl2panel). Without this, clients get 'who?'. */
-                static const AudioServerPlugInCustomPropertyInfo all[6] = {
-                    { kSL2PropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL2PropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL2PropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL2PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL2PropAppDecks,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSL2PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                };
                 UInt32 n = inSize / sizeof(AudioServerPlugInCustomPropertyInfo);
-                if (n > 5) n = 5;
-                memcpy(outData, all, n * sizeof(AudioServerPlugInCustomPropertyInfo));
+                if (n > CUSTOM_PROPS_N) n = CUSTOM_PROPS_N;
+                memcpy(outData, kCustomProps, n * sizeof(AudioServerPlugInCustomPropertyInfo));
                 *outSize = n * sizeof(AudioServerPlugInCustomPropertyInfo);
                 return 0;
             }

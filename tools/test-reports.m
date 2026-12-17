@@ -123,6 +123,20 @@ int main(void) { @autoreleasepool {
     check("both are logged again, once each", lines == 5);
     check("and a command is still answered", hid_cmd(SL2_CMD_VERSION, NULL, 0, reply, NULL));
 
+    // Each of the driver's own properties is in the list the HAL reads: one left out can't be read or set by any client.
+    AudioObjectPropertyAddress pa = { kAudioObjectPropertyCustomPropertyInfoList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioServerPlugInCustomPropertyInfo listed[16];
+    UInt32 size = 0, got = 0;
+    SL2_GetPropertyDataSize(NULL, kObjDevice, 0, &pa, 0, NULL, &size);
+    SL2_GetPropertyData(NULL, kObjDevice, 0, &pa, 0, NULL, size, &got, listed);
+    const UInt32 own[] = { kSL2PropHIDCommand, kSL2PropStatus, kSL2PropUnsolQueue, kSL2PropMeters, kSL2PropAppDecks, kSL2PropInSafety };
+    int there = 0;
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++) {
+        AudioObjectPropertyAddress oa = { own[i], kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        for (UInt32 k = 0; k < got / sizeof *listed; k++) there += listed[k].mSelector == own[i] && SL2_HasProperty(NULL, kObjDevice, 0, &oa);
+    }
+    check("each of the driver's own properties is declared, once", size == got && there == sizeof own / sizeof *own && got == sizeof own / sizeof *own * sizeof *listed);
+
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
 } }
