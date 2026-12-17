@@ -92,6 +92,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - A deck put on thru while an app plays stays on thru when the app's audio stops for less than a second, when another app starts, and when the sample rate changes. The driver sets the decks only when the first app starts to play and after the last has stopped (bug catalogue entry 95).
 - Serato DJ Pro 2.5.5 gets its decks as it left them also when the SL 2 is plugged in with Serato already open.
 - After a sample rate change, CoreAudio is told of the driver's new timeline once the audio has restarted on it, not just before.
+- The SL 2 Control Panel marks the input safety offset that the driver chose for this Mac as the default: 6 ms on an older Mac's USB controller, where it marked 1.5 ms.
 
 ### Added
 - `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
