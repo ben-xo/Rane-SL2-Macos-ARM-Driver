@@ -240,9 +240,11 @@ on_usb() {
 }
 status() { "$PANEL" status 2>/dev/null; }
 field() { status | sed -nE "s/^  $1 *: //p" | head -1; }
-log_since() {   # <start> <pattern>: the driver's log lines since then that match
-    /usr/bin/log show --start "$1" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-        | grep -E "$2" | sed -E "s/.*\\[$LOG_TAG\\] //"
+log_since() {   # <start> <pattern>: the driver's log lines since then that match, or that the log couldn't be read
+    local l
+    l=$(/usr/bin/log show --start "$1" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null) ||
+        { echo "not known: the system log couldn't be read"; return 1; }
+    printf '%s\n' "$l" | grep -E "$2" | sed -E "s/.*\\[$LOG_TAG\\] //"
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev/null; BG=; fi; }

@@ -200,11 +200,13 @@ probe_host() {
         }'
 }
 
-# The system log's lines for a predicate, over the report's time: the last 24 hours, or since --since.
+# The system log's lines for a predicate, over the report's time: the last 24 hours, or since --since. If it can't be
+# read, a line that says so and why, so the section doesn't look as if nothing was logged.
 syslog() {
-    local when=(--last 1d)
+    local when=(--last 1d) err
     [ -n "$SINCE" ] && when=(--start "$SINCE")
-    /usr/bin/log show "${when[@]}" --style compact --predicate "$1" 2>/dev/null
+    { err=$(/usr/bin/log show "${when[@]}" --style compact --predicate "$1" 2>&1 >&3); } 3>&1 ||
+        printf "(the system log couldn't be read: %s)\n" "$(printf '%s' "$err" | tr '\n' ' ')"
 }
 # The driver's own lines, read once: both log sections are from them.
 DRIVER_LINES=
@@ -233,6 +235,7 @@ probe_host_log() {
     done
     syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s ' $cad)" -v names="$(printf '%s|%s|%s' "$DRIVER" "$DEV" "$SUBSYS" | tr '[:upper:]' '[:lower:]')" '
         BEGIN { k = split(names, name, "|") }
+        /^\(the system log/ { print; next }
         /Sandbox: (com\.apple\.audio|Core ?Audio|coreaudiod)/ { print; next }
         !/Core-Audio-Driver-Service[^[ ]*\[/ && !/ coreaudiod\[/ { next }
         { if (match($0, /\[[0-9]+:/)) {

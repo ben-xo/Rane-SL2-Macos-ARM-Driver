@@ -33,8 +33,9 @@ done
 
 # What the driver logged for them.
 sleep 1
-log=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-    | grep -E 'Deep-schedule playback started|Failed to claim|enqueue refused|dp result' | sed -E 's/.*\] \[SL2\] //')
+all=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>&1) \
+    || { echo "FAIL: the system log couldn't be read: $(echo "$all" | tail -1)"; exit 1; }
+log=$(echo "$all" | grep -E 'Deep-schedule playback started|Failed to claim|enqueue refused|dp result' | sed -E 's/.*\] \[SL2\] //')
 echo "$log"
 # Pass only if all three streams started, none failed to claim, and no enqueue was refused.
 [ "$(echo "$log" | grep -c 'Deep-schedule playback started')" -ge 3 ] || { echo "FAIL: fewer than 3 streams started"; fail=1; }
@@ -48,7 +49,6 @@ fi
 # What each stop left behind, by tools/stoplog.sh's rule (validate's driver-log check uses the same): no
 # failed abort with the box attached, and every transfer still queued after the second abort completed within
 # 30 ms of the release. A release build logs only failed aborts here.
-stops=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-    | "$S/../stoplog.sh") && echo "$stops" || { echo "FAIL: $stops"; fail=1; }
+stops=$(echo "$all" | "$S/../stoplog.sh") && echo "$stops" || { echo "FAIL: $stops"; fail=1; }
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $fail

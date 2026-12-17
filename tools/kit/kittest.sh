@@ -159,12 +159,29 @@ export HOME=$REAL_HOME
 
 # hwtest's "no unknown reports from the box": the driver's lines for what it doesn't know, each named once.
 unknown_of() {   # <the log's lines>: what hwtest makes of them
-    ( host_pid() { echo $$; }
-      eval "$(sed -n '/^unknown_messages() {/,/^}/p' "$H" | sed 's#/usr/bin/log show#fake_log#')"
-      fake_log() { printf '%s\n' "$LINES_"; }; LINES_=$1; unknown_messages | paste -sd, - )
+    ( host_pid() { [ "$HOST" = none ] || echo $$; }; HOST=${2:-}; LOG_UNREAD="$D/log-unread"; rm -f "$LOG_UNREAD"
+      eval "$(sed -n -e '/^syslog() {/,/^}/p' -e '/^unknown_messages() {/,/^}/p' "$H" | sed 's#/usr/bin/log show#fake_log#')"
+      # It refuses what log show refuses: an argument that is no option's value, or a time that isn't one.
+      fake_log() {
+          local a=$#
+          while [ $# -gt 0 ]; do
+              case $1 in
+                  --start) date -j -f '%Y-%m-%d %H:%M:%S' "${2:-}" +%s >/dev/null 2>&1 || { echo "Bad date" >&2; return 64; } ;;
+                  --last | --style | --predicate) [ $# -ge 2 ] || return 64 ;;
+                  *) echo "Too many arguments to 'show' verb" >&2; return 64 ;;
+              esac
+              shift 2
+          done
+          [ "$a" -gt 0 ] && [ "$LINES_" != UNREADABLE ] || { echo "Could not open the log" >&2; return 64; }
+          printf '%s\n' "$LINES_"
+      }
+      LINES_=$1; out=$(unknown_messages) || { echo "UNREAD $(cat "$LOG_UNREAD")"; exit; }
+      echo "$out" | paste -sd, - )
 }
 N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
 [ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]")" ]; ok $? "hwtest: no unknown messages"
+[ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]" none)" ]; ok $? "hwtest: no unknown messages, the driver's host not found"
+[ "$(unknown_of UNREADABLE)" = "UNREAD Could not open the log" ]; ok $? "hwtest: a log that can't be read isn't one with nothing in it"
 [ "$(unknown_of "$N The box sent a note the driver doesn't know: 0x00 (81 00 00, passed on to clients; logged once a connection)
 $N The box sent a note the driver doesn't know: 0x00 (81 00 00, passed on to clients; logged once a connection)
 $N The box sent a report of a type the driver doesn't know: 0x44 (05 00 00 00 00 00 00 00, not passed on; logged once a connection)")" = "note 0x00,report type 0x44" ]

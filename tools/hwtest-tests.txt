@@ -68,3 +68,4 @@ unplug and replug, mid-stream at-box
 status reads after a replug at-box
 Deck 2's PHONO / CD switch phys-hook
 no unknown reports from the box all
+the system log read all
