@@ -1294,13 +1294,16 @@ static void dp_start(uint32_t gen) {
         atomic_load(&g_dp_F0), DP_SLOTS, DP_OUT_LATENCY_MS, DP_OUT_SAFETY_MS);
 }
 
-/* A capture completion for USB frame fc placed `frames` frames: everything the box clocked since
-   the previous one, silence-filled frames included. Steer the predicted OUT sizes so that the frames sent through each USB frame
-   track the frames the box captured through it. */
-static void dp_track_capture(uint64_t fc, int frames) {
-    /* Count what the box captured since the schedule's anchor. */
-    if (!g_dp_started || fc < atomic_load(&g_dp_F0)) return;
-    g_dp_in_cum += frames;
+/* A capture completion for USB frame fc placed `frames` frames, and before them `filled` frames of silence for the
+   `missed` USB frames just before fc that carried no capture request. The box clocked all of them. Steer the predicted
+   OUT sizes so that the frames sent through each USB frame track the frames the box captured through it. */
+static void dp_track_capture(uint64_t fc, int frames, uint64_t missed, uint64_t filled) {
+    /* Count what the box captured since the schedule's anchor: of the filled frames, only those from F0 on. A stall
+       long enough to leave a gap also restarts the schedule (dp_submit), in the middle of that gap. */
+    uint64_t F0 = atomic_load(&g_dp_F0);
+    if (!g_dp_started || fc < F0) return;
+    if (missed > fc - F0) { filled = filled * (fc - F0) / missed; missed = fc - F0; }
+    g_dp_in_cum += (uint64_t)frames + filled;
     /* Compare it with what was sent through the same frame; dp_packet_frames steers by the gap. */
     DPEntry *e = &g_dp_sched[fc & (DP_SCHED_N - 1)];
     if (atomic_load_explicit(&e->frame, memory_order_acquire) != fc) return;   /* not sent */
@@ -1849,13 +1852,14 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     bool xfer_early = false, xfer_differs = false;   /* this transfer held early-placed frames; any different */
     bool check_early = SL2_DEBUG || !atomic_load(&g_er_judged);   /* the same-frame check, until judged */
     uint64_t got = 0;                          /* frames placed by this completion, fill included */
+    uint64_t missed = 0, filled = 0;           /* USB frames with no capture request before it, and the fill for them */
     uint64_t ts = 0;                           /* bus time of the first of them */
 
     /* USB frames between the last completion and this one carried no capture request (they were
        refused after a stall): the box clocked them anyway, so fill them with silence. */
     if (before > 0 && fc > g_cap_next_fc) {
-        uint64_t missed = fc - g_cap_next_fc;
-        uint64_t n = cap_frames_in(8 * missed);
+        missed = fc - g_cap_next_fc;
+        uint64_t n = filled = cap_frames_in(8 * missed);
         ts = usb_frame_time((double)g_cap_next_fc);
         cap_fill_silence(ring_pos, n);
         got += n;
@@ -1925,7 +1929,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
     /* Playback: start after a few ms of capture, then steer it by what the box clocked. */
     if (!g_dp_started && before >= (uint64_t)(8 * g_sr / 1000)) dp_start(gen);
-    dp_track_capture(fc, (int)got);
+    dp_track_capture(fc, (int)(got - filled), missed, filled);
 
     /* After a second of capture, with ReadInput reading it: does the early read work here? (An app
        that only plays leaves ReadInput uncalled, and the early read unjudged.) */

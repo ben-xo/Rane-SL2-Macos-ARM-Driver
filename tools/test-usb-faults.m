@@ -4,7 +4,9 @@
 //   1. Each USB call the driver makes under g_mutex throws in turn, from each way in: the mutex is free afterwards, the
 //      caller is told, nothing of the box is still held, and the next stream starts.
 //   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
-//   3. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   3. Playback after a long stall: the schedule restarts in the middle of a gap in capture, and what was missed before it
+//      isn't counted as sent too little.
+//   4. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -158,6 +160,27 @@ int main(void) { @autoreleasepool {
     }
     printf("      asked %d times over %d boundaries\n", asked, bounds);
     check(bounds >= 3 && !moved && !back && gap <= 0.0051, "a boundary of the timeline keeps its host time while the rate changes", "");
+
+    // A stall: capture stops at frame 880, the schedule restarts at 1000, capture is back at 1004. The driver sends what the box
+    // takes, so the sent count and the captured one have to agree from there on.
+    g_dp_started = true;
+    dp_anchor(1000);
+    long sent = 0;
+    double off = 0;
+    for (uint64_t f = 1000; f < 1040; f++) {
+        for (int k = 0; k < PLAY_PKTS; k++) sent += dp_packet_frames();
+        DPEntry *e = &g_dp_sched[f & (DP_SCHED_N - 1)];
+        e->sent_cum = (uint64_t)sent;
+        atomic_store(&e->frame, f);
+        int ms = (int)(g_sr / 1000);
+        if (f == 1004) dp_track_capture(f, ms, 124, 124 * (uint64_t)ms);
+        if (f > 1004) dp_track_capture(f, ms, 0, 0);
+        if (f >= 1004 && fabs(g_dp_err) > off) off = fabs(g_dp_err);
+    }
+    printf("      sent and captured at most %.0f samples apart\n", off);
+    check(off < 60, "after a stall, what was missed before playback restarted isn't made up for", "");
+    g_dp_started = false;
+    dp_release();
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s
     // of refreshing as a stream does, at every point of a frame. Within half of the early read's wait (CAP_SETTLE_UF).
