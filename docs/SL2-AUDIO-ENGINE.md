@@ -394,8 +394,10 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   Observed: the HAL does send a StopIO shortly after the device disappears; it is logged and ignored.
   If a client was streaming, each deck's thru state is remembered: a box back within 30 s gets that
   routing at connect and at the next stream start, and goes back on thru if no stream starts within 5 s.
-- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
-  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 84.
+- **The decks' thru is set at two moments only** (`g_decks_set`). The first stream to start takes the decks off
+  thru: to USB audio or, for Serato, to how it left them (entry 94). 1 s after the last one stops
+  (`STOP_WAIT_MS`) they go back on thru. Nothing in between changes them: a second client, one of two stopping,
+  a stop shorter than that second, a rate change or a replug. What the DJ or an app sets meanwhile stays.
 - **StartIO fails** (`kAudioHardwareNotRunningError`) when the box can't be opened, rather than running a
   timeline with no box behind it.
 
@@ -492,7 +494,7 @@ For maintainers (`docs/MAINTAINING.md`, section 5). Entries refer to the [bug ca
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 an app's own decks (each box's thru notes, and its Api framework); 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
@@ -1164,8 +1166,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       are 1.5 ms (input) and 1.0 ms (the write guard).
     - Measured on macOS 12.7.6, the two answers in turn in one build: 101 skipped cycles in 5 s and none, twice each.
     - Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails on the code
-      before. Over 15 min at 44.1 kHz on macOS 12.7.6: no skipped cycle, and a phase error of at most 1.1 samples. Not
-      yet compared on macOS 27.
+      before. Over 15 min at 44.1 kHz on macOS 12.7.6: no skipped cycle, and a phase error of at most 1.1 samples. On
+      macOS 27 hwtest gives the same round trips with either answer, and in 15 min at each rate the phase error is at most
+      2.2 samples as the stream starts and 0.7 once settled, with no sample sent late.
 93. **After a long USB stall, playback could stay silent.**
     - Symptom: every sample from the apps was counted late, with sent − captured back at 0, and the stream went on. Seen twice on
       macOS 12.7.6: for 33 s, during a minute and a half of stalls of 10 to 200 ms; and from the moment Serato DJ Pro
@@ -1178,8 +1181,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       counted and nothing happens: so it was on an SL 3 on macOS 27, through 12 restarts with gaps of up to 1.3 s
       [measured: logs of 2026-12-11].
     - Fix: of the filled frames, only those from the restart on count.
-    - Not specific to macOS 12: the code is the same everywhere, and in every release since 1.3.0 [read]. It has not been seen on macOS
-      26 or 27, in the logs of 3,852 streams.
+    - Not specific to macOS 12: the code is the same everywhere, and in every release since 1.3.0 [read]. On macOS 27 a stall
+      aimed at the stream's start (below) silenced 5 of 51 streams with the code before the fix, all 5 whose two restarts
+      it fell between; with the fix it fell so in 5 of 51, and none went silent.
     - Checked against the second failure's own numbers: capture came back 8 ms after the schedule's restart, after a gap of 245 ms.
       Counted in full, that is 10,849 samples captured against 397 sent, so 10,452 out; the log has 10,452. Counted from
       the restart it is 397 against 397.
@@ -1203,13 +1207,23 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       Serato and not known. It does so when the second message comes before its audio is ready: 10 of the 11 openings
       with both logs, 3 to 21 ms before; the one with it 12 ms after came up right.
     - Fix: SL2Api, inside Serato, first asks the driver for the decks as Serato left them (`kSL2PropAppDecks`, `ask_for_decks`). The
-      driver puts them back, leaves them alone when the stream starts, and notes them when it stops (`g_app_live`). They go
-      on thru after that, as for any app, or if no stream starts within 5 s. SL2Api knows Serato by its identifier,
-      `com.serato.seratodj`: Rane's control panel asks the same question, and opening one must not take the turntables off
-      thru. For every other app nothing changes.
-    - Known limit: what Serato left is kept in the driver's memory. After the Mac restarts, both decks first open off thru.
+      driver puts them back (`app_decks`), leaves them alone when the stream starts, and notes them when it stops, in the
+      plug-in's storage, so over a restart of the Mac too (`app_thru_note`). They go on thru after that, as for any app,
+      or if no stream starts within 5 s. SL2Api knows Serato by its identifier, `com.serato.seratodj`: Rane's control
+      panel asks the same question, and opening one must not take the turntables off thru. With another app streaming
+      already, the decks are in use and stay as they are.
+    - Known limit: the decks are noted as the stream stops. A Mac that loses power or crashes in mid-stream opens them as
+      they were at the stop before.
     - Test: `make faulttest`, "The decks". With Serato 2.5.5 on macOS 27, the old behaviour and the new in turn, every way of leaving two
       decks: all 5 openings with the new as left, all 4 with the old the opposite.
+95. **A short stop of an app's audio took a deck off thru.**
+    - Symptom: with a deck put on thru by hand while an app streams, the app stopping and starting again within a second put
+      the deck on USB audio, and what played through it went silent.
+    - Cause: every stream's start sent both decks to USB audio, also while the thru of the last stop was still waiting, with
+      the decks as the DJ had them.
+    - Fix: the decks are on thru or in use (`g_decks_set`), and only a start that finds them on thru sets them.
+    - Found by: reading (the SL 3's and SL 4's port plans).
+    - Test: `make faulttest`, "The decks": a brief stop, a second app, a rate change and a replug each leave a deck on thru.
 
 ## Testing
 

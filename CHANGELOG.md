@@ -88,7 +88,8 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make validate-together` leaves the power supply step out on a device whose driver doesn't report one, instead of ending "but power wasn't done".
 - On macOS 12 the audio no longer drops an IO cycle about every 46 ms: the driver gives macOS one time for each point of its timeline, and keeps to it (bug catalogue entry 92).
 - Playback no longer stays silent after a long USB stall, for example as Serato DJ Pro opens (seen in use on an old Mac with macOS 12, and forced on macOS 27): the driver sent extra audio to make up for input missed before playback had restarted, and then everything apps played came too late (bug catalogue entry 93).
-- Serato DJ Pro 2.5.5 opens each deck as it was left. Each came up as the opposite, THRU for INT or REL and the other way round, because the driver took the decks off thru while Serato was opening (issue #56, bug catalogue entry 94).
+- Serato DJ Pro 2.5.5 opens each deck as it was left. Each came up as the opposite, THRU for INT or REL and the other way round, because the driver took the decks off thru while Serato was opening. How Serato left them is kept when the Mac restarts, too (issue #56, bug catalogue entry 94).
+- A deck put on thru while an app plays stays on thru when the app's audio stops for less than a second, when another app starts, and when the sample rate changes. The driver sets the decks only when the first app starts to play and after the last has stopped (bug catalogue entry 95).
 - Serato DJ Pro 2.5.5 gets its decks as it left them also when the SL 2 is plugged in with Serato already open.
 - After a sample rate change, CoreAudio is told of the driver's new timeline once the audio has restarted on it, not just before.
 

@@ -509,7 +509,7 @@ static int send_three(void *h, uint8_t a, uint8_t b, uint8_t c) {
 }
 
 /* Inside Serato DJ Pro, ask the driver for the decks as Serato left them, before Serato asks the box how they are: Serato
-   counts on the box having kept them, and this driver puts them on thru in between (g_app_live in plugin/SL2Device.m).
+   counts on the box having kept them, and this driver puts them on thru in between (g_decks_set in plugin/SL2Device.m).
    By the app's identifier, as Rane's control panel (in System Preferences) asks the same, and opening a control panel
    must not take the turntables off thru. With a driver that doesn't know the property, nothing happens. */
 static void ask_for_decks(void) {
