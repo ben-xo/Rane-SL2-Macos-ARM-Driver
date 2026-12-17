@@ -66,22 +66,9 @@ device_auto() {
 }
 # The box's own guided steps, before the Serato step: none.
 device_guided() { :; }
-# The Serato step (SERATO-01): the shared step opens Serato DJ Pro 2.5.5; serato_check then asks what this box
-# checks with it open, and records guided.serato. The SL 2's: each deck's mode at launch (issue #56), so a copy
-# already running quits first (SERATO_FRESH=yes) and the launch is seen.
-SERATO_FRESH=yes
-serato_check() {
-    local t0 seen
-    t0=$(now)
-    ask guided.serato "When Serato's decks appear, type what each shows, the left deck then the right: REL, ABS, INT or THRU (for example: rel thru)." \
-        "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el izquierdo y luego el derecho: REL, ABS, INT o THRU (por ejemplo: rel thru)."
-    sleep 1
-    seen=$(log_since "$t0" 'Streaming started|Streaming stopped|thru restored|Decks routed' | head -4 | tr '\n' ';')
-    case "$ANSWER" in
-        rel | abs | int | thru) record DONE guided.serato SERATO-01 "decks at launch: $ANSWER_ALL; driver: ${seen:-nothing logged}" ;;
-        *) record SKIP guided.serato SERATO-01 "no answer (driver: ${seen:-nothing logged})" ;;
-    esac
-}
+# The Serato step (SERATO-01) asks every box's owner the same (serato_check, in the body). What this box asks besides, with
+# Serato still open: its answer goes into MORE, for the same record. The SL 2 has nothing more.
+serato_more() { :; }
 # The box's optional special steps: Rane's own control panel on an Intel Mac (SYS-02).
 device_special() {
     if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
@@ -406,8 +393,35 @@ elif [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided
 
 device_guided
 
+# serato_check: what each deck shows as Serato opens (issue #56), then a track for about a minute, with the capture gaps the driver
+# logs in it, then what the box asks besides (serato_more). With the loopback cable in (left_out listening) there's no mixer to
+# hear it on and no timecode: a deck in INT plays by itself, and the screen shows it.
+serato_check() {
+    local t0 s0 seen launch played gaps MORE=""
+    t0=$(now)
+    ask guided.serato "When Serato's decks appear, type what each shows, the left deck then the right: REL, ABS, INT or THRU (for example: rel thru)." \
+        "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el izquierdo y luego el derecho: REL, ABS, INT o THRU (por ejemplo: rel thru)."
+    sleep 1
+    seen=$(log_since "$t0" 'Streaming started|Streaming stopped|thru restored|Decks routed' | head -4 | tr '\n' ';')
+    case "$ANSWER" in rel | abs | int | thru) launch=$ANSWER_ALL ;; *) launch="" ;; esac
+    t0=$(now); s0=$SECONDS
+    if left_out listening; then
+        ask guided.serato.play "Play any track on a deck in INT for about a minute. Then type y if it kept moving on screen, n if it didn't." \
+            "Pon cualquier pista en un deck en INT durante un minuto más o menos. Después escribe s si siguió moviéndose en la pantalla, n si no."
+    else
+        ask guided.serato.play "Play any track through the $DEV for about a minute. Then type y if it played cleanly, n if it didn't." \
+            "Pon cualquier pista por la $DEV durante un minuto más o menos. Después escribe s si sonó bien, n si no."
+    fi
+    case "$ANSWER" in yes | no) played=$ANSWER ;; *) played="" ;; esac
+    gaps=$(log_since "$t0" 'ms not captured' | head -3 | tr '\n' ';')
+    s0=$((SECONDS - s0))
+    serato_more
+    if [ -z "$launch$played$MORE" ]; then record SKIP guided.serato SERATO-01 "no answer (driver: ${seen:-nothing logged})"; return; fi
+    record DONE guided.serato SERATO-01 "decks at launch: ${launch:-no answer}; driver: ${seen:-nothing logged}; a track, $s0 s: ${played:+clean: }${played:-no answer}; capture gaps: ${gaps:-none logged}${MORE:+; $MORE}"
+}
+
 # Serato DJ Pro 2.5.5 (SERATO-01): its copy, found by bundle ID whatever its name (serato_copies), opened and its
-# version checked; the box's serato_check then asks what the box checks with it open, and records the step.
+# version checked; serato_check then asks its questions. A copy already running quits first, so the launch is seen.
 serato_step() {
     local copies c name ver
     # The copy of 2.5.5; none: say so, with the versions found.
@@ -419,8 +433,7 @@ serato_step() {
         return
     fi
     name=$(basename "$c" .app)
-    # Where the box's check needs the launch (SERATO_FRESH=yes), a copy already running quits first.
-    if [ "$SERATO_FRESH" = yes ] && running "$SERATO_EXE"; then
+    if running "$SERATO_EXE"; then
         act guided.serato.quit "$WAIT_S" change "Quit Serato DJ Pro. Or type n to skip the Serato step." \
             "Cierra Serato DJ Pro. O escribe n para saltar el paso de Serato."
         if ! wait_until "$WAIT_S" not_running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi

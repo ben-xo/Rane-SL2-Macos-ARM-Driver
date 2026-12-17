@@ -2,7 +2,7 @@
 # kittest.sh: the shared test-kit code and validate's checks, with stand-ins: no box, no app opened, no
 # audio, nothing installed. The device's names come from tools/device.sh. Prints PASS or FAIL per case and "kittest: PASS" or "kittest: FAIL (<n>)"; exit 0 or 1.
 #   1. Serato DJ Pro: the kit's, the diagnostic's and validate's copies of the finder are the same; the finder on
-#      fixture app bundles; the kit's Serato step (serato_step) with the box's hook (serato_check, SERATO_FRESH);
+#      fixture app bundles; the kit's Serato step (serato_step), its questions (serato_check) and the box's own (serato_more);
 #      the diagnostic's list; validate's Serato step.
 #   2. validate's check of the driver's log (check_driver_log, with tools/stoplog.sh) on made-up logs.
 #   3. The kit and the diagnostic find tools/device.sh in a checkout and in the download's folder, and stop with one
@@ -57,44 +57,51 @@ ok $? "serato_pick: the copy in Applications before Spotlight's in Downloads; no
 out=$(OPENED="$A/Serato DJ Pro.app" serato_running); [ "$out" = "$(printf '9.9.9\t%s' "$A/Serato DJ Pro.app")" ]; ok $? "serato_running: the running copy's version and path"
 out=$(OPENED= serato_running); [ $? = 1 ] && [ -z "$out" ]; ok $? "serato_running: none running, status 1"
 
-# The kit's Serato step (serato_step, in its body), with the box's SERATO_FRESH; the box's own check
-# (serato_check) is a stand-in that records CHECKED, so this tests the shared step on every box.
-# kit_step <OPENED> [<fresh> <running>]: the prompts and result; <running> 1: a copy is open before the step
+# The kit's Serato step (serato_step, in its body); its questions (serato_check) are a stand-in here that records
+# CHECKED. kit_step <OPENED> [<running>]: the prompts and result; <running> 1: a copy is open before the step
 # (the stand-in running() says so until the quit prompt).
 kit_step() {
     ( eval "$(helpers "$KIT")"; SERATO_DIRS=("$HOME/Applications")
       eval "$(sed -n '/^serato_step() {/,/^}/p' "$KIT")"
-      eval "$(block "$KIT" | grep -E '^SERATO_FRESH=')"
-      [ -n "${2:-}" ] && SERATO_FRESH=$2
-      RUNNING=${3:-0}
+      RUNNING=${2:-0}
       serato_check() { echo "CHECKED"; }
       act() { echo "ACT $1 | $4 | $5"; [ "$1" = guided.serato.quit ] && RUNNING=0; return 0; }
       record() { echo "RECORD $1 $2 $3 | $4"; }
       wait_until() { return 0; }; running() { [ "$RUNNING" = 1 ]; }; sleep() { :; }
       WAIT_S=3; OPENED=$1; export OPENED; serato_step )
 }
-block "$KIT" | grep -qE '^SERATO_FRESH=(yes|no)( |$)'; ok $? "kit: the device block sets SERATO_FRESH to yes or no"
-block "$KIT" | grep -q '^serato_check() {'; ok $? "kit: the device block has serato_check"
+block "$KIT" | grep -q '^serato_more() {'; ok $? "kit: the device block has serato_more"
 [ "$(grep -c '; else serato_step; fi$' "$KIT")" = 1 ]; ok $? "kit: the body runs serato_step once"
 # What validate leaves out when it opens the kit (left_out, from the kit's leave-out file): nothing without one.
 leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$D/leave-out"
     eval "$(grep -E '^(LEAVE_OUT=|left_out\(\))' "$KIT")"; for w in listening serato; do left_out $w && printf '%s ' $w; done ); }
 [ "$(leaves "")" = "" ] && [ "$(leaves listening)" = "listening " ] && [ "$(leaves "$(printf 'listening\nserato')")" = "listening serato " ]
 ok $? "kit: asks everything with no leave-out file, and leaves out what one names"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" no 0)
+out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app")
 echo "$out" | grep -qF 'ACT guided.serato.open | Open _Serato DJ Pro 2.5.5 from Applications. Or type n to skip. | Abre _Serato DJ Pro 2.5.5 desde Aplicaciones. O escribe n para saltar.' &&
-    [ "$(echo "$out" | tail -1)" = CHECKED ]; ok $? "kit: names the renamed 2.5.5 copy, then the box's check"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" yes 1)
+    [ "$(echo "$out" | tail -1)" = CHECKED ]; ok $? "kit: names the renamed 2.5.5 copy, then the questions"
+out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" 1)
 [ "$(echo "$out" | cut -c1-21 | paste -sd'|' -)" = "ACT guided.serato.qui|ACT guided.serato.ope|CHECKED" ]
-ok $? "kit: SERATO_FRESH=yes, a copy open: quit, then open, then the check"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" no 1)
-[ "$out" = CHECKED ]; ok $? "kit: SERATO_FRESH=no, a copy open: no prompt to quit or open, straight to the check"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" no 0)
-echo "$out" | grep -q '^ACT guided.serato.open' && ! echo "$out" | grep -q '^ACT guided.serato.quit'
-ok $? "kit: SERATO_FRESH=no, none open: the open prompt only"
-out=$(kit_step "$A/Serato DJ Pro.app" no 0)
+ok $? "kit: a copy open: quit, then open, then the questions"
+out=$(kit_step "$A/Serato DJ Pro.app")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | Serato DJ Pro 9.9.9 was opened, not 2.5.5' && ! echo "$out" | grep -q '^CHECKED'
-ok $? "kit: another version opened: SKIP, said plainly, no check"
+ok $? "kit: another version opened: SKIP, said plainly, no questions"
+# The questions: <what is typed at each> <listening left out: yes or no> <what the box adds>: each prompt's English, then the record.
+kit_asks() {
+    ( eval "$(sed -n '/^serato_check() {/,/^}/p' "$KIT")"; N=0; TYPED=("$1" "$2"); OUT=$3; ADDS=${4:-}
+      ask() { echo "ASK $1 | $2"; ANSWER_ALL=${TYPED[$N]}; ANSWER=${ANSWER_ALL%% *}; case $ANSWER in y) ANSWER=yes ;; n) ANSWER=no ;; esac; N=$((N + 1)); }
+      left_out() { [ "$OUT" = yes ]; }; serato_more() { MORE=$ADDS; }; now() { echo T; }; sleep() { :; }
+      log_since() { case $2 in *captured*) echo "Capture: 12 ms not captured" ;; *) echo "Streaming started" ;; esac; }
+      record() { echo "RECORD $1 $2 $3 | $4"; }; serato_check )
+}
+out=$(kit_asks "rel thru" y no)
+[ "$(echo "$out" | grep -c '^ASK')" = 2 ] && echo "$out" | grep -q '^ASK guided.serato.play | Play any track through the '"$DEV"' for about a minute' &&
+    echo "$out" | grep -qF 'RECORD DONE guided.serato SERATO-01 | decks at launch: rel thru; driver: Streaming started;; a track, 0 s: clean: yes; capture gaps: Capture: 12 ms not captured;'
+ok $? "kit: in Serato, what the decks show, then a track, in one record with the driver's gaps"
+kit_asks "" n yes "the switch held" | grep -q '^ASK guided.serato.play | Play any track on a deck in INT' &&
+    kit_asks "" n yes "the switch held" | grep -q '^RECORD DONE .*decks at launch: no answer; .*clean: no; .*; the switch held$'
+ok $? "kit: with the loopback in, a deck in INT; what the box adds ends the record"
+kit_asks "" "" no | grep -q '^RECORD SKIP guided.serato SERATO-01 | no answer'; ok $? "kit: nothing answered: SKIP"
 mv "$A/_Serato DJ Pro 2.5.5.app" "$D/"; mv "$F/Downloads/Serato copy.app" "$D/"
 out=$(kit_step "")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | no copy of Serato DJ Pro 2.5.5 on this Mac (found: ' && echo "$out" | grep -q '9.9.9' &&
