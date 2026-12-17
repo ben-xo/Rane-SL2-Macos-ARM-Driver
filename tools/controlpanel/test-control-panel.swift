@@ -17,6 +17,7 @@ enum Standin {
     static var queue: [[UInt8]]?        // this app's reports; nil until its first read, as in the driver
     static var asked = 0, tries = 0     // requests for its state it took, and those it was sent
     static var reply: [UInt8]?
+    static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
 
     static func report(_ messages: [UInt8]) {
         guard queue != nil else { return }   // a report before the first read isn't kept for it
@@ -47,7 +48,8 @@ enum Standin {
         case SL2Driver.propStatus:
             var p = SL2StatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.version_maj = 2; p.usb_link = 2; p.thru = (1, 1, 0, 0)
-            p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1
+            p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
+            p.in_lost_at = lost > 0 ? 1797500000 : 0
             withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("SL2.01.00".utf8)) }
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
         case SL2Driver.propReports:
@@ -168,6 +170,19 @@ enum ControlPanelTest {
         check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
         check("100 meter ticks cost under 40 ms of CPU here", spent < 40 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
         shown.orderOut(nil)
+        // Climbing counts: the window is told when a warning first shows, then not again for 5 s, however often they change.
+        Standin.dropouts = 0; Standin.lost = 0; m.refresh()
+        told = 0
+        let counted = m.objectWillChange.sink { _ in told += 1 }
+        for _ in 0..<10 { Standin.dropouts += 7; m.refresh() }
+        check("ten refreshes with dropouts climbing: the window told", "\(told)", "1")
+        Standin.lost = 3; m.refresh()
+        check("  input lost too, within 5 s of that: not yet", "\(told)", "1")
+        // With the lost-input warning shown, dropouts climbing change nothing on screen.
+        PanelModel.countsEveryForTest = 0; m.refresh(); told = 0
+        for _ in 0..<10 { Standin.dropouts += 7; m.refresh() }
+        check("  with input lost shown, dropouts climbing: the window told", "\(told)", "0")
+        counted.cancel(); Standin.dropouts = 0; Standin.lost = 0; PanelModel.countsEveryForTest = nil; m.refresh()
         // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
         check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(MeterBar.color($0))" }.joined(separator: " "), "green yellow red red")

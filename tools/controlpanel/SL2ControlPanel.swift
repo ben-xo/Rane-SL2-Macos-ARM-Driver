@@ -293,6 +293,11 @@ struct BoxState: Equatable {
                                  // or the input safety offset changed
         let lost: Int            // times the Mac missed input from the box altogether, since it connected
         let lostAt: Date?        // the last of them
+        /// These, with the counts of another.
+        func withCounts(of o: InputHealth) -> InputHealth {
+            InputHealth(safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs,
+                        dropouts: o.dropouts, lost: o.lost, lostAt: o.lostAt)
+        }
     }
 }
 
@@ -408,7 +413,7 @@ final class PanelModel: ObservableObject {
         let serial = withUnsafeBytes(of: s.serial) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
-        state = .connected(BoxState(
+        state = holdingCounts(.connected(BoxState(
             streaming: s.streaming != 0,
             sampleRate: Int(s.sample_rate),
             firmware: s.version_maj == 0 && s.version_min == 0 ? "—" : String(format: "%u.%02u", s.version_maj, s.version_min),
@@ -426,7 +431,26 @@ final class PanelModel: ObservableObject {
             input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
                 safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
-                lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at)))))
+                lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))))))
+    }
+
+    /// The input counts climb with every IO cycle input is late, many times a second under load. Each change would redraw the whole
+    /// window, its volume slider costly on macOS 12 [inferred from a sample: about 25 ms of CPU a time on a 2010 MacBook Air,
+    /// 2026-12-17]. So a state whose counts alone changed keeps the counts shown before, unless a warning's text would change,
+    /// and then only countsEvery after the last time they were shown. A warning that wasn't there before shows at once.
+    static let countsEvery: TimeInterval = 5
+    static var countsEveryForTest: TimeInterval?   // the test's own wait, in place of countsEvery
+    private var countsShown = Date.distantPast
+    func holdingCounts(_ next: PanelState) -> PanelState {
+        guard case .connected(var box) = next, case .connected(let shown) = state,
+              let fresh = box.input, let before = shown.input else { return next }
+        let held = fresh.withCounts(of: before)
+        if held != before { return next }   // more than the counts changed
+        let was = PanelView.warnings(shown), now = PanelView.warnings(box)
+        if was == now { box.input = held; return .connected(box) }   // nothing on screen changes
+        if !was.isEmpty && Date().timeIntervalSince(countsShown) < (Self.countsEveryForTest ?? Self.countsEvery) { box.input = held; return .connected(box) }
+        countsShown = Date()
+        return next
     }
 
     /// Set the main output volume (a slider position, 0...1); the menu bar and Audio MIDI Setup follow.
