@@ -5,7 +5,7 @@
 //      caller is told, nothing of the box is still held, and the next stream starts.
 //   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
 //   3. Playback after a long stall: the schedule restarts in the middle of a gap in capture, and what was missed before it
-//      isn't counted as sent too little.
+//      isn't counted as sent too little. And the box's playback reserve, in a stream's first packets.
 //   4. The decks' thru: set by the first stream and by the end of the last, and by nothing in between: a second app, a brief stop, a
 //      rate change, a replug. Serato's as it left them (kSL2PropAppDecks), over a restart of the Mac too.
 //   5. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
@@ -239,6 +239,18 @@ int main(void) { @autoreleasepool {
     check(off < 60, "after a stall, what was missed before playback restarted isn't made up for", "");
     g_dp_started = false;
     dp_release();
+
+    // The box's playback reserve (entry 87): at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each,
+    // the steering then holds sent - captured at the reserve, and the latency reported has it.
+    g_sr = 48000;
+    clk_reset();
+    dp_anchor(1000);
+    int first[6], sum = 0;
+    for (int i = 0; i < 6; i++) sum += first[i] = dp_packet_frames();
+    printf("      the first packets: %d %d %d %d %d %d samples\n", first[0], first[1], first[2], first[3], first[4], first[5]);
+    check(DP_RESERVE == 2 && first[0] == 7 && first[1] == 7 && sum == 6 * 6 + DP_RESERVE && g_dp_reserve_left == 0,
+          "a stream's first packets carry the reserve, two samples, one each", "");
+    check(out_latency_frames() == 72 + DP_RESERVE, "and the output latency reported has it", "");
 
     // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
     // comes first, and nothing is read early. Set as an app sets it.

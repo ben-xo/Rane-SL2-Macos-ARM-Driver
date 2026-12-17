@@ -83,7 +83,7 @@ At a 64-frame IO buffer, the round trip breaks down as:
 | 2 × IO buffer | 2.9 ms |
 | input safety offset | 1.5 ms |
 | output safety offset | 2 ms |
-| output latency | 1.5 ms |
+| output latency | 1.5 ms and 2 samples |
 | the box (FIFO, converters) | ~1.3 ms |
 
 ## Background
@@ -264,9 +264,10 @@ At a 64-frame IO buffer, the round trip breaks down as:
 - Sizes are fixed when a transfer is queued, about 128 ms before it plays, so they cannot be copied from
   capture packets.
 - They are predicted from the clock tracker's rate and steered so that the cumulative frames sent through
-  each USB frame equal the cumulative frames captured through it (`dp_track_capture`, over about 1 s). The
+  each USB frame stay `DP_RESERVE` (2) ahead of the cumulative frames captured through it (`dp_track_capture`,
+  over about 1 s): the box's playback reserve, which a stream's first packets carry as silence (entry 87). The
   captured count includes silence-filled frames (see Capture).
-- The SL 2 accepts predicted sizes. The sent − captured difference stays within ±2 frames.
+- The SL 2 accepts predicted sizes. The sent − captured difference stays within ±2 frames of the reserve.
 
 **Refusals and recovery.**
 - A refused enqueue publishes nothing. Its timeline positions move to the next frame, so the audio stays
@@ -298,7 +299,7 @@ At a 64-frame IO buffer, the round trip breaks down as:
 
 | Property | Value |
 |---|---|
-| Output device latency | 1.5 ms (66 frames at 44.1 kHz) |
+| Output device latency | 1.5 ms and the 2 samples of the reserve (68 frames at 44.1 kHz) |
 | Output safety offset | 2 ms |
 | Input device latency | 32 frames |
 | Input safety offset | 1.5 ms (the default setting; 8 ms recommended where the early read doesn't work) |
@@ -306,10 +307,10 @@ At a 64-frame IO buffer, the round trip breaks down as:
 | Input stream latency | 0 |
 | Zero-timestamp period | 16384 frames |
 
-Clients add device and stream latency, so the reported total is 66 + 32 + 32 + 0 = 130 frames, or 2.95 ms,
-at 44.1 kHz, and 72 + 32 + 32 + 0 = 136 frames, or 2.83 ms, at 48 kHz. The loopback measures 2.8–2.9 ms and
+Clients add device and stream latency, so the reported total is 68 + 32 + 32 + 0 = 132 frames, or 2.99 ms,
+at 44.1 kHz, and 74 + 32 + 32 + 0 = 138 frames, or 2.88 ms, at 48 kHz. The loopback measures 2.8–2.9 ms and
 2.7 ms (129 frames, at IO buffers from 32 to 512 frames): `rtlat`'s unreported latency, since input moved to bus
-time. The report is within about 0.15 ms at both rates, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
+time. The reserve's two samples (0.04 ms) don't show at `rtlat`'s 0.1 ms: 2.8 and 2.7 ms with and without them. The report is within about 0.15 ms at both rates, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
 the box's converters and buffers, so it should not vary between Macs; a different USB controller might
 shift it slightly. Both rates have been measured on one Mac.
 
@@ -494,7 +495,7 @@ For maintainers (`docs/MAINTAINING.md`, section 5). Entries refer to the [bug ca
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 87 two samples more in the box's playback reserve (check how much room each box's playback has); 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
@@ -1069,7 +1070,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
-87. **The audio slips by one sample, once, when a second box streams on the same USB bus.** Open: no fix yet.
+87. **The audio slipped by one sample, once, when a second box streamed on the same USB bus.**
     - Symptom: at 48 kHz, with another Rane box streaming on the same bus, hwtest's glitch test has 1 glitch and no level drop. A
       stream has one at most, 1.1 to 3.2 s after it starts.
     - Measured, 15 runs of 7 s each [2026-12-17, debug builds but where it says, firmware 2.00]:
@@ -1103,6 +1104,14 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       can't show one damaged on the way: isochronous packets aren't acknowledged.
     - Test: `make plugin` before and after the diagnostics gives the same file, byte for byte. A clean stream counts 0.
     - `506b4f3` (the count), `ed8a54c` (the glitch's time and samples).
+    - Shown: with one sample fewer in reserve the SL 2 slipped by itself, at 48 kHz: 1 of 10, and with two fewer 3 of 3. With 0, 2,
+      4 or 6 more, by itself, none of 36; at 44.1 kHz none at any setting, the first second included [measured: `sl2dbg reserve`,
+      2026-12-17].
+    - Fix: the box gets two samples more in reserve (`DP_RESERVE`), carried as silence by a stream's first packets; `dp_packet_frames`
+      steers sent − captured to it. Each sample plays two samples (0.04 ms) later, and the output latency reported says so.
+    - Test: beside the SL 4 streaming at 48 kHz, with `sl2dbg reserve` in turn: 13 of 15 streams slipped as before, 0 of 30 with
+      two more [2026-12-17]. `make faulttest` checks a stream's first packets and the latency reported. `sl2dbg reserve <n>`
+      still sets n more or fewer than `DP_RESERVE`.
 
 88. **A message from the box that the driver doesn't know left no trace.**
     - Symptom: none seen, which is the fault. Firmware 2.00 can send note `0x00` [read], and nothing would have shown it:
@@ -1271,7 +1280,7 @@ Each was removed from the tip in its own commit.
 - `enqueue refused 0`;
 - `resyncs 0`;
 - `playback packets failed on USB 0` of those completed (the result line only);
-- sent − captured within ±2;
+- sent − captured within ±2 of the reserve, 2;
 - `rewritten samples 0`;
 - `capture packet errors` rarely above 0;
 - `DBG capture packet sizes` (at stream stop): 5 and 6 frames at 44.1 kHz, 6 at 48 kHz, `not live: 0`, and

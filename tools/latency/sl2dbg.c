@@ -9,8 +9,8 @@
 //   sl2dbg hold <n>           send the next n playback packets empty (1/8 ms each, 1-255), so nothing
 //                             reaches the box's playback for that long; they go out with the queue's
 //                             far end, about 1/8 s later
-//   sl2dbg reserve <n>        keep what is sent n samples ahead of what the box captured, from the next
-//                             stream (-6 to 12; normally 0): how near the box's playback is to running dry
+//   sl2dbg reserve <n>        keep n samples more (or fewer) in the box's playback reserve than the driver
+//                             does, from the next stream (-6 to 12; normally 0): how near it is to running dry
 //   sl2dbg oldclock 1|0       1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this
 //                             macOS has it. Set it with nothing streaming
 #include <CoreAudio/CoreAudio.h>

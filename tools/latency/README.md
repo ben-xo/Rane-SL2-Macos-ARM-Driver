@@ -107,9 +107,9 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 - `rtlat "SL 2" 1 1 20 64` (a 64-frame buffer): "DVS round trip est. 9.3 ms".
 - `dptest.sh 60` (debug build): "0 glitches" idle and loaded, `memload`'s GB/s for the loaded run, then PASS.
 - The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
-  0, resyncs 0, sent − captured within ±2, rewritten samples 0. Its `DBG early read` lines: completion
+  0, resyncs 0, sent − captured within ±2 of the reserve (2), rewritten samples 0. Its `DBG early read` lines: completion
   found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
 - `sl2dbg stall 100` during a `sinetest`: one gap, shorter than the stall (the 64 one-millisecond capture
   transfers already queued keep receiving audio, so only the rest is lost: about 40 ms for a 100 ms stall),
   the driver logs "Capture: N ms not captured", and the stream carries on. `sl2dbg stall 20`: no gap (the
-  early capture read covers it). `sl2dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2.
+  early capture read covers it). `sl2dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2 of the reserve.
