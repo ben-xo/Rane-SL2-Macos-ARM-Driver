@@ -5,6 +5,10 @@
   <em>Original idea & project by <strong>pepelee (PPLEE)</strong> — <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &nbsp;|&nbsp; Co-authored & maintained with <strong>Ben XO</strong> (<a href="https://github.com/ben-xo">@ben-xo</a>)</em>
 </p>
 
+> **Needs macOS 26 (Tahoe) or later for now.** On macOS 12 to 15, the driver installs but can't play or record audio. We're working on a fix.
+
+> **Por ahora necesita macOS 26 (Tahoe) o posterior.** En macOS 12 a 15, el driver se instala, pero no puede reproducir ni grabar audio. Estamos trabajando en una solución.
+
 <p align="center">
   <a href="https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip"><strong>⬇️ DOWNLOAD INSTALLER (.ZIP)</strong></a>
   &nbsp;|&nbsp;
