@@ -1166,8 +1166,12 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Fix: of the filled frames, only those from the restart on count.
     - Not specific to macOS 12: the code is the same everywhere, and in every release since 1.3.0 [read]. It has not been seen on macOS
       26 or 27, in the logs of 3,852 streams.
+    - Checked against the failure's own numbers: the count was 3,792 samples out after a gap of 129 ms, which puts capture's restart 44 ms
+      after the schedule's; and the error then shrank at 1/s as the steering has it, 1,621 samples after 0.85 s by
+      calculation, 1,638 in the log.
     - Test: `make faulttest`, on the driver's own code: after a 124 ms gap, sent and captured stay within 10 samples; without
-      the fix they end 5,762 apart. With a box: stalls close together with `sl2dbg stall` *(hook)* during `sinetest`, not yet run with the fix.
+      the fix they end 5,762 apart. **Not reproduced on a box:** on the same Mac, the code before the fix recovered from all 87
+      restarts forced with `sl2dbg stall` *(hook)*: one stall, up to 10 close together, and a second one sent during the first.
 
 ## Testing
 
