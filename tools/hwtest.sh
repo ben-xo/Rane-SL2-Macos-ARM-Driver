@@ -1312,7 +1312,7 @@ if asked switches; then
     [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS+=("input switches reported")
 fi
 # A device with no switch its driver can see, whose rate isn't set on it, and with no steps of its own.
-if asked switches && [ ${#PHYSICAL_TESTS[@]} = 0 ] && [ "$(declare -f dev_phys_tests | tr -d ' \n')" = 'dev_phys_tests(){:;}' ]; then absent switches; fi
+if asked switches && [ ${#PHYSICAL_TESTS[@]} = 0 ] && [[ "$(declare -f dev_phys_tests | tr -d ' \n')" =~ ^dev_phys_tests\(\)\{:\;?\}$ ]]; then absent switches; fi
 asked sleep && PHYSICAL_TESTS+=("after the Mac sleeps")
 if asked replug; then
     PHYSICAL_TESTS+=("unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
