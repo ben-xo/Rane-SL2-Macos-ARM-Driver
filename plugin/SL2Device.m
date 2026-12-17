@@ -2284,8 +2284,9 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
 /* Exceptions. Everything the driver does with USB while it holds g_mutex goes through usb_open_hid, usb_open_all,
    usb_stop_streaming, usb_close_all or hid_cmd, and an Objective-C exception (a call this macOS doesn't have, a
    closed object) ends in each of them: one that went further would leave g_mutex locked, and every later call into
-   the driver would wait for it for ever. The box is closed (usb_fault), the caller sees an ordinary failure, and
-   the next use opens the box from scratch. usb_guard: true if work finished. */
+   the driver would wait for it for ever. In the first four the box is closed (usb_fault), the caller sees an ordinary
+   failure, and the next use opens the box from scratch. In hid_cmd, which holds the HID locks, only that command fails:
+   the box stays open, and a later command can throw again. usb_guard: true if work finished. */
 static bool usb_guard(const char *what, dispatch_block_t work) {
     @try {
         work();

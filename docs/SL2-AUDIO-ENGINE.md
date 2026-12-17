@@ -1153,8 +1153,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       audio system was restarted.
     - Cause: the exception left `StartIO` with `g_mutex` locked, and every other way into the driver waits for it.
     - Fix: every USB call made under `g_mutex` is in `usb_open_hid`, `usb_open_all`, `usb_stop_streaming`, `usb_close_all` or
-      `hid_cmd`, and an exception ends there (`usb_guard`): it is logged, the box is closed, the caller gets an error, and the next
-      use opens the box again. The driver is built with `-fobjc-arc-exceptions`, so the interrupted function's interfaces are
+      `hid_cmd`, and an exception ends there (`usb_guard`): it is logged and the caller gets an error. In the first four the box is
+      also closed, and the next use opens it again; in `hid_cmd`, which holds the HID locks, only that command fails. The driver is built with `-fobjc-arc-exceptions`, so the interrupted function's interfaces are
       released too.
     - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate change
       and a command; the locks are free afterwards and the next stream starts.
