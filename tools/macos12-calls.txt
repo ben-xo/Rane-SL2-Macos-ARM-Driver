@@ -2,12 +2,17 @@
 # any other (tools/check-macos-calls.sh, which says what to do about one).
 # Found on macOS 12.7.6 (21H1320, Intel) by tools/macos-calls.m; after a method, a class there that has it.
 #
+# The same list for the four Rane drivers: a name that only some of them call is here too.
+#
 # Not on macOS 12: the driver asks the opened device for it, and uses frameNumberWithTime: without it (usb_open_hid,
-# dp_ref_refresh in plugin/SL2Device.m).
+# dp_ref_refresh in the driver's source).
 newer currentMicroframeWithTime:error:
 # The linker's own, in every x86_64 program built for macOS 12: no framework has it, so macos-calls can't find it. These
 # programs ran there.
 sym dyld_stub_binder
+# Sl3Api's, which no other program here calls. Not looked up with macos-calls: Serato DJ Pro 2.5.5 (built for macOS 10.10)
+# imports it too, and ran on that Mac.
+sym _calloc
 #
 sel UTF8String NSString
 sel abortWithError: IOUSBHostPipe

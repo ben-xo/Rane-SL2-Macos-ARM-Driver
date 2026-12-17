@@ -48,6 +48,8 @@ tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb5489
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/check-kernel-buffers.sh                      whole    adbc8bd1fdb3c1d7b64abea69b93d4e4 sl2,sl3,sl4
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
+tools/macos12-calls.txt                            whole    8a1b6556b0ece31d5d2d7c51462509fe                                all
+tools/macos-calls.m                                whole    957f25c215aff4b991f06e90cb34604e                                all
 
 # The end-user commands: the Spanish wrappers, and the language snippet.
 Installer/Español/Desinstalar.command             whole    7ace6db66778c613300b205be383b6cc all
@@ -59,7 +61,7 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     cf2da8c6fe4d4f02228c986bfd708e98 all
-tools/hwtest.sh                                    body     825b8366f0883be6de84dd937399e506 all
+tools/hwtest.sh                                    body     84658a6e7a58fb63db15353ac5da279b all
 tools/kit/BOXkit.sh                                body     d5ed896f3808f66779369d0eb0b7da2c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     025c82fe8be4a7d647230a1bb9b37106 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all

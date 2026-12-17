@@ -922,13 +922,16 @@ if asked basics; then
 
     # The early capture read: after 3 s of capture (any input, no cable needed), the driver
     # must judge it working, and no input must have dropped out during it (the dropout count runs from
-    # when the box connected, so compare before and after).
+    # when the box connected, so compare before and after). On a USB 2 (EHCI) controller it isn't possible, the
+    # driver says so, and the input has a longer offset instead.
     drops0=$(field 'Input Dropouts')
     "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
     er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
     drops=$(( ${drops1:-0} - ${drops0:-0} ))
     if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
         record PASS "early capture read working" "USB hubs: $(field 'USB Hubs')"
+    elif [ "${er#not possible on this Mac}" != "$er" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
+        record PASS "early capture read working" "$er; input safety offset $(field 'Input Safety')"
     else
         record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
     fi
@@ -1261,7 +1264,10 @@ if asked audio; then
     # The early read reported not working (debug build): with the early reader switched off (as on a
     # Mac where it can't work), a stream must judge it not working, and leave the input safety offset
     # alone; setting the setting again has the next stream judge it afresh.
-    if [ $BUILD = debug ]; then
+    er=$(field 'Early Read')
+    if [ $BUILD = debug ] && [ "${er#not possible on this Mac}" != "$er" ]; then
+        record SKIP "early read reported not working" "$er"
+    elif [ $BUILD = debug ]; then
         set_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)
         "$DBG" noearly 1 >/dev/null
         "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 3 64 >/dev/null 2>&1

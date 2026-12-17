@@ -8,7 +8,8 @@
 //      isn't counted as sent too little.
 //   4. The decks' thru: set by the first stream and by the end of the last, and by nothing in between: a second app, a brief stop, a
 //      rate change, a replug. Serato's as it left them (kSL2PropAppDecks), over a restart of the Mac too.
-//   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   5. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
+//   6. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -161,6 +162,21 @@ int main(void) { @autoreleasepool {
         check(stream_runs(), "  and the next stream starts", "");
     }
 
+    // The box going with nothing streaming: only its HID side is open.
+    const char *idle[] = { "abortWithError:", "destroy" };
+    for (size_t i = 0; i < sizeof idle / sizeof *idle; i++) {
+        throw_at = "";
+        plug_in();
+        g_play = nil; g_cap = nil;
+        pthread_mutex_lock(&g_mutex);
+        bool open = usb_ensure_hid();
+        throw_at = idle[i]; thrown = 0;
+        usb_close_all();
+        pthread_mutex_unlock(&g_mutex);
+        check(open && thrown && all_unlocked() && nothing_held(), "an unplug with nothing streaming lets go of everything", idle[i]);
+        check(stream_runs(), "  and the next stream starts", "");
+    }
+
     // A command to the box: that call alone fails.
     plug_in();
     throw_at = "sendIORequestWithData:bytesTransferred:completionTimeout:error:"; thrown = 0;
@@ -223,6 +239,33 @@ int main(void) { @autoreleasepool {
     check(off < 60, "after a stall, what was missed before playback restarted isn't made up for", "");
     g_dp_started = false;
     dp_release();
+
+    // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
+    // comes first, and nothing is read early. Set as an app sets it.
+    throw_at = "";
+    AudioObjectPropertyAddress ia = { kSL2PropInSafety, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    #define CHOOSE(us) ({ int v_ = (us); CFNumberRef n_ = CFNumberCreate(NULL, kCFNumberIntType, &v_); \
+                          OSStatus s_ = SL2_SetPropertyData(NULL, kObjDevice, 1, &ia, 0, NULL, sizeof n_, &n_); CFRelease(n_); s_; })
+    #define SETTING() ({ CFNumberRef n_ = NULL; UInt32 z_ = 0; int v_ = -1; \
+                         if (SL2_GetPropertyData(NULL, kObjDevice, 1, &ia, 0, NULL, sizeof n_, &z_, &n_) == 0 && n_) { \
+                             CFNumberGetValue(n_, kCFNumberIntType, &v_); CFRelease(n_); } v_; })
+    atomic_store(&g_late_input, false);
+    check(SETTING() == 1500, "on any other controller the driver chooses 1.5 ms", "");
+    atomic_store(&g_late_input, true);
+    in_safety_apply();
+    check(SETTING() == 6000 && atomic_load(&g_in_safety_us) == 6000, "on a USB 2 controller it chooses 6 ms", "");
+    check(CHOOSE(2000) == 0 && SETTING() == 2000, "a setting somebody chose comes first", "");
+    atomic_store(&g_late_input, false);
+    check(SETTING() == 2000, "  on any controller", "");
+    atomic_store(&g_late_input, true);
+    check(CHOOSE(6000) == 0 && atomic_load(&g_in_safety_set_us) == 0, "choosing the driver's own value gives the choice back to it", "");
+    atomic_store(&g_late_input, false);
+    check(SETTING() == 1500, "  so it is 1.5 ms again on another controller", "");
+    atomic_store(&g_late_input, true);
+    atomic_store(&g_early_state, EARLY_UNKNOWN);
+    early_read_judge();
+    check(atomic_load(&g_early_state) == EARLY_NONE, "the early read isn't judged there: it isn't possible", "");
+    atomic_store(&g_late_input, false);
 
     // The decks: set by the first stream, put back on thru after the last, and nothing in between (g_decks_set). thru_sent counts the
     // commands to them; the stand-in takes none, but the driver notes what it set.
