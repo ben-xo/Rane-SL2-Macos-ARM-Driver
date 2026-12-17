@@ -29,6 +29,7 @@
 #define SL2_CMD_HIDI        0x41      /* [5] length, [6..] MIDI-style messages; a SysEx F0 17 04 F7 asks for a state dump */
 #define SL2_REPORT_HIDI     0x40      /* the box's report: [5] length, [6..] messages (notes below) */
 #define SL2_EVT_RATE        0x4F      /* the driver's own event: the sample rate changed, [5..7] big-endian */
+#define SL2_NOTE_INPUT_OVERRUN 0x00   /* firmware 2.00: the Mac didn't collect the box's input for a moment (expected as a stream starts and stops) */
 #define SL2_NOTE_THRU_DECK1 0x5C      /* Left Deck analogue thru (0x5D the Right Deck): On = thru */
 #define SL2_NOTE_PC7        0x60      /* board input PC7: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
 #define SL2_NOTE_LINE_PHONO 0x61      /* the one CD/PHONO switch: On = PHONO */
@@ -270,6 +271,8 @@ static void print_report(const uint8_t *b) {
                            (st & 0xF0) == 0x90 ? "thru" : "USB audio");
                 else if (note == SL2_NOTE_PC7)
                     printf("note 60 %s (power supply %s)  ", onoff, (st & 0xF0) == 0x90 ? "in" : "out");
+                else if (note == SL2_NOTE_INPUT_OVERRUN)
+                    printf("note 00 %s (input overran: the Mac didn't collect the box's input)  ", onoff);
                 else if (note == SL2_NOTE_LINE_PHONO)
                     printf("note 61 %s (CD/PHONO switch on %s)  ", onoff, (st & 0xF0) == 0x90 ? "PHONO" : "CD");
                 else

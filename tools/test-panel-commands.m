@@ -9,7 +9,7 @@
 #include "SL2Passthrough.h"
 
 /* The stand-in driver and its box. */
-static bool b_usb, b_driver, b_answers, b_power, b_takes_rate, b_streaming, b_leaves;
+static bool b_usb, b_driver, b_answers, b_power, b_takes_rate, b_streaming, b_leaves, b_overrun;
 static double b_rate;
 static uint8_t b_sent[16][3];       /* each thru message sent: status, note */
 static int b_nsent, b_safety, b_reads;
@@ -64,8 +64,8 @@ static bool t_command(AudioObjectID dev, uint8_t req[SL2_REPORT], uint8_t reply[
     if (req[0] == SL2_CMD_GET_RATE) { reply[5] = (uint8_t)((int)b_rate >> 8); reply[6] = (uint8_t)(int)b_rate; return true; }
     /* Nothing but the request for its state: this box's other commands can write to it. */
     if (req[0] != 0x41 || req[5] != 4 || memcmp(req + 6, "\xF0\x17\x04\xF7", 4)) { printf("FAIL  sent the box command 0x%02x\n", req[0]); exit(1); }
-    uint8_t m[12] = { 0x91, 0x5C, 0x40, 0x81, 0x5D, 0x40, 0x81, 0x61, 0x40, b_power ? 0x91 : 0x81, 0x60, 0x40 };
-    b_report(m, 12);
+    uint8_t m[15] = { 0x91, 0x5C, 0x40, 0x81, 0x5D, 0x40, 0x81, 0x61, 0x40, b_power ? 0x91 : 0x81, 0x60, 0x40, 0x81, 0x00, 0x00 };
+    b_report(m, b_overrun ? 15 : 12);   /* with note 0x00, as firmware 2.00 sends it when its input isn't collected */
     return true;
 }
 static io_service_t t_match(mach_port_t p, CFDictionaryRef m) { (void)p; CFRelease(m); return b_usb ? 1 : 0; }
@@ -106,7 +106,7 @@ static void sent(const char *what, int n, uint8_t st, uint8_t note) {
     b_nsent = 0;
 }
 static void box(void) {
-    b_usb = b_driver = b_answers = b_takes_rate = true; b_power = b_streaming = b_leaves = false;
+    b_usb = b_driver = b_answers = b_takes_rate = true; b_power = b_streaming = b_leaves = b_overrun = false;
     b_rate = 48000; b_safety = 1500; b_nsent = b_reads = 0; b_queue = nil;
 }
 
@@ -137,6 +137,7 @@ int main(void) {
     b_answers = false; check("usb left", 1, "didn't answer");
     /* Watch: the state, and a box that goes. */
     box(); b_power = true; check("watch 0.1", 0, "note 60 on (power supply in)");
+    box(); b_overrun = true; check("watch 0.1", 0, "note 00 off (input overran: the Mac didn't collect the box's input)");
     box(); b_leaves = true; check("watch 5", 3, "the SL 2 went away");
     /* The input safety offset. */
     box(); check("safety", 0, "1.5 ms"); check("safety 2", 0, "setting: 2 ms"); b_streaming = true; check("safety 3", 1, "Refused");
