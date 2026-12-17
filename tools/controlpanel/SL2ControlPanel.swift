@@ -290,6 +290,8 @@ struct BoxState: Equatable {
         let hubs: Int            // USB hubs between the box and the Mac
         let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the box connected
                                  // or the input safety offset changed
+        let lost: Int            // times the Mac missed input from the box altogether, since it connected
+        let lostAt: Date?        // the last of them
     }
 }
 
@@ -419,7 +421,8 @@ final class PanelModel: ObservableObject {
             muted: SL2Driver.muted(dev),
             input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
                 safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
-                hubs: Int(s.hub_depth), dropouts: s.in_dropouts)))
+                hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
+                lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at)))))
     }
 
     /// Set the main output volume (a slider position, 0...1); the menu bar and Audio MIDI Setup follow.
@@ -739,7 +742,7 @@ struct PanelView: View {
     }
 
     /// What the panel warns about: a full-speed USB connection, input the driver couldn't read early,
-    /// and input dropouts.
+    /// and input that was lost, or else came late.
     static func warnings(_ box: BoxState) -> [String] {
         var w: [String] = []
         // At full speed the box enumerates without its audio interfaces.
@@ -751,7 +754,13 @@ struct PanelView: View {
         if input.earlyRead == 2 && input.safetyUs < 8000 {
             w.append("Input can't be read early on this Mac, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to 8 ms.")
         }
-        if input.dropouts > 0 {
+        // Input that never came: a longer offset can't help, and each loss also counts as many dropouts, so it is said
+        // instead of them.
+        if input.lost > 0 {
+            let times = input.lost == 1 ? "once" : "\(input.lost) times"
+            let at = input.lostAt.map { ", last at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
+            w.append("The Mac missed input from the SL 2 \(times) since it was connected\(at). Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+        } else if input.dropouts > 0 {
             let times = input.dropouts == 1 ? "once" : "\(input.dropouts) times"
             w.append("Input dropped out \(times) since the SL 2 was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
         }

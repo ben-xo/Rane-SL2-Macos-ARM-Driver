@@ -1644,6 +1644,9 @@ static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some inp
                                                      (ReadInput returned silence), since the device was set up: the
                                                      box connected, or the input safety offset changed (dropouts at
                                                      another offset say nothing about this one) */
+static _Atomic uint32_t g_in_lost;                /* gaps in capture filled with silence since the box connected: input that
+                                                     never came, which a longer input safety offset can't help */
+static _Atomic int64_t  g_in_lost_at;             /* when the last one was (time()) */
 #if SL2_DEBUG
 static _Atomic uint32_t dbg_er_restarts, dbg_er_torn, dbg_er_cc_differs, dbg_er_errored;
 static _Atomic uint64_t dbg_rd_early, dbg_rd_short;   /* ReadInput, after the first capture */
@@ -1944,6 +1947,8 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         got += n;
         LOG("Capture: %llu ms not captured (USB frames %llu-%llu), filled with silence",
             missed, g_cap_next_fc, fc - 1);
+        atomic_fetch_add(&g_in_lost, 1);
+        atomic_store(&g_in_lost_at, (int64_t)time(NULL));
     }
     g_cap_next_fc = fc + 1;
 
@@ -2851,6 +2856,8 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         /* A new connection: its early read is judged afresh. */
         atomic_store(&g_early_state, EARLY_UNKNOWN);
         atomic_store(&g_in_dropouts, 0);
+        atomic_store(&g_in_lost, 0);
+        atomic_store(&g_in_lost_at, 0);
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
         g_box_arrived = mach_absolute_time();
@@ -3691,6 +3698,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.early_read = atomic_load(&g_early_state);
                 g_st.hub_depth = atomic_load(&g_hub_depth);
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
+                g_st.in_lost = atomic_load(&g_in_lost);
+                g_st.in_lost_at = (uint64_t)atomic_load(&g_in_lost_at);
                 SL2StatusPacket copy = g_st;
                 ST_UNLOCK();
                 pthread_mutex_unlock(&g_mutex);

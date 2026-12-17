@@ -224,8 +224,12 @@ At a 64-frame IO buffer, the round trip breaks down as:
 - **Input health is reported.** The status (`sl2s`) carries the offset in use, the early read's judgement,
   the IO cycles in which input wasn't captured in time (ReadInput returned silence) since the device was set
   up (the box connected, or the offset changed: dropouts at another offset say nothing about this one),
-  and how many USB hubs the box is behind (its ancestors in the I/O Registry that are USB
-  devices). The SL 2 Control Panel warns about the first three and shows the hub count. A high-speed hub
+  the gaps in capture filled with silence since the box connected, and when the last was (input that never
+  came, which no offset helps: one also counts as many dropouts), and how many USB hubs the box is behind
+  (its ancestors in the I/O Registry that are USB devices). The SL 2 Control Panel warns about the early
+  read, about lost input, and about dropouts only where none was lost, and shows the hub count. Note `0x00`
+  (firmware 2.00) comes with every such gap, but isn't what's counted: the driver's own count works with
+  any firmware. A high-speed hub
   adds no latency that matters here (it forwards packets within microseconds, inside the 125 us
   microframe schedule); every figure in this document was measured through two.
 
@@ -414,7 +418,7 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   in a ring of 256 with a read position per client process, so every client gets every report.
 - **`sl2s`:** the status (connected, streaming, rate, version, serial, thru and LINE/PHONO, frame counts,
   boot mode, debug build, and the input health: the input safety offset in use, the early read's judgement,
-  input dropouts and USB hubs). Reading it has no side effects. Fields are only ever
+  input dropouts, input lost and USB hubs). Reading it has no side effects. Fields are only ever
   added at the end, so a client copies what it knows and older drivers read as zeros.
 - **`sl2i`:** the input safety offset setting, in microseconds, as a CFNumber. Writing it is refused while a
   stream runs (see Capture).

@@ -32,6 +32,9 @@ typedef struct {
                                        set up (the box connected, or the input safety offset changed) */
     uint32_t usb_link;              /* the box's USB link (0x0a): 2 = high speed, 1 = full speed (no audio),
                                        0 = not known */
+    uint32_t in_lost;               /* times the Mac missed the box's input in mid-stream (a gap the driver filled
+                                       with silence: "ms not captured"), since the box connected */
+    uint64_t in_lost_at;            /* when it last did, in seconds since 1970; 0 = never */
 } SL2StatusPacket;
 
 #endif

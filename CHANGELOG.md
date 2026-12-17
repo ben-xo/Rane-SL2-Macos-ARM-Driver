@@ -105,6 +105,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The driver logs any message from the SL 2 that it doesn't know, once each time the box connects, and `make hwtest` fails on one. Firmware 2.00 can send one that nobody has explained.
 - `make faulttest`: the driver against a stand-in box whose USB calls throw, and its USB clock on macOS 12 to 15.
 - The builds fail on a system call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`; `make macos-calls` builds the program that looks them up on such a Mac).
+- The SL 2 Control Panel says when the Mac missed input from the SL 2, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sl2panel status` shows it ("Input Lost"), and the status carries it (`in_lost`, `in_lost_at`).
 - `sl2dbg hold <n>` (debug build) sends the next n playback packets empty, to find out what the SL 2's note `0x00` means.
 - `sl2dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 87).
 - `make validate` and `make validate-together` say at the start if something, such as Internet Sharing, keeps the Mac from sleeping, and hwtest names it.

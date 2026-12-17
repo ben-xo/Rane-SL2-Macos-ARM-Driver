@@ -240,6 +240,20 @@ int main(void) { @autoreleasepool {
     g_dp_started = false;
     dp_release();
 
+    // Input lost in mid-stream: 50 USB frames with no capture request before a completion. The gap is filled, counted once, and
+    // its time kept, for the status.
+    throw_at = "";
+    plug_in();
+    bool streaming = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_in_lost, 0);
+    atomic_store(&g_total_cap_frames, 1000);
+    g_cap_next_fc = 100;
+    IOUSBHostIsochronousTransaction none[CAP_PKTS] = {0};
+    int64_t lost_t0 = (int64_t)time(NULL);
+    cap_complete(0, 150, none, atomic_load(&g_stream_gen));
+    check(streaming && atomic_load(&g_in_lost) == 1 && atomic_load(&g_in_lost_at) >= lost_t0, "input lost in mid-stream is counted once, with its time", "");
+    SL2_StopIO(NULL, kObjDevice, 7);
+
     // The box's playback reserve (entry 87): at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each,
     // the steering then holds sent - captured at the reserve, and the latency reported has it.
     g_sr = 48000;
