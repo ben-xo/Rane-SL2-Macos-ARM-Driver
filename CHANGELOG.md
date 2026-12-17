@@ -62,6 +62,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The installer, README.txt and LEEME.txt say that an Intel Mac that had Rane's original driver loaded needs a restart. The last page reminds you to connect the SL 2's outputs to LINE inputs, and both text files say how to uninstall.
 - The diagnostic covers the last 24 hours, not 30 minutes, and adds the USB hubs between the SL 2 and the Mac, the process that runs the driver, and that process's errors. It still keeps no names.
 - The SL 2 Control Panel says so when a deck doesn't switch, instead of only moving the switch back; has one plain message for an SL 2 whose firmware isn't running; and no longer asks for no more than one USB hub.
+- `make validate-together` says "That's everything from you, thank you. The rest runs by itself." when nobody is needed any more.
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.

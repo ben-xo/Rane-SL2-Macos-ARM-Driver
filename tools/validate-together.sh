@@ -342,7 +342,7 @@ show_stage() {
     fi
     echo
     read -r t next <<< "$(until_you "$k")"
-    if [ -z "$next" ] || [ "$SOMEONE" = no ]; then say "== $what. You're not needed any more."
+    if [ -z "$next" ] || [ "$SOMEONE" = no ]; then say "== $what. That's everything from you, thank you. The rest runs by itself."
     else say "== $what. Next: you, at the boxes, in about $(mins "$t")."; fi
 }
 next_meet() {
@@ -584,7 +584,7 @@ if asked flash && [ "$SOMEONE" != no ]; then
         echo; prompt "" "Unplug ${who[0]+$(the_list "${who[@]}")}: the last tests need no Rane box on USB." "$NEXT_WAIT" usb.none
         t0=$SECONDS; while [ -n "$(rane_products)" ] && [ $((SECONDS - t0)) -lt "$NEXT_WAIT" ]; do sleep 1; done
     fi
-    say "You're not needed any more."
+    say "That's everything from you, thank you. The rest runs by itself."
     for i in $ALL; do
         for t in flashstandintest flashimagetest; do      # the ones this driver has
             grep -q "^$t:" "${ROOTS[$i]}/Makefile" 2>/dev/null || continue
