@@ -100,6 +100,7 @@ enum {
     SL2_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SL2_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SL2_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
+    SL2_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
 };
 
 
@@ -160,11 +161,15 @@ static double   dbg_dp_err_max;
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
+static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
+static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
+static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
 
 static void dbg_er_reset(void);
 static void dbg_er_log(const char *what);
 static void dbg_reset(void) {
     dbg_er_reset();
+    dbg_fn_edges = dbg_fn_wide = dbg_fn_missed = 0; dbg_fn_width_max = dbg_fn_diff_max = 0;
     memset(dbg_capdelay_hist, 0, sizeof dbg_capdelay_hist);
     dbg_capdelay_min = dbg_capstamp_min = 1e9; dbg_capdelay_max = dbg_capstamp_max = -1e9;
     dbg_cap_pkt_err = 0; dbg_cap_pkt_odd = 0;
@@ -919,7 +924,14 @@ static double   g_dp_acc, g_dp_err;
 
 /* The USB frame clock: microframe g_dp_ref_uframe is associated with host time g_dp_ref_time.
    Written by dp_ref_refresh (g_q, or usb_open_all before streaming), read on any thread through
-   dp_ref_get (seqlock). */
+   dp_ref_get (seqlock).
+
+   Where that pair comes from depends on the macOS:
+   - macOS 26 and later: currentMicroframeWithTime:, which gives both.
+   - macOS 12 to 15 don't have that call. frameNumberWithTime: gives the 1 ms frame's number, and the time of the
+     call, not of the frame's start: anywhere in the frame, so up to 1 ms out. So the driver asks until the number
+     changes (fn_edge): the new frame started between the last two calls. That is as exact as a call is short, and
+     everything that uses the clock works the same on both. */
 static _Atomic uint32_t g_dp_ref_seq;
 static uint64_t g_dp_ref_uframe, g_dp_ref_time, g_dp_last_refresh;
 
@@ -942,19 +954,101 @@ static void dbg_xf_done(void) {
 }
 #endif
 
-static void dp_ref_refresh(void) {
-    /* Ask the controller for the current microframe and its host time. */
-    IOUSBHostTime t = 0;
-    NSError *e = nil;
-    uint64_t uf = [g_dev currentMicroframeWithTime:&t error:&e];
-    if (!uf || !t) return;
-    /* Publish the pair under the seqlock (odd while it is being written). */
+/* Publish a pair under the seqlock (odd while it is being written). */
+static void dp_ref_publish(uint64_t uf, uint64_t t) {
     uint32_t s = atomic_load_explicit(&g_dp_ref_seq, memory_order_relaxed);
     atomic_store_explicit(&g_dp_ref_seq, s + 1, memory_order_relaxed);
     atomic_thread_fence(memory_order_release);
     g_dp_ref_uframe = uf; g_dp_ref_time = t;
     atomic_store_explicit(&g_dp_ref_seq, s + 2, memory_order_release);
     g_dp_last_refresh = mach_absolute_time();
+}
+
+/* Whether this macOS has currentMicroframeWithTime:. Asked of the open device, once a connection (usb_open_hid). */
+static bool g_has_microframes;
+
+#if SL2_DEBUG
+/* A frame start used as the reference: how tight it is, and, where the newer call exists (the older one forced by 0xF6),
+   how far it is from what that says. */
+static void dbg_fn_note(uint64_t uf, uint64_t t, uint64_t w) {
+    double tpm = ticks_per_ms();
+    dbg_fn_edges++;
+    if ((double)w / tpm > dbg_fn_width_max) dbg_fn_width_max = (double)w / tpm;
+    if (![g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)]) return;
+    IOUSBHostTime nt = 0;
+    uint64_t nuf = [g_dev currentMicroframeWithTime:&nt error:nil];
+    if (!nuf || !nt) return;
+    double d = fabs(((double)nt - (double)t) / tpm - ((double)nuf - (double)uf) / 8.0);
+    if (d > dbg_fn_diff_max) dbg_fn_diff_max = d;
+}
+#endif
+
+/* Frame starts found from the older call (macOS 12 to 15). Between two, the Mac's clock and the USB controller's drift
+   apart by about 0.1 us a ms at most (100 ppm), so one every FN_EVERY_MS is plenty. */
+#define FN_EVERY_MS   50.0
+#define FN_OVERDUE_MS 500.0     /* none found for this long: wait for the next, up to 1 ms */
+#define FN_AHEAD_MS   0.15      /* look for one only this shortly before it is due: the queue is held meanwhile. Most
+                                   completions run 0.05-0.1 ms before a frame starts [measured on macOS 27] */
+#define FN_WIDTH_MS   0.12      /* two calls further apart than this were interrupted: not used */
+static uint64_t g_fn_edge_at;   /* when the last one was found, 0 = none on this stream (g_q, or usb_open_all) */
+
+/* Ask for the frame number until it changes, for at most limit_ms: true with the new frame's first microframe, the
+   time it started (halfway between the two calls it changed between) and how far apart those were. */
+static bool fn_edge(double limit_ms, uint64_t *uf, uint64_t *start, uint64_t *width) {
+    IOUSBHostTime t0 = 0, t1 = 0;
+    uint64_t n0 = [g_dev frameNumberWithTime:&t0], end = t0 + (uint64_t)(limit_ms * ticks_per_ms());
+    if (!n0 || !t0) return false;
+    for (;;) {
+        uint64_t n1 = [g_dev frameNumberWithTime:&t1];
+        if (!n1 || t1 < t0) return false;
+        if (n1 == n0 + 1) {
+            *uf = 8 * n1; *width = t1 - t0; *start = t0 + *width / 2;
+            return true;
+        }
+        if (t1 > end) return false;
+        n0 = n1; t0 = t1;   /* the same frame, or more than one later (interrupted): go on from here */
+    }
+}
+
+static double dp_frame_at(uint64_t t);
+
+/* The frame clock from the older call. A stream's first reference is the tightest of three frame starts, within about
+   4 ms; after that, one every FN_EVERY_MS, when a frame is about to start anyway. One that isn't found, or that
+   was interrupted, leaves the reference as it is. */
+static void dp_ref_from_frames(void) {
+    uint64_t now = mach_absolute_time(), uf = 0, t = 0, w = 0;
+    double tpm = ticks_per_ms();
+    if (!g_fn_edge_at) {
+        uint64_t best = UINT64_MAX, buf = 0, bt = 0;
+        for (int i = 0; i < 3; i++)
+            if (fn_edge(1.3, &uf, &t, &w) && w < best) { best = w; buf = uf; bt = t; }
+        if (best == UINT64_MAX) return;
+        DBG_LOG("DBG frame clock from frame numbers: first frame start found within %.3f ms", (double)best / tpm);
+        DBG_DO(dbg_fn_note(buf, bt, best));
+        dp_ref_publish(buf, bt);
+        g_fn_edge_at = bt;
+        return;
+    }
+    double since = (double)(now - g_fn_edge_at) / tpm;
+    if (since < FN_EVERY_MS) return;
+    double f = dp_frame_at(now), ahead = 1.0 - (f - floor(f));   /* ms to the next frame's start */
+    bool overdue = since > FN_OVERDUE_MS;
+    if (ahead > FN_AHEAD_MS && !overdue) return;
+    if (!fn_edge(overdue ? 1.3 : ahead + 0.1, &uf, &t, &w)) { DBG_DO(dbg_fn_missed++); return; }
+    if ((double)w > FN_WIDTH_MS * tpm) { DBG_DO(dbg_fn_wide++); return; }
+    DBG_DO(dbg_fn_note(uf, t, w));
+    dp_ref_publish(uf, t);
+    g_fn_edge_at = t;
+}
+
+static void dp_ref_refresh(void) {
+    if (!g_has_microframes) { dp_ref_from_frames(); return; }
+    /* Ask the controller for the current microframe and its host time. */
+    IOUSBHostTime t = 0;
+    NSError *e = nil;
+    uint64_t uf = [g_dev currentMicroframeWithTime:&t error:&e];
+    if (!uf || !t) return;
+    dp_ref_publish(uf, t);
 }
 
 /* The microframe reference, consistently. Bounded so the IO thread never spins on a preempted
@@ -1958,6 +2052,9 @@ static bool usb_open_hid(bool idle_routing, bool *routed) {
         if (hubs) LOG("Rane SL 2 is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
         IOObjectRelease(svc);
         if (!g_dev) { LOG("Failed to open IOUSBHostDevice: %{public}@", e); return false; }
+        g_has_microframes = [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];
+        DBG_DO(if (atomic_load(&dbg_old_clock)) g_has_microframes = false);
+        if (!g_has_microframes) LOG("This macOS gives USB frame numbers only: the USB clock is taken from when they change");
     }
     /* Configure it, unless already done, with its interfaces not offered to other drivers: the HID
        interface is HID-class, so macOS's HID driver would take it otherwise, whenever it got there
@@ -2172,7 +2269,13 @@ static bool usb_open_all(void) {
     }
 
     /* Buffers: the playback schedule's and capture's, each from its own interface. */
+    g_fn_edge_at = 0;
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
+    if (!g_has_microframes && !g_fn_edge_at) {
+        LOG("Not streaming: macOS's USB frame number didn't change within 4 ms, so there is no USB clock to play by");
+        usb_release_audio();
+        return false;
+    }
     if (!dp_alloc() || !cap_alloc()) {
         usb_release_audio();
         return false;
@@ -2236,6 +2339,10 @@ static void usb_stop_streaming(bool box_attached) {
             "sent-captured now %.1f, max %.1f frames | playback packets failed on USB %u of %u",
             atomic_load(&dbg_dp_written), atomic_load(&dbg_dp_late), atomic_load(&dbg_dp_unscheduled),
             dbg_dp_enq_fail, dbg_dp_resync, g_dp_err, dbg_dp_err_max, dbg_dp_pkt_fail, dbg_dp_pkts);
+    if (!g_has_microframes)
+        DBG_LOG("DBG frame clock from frame numbers: %u frame starts used, the widest %.3f ms; %u interrupted, %u not found; at most "
+                "%.3f ms from the microframe clock (0 = this macOS has none)",
+                dbg_fn_edges, dbg_fn_width_max, dbg_fn_wide, dbg_fn_missed, dbg_fn_diff_max);
     {
         const uint32_t *c = dbg_capdelay_hist;
         char hb[600] = ""; int o = 0;
@@ -3500,6 +3607,15 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SL2_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SL2_CMD_DBG_OLDCLOCK:
+            /* For the box that is open, unless it is streaming, and for each one opened after it. */
+            atomic_store(&dbg_old_clock, c[5] != 0);
+            pthread_mutex_lock(&g_mutex);
+            if (g_dev && !atomic_load(&g_io_running))
+                g_has_microframes = !c[5] && [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];
+            pthread_mutex_unlock(&g_mutex);
+            DBG_LOG("DBG USB clock from %{public}s", g_has_microframes ? "microframes" : "frame numbers");
             return 0;
     }
     return kAudioHardwareIllegalOperationError;

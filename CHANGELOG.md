@@ -77,6 +77,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The installer's pages link to the right Instagram account, @pepeleedj.
 - Uninstall.command also removes macOS's record that the package is installed.
 - `tools/latency/bin/sinetest` stops if it can't read the device's sample rate. It assumed 44100 Hz, and would have reported glitches that weren't there.
+- The driver streams on macOS 12 to 15 again: those don't have the USB call its timing came from, so every release since 1.3.0 gave no sound there. On those it finds the start of each USB frame from the older call (bug catalogue entry 89). Nothing changes on macOS 26 and later.
 
 ### Added
 - `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
