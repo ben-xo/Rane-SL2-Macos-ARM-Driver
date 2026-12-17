@@ -722,7 +722,7 @@ struct PanelView: View {
         } header: {
             Text("Decks")
         } footer: {
-            Text("Thru sends a deck's input straight to its outputs. An app playing through the SL 2 switches both decks to USB when it starts, and back to thru when it stops. CD / Phono is the switch on the box, for both decks.")
+            Text("Thru sends a deck's input straight to its outputs. The first app to play through the SL 2 switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. CD / Phono is the switch on the box, for both decks.")
                 .foregroundStyle(.secondary)
         }
     }
