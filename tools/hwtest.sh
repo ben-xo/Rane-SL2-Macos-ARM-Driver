@@ -1479,8 +1479,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # before it, it is the gate.
     SECTION=sleep
     if ! asked sleep; then :
-    elif pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
-        record SKIP "after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
+    elif awake=$(keeps_awake); then
+        record SKIP "after the Mac sleeps" "the Mac can't sleep: $awake"
     else
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)

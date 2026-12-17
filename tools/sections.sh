@@ -21,6 +21,8 @@
 #                                          what wasn't done, and that it isn't a full validation
 #   not_asked_for                          the sections left out, for the summary: never mixed with what should have run
 #   sections_help                          the options and this script's sections, for --help
+#   keeps_awake                            what stops the Mac from being put to sleep, named; 1 if nothing does
+#   say_awake                              for a run's opening: that, and what to do about it, if sleep is chosen
 #
 # A run never says a plain PASS if a section was left out, or a chosen one wasn't done in full, whoever decided it: so
 # it can't be taken for the whole run before a merge or a release.
@@ -117,6 +119,19 @@ narrowed() {
     fi
     if [ -n "$base" ]; then but=${but:+; $but}; else but=${but:+, but $but}; fi
     [ -z "$base$but" ] || echo "$base$but (not a full validation)"
+}
+# What keeps the Mac awake even when somebody puts it to sleep (a PreventSystemSleep assertion: pmset -g assertions), by
+# the program that holds it and its own name for it. An app that only holds off idle sleep doesn't count.
+keeps_awake() {
+    local all; all=$(pmset -g assertions 2>/dev/null)
+    grep -qE '^ *PreventSystemSleep +1' <<< "$all" || return 1
+    sed -nE 's/^ *pid [0-9]+\((.*)\): \[[^]]*\] [0-9:]+ PreventSystemSleep named: "(.*)" *$/\1 ("\2")/p' <<< "$all" | sort -u | paste -sd, - |
+        sed 's/,/, /g; s/^$/something that pmset -g assertions doesn'"'"'t name/'
+}
+say_awake() {
+    local a; asked sleep && a=$(keeps_awake) || return 0
+    echo "The Mac can't sleep now, so the sleep test would be left out: $a."
+    echo "If that's Internet Sharing, turn it off before you start: System Settings, General, Sharing."
 }
 # nothing_ran: in a run of chosen sections, none of them was tested: no verdict then.
 nothing_ran() { [ -n "$SEC_ONLY" ] && [ -z "$SEC_RAN" ]; }

@@ -540,6 +540,7 @@ if [ $BOXES = 1 ]; then
         printf '  %-15s %-39s %s\n' "${DEVS[$i]}${port:+ (USB $port)}" "$cable" "$at"
     done
     [ $LOOPED = 0 ] || echo
+    say_awake
     ! asked power || echo "The last part uses a 7.5 V power supply, which goes into each box in turn. Without one, type n and press Return: those steps are left out."
     if [ $LOOPED = 1 ]; then echo ">>> Connect the $([ ${#left[@]} = 1 ] && echo cable || echo "$(number ${#left[@]}) cables") above, then press Return."
     else echo ">>> Press Return to start."; fi

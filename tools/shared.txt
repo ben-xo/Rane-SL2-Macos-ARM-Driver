@@ -27,8 +27,8 @@ tools/hwtest-tests.txt                             whole    a0e46e566c13a58b76d0
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
-tools/sections.sh                                  whole    637354e70c09ae4560a4a7b36ce7cca5 all
-tools/validate-together.sh                         whole    89e471f560fb785e13df657403790d46 all
+tools/sections.sh                                  whole    813a7dc59624b2d89d86cfb86949ec6f all
+tools/validate-together.sh                         whole    3e5ccec485590ea5b0d78c4a00e6f171 all
 tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    688d83bf39372afd088ab55aed213ab1 sl2,sl3,sl4
@@ -58,8 +58,8 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     1f31a166538647e42b69018bdc6c1807 all
-tools/hwtest.sh                                    body     e930242d0cdb25f8a3119b1f0bff53cb all
+tools/validate.sh                                  body     cf2da8c6fe4d4f02228c986bfd708e98 all
+tools/hwtest.sh                                    body     6bc71b4ca14fb1da46ac0e2e6e49fe87 all
 tools/kit/BOXkit.sh                                body     51af295c7393e179d1232fb2bd602a2c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     025c82fe8be4a7d647230a1bb9b37106 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all

@@ -567,6 +567,7 @@ else
     echo "not yet timed on this model."
 fi
 ! asked serato || echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
+together || say_awake
 if [ $LOOPED = 1 ]; then
     printf '>>> %s%s.\n    (press Return when it'\''s set up; validate.setup)\n' "${LOOP_CABLE:+Connect a stereo cable from $LOOP_CABLE, with }" "$LOOP_AT"
 else printf '>>> Press Return to start.\n    (no cable is needed; validate.setup)\n'; fi
