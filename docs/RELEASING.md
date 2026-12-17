@@ -39,7 +39,8 @@ make package STRICT=1   # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-I
 For a test package with its own numeric version, pass it without changing `VERSION` (for example,
 `make package VERSION=1.4.7`). The package, driver, tools, control panel and test kit all receive that version.
 
-`build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into the
+`make package` first runs `make hosttests`, every test that needs no box (the driver's code on stand-ins, the panels, the kit, the
+flasher's arguments), and stops at the first that fails. `build-pkg.sh` then builds everything from source (the release driver, no debug code), fills the version into the
 installer's pages, and draws the installer's background. `make package` then runs `tools/check-package.sh`,
 which checks that the payload is exactly `Installer/package/payload.txt` (check 1; a file added to the package is
 added there too), that every part has the package's version (check 2), that the stub kext's version passes Serato

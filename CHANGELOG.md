@@ -7,6 +7,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 ## [1.5.0] — unreleased
 
 ### Changed
+- `make package` first runs `make hosttests`: every test that needs no box (`mixtest`, `flashargstest`, `kittest`, `reporttest`, `faulttest`, `paneltest`, `controlpaneltest`), so no package is built from a tree that fails one. They took about a minute.
 - `make hwtest` records its results under the names the four Rane drivers share, listed in `tools/hwtest-tests.txt`; `check-package.sh` (check 11) fails if hwtest records a name the list doesn't have. Results from before this change used these names:
   - "SL2Api, arm64" → "Api framework, arm64" (SL2Api in the detail)
   - "SL2Api, x86_64 (Rosetta)" → "Api framework, x86_64 (Rosetta)" (SL2Api in the detail)
