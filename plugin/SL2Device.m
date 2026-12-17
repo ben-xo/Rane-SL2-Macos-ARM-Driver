@@ -2697,6 +2697,7 @@ static dispatch_queue_t g_hotplug_q;
 
 /* Put the decks back on thru ms from now, unless the wait is ended first (g_decks_wait), a stream runs or the box has
    gone. why: what for, in the log. Under g_mutex. */
+static void relist_if_hal_stale(void);
 static void decks_back_after(uint32_t ms, const char *why) {
     uint32_t wait = ++g_decks_wait;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * NSEC_PER_MSEC), g_hotplug_q, ^{
@@ -2707,6 +2708,9 @@ static void decks_back_after(uint32_t ms, const char *why) {
                 set_idle_routing();
                 LOG("%{public}s", why);
             }
+            /* The device set up again for the HAL, if a stream ran when the box opened and put that off (relist_device does
+               nothing while one runs). Here, not at the stop itself: an app's brief stop would lose the device. */
+            relist_if_hal_stale();
         }
         pthread_mutex_unlock(&g_mutex);
     });
