@@ -150,6 +150,7 @@ sym ___error
 sym ___exp10f
 sym ___memcpy_chk
 sym ___objc_personality_v0
+sym ___snprintf_chk
 sym ___stack_chk_fail
 sym ___stack_chk_guard
 sym ___stderrp
@@ -167,6 +168,7 @@ sym _bzero
 sym _calloc
 sym _dispatch_after
 sym _dispatch_async
+sym _dispatch_get_global_queue
 sym _dispatch_once
 sym _dispatch_queue_attr_make_with_qos_class
 sym _dispatch_queue_create
