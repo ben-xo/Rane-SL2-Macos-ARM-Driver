@@ -1152,10 +1152,10 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails on the code
       before. Over 15 min at 44.1 kHz on macOS 12.7.6: no skipped cycle, and a phase error of at most 1.1 samples. Not
       yet compared on macOS 27.
-93. **After long USB stalls close together, playback could stay silent.**
-    - Symptom: on macOS 12.7.6, during a minute and a half of stalls of 10 to 200 ms, playback stopped for 33 s while the stream went
-      on: every sample from the apps was counted late, with sent − captured back at 0. Another restart of the schedule
-      ended it.
+93. **After a long USB stall, playback could stay silent.**
+    - Symptom: every sample from the apps was counted late, with sent − captured back at 0, and the stream went on. Seen twice on
+      macOS 12.7.6: for 33 s, during a minute and a half of stalls of 10 to 200 ms; and from the moment Serato DJ Pro
+      2.5.5 opened, after one of 245 ms as its stream started. Another restart of the schedule, or a new stream, ends it.
     - Cause: a stall that runs the 128 ms schedule dry restarts it (`dp_anchor`), and capture restarts too (`cap_submit`), each 8 ms
       ahead. If capture's first frame is the schedule's first or later, its completion brings the silence filled in for the
       whole gap, and `dp_track_capture` counted all of it as captured since the restart. So `dp_packet_frames` sent up to 7
@@ -1166,12 +1166,19 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Fix: of the filled frames, only those from the restart on count.
     - Not specific to macOS 12: the code is the same everywhere, and in every release since 1.3.0 [read]. It has not been seen on macOS
       26 or 27, in the logs of 3,852 streams.
-    - Checked against the failure's own numbers: the count was 3,792 samples out after a gap of 129 ms, which puts capture's restart 44 ms
+    - Checked against the second failure's own numbers: capture came back 8 ms after the schedule's restart, after a gap of 245 ms.
+      Counted in full, that is 10,849 samples captured against 397 sent, so 10,452 out; the log has 10,452. Counted from
+      the restart it is 397 against 397.
+    - And against the first's: the count was 3,792 samples out after a gap of 129 ms, which puts capture's restart 44 ms
       after the schedule's; and the error then shrank at 1/s as the steering has it, 1,621 samples after 0.85 s by
       calculation, 1,638 in the log.
+    - Shown on a box: an SL 2 on a Mac with macOS 12.7.6, a 200 ms stall (`sl2dbg stall`'s command) sent 20 to 70 ms after a stream's
+      start, 1 ms apart, with the code before the fix and after it in turn in one build, 102 streams each. The stall fell between
+      the two restarts in 7 streams with the old code, and all 7 went silent, each as far out as calculated (6,394 to
+      6,571 samples); and in 6 with the new, none silent and at most 3 samples out. No other stream went silent.
+    - Stalls in mid-stream don't show it: the old code recovered from all 87 restarts forced that way.
     - Test: `make faulttest`, on the driver's own code: after a 124 ms gap, sent and captured stay within 10 samples; without
-      the fix they end 5,762 apart. **Not reproduced on a box:** on the same Mac, the code before the fix recovered from all 87
-      restarts forced with `sl2dbg stall` *(hook)*: one stall, up to 10 close together, and a second one sent during the first.
+      the fix they end 5,762 apart.
 
 ## Testing
 

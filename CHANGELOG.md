@@ -87,7 +87,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest` on a device with no switches and no steps of its own no longer ends "but switches weren't done".
 - `make validate-together` leaves the power supply step out on a device whose driver doesn't report one, instead of ending "but power wasn't done".
 - On macOS 12 the audio no longer drops an IO cycle about every 46 ms: the driver gives macOS one time for each point of its timeline, and keeps to it (bug catalogue entry 92).
-- Playback no longer stays silent after long USB stalls close together (seen on an old Mac with macOS 12, never on macOS 26 or 27): the driver sent extra audio to make up for input missed before playback had restarted, and then everything apps played came too late (bug catalogue entry 93).
+- Playback no longer stays silent after a long USB stall, for example as Serato DJ Pro opens (seen on an old Mac with macOS 12, never on macOS 26 or 27): the driver sent extra audio to make up for input missed before playback had restarted, and then everything apps played came too late (bug catalogue entry 93).
 
 ### Added
 - `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
