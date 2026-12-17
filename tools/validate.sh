@@ -51,14 +51,14 @@ TOOLS="panel apitest latency flash"          # make targets built first, before 
 # its position.
 LOOP_CABLE="Left Deck Out to Left Deck In"
 LOOP_AT="CD/PHONO on CD"
-# When the person is needed, in minutes from the run's start. AT_BOX_FOR_MIN measured in
-# build/validate-20261209-112025 (SL 2, 44.1 kHz, 2026-12-09): 1.2 min from the first change made at the box
-# (11:39:56) to the end of the last step (11:41:07); 1.4 min in build/validate-20261210-122418. AT_BOX_AFTER_MIN
-# and RUN_MIN measured in build/validate-20261210-122418 (SL 2, 44.1 kHz, 2026-12-10), the run without the wait
-# for someone to reach the box. The prologue rounds them (about_min); "": not yet timed.
-AT_BOX_AFTER_MIN=12.9
-AT_BOX_FOR_MIN=1.2
-RUN_MIN=14.9
+# When the person is needed, in minutes from the run's start, measured in build/validate-20261217-083351 (SL 2, 48 kHz and 44.1 kHz,
+# 2026-12-17, beside the SL 3 and SL 4), without its phase F (524 s: hwtest again by itself, which only a failure beside other boxes
+# asks for) and without the wait for someone to reach the box (7 s). AT_BOX_AFTER_MIN: the first prompt at the box, 1048 s in.
+# AT_BOX_FOR_MIN: 3.6 min from the first change made there (09:00:10) to the end of the last step (09:03:45). RUN_MIN: 1557 s.
+# The prologue rounds them (about_min); "": not yet timed.
+AT_BOX_AFTER_MIN=17.5
+AT_BOX_FOR_MIN=3.6
+RUN_MIN=26
 RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="44100:9.3 48000:8.9"              # the round trip measured before at that buffer, at each rate: "<Hz>:<ms> ..."
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
