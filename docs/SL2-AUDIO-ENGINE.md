@@ -216,7 +216,8 @@ At a 64-frame IO buffer, the round trip breaks down as:
   - Measured on a 2010 MacBook Air with macOS 12.7.6, 40 s tests, idle and busy, at both rates: 2 ms, 13 to 31 glitches; 4 ms, 1 to
     5; 6 ms, none. The round trip at a 64-frame buffer is 13.7 ms at 44.1 kHz and 13.4 ms at 48 kHz (9.7 ms at 2 ms). Over 15 min
     at 6 ms, busy for 5 of them: at 48 kHz no glitch; at 44.1 kHz none but for one minute in the busy part, with stalls of up
-    to 197 ms, while macOS was refreshing its Notification Centre widgets. No such offset covers that.
+    to 197 ms, which no such offset covers. In that minute macOS's Notification Centre widgets logged more than in any other of
+    the two runs; whether they caused it isn't known.
   - Why no early read: at 48 kHz about 70% of the frames it placed were wrong, and waiting longer after a packet's microframe (2 to
     8) placed fewer without getting them right. The cause isn't known. At 44.1 kHz none was wrong, but it placed
     under 1%.
