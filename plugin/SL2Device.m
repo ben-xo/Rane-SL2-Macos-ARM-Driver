@@ -100,6 +100,7 @@ enum {
     SL2_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SL2_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SL2_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
+    SL2_CMD_DBG_HOLD       = 0xF7,   /* [5] n: send the next n playback packets empty */
     SL2_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
 };
 
@@ -160,6 +161,7 @@ static double   dbg_dp_err_max;
 /* Test hooks */
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
+static _Atomic uint32_t dbg_hold_pkts;     /* 0xF7: send this many more playback packets empty */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
 static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
@@ -1165,8 +1167,14 @@ static void dp_submit(int slot, uint32_t gen) {
 
         /* Size each packet from the predicted rate, recording where each packet's samples start. */
         uint16_t off = 0;
+#if SL2_DEBUG   /* hold packets back (0xF7): their samples go in later packets, as the sent count says */
+        uint32_t hold = atomic_exchange(&dbg_hold_pkts, 0);
+        if (hold) DBG_LOG("DBG playback held back: %u packets from frame %llu, %.1f ms from now", hold, f, (double)f - dp_frame_at(mach_absolute_time()));
+        if (hold > PLAY_PKTS) atomic_store(&dbg_hold_pkts, hold - PLAY_PKTS);
+#endif
         for (int k = 0; k < PLAY_PKTS; k++) {
             int n = dp_packet_frames();
+            DBG_DO(if ((uint32_t)k < hold) n = 0);
             e->off[k] = off;
             g_dp_tx[slot].t[k] = (IOUSBHostIsochronousTransaction){
                 .requestCount = (uint32_t)(n * FRAME_BYTES), .offset = (uint32_t)(k * PKT_MAX) };
@@ -3678,6 +3686,10 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SL2_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SL2_CMD_DBG_HOLD:
+            atomic_store(&dbg_hold_pkts, c[5]);
+            DBG_LOG("DBG next %u playback packets sent empty", c[5]);
             return 0;
         case SL2_CMD_DBG_OLDCLOCK:
             /* For the box that is open, unless it is streaming, and for each one opened after it. */
