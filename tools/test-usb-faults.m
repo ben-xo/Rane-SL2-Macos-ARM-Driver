@@ -384,6 +384,18 @@ int main(void) { @autoreleasepool {
     connect_box(0);
     check(DECKS(1, 1) && !g_decks_set, "unplugged with nothing streaming, and back: thru", "");
 
+    // The settle check after a connect: Serato asks for its decks during its state dump. Its put-back, 200 ms on, must leave them.
+    g_app_thru[0] = 1; g_app_thru[1] = 0;
+    box_again();
+    set_idle_routing();
+    settle_check("test");
+    usleep(50 * 1000);
+    SERATO_ASKS();
+    atomic_fetch_add(&g_thru_reports, 2);   // the dump's reports of both decks, as the box sends them
+    usleep((SETTLE_DUMP_MS + 200) * 1000);
+    check(DECKS(1, 0), "Serato asks during the settle check: its decks stay as it left them", "");
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+
     stored = 1;
     g_app_thru[0] = g_app_thru[1] = 0;
     app_thru_load();

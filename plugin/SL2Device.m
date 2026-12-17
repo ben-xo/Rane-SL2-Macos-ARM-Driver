@@ -830,7 +830,9 @@ static void send_hw_samplerate(int sr) {
 
 /* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C / 0x5D through
    0x41. The box confirms each change with its own 0x40 report, which reaches clients. */
+static _Atomic uint32_t g_thru_sets;   /* times the driver has set the decks (set_thru): the settle check leaves decks set after it began */
 static void set_thru(const uint8_t thru[2]) {
+    atomic_fetch_add(&g_thru_sets, 1);
     for (int i = 0; i < 2; i++) {
         uint8_t pl[4] = { 0x03, thru[i] ? 0x90 : 0x80, (uint8_t)(SL2_NOTE_THRU_DECK1 + i), 0x00 };
         hid_cmd(SL2_CMD_HIDI, pl, 4, NULL, NULL);
@@ -2761,7 +2763,7 @@ static void settle_check(const char *why) {
     /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
-    uint32_t seen = atomic_load(&g_thru_reports);
+    uint32_t seen = atomic_load(&g_thru_reports), sets = atomic_load(&g_thru_sets);
     uint8_t known0, known1;   /* the routing the driver last knew */
     ST_LOCK(); known0 = g_st.thru[0]; known1 = g_st.thru[1]; ST_UNLOCK();
     if (usb_ensure_hid() && !atomic_load(&g_bootstrap_open)) {   /* not on the open box running Rane's bootstrap */
@@ -2778,7 +2780,8 @@ static void settle_check(const char *why) {
     }
     pthread_mutex_unlock(&g_mutex);
     if (!idle) return;
-    /* Once the dump has reported both decks, still idle: if the box has lost the routing, put it back. */
+    /* Once the dump has reported both decks, still idle: if the box has lost the routing, put it back. Not if the driver has set
+       the decks itself meanwhile (Serato's put back, the thru after a stop): those are the decks now, and the copy is old. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
         if (!atomic_load(&g_box_present)) return;
         pthread_mutex_lock(&g_mutex);
@@ -2786,7 +2789,7 @@ static void settle_check(const char *why) {
         ST_LOCK();
         bool lost = (g_st.thru[0] != 0) != (known[0] != 0) || (g_st.thru[1] != 0) != (known[1] != 0);
         ST_UNLOCK();
-        if (atomic_load(&g_thru_reports) - seen >= 2 && !atomic_load(&g_io_running) && lost) {
+        if (atomic_load(&g_thru_reports) - seen >= 2 && !atomic_load(&g_io_running) && lost && atomic_load(&g_thru_sets) == sets) {
             LOG("%{public}s: the box had lost the decks' routing: put back (left deck %{public}s, right deck %{public}s)", why,
                 known[0] ? "thru" : "USB", known[1] ? "thru" : "USB");
             set_thru(known);
