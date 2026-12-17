@@ -157,7 +157,7 @@ velocity `0x40`):
 |------|-----------|---------|
 | `0x5C` / `0x5D` | a `0x41` message changes it, or on a state dump | Left Deck / Right Deck analogue thru (On = thru on) |
 | `0x60` | input PC7 changes (debounced), or on a state dump | state of PC7 |
-| `0x00` | firmware 2.00 only: a rising edge on PC0, from the FPGA [read; never seen] | not known. `81 00 00`, up to 40 of them 1 ms apart. The driver logs it as a note it doesn't know |
+| `0x00` | firmware 2.00 only: a rising edge on PC0, from the FPGA [read]. Seen as a stream starts, about 36 ms in, and as it stops: 35 to 40 each time [measured] | not known; perhaps "no playback audio is arriving" [inferred]. `81 00 00`, one a ms, 40 at most for each edge. The main loop polls PC0, so it can miss a short pulse. The driver logs it as a note it doesn't know |
 | `0x61` | input PE0 changes, or on a state dump | the LINE/PHONO switch (one, for both decks): On = phono |
 
 These reports are sent **only after `0x36` has enabled them**; until then, queued messages

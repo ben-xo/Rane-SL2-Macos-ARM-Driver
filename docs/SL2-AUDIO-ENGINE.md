@@ -1053,23 +1053,34 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
-87. **The audio slips by one sample while another Rane box is being stress-tested on the same Mac.** Open: the cause.
-    - Symptom: on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac, hwtest's 30 s glitch
-      test had 1 glitch and no level drop, and `dptest.sh` failed straight after it. Both passed when they ran again
-      with the other boxes idle [measured: `build/validate-20261216-092355`].
-    - Reproduced: the same 30 s test 10 times beside the SL 4's `stopstress.sh` (streams started and stopped about every
-      1.4 s, each with a 20 ms stall of the SL 4 driver's USB queue), and 10 times without it, turn and turn about. 8 of
-      10 had a glitch beside it, and 0 of 10 without [measured: debug builds, 48 kHz, 2026-12-16].
-    - What it is: in all 8 the sine carries on at the same level, exactly one sample later, the join spread over 10 to 21
-      samples. One sample was added somewhere in the loop, and none was lost. One a stream at most, 1.2 to 3.7 s into it
-      (the first second isn't checked) [measured: the samples `sinetest` saves].
-    - Ruled out as a trace of it: the driver's counters are the same with and without one. 0 playback packets failed on USB,
-      late 0, resyncs 0, sent − captured within 2 frames, the same capture packet sizes and clock rate. Nor do the glitches
-      line up with the SL 4's stream starts, stops or stalls.
-    - Cause, not known. The candidate that fits: with the SL 4's packets on the bus, the SL 2's arrive later in each
-      microframe, so the box's converter runs short by one sample once and repeats it, and has room after that [inferred].
-      Not known either: whether the first test's glitch was one of these (its samples weren't kept), and whether
-      the SL 4 streaming without the stress is enough.
+87. **The audio slips by one sample, once, when a second box streams on the same USB bus.** Open: no fix yet.
+    - Symptom: at 48 kHz, with another Rane box streaming on the same bus, hwtest's glitch test has 1 glitch and no level drop. A
+      stream has one at most, 1.1 to 3.2 s after it starts.
+    - Measured, 15 runs of 7 s each [2026-12-17, debug builds but where it says, firmware 2.00]:
+
+      | The SL 2 | Runs with a slip |
+      |---|---|
+      | by itself, before and after the rest | 0 of 30 |
+      | beside the SL 4's `stopstress.sh` | 10 of 15 |
+      | beside the SL 4, streaming without a break | 10 of 15 |
+      | beside the SL 3's `stopstress.sh` | 1 of 15 |
+      | at 44.1 kHz, beside the SL 4's `stopstress.sh` | 0 of 15 |
+      | on the released 1.4.6, beside the SL 4's `stopstress.sh` | 11 of 15 |
+      | on another USB bus, beside the SL 4's `stopstress.sh` | 0 of 15 |
+
+      So it takes another box on the same bus, and neither stress nor a debug build. In 30 s runs on 2026-12-16 it was 8 of 10
+      beside the SL 4's stress, and 0 of 10 without.
+    - What it is: one sample of silence put into the box's output; the sine carries on one sample later at the same level [measured:
+      32 of 32 recordings]. It is on the playback side: streams with a slip captured no more samples than those without (one
+      more would be +2.6 ppm in a run; they are 0.8 ppm lower).
+    - Ruled out as a trace of it: the driver's counters. 0 playback packets failed on USB, late 0, resyncs 0, sent − captured within 2
+      frames. Note `0x00` isn't one either: no burst comes near a slip, though one sample may be too short for the box to notice.
+    - Cause, the one that fits [inferred]: the box's playback runs dry by one sample. With the other box's packets on the bus
+      first, the SL 2's arrive later in each microframe: by about 0.4 of a sample for the SL 4's, and 0.2 for the SL 3's
+      [calculated]. The driver's balancing (`dp_packet_frames`) lets what the box has in reserve sink by about one sample
+      in the first seconds, lowest at about 2 s at 48 kHz [simulated from the driver's own rule], which is when the slips come. The
+      added silence then stays as reserve, so it happens once. At 44.1 kHz the same rule reaches its low point in the first half
+      second, which `sinetest` doesn't check: a slip there would go unseen.
     - Diagnostics, debug builds only, no change to behaviour: the playback completion counts the packets whose status
       isn't success (`dbg_dp_count`). The result line at stream stop ends "playback packets failed on USB N of M", and
       the first 8 in a stream are logged with their status and time. A count of 0 means the Mac sent every packet. It
