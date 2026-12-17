@@ -402,27 +402,30 @@ static void clk_set(uint64_t host, double sample, double tpf, bool restart) {
 
 /* The latest period boundary and its host time, for GetZeroTimeStamp. Bounded like clk_get: after 64 tries, the last
    answer, which is still a right one. */
+static _Atomic double g_zts_last_s;
+static _Atomic uint64_t g_zts_last_h;
 static void clk_zero(double *sample, uint64_t *host) {
-    static _Atomic double last_s;
-    static _Atomic uint64_t last_h;
     for (int i = 0; i < 64; i++) {
         uint32_t s1 = atomic_load_explicit(&g_clk_seq, memory_order_acquire);
         uint64_t h = g_clk_host, zh = g_zts_host; double s = g_clk_sample, t = g_clk_tpf, zs = g_zts_sample;
         atomic_thread_fence(memory_order_acquire);
         if ((s1 & 1) || atomic_load_explicit(&g_clk_seq, memory_order_relaxed) != s1) continue;
         zts_advance(mach_absolute_time(), h, s, t, &zs, &zh);
-        atomic_store_explicit(&last_s, zs, memory_order_relaxed);
-        atomic_store_explicit(&last_h, zh, memory_order_relaxed);
+        atomic_store_explicit(&g_zts_last_s, zs, memory_order_relaxed);
+        atomic_store_explicit(&g_zts_last_h, zh, memory_order_relaxed);
         *sample = zs; *host = zh;
         return;
     }
-    *sample = atomic_load_explicit(&last_s, memory_order_relaxed);
-    *host = atomic_load_explicit(&last_h, memory_order_relaxed);
+    *sample = atomic_load_explicit(&g_zts_last_s, memory_order_relaxed);
+    *host = atomic_load_explicit(&g_zts_last_h, memory_order_relaxed);
 }
 
 /* Start a new timeline: sample 0 is now, at the nominal rate. */
 static void clk_reset(void) {
-    clk_set(mach_absolute_time(), 0, nominal_tpf(), true);
+    uint64_t now = mach_absolute_time();
+    clk_set(now, 0, nominal_tpf(), true);
+    atomic_store_explicit(&g_zts_last_s, 0, memory_order_relaxed);   /* no answer from the timeline before */
+    atomic_store_explicit(&g_zts_last_h, now, memory_order_relaxed);
 }
 
 /* Timeline position (in samples) at host time t. */
@@ -3016,13 +3019,13 @@ static OSStatus SL2_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef 
         g_sr = (Float64)action;
         rate_save();
         clk_reset();
-        atomic_fetch_add(&g_zts_seed, 1);   /* new timeline for the HAL */
         /* Restart the stream at the new rate, or, with none running, just tell the box. */
         if (was_streaming) {
             if (!usb_open_all()) LOG("Could not restart streaming at %.0f Hz", g_sr);   /* sends 0x31 itself */
         } else if (usb_ensure_hid()) {
             send_hw_samplerate((int)g_sr);
         }
+        atomic_fetch_add(&g_zts_seed, 1);   /* a new timeline for the HAL: after the restart, which begins it once more */
         LOG("Sample rate changed to %.0f Hz", g_sr);
     }
     pthread_mutex_unlock(&g_mutex);
