@@ -19,6 +19,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/usb/IOUSBLib.h>
+#import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <os/log.h>
@@ -166,7 +167,7 @@ static bool hal_get_status(SL2StatusPacket *outSt) {
 
 /* A box with the SL 2's vendor and product IDs is in the USB registry. */
 static bool in_usb_registry(void) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl2_service) */
     if (!m) return false;
     int v = VID, p = PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);

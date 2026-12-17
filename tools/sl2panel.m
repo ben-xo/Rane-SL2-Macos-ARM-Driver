@@ -11,6 +11,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/usb/IOUSBLib.h>
+#import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SL2Passthrough.h"
 #include <sys/time.h>
 #include <math.h>
@@ -83,7 +84,7 @@ static AudioObjectID find_hal_device(void) {
    attached, so this tells "no box" from "driver not loaded". */
 static bool sl2_on_usb(void) {
     /* Match USB devices with the SL 2's vendor and product IDs. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl2_service) */
     if (!m) return false;
     int v = 0x1cc5, p = 0x0013;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);

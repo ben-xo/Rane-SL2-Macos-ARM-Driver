@@ -95,17 +95,18 @@ probe_installed() {
 }
 
 # The box and its interfaces, from the USB registry (read only), the listed keys only. The serial becomes
-# SERIAL_ALL or other.
+# SERIAL_ALL or other. Each is asked for by its modern name and by its older one, with the class of what came back: on an
+# Intel Mac the older name gives a separate entry, which the driver can't open.
 probe_usb() {
     local cls
-    for cls in IOUSBHostDevice IOUSBHostInterface; do
+    for cls in IOUSBHostDevice IOUSBHostInterface IOUSBDevice IOUSBInterface; do
         ioreg -r -c "$cls" -l -w0 -d1 2>/dev/null | awk -v cls="$cls" -v ids="$USB_ID_ALL" -v all="$SERIAL_ALL" '
             BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
             function flush() {
-                if ((vendor " " product) in want) { print "  " cls ":"; printf "%s", keep }
+                if ((vendor " " product) in want) { print "  " cls (is == cls ? "" : " (its class: " is ")") ":"; printf "%s", keep }
                 vendor = 0; product = -1; keep = ""
             }
-            /^\+-o / { flush(); next }
+            /^\+-o / { flush(); is = $0; sub(/.*<class /, "", is); sub(/,.*/, "", is); next }
             {
                 line = $0; sub(/^[ |]*/, "", line)
                 if (line ~ /^"idVendor" = /) { vendor = line; sub(/.* = /, "", vendor) }
