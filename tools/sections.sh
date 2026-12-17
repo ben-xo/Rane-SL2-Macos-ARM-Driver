@@ -131,7 +131,10 @@ keeps_awake() {
 say_awake() {
     local a; asked sleep && a=$(keeps_awake) || return 0
     echo "The Mac can't sleep now, so the sleep test would be left out: $a."
-    echo "If that's Internet Sharing, turn it off before you start: System Settings, General, Sharing."
+    # Where Sharing is: System Preferences on macOS 12, System Settings, General from macOS 13.
+    local where="System Settings, General, Sharing"
+    [ "$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)" = 12 ] && where="System Preferences, Sharing"
+    echo "If that's Internet Sharing, turn it off before you start: $where."
 }
 # nothing_ran: in a run of chosen sections, none of them was tested: no verdict then.
 nothing_ran() { [ -n "$SEC_ONLY" ] && [ -z "$SEC_RAN" ]; }
