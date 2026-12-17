@@ -66,7 +66,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The diagnostic covers the last 24 hours, not 30 minutes, and adds the USB hubs between the SL 2 and the Mac, the process that runs the driver, and that process's errors. It still keeps no names.
 - The SL 2 Control Panel says so when a deck doesn't switch, instead of only moving the switch back; has one plain message for an SL 2 whose firmware isn't running; and no longer asks for no more than one USB hub.
 - `make validate-together` says "That's everything from you, thank you. The rest runs by itself." when nobody is needed any more.
-- The SL 2 Control Panel's level meters update 20 times a second, each one colour for its level: at 60 a second, with shaded bars, they used about a third of a core on an old Mac.
+- The SL 2 Control Panel's level meters update 20 times a second, each one colour for its level, and are drawn without the rest of the window: with the panel open, it and its window took about three quarters of a core on an old Mac. The window is also drawn again only when something in it changes.
 - The SL 2 Control Panel's note under the decks says when they switch: to USB as the first app starts playing, or for Serato as you left them, and back to thru when the last one stops.
 - `make validate`'s Serato step and the test kit open Serato DJ Pro 2.5.5 themselves, and ask you to only if macOS doesn't. When both run together it opens once.
 - The test kits of all three SL boxes ask the same about Serato DJ Pro 2.5.5: what the decks show when it opens, then whether any track plays cleanly for about a minute. A box can add its own question (`serato_more`).

@@ -146,9 +146,31 @@ enum ControlPanelTest {
         Standin.power.toggle(); Standin.supply(Standin.power); wait(0.8)
         check("  and of one that has", told > 0 ? "told" : "not told", "told")
         watcher.cancel()
+        // What a meter tick costs: the window on screen, transparent and out of sight, as the app hosts it; 100 new levels, each
+        // drawn; the CPU time they took, printed (the Monterey Mac's top and sample give the real figure).
+        let host = NSHostingView(rootView: PanelView(model: m))
+        let shown = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: host.fittingSize.width, height: host.fittingSize.height),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        shown.alphaValue = 0; shown.contentView = host; shown.orderFrontRegardless(); wait(0.5)
+        func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }
+        let t0 = cpu()
+        for i in 0..<100 {
+            m.meters.levels = (0..<8).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+            RunLoop.main.run(until: Date()); shown.displayIfNeeded()
+        }
+        let spent = (cpu() - t0) * 1000
+        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU", spent))
+        // A meter shows its channel's level as a share of its width, and SwiftUI isn't told of a tick: 100 of them take 14 to 18 ms
+        // of CPU on an Apple silicon Mac, where through SwiftUI they took 77 to 99. The check is at half the latter.
+        let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
+        m.meters.attach(bar, channel: 3)
+        m.meters.levels[3] = -30
+        check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        check("100 meter ticks cost under 40 ms of CPU here", spent < 40 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
+        shown.orderOut(nil)
         // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
-        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(LevelMeter.color($0))" }.joined(separator: " "), "green yellow red red")
+        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(MeterBar.color($0))" }.joined(separator: " "), "green yellow red red")
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32) -> String {
@@ -167,6 +189,7 @@ enum ControlPanelTest {
     @MainActor static func picture(power: Bool, to path: String) {
         Standin.power = power
         let model = PanelModel(); wait(0.3)
+        model.meters.levels = [-6, -9, -60, -60, -2, -14, -60, -60]   // the meters, as with a track playing on the left deck
         let view = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "SL 2 Control Panel"; window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded(); wait(1)
