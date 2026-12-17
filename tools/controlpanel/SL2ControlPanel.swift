@@ -201,8 +201,12 @@ enum SL2Driver {
         AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
     }
 
-    /// System Settings' Sound pane, where the SL 2 can be chosen as the input device.
-    static let soundSettings = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")
+    /// System Settings' Sound pane, where the SL 2 can be chosen as the input device. On macOS 12 it is System
+    /// Preferences' Sound pane, which has another identifier.
+    static var soundSettings: URL? {
+        if #available(macOS 13, *) { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
+    }
 
     /// Audio MIDI Setup, where each output channel's volume is set.
     static let audioMIDISetup = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup")

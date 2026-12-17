@@ -80,6 +80,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The driver streams on macOS 12 to 15 again: those don't have the USB call its timing came from, so every release since 1.3.0 gave no sound there. On those it finds the start of each USB frame from the older call (bug catalogue entry 89). Nothing changes on macOS 26 and later.
 - An unexpected failure in a USB call no longer leaves the driver stuck until the audio system restarts: it is logged, the box is closed, and the next use opens it again (bug catalogue entry 90).
 - The driver opens the SL 2 on Intel Macs, where it looked for the box's older USB entry; `sl2flash`, `sl2panel` and SL2Api look for the same entry as the driver (bug catalogue entry 91).
+- The SL 2 Control Panel's "Sound Settings" link asks macOS 12 for its own Sound pane, which has another name there.
 
 ### Added
 - `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
