@@ -18,8 +18,10 @@ endif
 
 all: plugin api panel dump flash controlpanel
 
+# -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
+# interrupted function held has to be released too, or a leaked interface would keep the box busy
 plugin:
-	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL2Device.m -o SL2Device
+	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL2Device.m -o SL2Device
 	tools/check-kernel-buffers.sh SL2Device
 
 # every buffer the driver and sl2flash hand to the kernel is page-safe: the transaction lists aligned in
@@ -97,6 +99,13 @@ reporttest:
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
 	build/test-reports
 
+# faulttest: the driver against a stand-in box whose USB calls throw: no lock stays held, and the next stream starts; and its
+# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m)
+faulttest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults
+	build/test-usb-faults
+
 # paneltest: on the panel's own code with CoreAudio's calls replaced, so no box is needed: `sl2panel stream` shows a NaN
 # at an input wherever it is in a buffer (hwtest's "input peaks" relies on it; tools/test-panel-peaks.m), and each
 # command's output and exit status (tools/test-panel-commands.m)
@@ -141,4 +150,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest paneltest controlpaneltest kittest
+.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest paneltest controlpaneltest kittest
