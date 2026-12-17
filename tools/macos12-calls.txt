@@ -53,6 +53,8 @@ sym _AudioObjectGetPropertyData
 sym _AudioObjectRemovePropertyListener
 sym _AudioObjectSetPropertyData
 sym _CC_SHA256
+sym _CFBundleGetIdentifier
+sym _CFBundleGetMainBundle
 sym _CFDataAppendBytes
 sym _CFDataCreate
 sym _CFDataCreateMutable

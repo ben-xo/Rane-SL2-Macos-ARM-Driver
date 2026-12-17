@@ -6,7 +6,9 @@
 //   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
 //   3. Playback after a long stall: the schedule restarts in the middle of a gap in capture, and what was missed before it
 //      isn't counted as sent too little.
-//   4. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   4. An app's own decks (kSL2PropAppDecks): put back as it left them before its stream, left alone as it starts and stops, and on
+//      thru again when it has gone; and any other app's go to USB audio and back, as before.
+//   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -19,6 +21,7 @@ typedef void (^Done)(IOReturn, NSUInteger);
 static const char *throw_at = "";   // the method that throws
 static int thrown;                  // how often it did
 static bool frames_stuck;           // the frame number never changes
+static int thru_sent;               // thru commands sent to the box
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
 
 static void maybe_throw(SEL s) {
@@ -33,7 +36,12 @@ static void maybe_throw(SEL s) {
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h { maybe_throw(_cmd); return YES; }
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
                          options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h { maybe_throw(_cmd); return YES; }
-- (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e { maybe_throw(_cmd); return NO; }
+- (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
+    maybe_throw(_cmd);
+    const uint8_t *c = b.bytes;
+    if (c[0] == SL2_CMD_HIDI && (c[7] == SL2_NOTE_THRU_DECK1 || c[7] == SL2_NOTE_THRU_DECK1 + 1)) thru_sent++;
+    return NO;
+}
 - (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return YES; }
@@ -181,6 +189,45 @@ int main(void) { @autoreleasepool {
     check(off < 60, "after a stall, what was missed before playback restarted isn't made up for", "");
     g_dp_started = false;
     dp_release();
+
+    // The decks. thru_sent counts the commands to them; the stand-in takes none, but the driver notes what it set.
+    AudioObjectPropertyAddress da = { kSL2PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    int one = 1;
+    CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
+    #define DECKS(l, r) (g_st.thru[0] == (l) && g_st.thru[1] == (r))
+    #define ASK() SL2_SetPropertyData(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
+    #define REST() usleep((STOP_WAIT_MS + 300) * 1000)
+    throw_at = "";
+    plug_in();
+    usb_ensure_hid();
+    set_usb_switches(false);
+    ASK();
+    check(DECKS(0, 0) && g_app_live, "an app's decks, the first time: USB audio before it streams", "");
+    thru_sent = 0;
+    bool went = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    check(went && DECKS(0, 0) && thru_sent == 0, "its stream starts: nothing is sent to the decks", "");
+    g_st.thru[0] = 1;   // the app puts its left deck on thru
+    SL2_StopIO(NULL, kObjDevice, 7);
+    check(DECKS(1, 0), "it stops: the decks stay for now", "");
+    plug_in(); usb_ensure_hid(); went = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    check(went && DECKS(1, 0), "it starts again at once: still its own", "");
+    SL2_StopIO(NULL, kObjDevice, 7);
+    plug_in(); usb_ensure_hid(); REST();
+    check(DECKS(1, 1) && !g_app_live, "it has gone: both decks on thru", "");
+    plug_in(); usb_ensure_hid(); went = SL2_StartIO(NULL, kObjDevice, 8) == 0;
+    check(went && DECKS(0, 0), "another app streams: both on USB audio", "");
+    ASK();
+    check(DECKS(0, 0), "asked for while something streams: the decks are left alone", "");
+    SL2_StopIO(NULL, kObjDevice, 8);
+    plug_in(); usb_ensure_hid(); REST();
+    check(DECKS(1, 1), "it stops: both on thru", "");
+    ASK();
+    check(DECKS(1, 0), "the first app again: its decks as it left them, left on thru and right on USB audio", "");
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    check(DECKS(1, 1) && !g_app_live, "and it starts no stream: both on thru after a while", "");
+    ASK();
+    check(DECKS(1, 0), "which doesn't change what it left", "");
+    CFRelease(yes);
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s
     // of refreshing as a stream does, at every point of a frame. Within half of the early read's wait (CAP_SETTLE_UF).

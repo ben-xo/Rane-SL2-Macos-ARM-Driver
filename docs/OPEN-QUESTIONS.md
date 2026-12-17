@@ -79,7 +79,7 @@ the kit is built from this table.
 
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
-| SERATO-01 | Why does Serato DJ Pro 2.5.5 start each deck in REL on some launches and THRU on others (issue #56)? | A race between Serato reading the box's thru state and the driver routing the decks to USB at its stream start [inferred]; that Serato takes the mode from the box's state [measured on the SL 3] | `docs/SL2-AUDIO-ENGINE.md`, entry 53, issue #56 | guided: launch Serato a few times, saying REL or THRU each time, with SL2Api's debug trace and the driver's log captured | `guided.serato` |
+| SERATO-01 | Why does Serato DJ Pro 2.5.5 start each deck in REL on some launches and THRU on others (issue #56)? | Answered on the SL 2, 2026-12-17: each deck opened as the opposite of how it was left, because the driver changed the decks' thru while Serato was opening [measured]. Fixed: the decks are put back as Serato left them first. To confirm on testers' Macs | `docs/SL2-AUDIO-ENGINE.md`, entry 53, issue #56 | guided: launch Serato a few times, saying REL or THRU each time, with SL2Api's debug trace and the driver's log captured | `guided.serato` |
 
 ## SYS: the Mac
 
