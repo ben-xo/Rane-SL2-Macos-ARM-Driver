@@ -70,7 +70,8 @@ RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/$REPO/releases/latest/downl
 # ============================================================================================================
 
 # With other boxes it has validate-together's sections, but for the flashers' tests, which that runs itself.
-if together; then sections_for validate-together flash $([ -n "$SERATO" ] || echo serato)
+# No power step where the driver's panel has no line for a power supply.
+if together; then sections_for validate-together flash $([ -n "$SERATO" ] || echo serato) $(grep -qs 'Ext\. Power' "$ROOT"/tools/*panel.m || echo power)
 else sections_for validate $([ -n "$SERATO" ] || echo serato); fi
 PACKAGE=""
 while [ $# -gt 0 ]; do
