@@ -101,6 +101,7 @@ enum {
     SL2_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SL2_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
     SL2_CMD_DBG_HOLD       = 0xF7,   /* [5] n: send the next n playback packets empty */
+    SL2_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep what is sent n samples ahead of what the box captured (normally 0) */
     SL2_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
 };
 
@@ -161,6 +162,8 @@ static double   dbg_dp_err_max;
 /* Test hooks */
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
+static _Atomic int      dbg_reserve;       /* 0xF8: samples the box holds in reserve, more (or fewer) than it would; from the next stream */
+static int              dbg_reserve_now, dbg_reserve_left;   /* this stream's, and how many its first packets still have to carry */
 static _Atomic uint32_t dbg_hold_pkts;     /* 0xF7: send this many more playback packets empty */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
@@ -1099,12 +1102,17 @@ static int dp_packet_frames(void) {
     double rate = (ticks_per_ms() / 8.0) / tpf;   /* frames per 125 us microframe */
     /* Steer: remove the sent-vs-captured difference over DP_CORR_S (8000 microframes a second). */
     rate -= g_dp_err / (8000.0 * DP_CORR_S);
+    DBG_DO(rate += dbg_reserve_now / (8000.0 * DP_CORR_S));
     /* Whole frames this packet, carrying the fraction to the next; within what a packet can hold. */
     g_dp_acc += rate;
     int n = (int)g_dp_acc;
     g_dp_acc -= n;
     if (n < 4) n = 4;
     if (n > PKT_MAX / FRAME_BYTES) n = PKT_MAX / FRAME_BYTES;
+#if SL2_DEBUG   /* the reserve (0xF8) goes into the stream's first packets, a sample each */
+    if (dbg_reserve_left > 0 && n < PKT_MAX / FRAME_BYTES) { n++; dbg_reserve_left--; }
+    if (dbg_reserve_left < 0 && n > 4) { n--; dbg_reserve_left++; }
+#endif
     return n;
 }
 
@@ -1115,6 +1123,7 @@ static void dp_anchor(uint64_t F) {
     g_dp_next_frame = F;
     g_dp_next_pos = x0 > 0 ? (uint64_t)x0 : 0;
     g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_err = 0; g_dp_acc = 0;
+    DBG_DO(g_dp_err = dbg_reserve_left = dbg_reserve_now = atomic_load(&dbg_reserve));
     atomic_store(&g_dp_x0, g_dp_next_pos);
     atomic_store(&g_dp_F0, F);
 }
@@ -3690,6 +3699,10 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SL2_CMD_DBG_HOLD:
             atomic_store(&dbg_hold_pkts, c[5]);
             DBG_LOG("DBG next %u playback packets sent empty", c[5]);
+            return 0;
+        case SL2_CMD_DBG_RESERVE:
+            atomic_store(&dbg_reserve, (int8_t)c[5]);
+            DBG_LOG("DBG playback reserve %+d samples, from the next stream", (int8_t)c[5]);
             return 0;
         case SL2_CMD_DBG_OLDCLOCK:
             /* For the box that is open, unless it is streaming, and for each one opened after it. */

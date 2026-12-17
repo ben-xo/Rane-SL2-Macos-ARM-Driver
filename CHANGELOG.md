@@ -91,6 +91,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make faulttest`: the driver against a stand-in box whose USB calls throw, and its USB clock on macOS 12 to 15.
 - The builds fail on a system call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`; `make macos-calls` builds the program that looks them up on such a Mac).
 - `sl2dbg hold <n>` (debug build) sends the next n playback packets empty, to find out what the SL 2's note `0x00` means.
+- `sl2dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 87).
 
 ## [1.4.6] — 2026-12-09
 

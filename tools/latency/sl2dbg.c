@@ -9,6 +9,8 @@
 //   sl2dbg hold <n>           send the next n playback packets empty (1/8 ms each, 1-255), so nothing
 //                             reaches the box's playback for that long; they go out with the queue's
 //                             far end, about 1/8 s later
+//   sl2dbg reserve <n>        keep what is sent n samples ahead of what the box captured, from the next
+//                             stream (-6 to 12; normally 0): how near the box's playback is to running dry
 //   sl2dbg oldclock 1|0       1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this
 //                             macOS has it. Set it with nothing streaming
 #include <CoreAudio/CoreAudio.h>
@@ -17,7 +19,7 @@
 #include <string.h>
 
 static int usage(void) {
-    fprintf(stderr, "usage: sl2dbg stall <ms> | errpkts <n> | noearly 1|0 | hold <n> | oldclock 1|0\n");
+    fprintf(stderr, "usage: sl2dbg stall <ms> | errpkts <n> | noearly 1|0 | hold <n> | reserve <n> | oldclock 1|0\n");
     return 2;
 }
 
@@ -27,6 +29,7 @@ enum {
     SL2_CMD_DBG_ERRPKTS = 0xF4,   /* [5] n */
     SL2_CMD_DBG_NOEARLY = 0xF5,   /* [5] 1 = off, 0 = on */
     SL2_CMD_DBG_HOLD    = 0xF7,   /* [5] n */
+    SL2_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SL2_CMD_DBG_OLDCLOCK = 0xF6,  /* [5] 1 = from frame numbers, 0 = as this macOS has it */
 };
 
@@ -40,6 +43,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "errpkts"))   { cmd[0] = SL2_CMD_DBG_ERRPKTS; cmd[5] = (UInt8)v; }
     else if (!strcmp(argv[1], "noearly"))   { cmd[0] = SL2_CMD_DBG_NOEARLY; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "hold"))      { if (v < 1 || v > 255) return usage(); cmd[0] = SL2_CMD_DBG_HOLD; cmd[5] = (UInt8)v; }
+    else if (!strcmp(argv[1], "reserve"))   { if (v < -6 || v > 12) return usage(); cmd[0] = SL2_CMD_DBG_RESERVE; cmd[5] = (UInt8)(int8_t)v; }
     else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SL2_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }
     else return usage();
 
