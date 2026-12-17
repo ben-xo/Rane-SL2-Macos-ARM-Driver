@@ -74,9 +74,6 @@ LOG_ASSUMPTION='capture: assumption broken'                    # a capture packe
 LOG_DISCONNECT_STOP='Streaming stopped \(box disconnected\)'   # a stream ended by an unplug
 LOG_ROUTED='routed [0-9]+ ms after the box appeared'           # the decks routed again after a replug
 LOG_WOKE='After the Mac woke'                                  # the driver's check of the box after a wake
-# A message the box can send that the driver doesn't know, and what we know of it: "<as unknown_messages gives it>|<a
-# sentence>"; "": none. It fails hwtest like any other; the sentence goes with it.
-UNKNOWN_KNOWN="note 0x00|Note 0x00 is the one we know of: firmware 2.00 can send it, and nobody knows what it means (docs/OPEN-QUESTIONS.md, BOX-02)"
 LIVE_READ='"$PANEL" status'         # one live read, a whole command (run with eval, so a path may have spaces):
                                     # its output has PANEL_LIVE when the box answers
 BOX_RATE_FIELD='Box Rate'           # the panel's status field with the box's own rate; "" where it has none
@@ -1733,8 +1730,6 @@ else
         record PASS "no unknown reports from the box" "none $([ -n "$(host_pid)" ] && echo "since the driver started" || echo "in the last hour")"
     else
         detail="the $UNIT sent what the driver doesn't know: $(echo "$unknown" | paste -sd, - | sed 's/,/, /g')"
-        # The one we know of, if the device block names one.
-        [ -n "$UNKNOWN_KNOWN" ] && grep -qxF "${UNKNOWN_KNOWN%%|*}" <<< "$unknown" && detail="$detail. ${UNKNOWN_KNOWN#*|}"
         record FAIL "no unknown reports from the box" "$detail"
     fi
 fi

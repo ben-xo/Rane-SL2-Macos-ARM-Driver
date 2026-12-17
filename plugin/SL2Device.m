@@ -92,6 +92,7 @@ enum {
     SL2_REJECTED           = 0xFF,   /* reply to a command the box refuses */
     SL2_NOTE_THRU_DECK1    = 0x5C,   /* Note On = analogue thru, Note Off = USB audio */
     SL2_NOTE_THRU_DECK2    = 0x5D,
+    SL2_NOTE_INPUT_OVERRUN = 0x00,   /* firmware 2.00: the box's input wasn't collected (input_overrun_note) */
     SL2_NOTE_PC7           = 0x60,   /* board input PC7: on with the power supply in (BOX-01) */
     SL2_NOTE_LINE_PHONO    = 0x61,   /* the one LINE/PHONO switch: On = phono (reported only) */
     /* Reports the driver makes itself (not from the box), queued for clients like the box's: */
@@ -572,6 +573,24 @@ static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
         if (g_hpipe_in == pipe) hid_read();
     });
 }
+/* Note 0x00, which only firmware 2.00 sends, one a ms and up to 40 for each time: the box had input that the Mac didn't
+   collect. As a stream starts (27 to 84 ms in) and stops that is expected: input isn't collected yet, or any more. In mid-stream
+   it is the box's side of a gap that the driver finds too ("ms not captured") [measured: 203 times, at 98 stops, 93 starts and 12
+   gaps and at no other time; none of 13 gaps without it]. So it is logged, once each time, and the driver's own finding is what
+   counts: it fills the gap, and firmware 1.10 sends no such note. On g_q. */
+#define OVERRUN_EDGE_MS 250   /* this long into a stream it is the start's */
+#define OVERRUN_REST_MS 100   /* notes closer than this are one time */
+static double ticks_per_ms(void);
+static _Atomic uint64_t g_stream_since;   /* host time at which the stream started */
+static uint64_t g_overrun_last;           /* g_q: host time of the last such note */
+static void input_overrun_note(void) {
+    uint64_t now = mach_absolute_time();
+    bool more = (double)(now - g_overrun_last) < OVERRUN_REST_MS * ticks_per_ms();
+    g_overrun_last = now;
+    if (more || !atomic_load(&g_io_running) ||
+        (double)(now - atomic_load(&g_stream_since)) < OVERRUN_EDGE_MS * ticks_per_ms()) return;
+    LOG("The box's input overran: the Mac didn't collect it for a moment (note 0x00)");
+}
 static void hid_read(void) {
     if (!g_hpipe_in || !g_hbuf_in) return;
     IOUSBHostPipe *pipe = g_hpipe_in;
@@ -610,6 +629,8 @@ static void hid_read(void) {
                     } else if (note == SL2_NOTE_LINE_PHONO) {
                         /* the box's one LINE/PHONO switch (firmware input PE0), shared by both decks */
                         ST_LOCK(); g_st.phono[0] = g_st.phono[1] = on; ST_UNLOCK();
+                    } else if (note == SL2_NOTE_INPUT_OVERRUN) {
+                        input_overrun_note();
                     } else if (note != SL2_NOTE_PC7 && first_seen(g_unknown_notes, note)) {
                         LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, passed on to clients; "
                             "logged once a connection)", note, st, note, b[6 + i + 2]);
@@ -2466,6 +2487,7 @@ static bool usb_open_all_do(void) {
     /* A new stream generation, then queue the capture transfers, starting 32 frames (32 ms) ahead
        of the bus. */
     uint32_t gen = atomic_fetch_add(&g_stream_gen, 1) + 1;
+    atomic_store(&g_stream_since, mach_absolute_time());
     atomic_store(&g_io_running, true);
     g_cap_frame = [g_dev frameNumberWithTime:NULL] + 32;
     for (int i = 0; i < CAP_NXF; i++) cap_submit(i, gen);

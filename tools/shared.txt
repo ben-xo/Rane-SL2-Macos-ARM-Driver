@@ -59,14 +59,14 @@ Installer/Install.command                          ui-lang  eec7e761a545e0a3479b
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     cf2da8c6fe4d4f02228c986bfd708e98 all
-tools/hwtest.sh                                    body     e1d3ea7757eb7625497c2c9f793f3301 all
+tools/hwtest.sh                                    body     825b8366f0883be6de84dd937399e506 all
 tools/kit/BOXkit.sh                                body     d5ed896f3808f66779369d0eb0b7da2c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     025c82fe8be4a7d647230a1bb9b37106 sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
 tools/check-package.sh                             body     0e1bcf73dc8d2c7e25f95f5034ccfa34 all
-tools/kit/kittest.sh                               whole    98266068c4ad8a8f568eb11811cfa2e3 sl2,sl3,sl4
+tools/kit/kittest.sh                               whole    d30c783613756ffce56921ff8640f4e5 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
-keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE UNKNOWN_KNOWN USB_RE usb_socket() VOLUME
+keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_INSTALLER Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh sl2,sl3,sl4 OURS RANES
 keys tools/device.sh all DEV DRIVER FLASHER LOG_TAG PANEL_NAME PKG_FILE PKG_ID REPO SERIAL_ALL SLUG SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP

@@ -1,5 +1,6 @@
 // test-reports.m — what the driver does with the reports the box sends (make reporttest): a note it doesn't know is logged
-// once a connection and still goes to clients, a report of a type it doesn't know is logged and goes to none, and a
+// once a connection and still goes to clients, note 0x00 is logged in mid-stream only, a report of a type it doesn't know is
+// logged and goes to none, and a
 // reply that comes too late isn't taken for one. The driver's
 // own source, with a stand-in for the box's HID interface and the log's lines kept here. Needs no box, and opens none:
 // usb_open_hid looks for one only when it has no device, and the stand-in is there first.
@@ -8,10 +9,10 @@
 #include <os/log.h>
 #include <stdarg.h>
 
-static int lines;          // "doesn't know" lines logged
+static int lines;          // lines logged about what the box sent: what the driver doesn't know, and an overrun
 static char line[256];     // the last of them
 static void keep(const char *fmt, ...) {
-    if (!strstr(fmt, "the driver doesn't know")) return;
+    if (!strstr(fmt, "the driver doesn't know") && !strstr(fmt, "The box's input overran")) return;
     va_list a;
     va_start(a, fmt); vsnprintf(line, sizeof line, fmt, a); va_end(a);
     lines++;
@@ -76,6 +77,7 @@ static bool connect_standin(void) {
 }
 
 int main(void) { @autoreleasepool {
+    mach_timebase_info(&g_tb);   /* as SL2_Initialize does */
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new];
     box_answers = true;
     check("the driver connects to the stand-in", connect_standin());
@@ -86,14 +88,30 @@ int main(void) { @autoreleasepool {
     check("the four known notes: passed to clients, none logged", g_unsol_w - queued == 1 && lines == 0);
     check("and the status has them", g_st.thru[0] == 1 && g_st.thru[1] == 0 && g_st.phono[0] == 1);
 
-    // Note 0x00, as firmware 2.00 can send it: a burst.
+    // Note 0x00, as firmware 2.00 sends it, in bursts: logged only in mid-stream.
+    #define BURST() for (int i = 0; i < 40; i++) NOTES(0x81, 0x00, 0x00)
+    #define OVERRUN_AT(running, ms_in) do { \
+        g_overrun_last = 0; \
+        atomic_store(&g_io_running, (running)); \
+        atomic_store(&g_stream_since, mach_absolute_time() - (uint64_t)((ms_in) * ticks_per_ms())); \
+        BURST(); \
+    } while (0)
     queued = g_unsol_w;
-    for (int i = 0; i < 40; i++) NOTES(0x81, 0x00, 0x00);
-    check("a burst of note 0x00 is logged once", lines == 1 && strstr(line, "a note the driver doesn't know: 0x00 (81 00 00, passed on"));
+    OVERRUN_AT(true, 30);
+    check("note 0x00 as a stream starts: not logged", lines == 0);
+    OVERRUN_AT(false, 60000);
+    check("note 0x00 after it stops: not logged", lines == 0);
+    OVERRUN_AT(true, 60000);
+    check("note 0x00 in mid-stream: logged once for the burst", lines == 1 && strstr(line, "The box's input overran"));
     printf("      %s\n", line);
-    check("and all of it goes to clients", g_unsol_w - queued == 40);
+    check("and all of it goes to clients", g_unsol_w - queued == 120);
+    usleep((OVERRUN_REST_MS + 50) * 1000);
+    lines = 0;
+    BURST();
+    check("a second time: logged again", lines == 1);
+    atomic_store(&g_io_running, false);
     NOTES(0x91, 0x5D, 0x40, 0x91, 0x62, 0x40);
-    check("another unknown note, beside a known one", lines == 2 && strstr(line, "0x62 (91 62 40") && g_st.thru[1] == 1);
+    check("an unknown note, beside a known one", lines == 2 && strstr(line, "0x62 (91 62 40") && g_st.thru[1] == 1);
 
     // A report of a type it doesn't know.
     queued = g_unsol_w;
@@ -119,7 +137,7 @@ int main(void) { @autoreleasepool {
     // The same after a reconnect.
     box_answers = true;
     check("the driver connects again", connect_standin() && lines == 3);
-    NOTES(0x81, 0x00, 0x00); NOTES(0x81, 0x00, 0x00); box_sends(0x44, 1, m); box_sends(0x44, 1, m);
+    NOTES(0x91, 0x62, 0x40); NOTES(0x91, 0x62, 0x40); box_sends(0x44, 1, m); box_sends(0x44, 1, m);
     check("both are logged again, once each", lines == 5);
     check("and a command is still answered", hid_cmd(SL2_CMD_VERSION, NULL, 0, reply, NULL));
 

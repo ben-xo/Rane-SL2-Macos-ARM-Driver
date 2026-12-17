@@ -189,9 +189,9 @@ N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
 [ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]")" ]; ok $? "hwtest: no unknown messages"
 [ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]" none)" ]; ok $? "hwtest: no unknown messages, the driver's host not found"
 [ "$(unknown_of UNREADABLE)" = "UNREAD Could not open the log" ]; ok $? "hwtest: a log that can't be read isn't one with nothing in it"
-[ "$(unknown_of "$N The box sent a note the driver doesn't know: 0x00 (81 00 00, passed on to clients; logged once a connection)
-$N The box sent a note the driver doesn't know: 0x00 (81 00 00, passed on to clients; logged once a connection)
-$N The box sent a report of a type the driver doesn't know: 0x44 (05 00 00 00 00 00 00 00, not passed on; logged once a connection)")" = "note 0x00,report type 0x44" ]
+[ "$(unknown_of "$N The box sent a note the driver doesn't know: 0x62 (91 62 40, passed on to clients; logged once a connection)
+$N The box sent a note the driver doesn't know: 0x62 (91 62 40, passed on to clients; logged once a connection)
+$N The box sent a report of a type the driver doesn't know: 0x44 (05 00 00 00 00 00 00 00, not passed on; logged once a connection)")" = "note 0x62,report type 0x44" ]
 ok $? "hwtest: an unknown note and an unknown report type, each once"
 [ "$(unknown_of "$N The box sent a report of a type the driver doesn't know: 0x0c, 01 02 03 04 05 06 07 08 (not passed on; logged once a type)")" = "report type 0x0c" ]
 ok $? "hwtest: an unknown report type in the SL 4 driver's words"

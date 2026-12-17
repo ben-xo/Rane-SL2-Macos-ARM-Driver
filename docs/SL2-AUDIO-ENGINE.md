@@ -1113,7 +1113,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       IDs where a reply has its tag, and an unknown note in a `0x40` report. What clients receive is unchanged. The code
       runs only when the box sends a report, so the audio path is as it was: in the release build only `hid_read`'s
       completion and `usb_open_hid` have different instructions [measured: both slices' disassembly, before and after].
-    - Test: hwtest's "no unknown reports from the box" fails on any since the driver started, note `0x00` too; `make
+    - Note `0x00` has since been understood: the box's input overran (`input_overrun_note`). The driver logs it in mid-stream
+      only, beside its own "ms not captured" for the same gap.
+    - Test: hwtest's "no unknown reports from the box" fails on any since the driver started; `make
       kittest` has its parsing. `make reporttest` runs the driver's own code on made-up reports.
 89. **On macOS 12 to 15 no stream started.**
     - Symptom: the SL 2 opened, and the first app to play or record through it got nothing (issue #59, macOS 12.7.6, Intel). The
