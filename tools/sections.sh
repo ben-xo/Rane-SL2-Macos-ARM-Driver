@@ -34,7 +34,7 @@ SECTIONS=(
     "switches|hwtest validate validate-together|you|the switches, and the device's own steps"
     "sleep|hwtest validate validate-together|you|the Mac's sleep"
     "replug|hwtest validate validate-together|you|unplugging and plugging back in, idle and with a stream running"
-    "serato|validate validate-together|you|Serato DJ Pro 2.5.5, opened and quit"
+    "serato|validate validate-together|you|Serato DJ Pro 2.5.5, opened by the test, and quit"
     "kit|validate-together|you|the test kit"
     "power|validate-together|you|a power supply, plugged into the device and out again"
     "flash|validate-together|you|the flashers' tests on stand-ins, with every Rane device unplugged"

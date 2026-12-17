@@ -19,7 +19,7 @@
 #      what is installed differs: if not, no administrator approval is needed. A run that installs the debug build
 #      always ends with the package installed.
 #   4. A step with Serato DJ Pro 2.5.5, where the device has one (its copy found by bundle ID, whatever its name):
-#      open it, quit it; the log must show the decks kept off thru while it ran and back on thru about 1 s after it
+#      it opens by itself, or by the test kit, and you quit it; the log must show the decks kept off thru while it ran and back on thru about 1 s after it
 #      stopped. The result names the copy that ran, with a note if it wasn't 2.5.5.
 #   5. The driver's log is checked, and one summary is printed: every step, each failure with its reason,
 #      what wasn't tested and why, and the test configuration, ready to paste. A step that had to run and
@@ -371,22 +371,28 @@ serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applic
     case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
         *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
 }
-# Serato DJ Pro 2.5.5: its copy found by bundle ID and named in the prompt, then opened and quit by the person. Its
-# decks open the stream by themselves, so nothing has to be played: the loopback is in, with no timecode and
+# Serato DJ Pro 2.5.5: its copy found by bundle ID and opened, here or by the test kit where that shares the session; the
+# person quits it, and opens it only if macOS didn't. Its decks open the stream by themselves, so nothing has to be played: the loopback is in, with no timecode and
 # nothing to hear. Then the log, from its first stream on (a thru restore before that is an earlier stream's), must
 # show the decks kept off thru while it streamed (no restore before its last stop) and one restore about 1 s after
 # that stop. The result names the copy that ran, from its process,
 # with a note if it wasn't 2.5.5.
 check_serato() {
-    local t0 t1 w=0 lines last_stop restores copies c run v a who
+    local t0 t1 w=0 lines last_stop restores copies c name run v a who
     # The copy of 2.5.5, whatever its name; none: not run, with the versions found.
     copies=$(serato_copies)
     c=$(serato_pick "$copies" 2.5.5)
     [ -n "$c" ] || { echo "not run: no copy of $SERATO 2.5.5 on this Mac$([ -z "$copies" ] ||
         printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"; return 2; }
     listen
-    if [ -n "$KIT_T0" ]; then act client.serato "Open $(basename "$c" .app) when the test kit asks. Answer the kit's questions about it, then quit it." 900
-    else act client.serato "Open $(basename "$c" .app) $(serato_from "$c" en). Wait until its decks appear, then quit it." 900; fi
+    name=$(basename "$c" .app)
+    if [ -z "$KIT_T0" ] && ! pgrep -x "$SERATO" >/dev/null; then
+        echo "    Opening $name $(serato_from "$c" en)"
+        if open "$c"; then until pgrep -x "$SERATO" >/dev/null || [ $w -ge 60 ]; do sleep 1; w=$((w + 1)); done; w=0; fi
+    fi
+    if [ -n "$KIT_T0" ]; then act client.serato "Answer the test kit's questions about $name, which the kit opens. Then quit it." 900
+    elif run=$(serato_running); then act client.serato "Wait until the decks appear in $(basename "${run#*$'\t'}" .app), then quit it." 1800
+    else act client.serato "Open $name $(serato_from "$c" en). Wait until its decks appear, then quit it." 900; fi
     until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ $w -ge 900 ] && { gone_away; echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
     # The copy that runs: its version and path; another version than 2.5.5 gets a note.
     run=$(serato_running); v=${run%%$'\t'*}; a=${run#*$'\t'}
@@ -395,7 +401,7 @@ check_serato() {
     else who="$SERATO $v at $a"; [ "$v" = 2.5.5 ] || who="$who; $SERATO $v was opened, not 2.5.5"; fi
     t0=$(now); echo "    $SERATO is running ($who); waiting for it to quit"
     w=0
-    while pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { echo "not run: $SERATO still running after 30 min; $who"; return 2; }; done
+    while pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ $w -ge 1800 ] && { gone_away; echo "not run: $SERATO still running after 30 min; $who"; return 2; }; done
     sleep 3; t1=$(now)
     lines=$(log_since "$t0" | grep -E 'Streaming started|Streaming stopped|Analogue thru restored' | awk '/Streaming started/ { s = 1 } s')
     [ -n "$lines" ] || { echo "no stream started while $SERATO ran; $who"; return 1; }
@@ -566,7 +572,7 @@ else
     echo "works by itself until the steps at the box, in phase $(phase_letter $K) (hwtest on the release package). How long it takes is"
     echo "not yet timed on this model."
 fi
-! asked serato || echo "Then, last, the $SERATO step: open $SERATO and quit it when asked."
+! asked serato || echo "Then, last, the $SERATO step: it opens by itself; quit it when asked."
 together || say_awake
 if [ $LOOPED = 1 ]; then
     printf '>>> %s%s.\n    (press Return when it'\''s set up; validate.setup)\n' "${LOOP_CABLE:+Connect a stereo cable from $LOOP_CABLE, with }" "$LOOP_AT"

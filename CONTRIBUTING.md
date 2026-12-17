@@ -192,7 +192,7 @@ It leaves this checkout's release package installed. Everything goes to `build/v
 It ends with `PASS` (exit 0), `FAIL` (1), or "not run" (2) when the box or the installed driver is missing.
 If anything fails, it prints a command that puts the released driver back.
 
-Where the device has a Serato step, it comes last: open Serato DJ Pro 2.5.5, and quit it once its decks appear.
+Where the device has a Serato step, it comes last: Serato DJ Pro 2.5.5 opens by itself, and you quit it once its decks appear.
 `ARGS="--package <file>"` tests a given package instead of building one.
 
 To run a part of it, use `--only-<section>` or `--no-<section>`, as often as needed but not both kinds together:

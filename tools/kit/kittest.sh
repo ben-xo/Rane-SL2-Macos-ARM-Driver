@@ -58,16 +58,17 @@ out=$(OPENED="$A/Serato DJ Pro.app" serato_running); [ "$out" = "$(printf '9.9.9
 out=$(OPENED= serato_running); [ $? = 1 ] && [ -z "$out" ]; ok $? "serato_running: none running, status 1"
 
 # The kit's Serato step (serato_step, in its body); its questions (serato_check) are a stand-in here that records
-# CHECKED. kit_step <OPENED> [<running>]: the prompts and result; <running> 1: a copy is open before the step
-# (the stand-in running() says so until the quit prompt).
+# CHECKED. kit_step <OPENED> [<running>] [<opens>]: the prompts and result; <running> 1: a copy is open before the step
+# (the stand-in running() says so until the quit prompt); <opens> no: macOS doesn't open it, so the tester does.
 kit_step() {
     ( eval "$(helpers "$KIT")"; SERATO_DIRS=("$HOME/Applications")
       eval "$(sed -n '/^serato_step() {/,/^}/p' "$KIT")"
       RUNNING=${2:-0}
       serato_check() { echo "CHECKED"; }
-      act() { echo "ACT $1 | $4 | $5"; [ "$1" = guided.serato.quit ] && RUNNING=0; return 0; }
+      act() { echo "ACT $1 | $4 | $5"; case $1 in guided.serato.quit) RUNNING=0 ;; guided.serato.open) RUNNING=1 ;; esac; return 0; }
+      msg() { echo "SAY $1 | $2"; }; OPENS=${3:-yes}; open() { echo "OPEN ${1#"$HOME"/}"; [ "$OPENS" = yes ] && RUNNING=1; }
       record() { echo "RECORD $1 $2 $3 | $4"; }
-      wait_until() { return 0; }; running() { [ "$RUNNING" = 1 ]; }; sleep() { :; }
+      wait_until() { shift; "$@"; }; not_running() { ! running; }; running() { [ "$RUNNING" = 1 ]; }; sleep() { :; }
       WAIT_S=3; OPENED=$1; export OPENED; serato_step )
 }
 block "$KIT" | grep -q '^serato_more() {'; ok $? "kit: the device block has serato_more"
@@ -78,10 +79,14 @@ leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$
 [ "$(leaves "")" = "" ] && [ "$(leaves listening)" = "listening " ] && [ "$(leaves "$(printf 'listening\nserato')")" = "listening serato " ]
 ok $? "kit: asks everything with no leave-out file, and leaves out what one names"
 out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app")
+[ "$out" = "SAY Opening _Serato DJ Pro 2.5.5 from Applications. | Abriendo _Serato DJ Pro 2.5.5 desde Aplicaciones.
+OPEN Applications/_Serato DJ Pro 2.5.5.app
+CHECKED" ]; ok $? "kit: opens the renamed 2.5.5 copy itself, once, then the questions"
+out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" 0 no)
 echo "$out" | grep -qF 'ACT guided.serato.open | Open _Serato DJ Pro 2.5.5 from Applications. Or type n to skip. | Abre _Serato DJ Pro 2.5.5 desde Aplicaciones. O escribe n para saltar.' &&
-    [ "$(echo "$out" | tail -1)" = CHECKED ]; ok $? "kit: names the renamed 2.5.5 copy, then the questions"
+    [ "$(echo "$out" | tail -1)" = CHECKED ]; ok $? "kit: macOS doesn't open it: asks for it by its name, then the questions"
 out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" 1)
-[ "$(echo "$out" | cut -c1-21 | paste -sd'|' -)" = "ACT guided.serato.qui|ACT guided.serato.ope|CHECKED" ]
+[ "$(echo "$out" | cut -c1-21 | paste -sd'|' -)" = "ACT guided.serato.qui|SAY Opening _Serato D|OPEN Applications/_Se|CHECKED" ]
 ok $? "kit: a copy open: quit, then open, then the questions"
 out=$(kit_step "$A/Serato DJ Pro.app")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | Serato DJ Pro 9.9.9 was opened, not 2.5.5' && ! echo "$out" | grep -q '^CHECKED'
@@ -105,7 +110,7 @@ kit_asks "" "" no | grep -q '^RECORD SKIP guided.serato SERATO-01 | no answer'; 
 mv "$A/_Serato DJ Pro 2.5.5.app" "$D/"; mv "$F/Downloads/Serato copy.app" "$D/"
 out=$(kit_step "")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | no copy of Serato DJ Pro 2.5.5 on this Mac (found: ' && echo "$out" | grep -q '9.9.9' &&
-    ! echo "$out" | grep -q '^ACT'; ok $? "kit: no 2.5.5: SKIP before any prompt, with the versions found"
+    ! echo "$out" | grep -qE '^(ACT|OPEN)'; ok $? "kit: no 2.5.5: SKIP before any prompt, with the versions found"
 mv "$D/_Serato DJ Pro 2.5.5.app" "$A/"
 
 # The diagnostic: every copy, the home folder as ~.
@@ -140,27 +145,34 @@ out=$(diag_part probe_host_log)
 echo "$out" | grep -q '^host pids: 456 $' && echo "$out" | grep -q HOST-LINE && echo "$out" | grep -q ' REFUSED$' && ! echo "$out" | grep -q OTHER; ok $? "diag: the host's lines and refusals, and none from a program given its pid"
 
 # validate's Serato step: the 2.5.5 copy named in the prompt; the copy that ran, from its process, in the result.
-val_step() {   # <OPENED>: the step's prompt, result and status
+val_step() {   # <OPENED> [<the kit is open>] [<opens>] [open]: the step's prompt, result and status; <opens> no: macOS doesn't open it;
+               # open: a copy is open before the step
     ( eval "$(helpers "$V")"; SERATO_DIRS=("$HOME/Applications"); mdfind() { :; }
       eval "$(sed -n '/^check_serato() {/,/^}/p' "$V")"
-      SERATO="Serato DJ Pro"; KIT_T0=${2:-}; OPENED=$1; export OPENED; touch "$F/running"
-      act() { echo "ACT $1 | $2"; }; pgrep() { [ -n "$OPENED" ] && [ -f "$F/running" ] && echo 4242; }; sleep() { rm -f "$F/running"; }
+      SERATO="Serato DJ Pro"; KIT_T0=${2:-}; OPENED=$1; export OPENED; OPENS=${3:-yes}; rm -f "$F/running"; [ "${4:-}" = open ] && touch "$F/running"
+      open() { echo "OPEN ${1#"$HOME"/}"; [ "$OPENS" = yes ] && touch "$F/running"; }; skipped() { false; }
+      act() { echo "ACT $1 | $2"; touch "$F/running"; }; pgrep() { [ -n "$OPENED" ] && [ -f "$F/running" ] && echo 4242; }; sleep() { rm -f "$F/running"; }
       now() { echo 0; }; listen() { :; }; log_since() { printf "%s\n" "2026-12-09 10:00:00.000 Streaming started" "2026-12-09 10:00:05.000 Streaming stopped" \
           "2026-12-09 10:00:06.000 Analogue thru restored"; }
       check_serato; echo "STATUS $?" )
 }
 out=$(val_step "$A/_Serato DJ Pro 2.5.5.app")
-echo "$out" | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 from Applications. Wait until its decks appear, then quit it." &&
+[ "$(echo "$out" | grep -c '^OPEN ')" = 1 ] && echo "$out" | grep -qF "OPEN Applications/_Serato DJ Pro 2.5.5.app" &&
+    echo "$out" | grep -qF "ACT client.serato | Wait until the decks appear in _Serato DJ Pro 2.5.5, then quit it." &&
     echo "$out" | grep -qF "thru restored once after it stopped (10:00:05.000 10:00:06.000); Serato DJ Pro 2.5.5 at ~/Applications/_Serato DJ Pro 2.5.5.app" &&
-    echo "$out" | grep -q "^STATUS 0"; ok $? "validate: names the 2.5.5 copy; the result names the copy that ran (~), PASS"
-val_step "$A/_Serato DJ Pro 2.5.5.app" kit-open | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 when the test kit asks. Answer the kit's questions about it, then quit it."
-ok $? "validate: with the test kit open, the prompt waits for the kit's"
-out=$(val_step "$A/Serato DJ Pro.app")
-echo "$out" | grep -qF "; Serato DJ Pro 9.9.9 at ~/Applications/Serato DJ Pro.app; Serato DJ Pro 9.9.9 was opened, not 2.5.5" && echo "$out" | grep -q "^STATUS 0"
+    echo "$out" | grep -q "^STATUS 0"; ok $? "validate: opens the 2.5.5 copy itself, once; the result names the copy that ran (~), PASS"
+out=$(val_step "$A/_Serato DJ Pro 2.5.5.app" "" no)
+echo "$out" | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 from Applications. Wait until its decks appear, then quit it." && echo "$out" | grep -q "^STATUS 0"
+ok $? "validate: macOS doesn't open it: asks for it by its name"
+out=$(val_step "$A/_Serato DJ Pro 2.5.5.app" kit-open)
+echo "$out" | grep -qF "ACT client.serato | Answer the test kit's questions about _Serato DJ Pro 2.5.5, which the kit opens. Then quit it." && ! echo "$out" | grep -q '^OPEN '
+ok $? "validate: with the test kit open, the kit opens it, not validate"
+out=$(val_step "$A/Serato DJ Pro.app" "" yes open)
+! echo "$out" | grep -q '^OPEN ' && echo "$out" | grep -qF "ACT client.serato | Wait until the decks appear in Serato DJ Pro, then quit it." && echo "$out" | grep -qF "; Serato DJ Pro 9.9.9 at ~/Applications/Serato DJ Pro.app; Serato DJ Pro 9.9.9 was opened, not 2.5.5" && echo "$out" | grep -q "^STATUS 0"
 ok $? "validate: another version opened: the note in the result"
 rm -rf "$A/_Serato DJ Pro 2.5.5.app"
 out=$(val_step "")
-echo "$out" | grep -qF "not run: no copy of Serato DJ Pro 2.5.5 on this Mac (found: " && echo "$out" | grep -q "^STATUS 2" && ! echo "$out" | grep -q "^ACT"
+echo "$out" | grep -qF "not run: no copy of Serato DJ Pro 2.5.5 on this Mac (found: " && echo "$out" | grep -q "^STATUS 2" && ! echo "$out" | grep -qE "^(ACT|OPEN)"
 ok $? "validate: no 2.5.5: not run, with the versions found, before any prompt"
 export HOME=$REAL_HOME
 

@@ -420,10 +420,11 @@ serato_check() {
     record DONE guided.serato SERATO-01 "decks at launch: ${launch:-no answer}; driver: ${seen:-nothing logged}; a track, $s0 s: ${played:+clean: }${played:-no answer}; capture gaps: ${gaps:-none logged}${MORE:+; $MORE}"
 }
 
-# Serato DJ Pro 2.5.5 (SERATO-01): its copy, found by bundle ID whatever its name (serato_copies), opened and its
-# version checked; serato_check then asks its questions. A copy already running quits first, so the launch is seen.
+# Serato DJ Pro 2.5.5 (SERATO-01): its copy, found by bundle ID whatever its name (serato_copies), is opened here, or by the
+# tester if macOS doesn't open it, and its version checked; serato_check then asks its questions. A copy already running
+# quits first, so the launch is seen.
 serato_step() {
-    local copies c name ver
+    local copies c name ver rc from_en from_es
     # The copy of 2.5.5; none: say so, with the versions found.
     copies=$(serato_copies)
     c=$(serato_pick "$copies" 2.5.5)
@@ -438,7 +439,14 @@ serato_step() {
             "Cierra Serato DJ Pro. O escribe n para saltar el paso de Serato."
         if ! wait_until "$WAIT_S" not_running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi
     fi
-    # Open the 2.5.5 copy, by its name, unless a copy is open; another version answers nothing for SERATO-01.
+    # Open the 2.5.5 copy, unless a copy is open; another version answers nothing for SERATO-01.
+    if ! running "$SERATO_EXE"; then
+        from_en=$(serato_from "$c" en); from_es=$(serato_from "$c" es)
+        msg "Opening $name $from_en." "Abriendo $name $from_es."
+        rc=1
+        if open "$c"; then wait_until 60 running "$SERATO_EXE"; rc=$?; fi
+        if [ $rc = 2 ]; then record SKIP guided.serato SERATO-01 "skipped by the tester"; return; fi
+    fi
     if ! running "$SERATO_EXE"; then
         act guided.serato.open "$WAIT_S" change "Open $name $(serato_from "$c" en). Or type n to skip." \
             "Abre $name $(serato_from "$c" es). O escribe n para saltar."
