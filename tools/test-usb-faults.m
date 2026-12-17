@@ -254,6 +254,27 @@ int main(void) { @autoreleasepool {
     check(streaming && atomic_load(&g_in_lost) == 1 && atomic_load(&g_in_lost_at) >= lost_t0, "input lost in mid-stream is counted once, with its time", "");
     SL2_StopIO(NULL, kObjDevice, 7);
 
+    // Input dropouts: a read capture can't fill counts only once capture has caught up with ReadInput in this stream. Before, the
+    // stream is still starting (on a USB 2 controller, where nothing is read early, one cycle in every stream: 20 of 20 on the
+    // Monterey Mac, 2026-12-17). Capture has reached 1000 on the timeline; the HAL reads 128 frames at a time.
+    throw_at = "";
+    plug_in();
+    atomic_store(&g_late_input, true);   // no early read: only completed captures count
+    bool reading = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_in_dropouts, 0);
+    atomic_store(&g_cap_head, 1000);
+    float in[128 * NCH];
+    AudioServerPlugInIOCycleInfo cycle = {0};
+    #define READ_AT(p) (cycle.mInputTime.mSampleTime = (p), \
+        SL2_DoIOOperation(NULL, kObjDevice, kObjStreamIn, 7, kAudioServerPlugInIOOperationReadInput, 128, &cycle, in, NULL))
+    READ_AT(950);
+    check(reading && atomic_load(&g_in_dropouts) == 0, "a stream's first read, before capture has caught up: no dropout", "");
+    READ_AT(800);
+    READ_AT(950);
+    check(atomic_load(&g_in_dropouts) == 1, "once a read has been filled, one capture can't fill is a dropout", "");
+    SL2_StopIO(NULL, kObjDevice, 7);
+    atomic_store(&g_late_input, false);
+
     // The box's playback reserve (entry 87): at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each,
     // the steering then holds sent - captured at the reserve, and the latency reported has it.
     g_sr = 48000;

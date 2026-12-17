@@ -1640,6 +1640,9 @@ static uint64_t g_er_xfers, g_er_xfers_differ;    /* g_q: transfers holding earl
 static _Atomic bool g_er_judged;                  /* this stream has been judged (set on g_q, read on the IO thread too):
                                                      a release build stops counting for the judgement then */
 static _Atomic uint64_t g_rd_frames;              /* frames ReadInput asked for in this stream, after the first capture */
+static _Atomic bool     g_rd_served;              /* this stream's input has caught up with ReadInput once: only after that
+                                                     is a read it can't fill late input (a dropout). Before, the stream is
+                                                     still starting: on a USB 2 controller, one cycle in every stream */
 static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some input frame wasn't captured in time
                                                      (ReadInput returned silence), since the device was set up: the
                                                      box connected, or the input safety offset changed (dropouts at
@@ -2478,6 +2481,7 @@ static bool usb_open_all_do(void) {
     atomic_store(&g_cap_early_head, 0);
     atomic_store(&g_er_placed, 0);
     atomic_store(&g_rd_frames, 0);
+    atomic_store(&g_rd_served, false);
     g_er_differ = 0;
     g_er_xfers = g_er_xfers_differ = 0;
     atomic_store(&g_er_judged, false);
@@ -4049,12 +4053,14 @@ static OSStatus SL2_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oi
         uint64_t done_head = atomic_load_explicit(&g_cap_head, memory_order_acquire);
         uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);
         uint64_t head = early_head > done_head ? early_head : done_head;
-        /* After the first capture: count what ReadInput asked for, and the cycles it had to fill with
-           silence because the frames weren't captured in time. */
+        /* After the first capture: count what ReadInput asked for, and, once capture has caught up with it, the cycles it
+           had to fill with silence because the frames weren't captured in time. */
         if (done_head) {
             if (SL2_DEBUG || !atomic_load_explicit(&g_er_judged, memory_order_relaxed))
                 atomic_fetch_add_explicit(&g_rd_frames, frames, memory_order_relaxed);
-            if (pos + frames > head) atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
+            if (pos + frames <= head) atomic_store_explicit(&g_rd_served, true, memory_order_relaxed);
+            else if (atomic_load_explicit(&g_rd_served, memory_order_relaxed))
+                atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
         }
 #if SL2_DEBUG
         if (done_head) {   /* how much the early read gave, and the margin */
