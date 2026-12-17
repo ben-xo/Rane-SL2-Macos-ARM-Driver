@@ -19,7 +19,7 @@ tones.
 | Which firmware does your SL 2 run, and does the driver work the same on 1.10 as on 2.00? | Only 2.00 has been tested | everyone (automatic) |
 | What do Serato DJ Pro 2.5.5's decks show when it opens: REL or THRU? | They should open as you left them. Until now each came up the opposite (issue #56) | Serato DJ Pro 2.5.5 users |
 | Was the installer in your Mac's language? | Only the installer tool's lookup has been checked | everyone |
-| Does it work on an Intel Mac, with Rane's own control panel? | Only Apple silicon has been tested | Intel Mac owners |
+| Does it work on your Intel Mac, and with Rane's own control panel? | It works on one Intel Mac, with macOS 12 and Serato DJ Pro 2.5.5; not yet with Rane's control panel, nor on macOS 13 to 15 | Intel Mac owners |
 
 What we don't ask of testers, and why:
 - **A USB 1.1 hub.** Few people have one; the driver should say the SL 2 has no audio on it.

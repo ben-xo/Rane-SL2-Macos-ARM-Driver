@@ -44,7 +44,7 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 4. Approve it when macOS asks (with your Mac's password or Touch ID).
 5. **Done!** The audio engine (coreaudiod) restarts by itself. No restart needed, except on an Intel Mac that had Rane's original driver loaded. Plug in your Rane SL 2 via USB!
 
-> ℹ️ **Tested on one SL 2 so far.** Firmware 2.00, on an Apple Silicon Mac. If you have an SL 2, the test kit in the
+> ℹ️ **Tested on one SL 2 so far.** Firmware 2.00, on an Apple Silicon Mac with macOS 27 and an Intel Mac with macOS 12. If you have an SL 2, the test kit in the
 > download (`Test-Kit.command`) checks it (not yet timed on this model): see `docs/COMMUNITY-TESTING.md`. Run
 > `Diagnostic-Capture.command` for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report.
 
@@ -85,7 +85,7 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 2. Si macOS bloquea los archivos descargados de Internet, abre la app Terminal y escribe: `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **Retorno**.
 3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba) y apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con Touch ID).
 
-> ℹ️ **De momento, probado con una SL 2.** Firmware 2.00, en un Mac Apple Silicon. Si tienes una SL 2, el kit de pruebas
+> ℹ️ **De momento, probado con una SL 2.** Firmware 2.00, en un Mac Apple Silicon con macOS 27 y un Mac Intel con macOS 12. Si tienes una SL 2, el kit de pruebas
 > de la descarga (`Español/Pruebas.command`) lo comprueba (aún sin cronometrar en este modelo): mira `docs/COMMUNITY-TESTING.md`.
 
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
