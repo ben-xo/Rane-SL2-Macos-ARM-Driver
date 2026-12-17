@@ -3700,6 +3700,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
                 g_st.in_lost = atomic_load(&g_in_lost);
                 g_st.in_lost_at = (uint64_t)atomic_load(&g_in_lost_at);
+                g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
                 SL2StatusPacket copy = g_st;
                 ST_UNLOCK();
                 pthread_mutex_unlock(&g_mutex);

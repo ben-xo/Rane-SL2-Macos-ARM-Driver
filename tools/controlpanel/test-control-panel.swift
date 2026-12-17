@@ -129,7 +129,7 @@ enum ControlPanelTest {
         // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
         func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil) -> String {
             guard case .connected(var b) = m.state else { return "no box" }
-            b.input = BoxState.InputHealth(safetyUs: 1500, earlyRead: 1, hubs: 1, dropouts: dropouts, lost: lost, lostAt: at)
+            b.input = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 1, dropouts: dropouts, lost: lost, lostAt: at)
             return PanelView.warnings(b).joined(separator: " | ")
         }
         check("input lost 3 times, and dropouts", said(3, 40),
@@ -138,6 +138,18 @@ enum ControlPanelTest {
               "The Mac missed input from the SL 2 once since it was connected, last at \(Date().formatted(date: .omitted, time: .shortened).prefix(4))")
         check("dropouts only", String(said(0, 2).prefix(45)), "Input dropped out 2 times since the SL 2 was ")
         check("neither", said(0, 0), "")
+        // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
+        // the early read (0) as after (3), and after a setting of 2 ms.
+        func menu(_ setting: Int, _ early: UInt32) -> String {
+            let i = BoxState.InputHealth(safetyUs: setting, safetyAutoUs: 6000, earlyRead: early, hubs: 0, dropouts: 0, lost: 0, lostAt: nil)
+            return PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", ")
+        }
+        let ehci = "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (not recommended), 2 ms (not recommended), 3 ms (not recommended), 4 ms (not recommended), 6 ms (default), 8 ms"
+        check("the offsets offered on a USB 2 controller, not judged yet", menu(6000, 0), ehci)
+        check("  once a stream has judged it", menu(6000, 3), ehci)
+        check("  after a setting of 2 ms", menu(2000, 0), ehci)
+        let older = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0, lost: 0, lostAt: nil)
+        check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.

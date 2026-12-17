@@ -286,6 +286,7 @@ struct BoxState: Equatable {
     var input: InputHealth?  // nil from a driver too old to report it
     struct InputHealth: Equatable {
         let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
+        let safetyAutoUs: Int    // what the driver chooses with no setting, for this USB controller; 0 from an older driver
         let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
         let hubs: Int            // USB hubs between the box and the Mac
         let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the box connected
@@ -420,7 +421,7 @@ final class PanelModel: ObservableObject {
             volume: volume.map { BoxState.Volume(scalar: $0.scalar, db: $0.db) },
             muted: SL2Driver.muted(dev),
             input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
-                safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
+                safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
                 lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at)))))
     }
@@ -727,8 +728,9 @@ struct PanelView: View {
         }
     }
 
-    /// What the driver chooses with nothing set (in_safety_auto): more on a USB controller whose input can't be read early.
-    static func safetyDefault(_ input: BoxState.InputHealth) -> Int { input.earlyRead == 3 ? 6000 : 1500 }
+    /// What the driver chooses with nothing set, as its status says: more on a USB controller whose input can't be read early.
+    /// An older driver doesn't say, and chose 1.5 ms everywhere.
+    static func safetyDefault(_ input: BoxState.InputHealth) -> Int { input.safetyAutoUs > 0 ? input.safetyAutoUs : 1500 }
     /// The input safety offsets to choose from, with the current setting and the driver's own choice among them.
     static func safetyChoices(_ input: BoxState.InputHealth) -> [Int] {
         Set([500, 1000, 1500, 2000, 3000, 4000, 8000, input.safetyUs, safetyDefault(input)]).sorted()

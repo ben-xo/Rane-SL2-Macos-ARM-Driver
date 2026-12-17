@@ -35,6 +35,8 @@ typedef struct {
     uint32_t in_lost;               /* times the Mac missed the box's input in mid-stream (a gap the driver filled
                                        with silence: "ms not captured"), since the box connected */
     uint64_t in_lost_at;            /* when it last did, in seconds since 1970; 0 = never */
+    uint32_t in_safety_auto_us;     /* the input safety offset the driver chooses with no setting, for this box's USB
+                                       controller, in us; 0 from a driver too old to say */
 } SL2StatusPacket;
 
 #endif
