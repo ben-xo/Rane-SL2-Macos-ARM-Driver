@@ -207,6 +207,19 @@ At a 64-frame IO buffer, the round trip breaks down as:
     itself: applying it takes the device out of the device list for a moment, which apps holding it idle
     (or the system's default output) would see as the device going away. Changing the setting has the next
     stream judge afresh. `sl2dbg noearly 1` *(debug)* switches the early reader off to test this.
+- **On a USB 2 (EHCI) controller the driver chooses a longer offset by itself: 6 ms, with the early read off** (`g_late_input`).
+  Only older Macs have one; every other Mac keeps 1.5 ms.
+  - It is decided when the box is opened, from the controller's class in the registry (`AppleUSBEHCI` among the box's ancestors),
+    before the device is listed. So no app sees it change, and nothing changes while a stream runs. If the box
+    opens only at a retry, the device is set up again then.
+  - A setting somebody chose comes first. Setting the driver's own value gives the choice back to it.
+  - Measured on a 2010 MacBook Air with macOS 12.7.6, 40 s tests, idle and busy, at both rates: 2 ms, 13 to 31 glitches; 4 ms, 1 to
+    5; 6 ms, none. The round trip at a 64-frame buffer is 13.7 ms at 44.1 kHz and 13.4 ms at 48 kHz (9.7 ms at 2 ms). Over 15 min
+    at 6 ms, busy for 5 of them: at 48 kHz no glitch; at 44.1 kHz none but for one minute in the busy part, with stalls of up
+    to 197 ms, while macOS was refreshing its Notification Centre widgets. No such offset covers that.
+  - Why no early read: at 48 kHz about 70% of the frames it placed were wrong, and waiting longer after a packet's microframe (2 to
+    8) placed fewer without getting them right. The cause isn't known. At 44.1 kHz none was wrong, but it placed
+    under 1%.
 - **Input health is reported.** The status (`sl2s`) carries the offset in use, the early read's judgement,
   the IO cycles in which input wasn't captured in time (ReadInput returned silence) since the device was set
   up (the box connected, or the offset changed: dropouts at another offset say nothing about this one),

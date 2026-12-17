@@ -100,6 +100,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `sl2dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 87).
 - `make validate` and `make validate-together` say at the start if something, such as Internet Sharing, keeps the Mac from sleeping, and hwtest names it.
 - `make hwtest`'s "IO buffer sizes" also shows how many samples the driver had too late to send at each size (debug build).
+- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as the early input read doesn't work there. The round trip is then about 13.5 ms at a 64-frame buffer. Every other Mac keeps 1.5 ms.
 
 ## [1.4.6] — 2026-12-09
 
