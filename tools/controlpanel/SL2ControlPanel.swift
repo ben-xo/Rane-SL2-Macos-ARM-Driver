@@ -482,7 +482,7 @@ final class PanelModel: ObservableObject {
     }
 }
 
-/// The level meters: each deck's input and output, read from the driver 60 times a second. Kept
+/// The level meters: each deck's input and output, read from the driver 20 times a second. Kept
 /// apart from PanelModel so the meters redraw on their own, not the whole window. They respond fast
 /// (a new peak at once, falling the full range in a third of a second), so they show how promptly
 /// audio, a DVS record's timecode for one, starts and stops.
@@ -492,8 +492,9 @@ final class MeterModel: ObservableObject {
     /// then outputs 1-4.
     @Published var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: 8)
     static let meterFloorDb: Float = -60
-    /// Each tick reads the driver (a round trip into its host process) and redraws the meters: on an old Mac at 60 a
-    /// second that cost about 30% of a core, enough to delay the box's input. 20 still follows the music.
+    /// Each tick reads the driver (a round trip into coreaudiod and the driver's host) and redraws the meters, so it costs
+    /// CPU an old Mac needs for the box's input: 60 a second took about 30% of a core [measured: 2010 MacBook Air, macOS
+    /// 12.7.6, 2026-12-17]. 20 still follows the music.
     static let ticksPerSecond = 20.0
     static let fallDbPerTick: Float = 9             // 180 dB a second
     private var timer: Timer?
