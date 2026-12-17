@@ -242,6 +242,10 @@ static float g_in_ring[RING_FRAMES * NCH];
    streaming and clk_reset (HAL threads, with streaming stopped) restarts it; GetZeroTimeStamp (the
    HAL's IO thread) reads it, so it is published under a sequence lock.
 
+   A period boundary once given keeps its host time (g_zts_*, under the same lock), though the line it
+   was on has had its rate corrected since. A HAL that asks again and gets another host time for
+   the same sample takes its clock for broken: macOS 12's then skips an IO cycle, at each correction.
+
    Capture begins some milliseconds after the timeline starts: the first captured frame sits at
    the timeline position matching its arrival (g_cap_base), and the box's rate is measured from
    that frame's time (g_rate_anchor). These and g_clk_last_fix are touched only on g_q. */
@@ -255,6 +259,8 @@ static _Atomic uint32_t g_clk_seq = 0;
 static uint64_t g_clk_host = 0;
 static double   g_clk_sample = 0;
 static double   g_clk_tpf = 0;
+static double   g_zts_sample = 0;    /* the latest period boundary when the line last changed ... */
+static uint64_t g_zts_host = 0;      /* ... and its host time, as GetZeroTimeStamp gave it */
 static uint64_t g_rate_anchor = 0;
 static uint64_t g_cap_base = 0;
 static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_track correction */
@@ -363,16 +369,47 @@ static void clk_get(uint64_t *host, double *sample, double *tpf) {
     *tpf = t > 0 ? t : nominal_tpf();
 }
 
-static void clk_set(uint64_t host, double sample, double tpf) {
+/* The latest period boundary at time t on the line (host, sample, tpf), and its host time; *zs, *zh are left as they
+   are if it isn't later than the one they hold. */
+static void zts_advance(uint64_t t, uint64_t host, double sample, double tpf, double *zs, uint64_t *zh) {
+    double p = floor((sample + ((double)t - (double)host) / tpf) / ZTS_PERIOD_FRAMES) * ZTS_PERIOD_FRAMES;
+    if (p <= *zs) return;
+    *zs = p;
+    *zh = (uint64_t)((double)host + (p - sample) * tpf);
+}
+/* Change the line; restart: a new timeline, whose first boundary is its sample 0. */
+static void clk_set(uint64_t host, double sample, double tpf, bool restart) {
     atomic_fetch_add_explicit(&g_clk_seq, 1, memory_order_acq_rel);   /* odd: update in progress */
     atomic_thread_fence(memory_order_release);
+    if (restart) { g_zts_sample = 0; g_zts_host = host; }
+    else zts_advance(mach_absolute_time(), g_clk_host, g_clk_sample, g_clk_tpf, &g_zts_sample, &g_zts_host);
     g_clk_host = host; g_clk_sample = sample; g_clk_tpf = tpf;
     atomic_fetch_add_explicit(&g_clk_seq, 1, memory_order_release);   /* even: consistent again */
 }
 
+/* The latest period boundary and its host time, for GetZeroTimeStamp. Bounded like clk_get: after 64 tries, the last
+   answer, which is still a right one. */
+static void clk_zero(double *sample, uint64_t *host) {
+    static _Atomic double last_s;
+    static _Atomic uint64_t last_h;
+    for (int i = 0; i < 64; i++) {
+        uint32_t s1 = atomic_load_explicit(&g_clk_seq, memory_order_acquire);
+        uint64_t h = g_clk_host, zh = g_zts_host; double s = g_clk_sample, t = g_clk_tpf, zs = g_zts_sample;
+        atomic_thread_fence(memory_order_acquire);
+        if ((s1 & 1) || atomic_load_explicit(&g_clk_seq, memory_order_relaxed) != s1) continue;
+        zts_advance(mach_absolute_time(), h, s, t, &zs, &zh);
+        atomic_store_explicit(&last_s, zs, memory_order_relaxed);
+        atomic_store_explicit(&last_h, zh, memory_order_relaxed);
+        *sample = zs; *host = zh;
+        return;
+    }
+    *sample = atomic_load_explicit(&last_s, memory_order_relaxed);
+    *host = atomic_load_explicit(&last_h, memory_order_relaxed);
+}
+
 /* Start a new timeline: sample 0 is now, at the nominal rate. */
 static void clk_reset(void) {
-    clk_set(mach_absolute_time(), 0, nominal_tpf());
+    clk_set(mach_absolute_time(), 0, nominal_tpf(), true);
 }
 
 /* Timeline position (in samples) at host time t. */
@@ -854,7 +891,7 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
     /* Keep it within 0.5% of nominal, and re-anchor the line where it is now at that rate. */
     if (rate > nom_rate * 1.005) rate = nom_rate * 1.005;
     if (rate < nom_rate * 0.995) rate = nom_rate * 0.995;
-    clk_set(ts, here, 1.0 / rate);
+    clk_set(ts, here, 1.0 / rate, false);
 
 #if SL2_DEBUG
     static uint32_t dbg_n;
@@ -3849,18 +3886,11 @@ static OSStatus SL2_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt
 }
 
 /* The latest period boundary on the timeline (see g_clk_*) at or before now, and its host time.
-   Every answer lies on the same line, so the HAL never sees a timestamp out of line. */
+   A boundary has one host time, whenever it is asked for (clk_zero). */
 static OSStatus SL2_GetZeroTimeStamp(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid, Float64 *outSampleTime, UInt64 *outHostTime, UInt64 *outSeed) {
-    /* The timeline position now. */
-    uint64_t h; double s, tpf;
-    clk_get(&h, &s, &tpf);
-    double pos = s + ((double)mach_absolute_time() - (double)h) / tpf;
-    double period = pos > 0 ? floor(pos / ZTS_PERIOD_FRAMES) * ZTS_PERIOD_FRAMES : 0;   /* latest period boundary */
-
-    /* That boundary, its host time on the line, and the seed (changed when the timeline restarts). */
-    *outSampleTime = period;
-    *outHostTime   = (uint64_t)((double)h + (period - s) * tpf);
-    *outSeed       = atomic_load(&g_zts_seed);
+    /* The boundary, and the seed (changed when the timeline restarts). */
+    clk_zero(outSampleTime, outHostTime);
+    *outSeed = atomic_load(&g_zts_seed);
     return 0;
 }
 

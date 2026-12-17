@@ -86,6 +86,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest`'s "no unknown reports from the box" passed without reading the system log: it gave `log show` arguments that it refuses. A log that can't be read is now a FAIL there, and the test kit, the diagnostic and `restartcheck.sh` say so instead of showing nothing.
 - `make hwtest` on a device with no switches and no steps of its own no longer ends "but switches weren't done".
 - `make validate-together` leaves the power supply step out on a device whose driver doesn't report one, instead of ending "but power wasn't done".
+- On macOS 12 the audio no longer drops an IO cycle about every 46 ms: the driver gives macOS one time for each point of its timeline, and keeps to it (bug catalogue entry 92).
 
 ### Added
 - `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.

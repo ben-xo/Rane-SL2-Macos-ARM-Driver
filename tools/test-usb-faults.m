@@ -3,7 +3,8 @@
 // no box is looked for (IOServiceMatching gives nothing), so it needs none and opens none.
 //   1. Each USB call the driver makes under g_mutex throws in turn, from each way in: the mutex is free afterwards, the
 //      caller is told, nothing of the box is still held, and the next stream starts.
-//   2. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
+//   3. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -139,6 +140,24 @@ int main(void) { @autoreleasepool {
     check(ran && thrown && all_unlocked() && nothing_held(), "a rate change in mid-stream lets go of everything", throw_at);
     SL2_StopIO(NULL, kObjDevice, 7);
     check(stream_runs(), "  and the next stream starts", "");
+
+    // The timeline as the HAL reads it, over 1.5 s: the rate corrected every 10 ms, by as much as clk_track may (0.5%).
+    clk_reset();
+    Float64 zs = -1, ns; UInt64 zh = 0, nh, seed; int moved = 0, back = 0, bounds = 0, asked = 0; double gap = 0;
+    for (uint64_t t0 = mach_absolute_time(), fixed = t0; (double)(mach_absolute_time() - t0) < 1500 * ticks_per_ms(); asked++) {
+        if ((double)(mach_absolute_time() - fixed) > 10 * ticks_per_ms()) {
+            fixed = mach_absolute_time();
+            uint64_t ts = fixed - (uint64_t)(5 * ticks_per_ms());   // a capture handler's bus time is some ms ago
+            clk_set(ts, clk_sample_at(ts), nominal_tpf() * (1 + 0.005 * ((asked % 3) - 1)), false);
+        }
+        SL2_GetZeroTimeStamp(NULL, kObjDevice, 0, &ns, &nh, &seed);
+        if (ns < zs || nh > mach_absolute_time()) back++;
+        if (ns == zs && nh != zh) moved++;
+        if (ns > zs && zs >= 0) { bounds++; double e = fabs((double)(nh - zh) / (ZTS_PERIOD_FRAMES * nominal_tpf()) - 1); if (e > gap) gap = e; }
+        zs = ns; zh = nh;
+    }
+    printf("      asked %d times over %d boundaries\n", asked, bounds);
+    check(bounds >= 3 && !moved && !back && gap <= 0.0051, "a boundary of the timeline keeps its host time while the rate changes", "");
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s
     // of refreshing as a stream does, at every point of a frame. Within half of the early read's wait (CAP_SETTLE_UF).
