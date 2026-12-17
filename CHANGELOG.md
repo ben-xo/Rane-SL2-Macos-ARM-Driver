@@ -4,6 +4,8 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+## [1.5.0] — unreleased
+
 ### Changed
 - `make hwtest` records its results under the names the four Rane drivers share, listed in `tools/hwtest-tests.txt`; `check-package.sh` (check 11) fails if hwtest records a name the list doesn't have. Results from before this change used these names:
   - "SL2Api, arm64" → "Api framework, arm64" (SL2Api in the detail)
