@@ -138,6 +138,14 @@ enum ControlPanelTest {
               "The Mac missed input from the SL 2 once since it was connected, last at \(Date().formatted(date: .omitted, time: .shortened).prefix(4))")
         check("dropouts only", String(said(0, 2).prefix(45)), "Input dropped out 2 times since the SL 2 was ")
         check("neither", said(0, 0), "")
+        // The window is told only of a change: refreshing a box that hasn't changed tells it nothing.
+        var told = 0
+        let watcher = m.objectWillChange.sink { _ in told += 1 }
+        m.refresh(); m.refresh(); m.refresh()
+        check("three refreshes of a box that hasn't changed: the window told", "\(told)", "0")
+        Standin.power.toggle(); Standin.supply(Standin.power); wait(0.8)
+        check("  and of one that has", told > 0 ? "told" : "not told", "told")
+        watcher.cancel()
         // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
         check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(LevelMeter.color($0))" }.joined(separator: " "), "green yellow red red")

@@ -320,8 +320,11 @@ func windowVisible() -> Bool {
 
 @MainActor
 final class PanelModel: ObservableObject {
-    @Published var state: PanelState = .noBox
-    @Published var driverVersion: String?
+    /// What the window shows. refresh() sets them every half second; only a different value tells the window, which otherwise
+    /// renders itself again each time [measured: on a 2010 MacBook Air with macOS 12.7.6, the window's updates and layout took
+    /// most of the panel's 39% of a core, 2026-12-17].
+    var state: PanelState = .noBox { willSet { if newValue != state { objectWillChange.send() } } }
+    var driverVersion: String? { willSet { if newValue != driverVersion { objectWillChange.send() } } }
     /// A short-lived message about something the user just tried (shown with the warnings).
     @Published var notice: String?
     private var noticeGeneration = 0
