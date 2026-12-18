@@ -31,6 +31,9 @@ static uint64_t seed_at_start;      // the timeline's number for the HAL as a st
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
+static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
+static int play_ok, play_refused;   // playback requests the stand-in took (their frames in play_f), and refused
+static uint64_t play_f[512];
 
 static void maybe_throw(SEL s) {
     if (strcmp(sel_getName(s), throw_at)) return;
@@ -45,6 +48,16 @@ static void maybe_throw(SEL s) {
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
                          options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h {
     maybe_throw(_cmd);
+    if ((id)self == (id)g_ppipe) {
+        if (refuse_play_ahead && f > [self frameNumberWithTime:NULL] + refuse_play_ahead) {
+            play_refused++;
+            if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnBadArgument userInfo:nil];
+            return NO;
+        }
+        if (play_ok < 512) play_f[play_ok] = f;
+        play_ok++;
+        return YES;
+    }
     if ((id)self != (id)g_cpipe) return YES;
     if (refuse_ahead && f > [self frameNumberWithTime:NULL] + refuse_ahead) {
         cap_refused++;
@@ -337,6 +350,32 @@ int main(void) { @autoreleasepool {
     box_again(); atomic_store(&g_late_input, true);
     bool shallow = SL2_StartIO(NULL, kObjDevice, 7) == 0;
     check(shallow && cap_ok == 64, "  and on a USB 2 (EHCI) controller: 64", "");
+    SL2_StopIO(NULL, kObjDevice, 7);
+    atomic_store(&g_late_input, false);
+
+    // Playback on a USB 3 controller: 256 ms queued, so a stall up to about 250 ms doesn't empty it. A slot the controller
+    // refuses as too far ahead (here, more than 150 frames) gives its frame back and stays out, once: the frames queued follow
+    // on with none left without a transfer, and so do their positions. On a USB 2 (EHCI) controller, 128.
+    throw_at = ""; plug_in(); atomic_store(&g_late_input, false);
+    refuse_play_ahead = 150; play_ok = play_refused = 0;
+    bool streams = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    dp_start(atomic_load(&g_stream_gen));
+    bool in_a_row = play_ok > 0 && play_ok <= 512;
+    for (int i = 1; in_a_row && i < play_ok; i++) in_a_row = play_f[i] == play_f[0] + (uint64_t)i;
+    bool follow_on = in_a_row;
+    for (int i = 1; follow_on && i < play_ok; i++) {
+        uint64_t a, b; uint16_t oa[PLAY_PKTS + 1], ob[PLAY_PKTS + 1]; uint8_t *ba, *bb;
+        follow_on = dp_entry_get(play_f[i - 1], &a, oa, &ba) && dp_entry_get(play_f[i], &b, ob, &bb) && b == a + oa[PLAY_PKTS];
+    }
+    printf("      %d playback requests taken, %d refused as too far ahead\n", play_ok, play_refused);
+    check(streams && play_ok + play_refused == DP_SLOTS && play_refused > 0 && in_a_row && follow_on,
+          "playback on a USB 3 controller: 256 slots, those too far ahead left out once, the frames and positions in a row", "");
+    SL2_StopIO(NULL, kObjDevice, 7);
+    refuse_play_ahead = 0; play_ok = 0;
+    box_again(); atomic_store(&g_late_input, true);
+    bool shallow_play = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    dp_start(atomic_load(&g_stream_gen));
+    check(shallow_play && play_ok == DP_SLOTS_EHCI, "  and on a USB 2 (EHCI) controller: 128", "");
     SL2_StopIO(NULL, kObjDevice, 7);
     atomic_store(&g_late_input, false);
 

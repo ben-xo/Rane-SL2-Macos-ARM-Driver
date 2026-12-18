@@ -238,13 +238,15 @@ At a 64-frame IO buffer, the round trip breaks down as:
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
 **The approach.**
-- 128 transfers of 1 ms are kept queued ahead, in buffers from `-[IOUSBHostObject ioDataWithCapacity:]`,
-  zero-filled when submitted.
+- 256 transfers of 1 ms are kept queued ahead on a USB 3 (XHCI) controller, 128 on an EHCI one (`DP_SLOTS`,
+  `DP_SLOTS_EHCI`), in buffers from `-[IOUSBHostObject ioDataWithCapacity:]`, zero-filled when submitted. A slot whose
+  request the controller refuses for a frame more than 128 ahead (`DP_FAR`) gives the frame back and stays out for the
+  rest of the stream, so the schedule is as deep as the controller allows.
 - WriteMix writes each sample straight into the queued transfer that will carry it, while that transfer is
   still at least 1 USB frame (1 ms, `DP_WRITE_GUARD_FRAMES`) from starting.
 - Completions only queue new transfers at the far end of the schedule. So a stall in completion delivery does
-  not interrupt the audio unless it outlasts the queue: about 120 ms at small IO buffers (the 128 ms queued,
-  less how far ahead the HAL writes, about two IO buffers plus the safety offset).
+  not interrupt the audio unless it outlasts the queue: about 250 ms at small IO buffers on USB 3 (the 256 ms queued,
+  less how far ahead the HAL writes, about two IO buffers plus the safety offset), about 120 ms on EHCI.
 
 **Why late writes work.**
 - The controller reads a transfer's buffer when the transfer starts, not when it is submitted. Apple DTS
@@ -267,7 +269,7 @@ At a 64-frame IO buffer, the round trip breaks down as:
   1 ms span of positions within a frame plus the 1 ms guard, leaving 1.5 ms of margin for a late IO thread.
 
 **Packet sizes.**
-- Sizes are fixed when a transfer is queued, about 128 ms before it plays, so they cannot be copied from
+- Sizes are fixed when a transfer is queued, up to 256 ms before it plays, so they cannot be copied from
   capture packets.
 - They are predicted from the clock tracker's rate and steered so that the cumulative frames sent through
   each USB frame stay `DP_RESERVE` (2) ahead of the cumulative frames captured through it (`dp_track_capture`,
@@ -505,7 +507,7 @@ For maintainers (`docs/MAINTAINING.md`, section 5). Entries refer to the [bug ca
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 87 two samples more in the box's playback reserve (check how much room each box's playback has); 96 a stream's start not counted as a dropout; 97 the settle check leaves decks the driver set during it; 98 the device set up again after every open if the HAL read another input offset; 99 capture queued 256 deep on a USB 3 controller; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 87 two samples more in the box's playback reserve (check how much room each box's playback has); 96 a stream's start not counted as a dropout; 97 the settle check leaves decks the driver set during it; 98 the device set up again after every open if the HAL read another input offset; 99 capture queued 256 deep on a USB 3 controller; 100 playback queued 256 deep on a USB 3 controller; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
@@ -1292,6 +1294,20 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       controller that takes less keeps what it takes.
     - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
       EHCI; it fails on the code before. On a box: `sl2dbg stall 100` and `150` during a stream, a gap before, none after.
+100. **On a USB 3 controller, a stall over about 110 ms still broke the output, and left Serato's REL playing late for good.**
+    - Symptom: #59's Serato DVS test (SL-ALIGNMENT/issue59-dvs-test-design.md, run B), with capture already 256 deep (entry 99):
+      stalls of 130, 150 and 165 ms gave output dropouts of 30, 49 and 65 ms, and Serato's track in REL then played 20, 40 and 57 ms
+      late for the rest of the run [measured, 2026-12-18, recorded on a second box].
+    - Cause: the playback schedule held 128 ms, so a longer stall emptied it and it restarted (`dp_anchor`), passing over the
+      positions of the frames that got nothing. The driver keeps time through that: with a plain player instead of Serato, stalls of
+      150, 165 and 130 ms passed over 41, 53 and 15 ms and the output came back on time (offsets within 0.1 ms) [measured]. The
+      lasting delay is Serato's own response to the output's gap, so the cure is not to have the gap.
+    - Fix: 256 transfers on a USB 3 (XHCI) controller (`DP_SLOTS`), the depth capture has there, and 128 on EHCI (`DP_SLOTS_EHCI`),
+      what is known to work there. A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`) gives the frame back,
+      with its packet sizing as it was, and stays out for the stream, logged once: the schedule keeps within what the controller
+      takes, with no frame left without a transfer.
+    - Test: `make faulttest`: 256 slots; with a stand-in refusing playback more than 150 frames ahead, 143 taken and 113 left out
+      once, the frames and their positions in a row; 128 on EHCI; it fails on the code before. On a box: the DVS test's run B.
 
 ## Testing
 

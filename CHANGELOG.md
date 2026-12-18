@@ -8,6 +8,7 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the SL 2's output either: the driver keeps 256 ms of playback queued, not 128. A longer one had left Serato in REL playing late for the rest of the set (bug catalogue entry 100).
 - On a Mac with a USB 3 controller, a busy moment no longer loses the SL 2's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (#59, bug catalogue entry 99).
 - The SL 2 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.6; in 1.5.0 the whole bar took the colour of its level.
 

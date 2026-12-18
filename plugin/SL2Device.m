@@ -999,8 +999,9 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
  * controller reads a transfer's buffer when the transfer starts: audio written into a queued
  * ioDataWithCapacity: buffer before then is what gets sent. Completions only queue new transfers
  * at the far end of the schedule, so a stall in completion delivery does not interrupt the audio
- * unless it outlasts the queue: about 120 ms at small IO buffers (the 128 ms queued, less how far
- * ahead the HAL writes: about two IO buffers plus the safety offset).
+ * unless it outlasts the queue: about 250 ms at small IO buffers on a USB 3 controller (the 256 ms
+ * queued, less how far ahead the HAL writes: about two IO buffers plus the safety offset), about
+ * 120 ms on an EHCI one (128 ms queued).
  *
  * Each queued USB frame carries a contiguous run of HAL timeline positions, published in
  * g_dp_sched (indexed by frame number) for the IO thread to look up. When the schedule is
@@ -1017,9 +1018,13 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
  * sent: its positions move to the next frame (the audio stays continuous) and it does not count
  * as sent, so the steering makes up the frames the box missed.
  * ============================================================================ */
-#define DP_SLOTS       128         /* transfers kept queued: 128 ms, covering both how far ahead the HAL
-                                      writes (~2 IO buffers + safety) and completion stalls */
-#define DP_SCHED_N     512         /* schedule ring entries: power of two, >= 2 x (DP_SLOTS + HAL lead) */
+#define DP_SLOTS       256         /* transfers kept queued on a USB 3 (XHCI) controller: 256 ms, covering how far
+                                      ahead the HAL writes (~2 IO buffers + safety) and completion stalls up to about
+                                      250 ms [measured: a stall that empties the schedule leaves a dropout, and Serato
+                                      in REL plays late by the frames lost, for good (#59, entry 100)] */
+#define DP_SLOTS_EHCI  128         /* on an EHCI controller: what is known to work there (the Monterey Mac) */
+#define DP_FAR         128         /* a playback request refused for a frame further ahead than this was too far ahead */
+#define DP_SCHED_N     1024        /* schedule ring entries: power of two, >= 2 x (DP_SLOTS + HAL lead) */
 #define DP_START_LEAD  8           /* (re)anchor this many frames ahead of the bus (a transfer only
                                       4 frames ahead can be refused: 0xe00002ee) */
 #define DP_DRY_LEAD    4           /* the schedule counts as run dry when it reaches less than this far ahead */
@@ -1049,6 +1054,8 @@ static _Atomic uint64_t g_dp_newest;          /* newest published frame: where W
 
 /* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
 static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
+static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or DP_SLOTS_EHCI (dp_alloc) */
+static bool     g_dp_far_logged;              /* a slot left out as too far ahead was logged this stream (g_q) */
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
@@ -1303,7 +1310,9 @@ static void dp_submit(int slot, uint32_t gen) {
         atomic_store_explicit(&e->frame, 0, memory_order_relaxed);
         atomic_thread_fence(memory_order_release);
 
-        /* Size each packet from the predicted rate, recording where each packet's samples start. */
+        /* Size each packet from the predicted rate, recording where each packet's samples start (and the sizing's
+           state before it, to give the frame back as it was if the controller won't take it this far ahead). */
+        double acc0 = g_dp_acc; int reserve0 = g_dp_reserve_left;
         uint16_t off = 0;
 #if SL2_DEBUG   /* hold packets back (0xF7): their samples go in later packets, as the sent count says */
         uint32_t hold = atomic_exchange(&dbg_hold_pkts, 0);
@@ -1346,6 +1355,17 @@ static void dp_submit(int slot, uint32_t gen) {
             atomic_store_explicit(&g_dp_newest, f, memory_order_release);
             return;
         }
+        /* Refused for a frame far ahead of the bus: further ahead than this controller takes. Give the frame back as
+           it was (the next slot's transfer takes it, with these positions) and leave this slot out for the rest of the
+           stream, so the schedule is as deep as the controller allows. Logged once a stream. */
+        if (f > now_f + DP_FAR) {
+            g_dp_next_frame = f; g_dp_acc = acc0; g_dp_reserve_left = reserve0;
+            if (!g_dp_far_logged) {
+                g_dp_far_logged = true;
+                LOG("Playback: the controller refused a request %llu frames ahead; the schedule keeps within that", f - now_f);
+            }
+            return;
+        }
         /* Refused: nothing is published, and the next frame carries these positions instead. */
         DBG_DO(dbg_dp_enq_fail++);
         DBG_LOG("DBG dp enqueue refused for frame %llu (now ~%llu): %{public}@", f, now_f, err.localizedDescription);
@@ -1358,7 +1378,9 @@ static void dp_submit(int slot, uint32_t gen) {
 /* Allocate the transfer buffers (from the playback interface; dp_release frees them). */
 static bool dp_alloc(void) {
     NSError *e = nil;
-    for (int i = 0; i < DP_SLOTS; i++) {
+    /* How many: on EHCI, what is known to work there. */
+    g_dp_slots = atomic_load(&g_late_input) ? DP_SLOTS_EHCI : DP_SLOTS;
+    for (int i = 0; i < g_dp_slots; i++) {
         g_dp_data[i] = [g_play ioDataWithCapacity:PLAY_PKTS * PKT_MAX error:&e];
         if (!g_dp_data[i]) { LOG("Deep-schedule playback: buffer allocation failed: %{public}@", e); return false; }
         g_dp_ptr[i] = g_dp_data[i].mutableBytes;
@@ -1380,10 +1402,11 @@ static void dp_start(uint32_t gen) {
     /* Anchor the schedule a few frames ahead of the bus, let WriteMix in, and queue every slot. */
     dp_anchor((uint64_t)dp_frame_at(mach_absolute_time()) + DP_START_LEAD);
     atomic_store_explicit(&g_dp_active, true, memory_order_release);
-    for (int i = 0; i < DP_SLOTS; i++) dp_submit(i, gen);
+    g_dp_far_logged = false;
+    for (int i = 0; i < g_dp_slots; i++) dp_submit(i, gen);
     g_dp_started = true;
     LOG("Deep-schedule playback started at frame %llu, %d x 1 ms queued, output latency %.1f + safety %.1f ms",
-        atomic_load(&g_dp_F0), DP_SLOTS, DP_OUT_LATENCY_MS, DP_OUT_SAFETY_MS);
+        atomic_load(&g_dp_F0), g_dp_slots, DP_OUT_LATENCY_MS, DP_OUT_SAFETY_MS);
 }
 
 /* A capture completion for USB frame fc placed `frames` frames, and before them `filled` frames of silence for the
