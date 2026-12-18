@@ -1,5 +1,5 @@
 ========================================================================
-       DRIVER RANE SL2 PARA MAC (APPLE SILICON M1 / M2 / M3 / M4)
+       DRIVER DE MACOS PARA EL RANE SL 2 (APPLE SILICON E INTEL)
               Idea original y proyecto por: pepelee (PPLEE)
             Instagram: @pepeleedj (instagram.com/pepeleedj/)
 ========================================================================
