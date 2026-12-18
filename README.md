@@ -1,15 +1,15 @@
-<h1 align="center">Rane SL 2 macOS Driver (Apple Silicon and Intel)</h1>
+<h1>Rane SL 2 macOS Driver (Apple Silicon and Intel)</h1>
 
 **Looking for the Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight?** → [SL 3 driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) · [SL 4 driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) · [Sixty-series driver](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver)
 
 **¿Buscas el Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four o Sixty-Eight?** → [driver del SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) · [driver del SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) · [driver de la serie Sixty](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver)
 
-<p align="center">
+<p>
   <strong>Native User-Space CoreAudio Driver + Serato DJ Pro 2.5.5 Bridge (<code>SL2Api.framework</code>) for Rane SL 2 on Modern Macs</strong><br>
   <em>Original idea & project by <strong>pepelee (PPLEE)</strong> — <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &nbsp;|&nbsp; Co-authored & maintained with <strong>Ben XO</strong> (<a href="https://github.com/ben-xo">@ben-xo</a>)</em>
 </p>
 
-<p align="center">
+<p>
   <a href="https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-macOS-Universal.zip"><strong>⬇️ DOWNLOAD INSTALLER (.ZIP)</strong></a>
   &nbsp;|&nbsp;
   <a href="https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/RaneSL2-macOS-Universal.pkg"><strong>📦 DOWNLOAD .PKG DIRECTLY</strong></a>
@@ -48,9 +48,8 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 4. Approve it when macOS asks (with your Mac's password or Touch ID).
 5. **Done!** The audio engine (coreaudiod) restarts by itself. No restart needed, except on an Intel Mac that had Rane's original driver loaded. Plug in your Rane SL 2 via USB!
 
-> ℹ️ **Tested on one SL 2 so far.** Firmware 2.00, on an Apple Silicon Mac with macOS 27 and an Intel Mac with macOS 12. If you have an SL 2, the test kit in the
-> download (`Test-Kit.command`) checks it (not yet timed on this model): see `docs/COMMUNITY-TESTING.md`. Run
-> `Diagnostic-Capture.command` for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report.
+> ℹ️ **To help test it:** if you have an SL 2, run the test kit in the download (`Test-Kit.command`): see `docs/COMMUNITY-TESTING.md`.
+> If something's wrong, run `Diagnostic-Capture.command`: no questions, one text file on your Desktop to attach to a Bug report.
 
 Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
@@ -78,8 +77,8 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 2. Si macOS bloquea los archivos descargados de Internet, abre la app Terminal y escribe: `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **Retorno**.
 3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba) y apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con Touch ID).
 
-> ℹ️ **De momento, probado con una SL 2.** Firmware 2.00, en un Mac Apple Silicon con macOS 27 y un Mac Intel con macOS 12. Si tienes una SL 2, el kit de pruebas
-> de la descarga (`Español/Pruebas.command`) lo comprueba (aún sin cronometrar en este modelo): mira `docs/COMMUNITY-TESTING.md`.
+> ℹ️ **Para ayudar a probarlo:** si tienes una SL 2, ejecuta el kit de pruebas de la descarga (`Español/Pruebas.command`): mira
+> `docs/COMMUNITY-TESTING.md`.
 
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)
