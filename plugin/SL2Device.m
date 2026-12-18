@@ -60,7 +60,9 @@
 #define FRAME_BYTES  16      /* 4 ch * 4 bytes (24-bit left-justified in 32-bit int) */
 #define PKT_MAX      112     /* wMaxPacketSize of EP 0x06/0x82: 7 frames * 16 bytes per microframe */
 #define CAP_PKTS     8       /* 1 ms per transfer */
-#define CAP_NXF      64
+#define CAP_NXF      256     /* capture transfers kept queued on a USB 3 (XHCI) controller: a completion stall up to about
+                                250 ms loses no input [inferred: #59's gaps of 5 to 108 ms under load came from stalls of about 60 to 170 ms] */
+#define CAP_NXF_EHCI 64      /* on an EHCI controller, which refuses a request 63 frames ahead (ledger I11) */
 #define PLAY_PKTS    8       /* 1 ms per transfer */
 #define RING_FRAMES  65536   /* ~1.36s @ 48kHz */
 #define RING_MASK    (RING_FRAMES - 1)
@@ -1616,7 +1618,10 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  * ---------------------------------------------------------------------------- */
 #define CAP_MARK       0xFF
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
-#define CAP_MAP_N      128         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
+#define CAP_MAP_N      512         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
+#define CAP_FAR        64          /* a request refused for a frame further ahead than this was too far ahead, not too late */
+static int  g_cap_nxf = CAP_NXF;   /* this stream's capture transfers: CAP_NXF, or CAP_NXF_EHCI (cap_alloc) */
+static bool g_cap_far_logged;      /* a request too far ahead was logged this stream (g_q) */
 static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
@@ -2032,16 +2037,25 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
 /* Queue capture transfer idx for the next free USB frame. If the frame has already passed (after
    a completion stall), re-anchor ahead of the bus; the frames skipped are filled with silence
-   when the next completion arrives. */
-static void cap_submit(int idx, uint32_t gen) {
+   when the next completion arrives. If it is further ahead than the controller takes, wait. */
+static void cap_submit_for(int idx, uint32_t gen, uint64_t want);
+static void cap_submit(int idx, uint32_t gen) { cap_submit_for(idx, gen, 0); }
+/* ... for USB frame want, if not 0 and still ahead of the bus: one refused as too far ahead, asked for again. */
+static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
     for (int attempt = 0; attempt < DP_TRIES; attempt++) {
         if (!stream_live(gen) || !g_cpipe) return;
 
-        /* The next free USB frame, unless that has already passed. */
+        /* The frame it waited for, if that is still ahead of the bus; else the next free USB frame, unless that has
+           already passed. */
         if ((double)(mach_absolute_time() - g_dp_last_refresh) > 0.5 * ticks_per_ms()) dp_ref_refresh();
         uint64_t now_f = (uint64_t)dp_frame_at(mach_absolute_time());
-        if (g_cap_frame < now_f + DP_DRY_LEAD) g_cap_frame = now_f + DP_START_LEAD;
-        uint64_t f = g_cap_frame++;
+        uint64_t f;
+        if (want > now_f + DP_DRY_LEAD) f = want;
+        else {
+            if (g_cap_frame < now_f + DP_DRY_LEAD) g_cap_frame = now_f + DP_START_LEAD;
+            f = g_cap_frame++;
+        }
+        want = 0;
         g_cap_xf_frame[idx] = f;
 
         /* Untag the buffer while it is refilled for frame f (see "Early read"), mark every frame
@@ -2068,6 +2082,18 @@ static void cap_submit(int idx, uint32_t gen) {
             /* Queued: let the early reader find it (its completion, on this queue, can't run first). */
             atomic_store_explicit(&g_cap_idx_of[f & (CAP_MAP_N - 1)], idx, memory_order_relaxed);
             atomic_store_explicit(&g_cap_tag[idx], f, memory_order_release);
+            return;
+        }
+        /* Refused for a frame far ahead of the bus: further ahead than this controller takes. Ask again for the same frame
+           once it is CAP_FAR ahead (the frames after it, on other transfers, wait the same way, so they stay in order). */
+        if (f > now_f + CAP_FAR) {
+            if (!g_cap_far_logged) {
+                g_cap_far_logged = true;
+                LOG("Capture: the controller refused a request %llu frames ahead; requests that far ahead wait until %d ahead",
+                    f - now_f, CAP_FAR);
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(f - now_f - CAP_FAR) * NSEC_PER_MSEC), g_q,
+                           ^{ cap_submit_for(idx, gen, f); });
             return;
         }
         /* Refused (the frame passed while this ran): take the next one. */
@@ -2329,7 +2355,9 @@ static void dp_release(void) {
    schedule's, they hold the interface open, so cap_release frees them before the interface goes. */
 static bool cap_alloc(void) {
     NSError *e = nil;
-    for (int i = 0; i < CAP_NXF; i++) {
+    /* How many: an EHCI controller refuses requests as far ahead as the deeper queue makes. */
+    g_cap_nxf = atomic_load(&g_late_input) ? CAP_NXF_EHCI : CAP_NXF;
+    for (int i = 0; i < g_cap_nxf; i++) {
         g_cap_xf[i].buf = [g_cap ioDataWithCapacity:CAP_PKTS * PKT_MAX error:&e];
         if (!g_cap_xf[i].buf) { LOG("Capture: buffer allocation failed: %{public}@", e); return false; }
         g_cap_xf[i].tx = g_cap_tx[i].t;
@@ -2511,7 +2539,8 @@ static bool usb_open_all_do(void) {
     atomic_store(&g_stream_since, mach_absolute_time());
     atomic_store(&g_io_running, true);
     g_cap_frame = [g_dev frameNumberWithTime:NULL] + 32;
-    for (int i = 0; i < CAP_NXF; i++) cap_submit(i, gen);
+    g_cap_far_logged = false;
+    for (int i = 0; i < g_cap_nxf; i++) cap_submit(i, gen);
 
     LOG("Streaming started on Rane SL 2 (%.0f Hz)", g_sr);
     return true;

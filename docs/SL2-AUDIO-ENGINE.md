@@ -156,8 +156,10 @@ At a 64-frame IO buffer, the round trip breaks down as:
   whole frames within one frame of the rate's frames per microframe (5–6 frames at 44.1 kHz, 5–7 at
   48 kHz) is treated as errored and filled with silence (`cap_bytes_live`); Rane's kext takes the same
   frame counts as audio. The early reader leaves such a packet to the completion. Entry 72.
-- **Capture survives a long completion stall.** Each of the 64 capture transfers is re-queued from its own
-  completion. After a stall longer than 64 ms, the next frame has passed: the request is re-anchored
+- **Capture survives a long completion stall.** Each of the capture transfers is re-queued from its own
+  completion: 256 on a USB 3 (XHCI) controller, so a stall up to about 250 ms loses nothing, and 64 on an EHCI one,
+  which refuses requests further ahead (`CAP_NXF`, `CAP_NXF_EHCI`). A request refused for a frame more than 64
+  ahead waits until it is 64 ahead (`CAP_FAR`). After a stall longer than the queue, the next frame has passed: the request is re-anchored
   `DP_START_LEAD` frames ahead of the bus, and the frames skipped are filled when the next completion
   arrives (logged as "Capture: N ms not captured").
 - **ReadInput doesn't wait for completions (the early read).**
@@ -503,7 +505,7 @@ For maintainers (`docs/MAINTAINING.md`, section 5). Entries refer to the [bug ca
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 87 two samples more in the box's playback reserve (check how much room each box's playback has); 96 a stream's start not counted as a dropout; 97 the settle check leaves decks the driver set during it; 98 the device set up again after every open if the HAL read another input offset; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 87 two samples more in the box's playback reserve (check how much room each box's playback has); 96 a stream's start not counted as a dropout; 97 the settle check leaves decks the driver set during it; 98 the device set up again after every open if the HAL read another input offset; 99 capture queued 256 deep on a USB 3 controller; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
@@ -1277,6 +1279,19 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       the HAL read the offsets again. That was never measured; testing it is for 1.5.1.
     - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; with a stream running at the
       open, it reads 6 ms a second after the stream stops. Each fails on the code before.
+99. **On a USB 3 controller, a busy Mac lost the SL 2's input for moments: "N ms not captured".**
+    - Symptom: #59, a MacBookPro13,2 (Intel, macOS 12.7.6, a USB 3 controller, 1.5 ms offset): over about 20 minutes, input lost 26
+      times, gaps of 5 to 108 ms each with note 0x00, in bursts that came with load (`log show`, a video in a browser), audible in REL.
+    - Cause: a gap is USB frames with no capture request queued. The driver kept 64 requests of 1 ms queued, each re-queued from its
+      own completion, so a completion stall of more than about 60 ms left the next frame passed [inferred: the gaps put the stalls at
+      about 60 to 170 ms]. The input safety offset can't cover it: the input was never collected.
+    - Fix: 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`), well inside what the xHCI specification allows (isochronous
+      transfers up to 895 ms ahead, its section 4.11.2.5, as Linux's `xhci_get_isoc_frame_id()` has it; Apple's driver may take
+      less); 64 on an EHCI one (`CAP_NXF_EHCI`), which refuses a request 63 frames ahead (ledger I11). A request refused for a
+      frame more than 64 ahead (`CAP_FAR`) waits until it is 64 ahead and asks for that frame again, logged once a stream, so a
+      controller that takes less keeps what it takes.
+    - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
+      EHCI; it fails on the code before. On a box: `sl2dbg stall 100` and `150` during a stream, a gap before, none after.
 
 ## Testing
 
@@ -1332,8 +1347,8 @@ Each was removed from the tip in its own commit.
 
 **Debug commands** (`tools/latency/bin/sl2dbg`, handled by the driver, never sent to the box):
 - `stall <ms>`: hold the USB queue once, as a completion-delivery stall would. A stall shorter than the
-  capture queue (about 50 ms) is covered by the early read; a longer one leaves a gap and a "not
-  captured" line.
+  capture queue (about 250 ms on a USB 3 controller, about 50 ms on a USB 2 one) loses nothing; a longer one leaves
+  a gap and a "not captured" line.
 - `errpkts <n>`: treat the next n capture packets as errored.
 - `noearly 1|0`: switch the early capture read off (on), as on a Mac where it can't work: the next
   stream judges it not working.

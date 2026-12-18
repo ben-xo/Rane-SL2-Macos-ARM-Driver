@@ -29,6 +29,8 @@ static bool frames_stuck;           // the frame number never changes
 static int thru_sent;               // thru commands sent to the box
 static uint64_t seed_at_start;      // the timeline's number for the HAL as a stream's interfaces were last claimed
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
+static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
+static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
 
 static void maybe_throw(SEL s) {
     if (strcmp(sel_getName(s), throw_at)) return;
@@ -41,7 +43,17 @@ static void maybe_throw(SEL s) {
 @implementation Standin
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h { maybe_throw(_cmd); return YES; }
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
-                         options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h { maybe_throw(_cmd); return YES; }
+                         options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h {
+    maybe_throw(_cmd);
+    if ((id)self != (id)g_cpipe) return YES;
+    if (refuse_ahead && f > [self frameNumberWithTime:NULL] + refuse_ahead) {
+        cap_refused++;
+        if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnBadArgument userInfo:nil];
+        return NO;
+    }
+    cap_ok++;
+    return YES;
+}
 - (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
     maybe_throw(_cmd);
     const uint8_t *c = b.bytes;
@@ -308,6 +320,25 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_late_input, false);
     in_safety_apply();
     g_host = NULL;
+
+    // The capture queue on a USB 3 controller: 256 requests, so a completion stall up to about 250 ms loses no input. One the
+    // controller refuses as too far ahead (here, more than 150 frames) waits until it is 64 ahead and is asked for once more,
+    // not every 2 ms; all 256 are queued in the end (the stand-in completes none). On a USB 2 (EHCI) controller, 64.
+    throw_at = ""; plug_in(); atomic_store(&g_late_input, false);
+    refuse_ahead = 150; cap_ok = cap_refused = 0;
+    bool deep = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    int took = cap_ok, refused = cap_refused;
+    usleep(400 * 1000);
+    check(deep && took + refused == 256 && refused > 0 && cap_refused == refused && cap_ok == 256,
+          "capture on a USB 3 controller: 256 requests, those refused as too far ahead asked for once more, later", "");
+    printf("      %d taken at once, %d refused as too far ahead and taken later\n", took, refused);
+    SL2_StopIO(NULL, kObjDevice, 7);
+    refuse_ahead = 0; cap_ok = 0;
+    box_again(); atomic_store(&g_late_input, true);
+    bool shallow = SL2_StartIO(NULL, kObjDevice, 7) == 0;
+    check(shallow && cap_ok == 64, "  and on a USB 2 (EHCI) controller: 64", "");
+    SL2_StopIO(NULL, kObjDevice, 7);
+    atomic_store(&g_late_input, false);
 
     // The box's playback reserve (entry 87): at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each,
     // the steering then holds sent - captured at the reserve, and the latency reported has it.
