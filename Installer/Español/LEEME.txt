@@ -189,8 +189,8 @@ Para desinstalar, haz doble clic en "Desinstalar.command", en esta carpeta.
 
 6. AYUDAR A PROBAR EL DRIVER
 ----------------------------
-De momento, probado con una SL 2. Puedes ayudar ejecutando el kit de
-pruebas con la tuya. Nunca pruebes antes de una actuación.
+Puedes ayudar ejecutando el kit de pruebas con tu SL2. Nunca pruebes
+antes de una actuación.
 1. Instala el driver (sección 3) y conecta la SL2. Mantén bajos el master,
    la cabina y los auriculares del mezclador.
 2. Haz doble clic en "Pruebas.command". Comprueba el driver por sí solo y
