@@ -126,7 +126,9 @@ probe_usb() {
 # The USB path to the box, from the registry's USB plane (read only): the box's speed and location ID, then each
 # hub between it and the Mac, the box's side first, by vendor and product ID (never its name), speed and location
 # ID, then the Mac's USB controller, by its driver's class. A display or dock with USB ports counts as a hub, as
-# the registry shows it.
+# the registry shows it. On macOS 12 to 15 the plane has the legacy classes: the box and its hubs are AppleUSBDevice,
+# and the Mac's ports a root hub (AppleUSBRootHubDevice) named after its controller ("AppleUSBEHCI Root Hub
+# Simulation"), so the controller is that name.
 usb_tree() { ioreg -p IOUSB -l -w0 2>/dev/null; }
 probe_usb_path() {
     usb_tree | awk -v ids="$USB_ID_ALL" -v unit="$UNIT" -v dev="$DEV" '
@@ -136,9 +138,11 @@ probe_usb_path() {
             return v == 0 ? "low speed" : v == 1 ? "full speed (12 Mb/s)" : v == 2 ? "high speed (480 Mb/s)" : v == 3 ? "SuperSpeed (5 Gb/s)" : "SuperSpeed+ (10 Gb/s or more)"
         }
         function where(i) { return loc[i] == "" ? "" : sprintf(", location ID 0x%08x", loc[i]) }
+        function isdev(c) { return c == "IOUSBHostDevice" || c == "AppleUSBDevice" }
         /\+-o / {
             n++; depth[n] = index($0, "+-o")
             c = $0; sub(/.*<class /, "", c); sub(/,.*/, "", c); cls[n] = c
+            nm = $0; sub(/.*\+-o /, "", nm); sub(/(@|  <class).*/, "", nm); name[n] = nm
             vid[n] = ""; pid[n] = ""; loc[n] = ""; spd[n] = ""; dcl[n] = ""
             par[n] = 0
             for (i = n - 1; i > 0; i--) if (depth[i] < depth[n]) { par[n] = i; break }
@@ -154,15 +158,16 @@ probe_usb_path() {
         }
         END {
             for (m = 1; m <= n; m++) {
-                if (cls[m] != "IOUSBHostDevice" || !((vid[m] " " pid[m]) in want)) continue
+                if (!isdev(cls[m]) || !((vid[m] " " pid[m]) in want)) continue
                 found++
                 printf "%s: %04x:%04x, %s%s\n", unit, vid[m], pid[m], speed(spd[m]), where(m)
                 hubs = 0; out = ""; ctl = "not known"
                 for (i = par[m]; i > 0; i = par[i]) {
-                    if (cls[i] == "IOUSBHostDevice") {
+                    if (isdev(cls[i])) {
                         hubs++
                         out = out sprintf("  hub %d: %04x:%04x%s, %s%s\n", hubs, vid[i], pid[i], (dcl[i] == 9 ? "" : " (not a hub by its class)"), speed(spd[i]), where(i))
-                    } else if (cls[i] != "IORegistryEntry") { ctl = cls[i]; break }
+                    } else if (cls[i] == "AppleUSBRootHubDevice") { ctl = name[i]; sub(/ Root Hub Simulation$/, "", ctl); break }
+                    else if (cls[i] != "IORegistryEntry") { ctl = cls[i]; break }
                 }
                 if (hubs == 0) print "path: direct, in one of the Mac'"'"'s own USB ports"
                 else printf "path: through %d hub%s, the %s'"'"'s side first\n%s", hubs, (hubs == 1 ? "" : "s"), unit, out

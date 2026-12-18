@@ -129,6 +129,8 @@ diag_part() {   # <probe>: what it prints
       eval "$(sed -n '/^usb_tree() /,/^probe_panel() {/p' "$DIAG" | sed '$d')"; eval "$(sed -n '/^processes() /,/^# Serato DJ Pro.s copies/p' "$DIAG" | sed '$d')"
       read -r VID PID _ <<< "$USB_ID_ALL"
       usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8142USBXHCI, id 2>\n    +-o A Named Hub@01  <class IOUSBHostDevice, id 3>\n    |   "idVendor" = 1507\n    |   "idProduct" = 1552\n    |   "Device Speed" = 2\n    |   "bDeviceClass" = 9\n    |   "locationID" = 1048576\n      +-o Box@02  <class IOUSBHostDevice, id 4>\n          "idVendor" = %s\n          "idProduct" = %s\n          "Device Speed" = 2\n          "locationID" = 1179648\n' "$VID" "$PID"; }
+      # macOS 12 to 15: the legacy classes, as on a 2010 MacBook Air with macOS 12.7.6 (its EHCI root hub, the box in one of its ports).
+      [ -n "${PLANE12:-}" ] && usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o AppleUSBEHCI Root Hub Simulation@24000000  <class AppleUSBRootHubDevice, id 2>\n  | +-o FaceTime Camera (Built-in)@24600000  <class AppleUSBDevice, id 3>\n  |       "idVendor" = 1452\n  |       "idProduct" = 34064\n  | +-o Box@24100000  <class AppleUSBDevice, id 4>\n  |       "idProduct" = %s\n  |       "bDeviceClass" = 0\n  |       "locationID" = 605028352\n  |       "Device Speed" = 2\n  |       "idVendor" = %s\n' "$PID" "$VID"; }
       processes() { printf '  123 01:00:00 /usr/sbin/coreaudiod\n  456 00:30:00 Core Audio Driver (%s)\n  457 00:30:00 Core Audio Driver (Other.driver)\n' "$DRIVER_BUNDLE"; }
       H=com.apple.audio.Core-Audio-Driver-Service.helper
       DRIVER_LINES="2026-12-16 10:00:00.000 Df $H[456:1a] ($DRIVER) [$SUBSYS:HAL] connected"
@@ -139,6 +141,9 @@ diag_part() {   # <probe>: what it prints
 out=$(diag_part probe_usb_path)
 echo "$out" | grep -q 'high speed (480 Mb/s), location ID 0x00120000$' && echo "$out" | grep -q '^path: through 1 hub, ' && echo "$out" | grep -q '^  hub 1: 05e3:0610, high speed' &&
     echo "$out" | grep -q '^controller: AppleT8142USBXHCI$' && ! echo "$out" | grep -q 'Named'; ok $? "diag: the USB path: the hub by its IDs, not its name, and the controller"
+out=$(PLANE12=1 diag_part probe_usb_path)
+echo "$out" | grep -q 'high speed (480 Mb/s), location ID 0x24100000$' && echo "$out" | grep -q '^path: direct' &&
+    echo "$out" | grep -q '^controller: AppleUSBEHCI$'; ok $? "diag: the USB path on macOS 12 to 15: the legacy classes, the controller from the root hub's name"
 out=$(diag_part probe_host)
 echo "$out" | grep -q '^driver_host: Core Audio Driver (.*), pid 456, running for 00:30:00$' && echo "$out" | grep -q '^other_driver_hosts: 1$' && ! echo "$out" | grep -q 'Other.driver'; ok $? "diag: the driver's host, the others only counted"
 out=$(diag_part probe_host_log)
