@@ -1151,19 +1151,20 @@ if asked audio; then
             kept 1; record FAIL "early capture read" "$r Hz: $(found), different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}$KEPT"
         fi
 
-        # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 100 ms stall in USB
-        # completion delivery (the driver must fill the gap with silence and log it) and 20 errored
+        # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 300 ms stall in USB
+        # completion delivery, longer than any of the drivers' capture queues (the driver must fill the gap with
+        # silence and log it), and 20 errored
         # capture packets (the driver must take them, and playback must stay matched to capture: sent -
         # captured within +-2 frames at the end). Either way the stream runs to the end, never restarted.
         running "fault hooks: a USB stall, errored capture packets, $r Hz $(about "$T_FAULTS")"
-        for hook in "stall 100" "errpkts 20"; do
+        for hook in "stall 300" "errpkts 20"; do
             start=$(now)
             ( sleep 3; "$DBG" $hook >/dev/null ) &
             keep_in "fault hook $hook $r"
             "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 > "$OUT" 2>&1; wait
             sine=$(grep RESULT "$OUT")
             starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
-            if [ "$hook" = "stall 100" ]; then
+            if [ "$hook" = "stall 300" ]; then
                 name="fault hook: USB stall"
                 seen=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
                 balanced=1
