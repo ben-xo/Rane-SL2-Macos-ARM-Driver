@@ -49,7 +49,9 @@ TOOLS="panel apitest latency flash"          # make targets built first, before 
 # The loopback's setup, for the prologue and validate-together's opening: where the stereo cable goes, from a deck's
 # output to its input, named as printed ("": no cable, the loop is inside the device), and the control it needs, with
 # its position.
+# SL_LOOP_CH (1 to 4), as hwtest takes it: 3 or 4 is the right deck's loop, for a run that leaves the left deck to something else.
 LOOP_CABLE="Left Deck Out to Left Deck In"
+[ "${SL_LOOP_CH:-1}" -ge 3 ] && LOOP_CABLE="Right Deck Out to Right Deck In"
 LOOP_AT="CD/PHONO on CD"
 # When the person is needed, in minutes from the run's start, measured in build/validate-20261217-165028 (SL 2 by itself, 48 kHz and
 # 44.1 kHz, 2026-12-17, the 1.5.0 package), without the wait for someone to reach the box (178 s) and without the Serato step (0.5 min).
@@ -58,7 +60,7 @@ LOOP_AT="CD/PHONO on CD"
 AT_BOX_AFTER_MIN=13.4
 AT_BOX_FOR_MIN=1.5
 RUN_MIN=15.7
-RTLAT_ARGS=(1 1 20 64)                       # rtlat's out channel, in channel, clicks and IO buffer
+RTLAT_ARGS=("${SL_LOOP_CH:-1}" "${SL_LOOP_CH:-1}" 20 64)   # rtlat's out channel, in channel (the loop's), clicks and IO buffer
 RTLAT_REF="44100:9.3 48000:8.9"              # the round trip measured before at that buffer, at each rate: "<Hz>:<ms> ..."
 PRE_CHECKS=()                                # commands run first; any failure stops the run (none for the SL 2)
 EXTRA_CHECKS=()                              # commands, after the debug hwtest (none for the SL 2)
