@@ -95,7 +95,9 @@ eval "$(sed -n '/^# =====/,/^# =====/p' "$ROOT/tools/hwtest.sh" | grep -E '^LOG_
 cd "$ROOT" || exit 2
 [ -n "$PACKAGE" ] && PACKAGE=$(cd "$(dirname "$PACKAGE")" && pwd)/$(basename "$PACKAGE")
 B=tools/latency/bin
-VERSION=$(tr -d '[:space:]' < VERSION)
+# The version the installed package must have: VERSION from the environment for a test package built with its own (make package
+# VERSION=x.y.z), else the file.
+VERSION=${VERSION:-$(tr -d '[:space:]' < VERSION)}
 
 # ---------------------------------------------------------------------------------------------------- helpers
 
