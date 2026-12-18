@@ -1134,6 +1134,12 @@ if asked audio; then
         # glitch test at a 64-frame buffer, must make no gap (ReadInput takes the packets from the queued
         # buffers, not from the late completions), and the driver's early-read counters must show no frame
         # placed differently from the completion and none missing when ReadInput asked for it.
+        # Not on a controller where the early read isn't possible (USB 2, EHCI): input held up by a stall reaches the HAL late
+        # there, as silence, whatever the driver does, so the test would only measure that.
+        er_status=$(field 'Early Read')
+        if [ "${er_status#not possible on this Mac}" != "$er_status" ]; then
+            record SKIP "early capture read" "$r Hz: $er_status"
+        else
         running "early capture read under a 20 ms stall, $r Hz $(about "$T_EARLY")"
         start=$(now)
         ( sleep 3; "$DBG" stall 20 >/dev/null ) &
@@ -1149,6 +1155,7 @@ if asked audio; then
             kept 0; record PASS "early capture read" "$r Hz: 20 ms stall, no gap; $margin"
         else
             kept 1; record FAIL "early capture read" "$r Hz: $(found), different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}$KEPT"
+        fi
         fi
 
         # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 300 ms stall in USB
