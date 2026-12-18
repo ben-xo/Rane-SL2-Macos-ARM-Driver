@@ -1,9 +1,8 @@
 <h1 align="center">Rane SL 2 macOS Driver (Apple Silicon and Intel)</h1>
 
-<p align="center">
-  <strong>Looking for the Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight?</strong> → <a href="https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver">SL 3 driver</a> · <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver">SL 4 driver</a> · <a href="https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver">Sixty-series driver</a> (test builds)<br>
-  <strong>¿Buscas el Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four o Sixty-Eight?</strong> → <a href="https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver">driver del SL 3</a> · <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver">driver del SL 4</a> · <a href="https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver">driver de la serie Sixty</a> (versiones de prueba)
-</p>
+**Looking for the Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight?** → [SL 3 driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) · [SL 4 driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) · [Sixty-series driver](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver)
+
+**¿Buscas el Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four o Sixty-Eight?** → [driver del SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) · [driver del SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) · [driver de la serie Sixty](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver)
 
 <p align="center">
   <strong>Native User-Space CoreAudio Driver + Serato DJ Pro 2.5.5 Bridge (<code>SL2Api.framework</code>) for Rane SL 2 on Modern Macs</strong><br>
