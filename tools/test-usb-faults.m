@@ -336,7 +336,7 @@ int main(void) { @autoreleasepool {
 
     // The capture queue on a USB 3 controller: 256 requests, so a completion stall up to about 250 ms loses no input. One the
     // controller refuses as too far ahead (here, more than 150 frames) waits until it is 64 ahead and is asked for once more,
-    // not every 2 ms; all 256 are queued in the end (the stand-in completes none). On a USB 2 (EHCI) controller, 64.
+    // not every 2 ms; all 256 are queued in the end (the stand-in completes none). The same on a USB 2 (EHCI) controller.
     throw_at = ""; plug_in(); atomic_store(&g_late_input, false);
     refuse_ahead = 150; cap_ok = cap_refused = 0;
     bool deep = SL2_StartIO(NULL, kObjDevice, 7) == 0;
@@ -349,13 +349,13 @@ int main(void) { @autoreleasepool {
     refuse_ahead = 0; cap_ok = 0;
     box_again(); atomic_store(&g_late_input, true);
     bool shallow = SL2_StartIO(NULL, kObjDevice, 7) == 0;
-    check(shallow && cap_ok == 64, "  and on a USB 2 (EHCI) controller: 64", "");
+    check(shallow && cap_ok == CAP_NXF, "  and on a USB 2 (EHCI) controller: 256", "");
     SL2_StopIO(NULL, kObjDevice, 7);
     atomic_store(&g_late_input, false);
 
     // Playback on a USB 3 controller: 256 ms queued, so a stall up to about 250 ms doesn't empty it. A slot the controller
     // refuses as too far ahead (here, more than 150 frames) gives its frame back and stays out, once: the frames queued follow
-    // on with none left without a transfer, and so do their positions. On a USB 2 (EHCI) controller, 128.
+    // on with none left without a transfer, and so do their positions. The same on a USB 2 (EHCI) controller.
     throw_at = ""; plug_in(); atomic_store(&g_late_input, false);
     refuse_play_ahead = 150; play_ok = play_refused = 0;
     bool streams = SL2_StartIO(NULL, kObjDevice, 7) == 0;
@@ -375,7 +375,7 @@ int main(void) { @autoreleasepool {
     box_again(); atomic_store(&g_late_input, true);
     bool shallow_play = SL2_StartIO(NULL, kObjDevice, 7) == 0;
     dp_start(atomic_load(&g_stream_gen));
-    check(shallow_play && play_ok == DP_SLOTS_EHCI, "  and on a USB 2 (EHCI) controller: 128", "");
+    check(shallow_play && play_ok == DP_SLOTS, "  and on a USB 2 (EHCI) controller: 256", "");
     SL2_StopIO(NULL, kObjDevice, 7);
     atomic_store(&g_late_input, false);
 
