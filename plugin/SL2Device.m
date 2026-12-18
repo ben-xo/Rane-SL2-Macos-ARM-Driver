@@ -1362,6 +1362,8 @@ static void dp_submit(int slot, uint32_t gen) {
             atomic_store_explicit(&g_dp_newest, f, memory_order_release);
             return;
         }
+        /* Refused while the stream stops (as in cap_submit_for): nothing to do or say. */
+        if (!stream_live(gen)) return;
         /* Refused for a frame far ahead of the bus: further ahead than this controller takes. Give the frame back as
            it was (the next slot's transfer takes it, with these positions) and leave this slot out for the rest of the
            stream, so the schedule is as deep as the controller allows. Logged once a stream. */
@@ -2134,6 +2136,10 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
             atomic_store_explicit(&g_cap_tag[idx], f, memory_order_release);
             return;
         }
+        /* Refused while the stream stops: its pipes are being aborted (usb_stop_streaming turns the stream off, then
+           aborts), so the request was refused for that, not for its frame. Nothing to do or say [measured on the 2010
+           MacBook Air (EHCI): every refusal logged there came in the last 0.11 s of its stream, ledger I11]. */
+        if (!stream_live(gen)) return;
         /* Refused (debug: every refusal, with what was in flight and the completion before it, ledger I11). */
         DBG_LOG("DBG capture refused: frame %llu, %lld ahead, %d in flight, %llu after the last completion (frame %llu, handled "
                 "%.1f frames late); frame %% 64 = %llu, that completion's %% 64 = %llu", f, (long long)(f - now_f), dbg_cap_inflight,
