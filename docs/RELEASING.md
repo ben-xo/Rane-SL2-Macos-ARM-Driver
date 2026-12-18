@@ -33,7 +33,7 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and 
 ## 3. Build and check the installers
 
 ```bash
-make package STRICT=1   # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
+make package STRICT=1   # build/RaneSL2-macOS-Universal.pkg and build/Rane-SL2-Installer-macOS-Universal.zip
 ```
 
 For a test package with its own numeric version, pass it without changing `VERSION` (for example,
@@ -69,7 +69,7 @@ it. Then copy the results over the committed installers and commit them on their
 
 ```bash
 cp build/RaneSL2-macOS-Universal.pkg Installer/
-cp build/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip .
+cp build/Rane-SL2-Installer-macOS-Universal.zip .
 ```
 
 ## 4. Test, and raise the pull request
@@ -91,7 +91,7 @@ matters for this release is for you to judge. Paste the summary into the PR desc
 
 Then run the test kit once from the zip, as a tester would:
 
-    D=$(mktemp -d) && ditto -x -k Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip "$D" && open "$D/Rane-SL2-Installer/Test-Kit.command"
+    D=$(mktemp -d) && ditto -x -k Rane-SL2-Installer-macOS-Universal.zip "$D" && open "$D/Rane-SL2-Installer/Test-Kit.command"
 
 Just before merging, set the version's CHANGELOG date to the day of the merge. Merge it when it is ready.
 
@@ -116,18 +116,18 @@ install line, what to do if macOS blocks it, the version's CHANGELOG section and
 ```bash
 D=$(mktemp -d)
 git show $C:Installer/RaneSL2-macOS-Universal.pkg > $D/RaneSL2-macOS-Universal.pkg
-git show $C:Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Install:** download `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-SL2-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
+git show $C:Rane-SL2-Installer-macOS-Universal.zip > $D/Rane-SL2-Installer-macOS-Universal.zip
+{ echo '**Install:** download `Rane-SL2-Installer-macOS-Universal.zip`, unzip it and open the `Rane-SL2-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
   echo
   echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command. If macOS asks for your password or Touch ID, give it. macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'
-  (cd $D && shasum -a 256 RaneSL2-macOS-Universal.pkg Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip)
+  (cd $D && shasum -a 256 RaneSL2-macOS-Universal.pkg Rane-SL2-Installer-macOS-Universal.zip)
   echo '```'; } > $D/notes.md
 gh release create vX.Y.Z -R pepeleedj/Rane-SL2-Macos-ARM-Driver --verify-tag \
     --title "Rane SL 2 driver X.Y.Z" --notes-file $D/notes.md \
-    $D/RaneSL2-macOS-Universal.pkg $D/Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip
+    $D/RaneSL2-macOS-Universal.pkg $D/Rane-SL2-Installer-macOS-Universal.zip
 ```
 
 Check that what GitHub serves is what was committed:
