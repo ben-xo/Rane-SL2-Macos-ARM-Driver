@@ -190,9 +190,32 @@ enum ControlPanelTest {
         for _ in 0..<10 { Standin.dropouts += 7; m.refresh() }
         check("  with input lost shown, dropouts climbing: the window told", "\(told)", "0")
         counted.cancel(); Standin.dropouts = 0; Standin.lost = 0; PanelModel.countsEveryForTest = nil; m.refresh()
-        // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
+        // The meters: 20 times a second, falling 180 dB a second.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
-        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(MeterBar.color($0))" }.joined(separator: " "), "green yellow red red")
+        // The picture of a meter, read along its middle: green up to -12 dB, yellow up to -3 dB, red above, and the track beyond
+        // the level. On 200 pixels, -12 dB is at 160 and -3 dB at 190; -1 dB reaches 197 and -20 dB 133.
+        func meterPicture(_ db: Float, at xs: [Int]) -> String {
+            let v = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
+            v.layout(); v.show(db)
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: 6, bitsPerSample: 8, samplesPerPixel: 4,
+                                             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  let ctx = NSGraphicsContext(bitmapImageRep: rep)?.cgContext, let root = v.layer else { return "no picture" }
+            root.render(in: ctx)
+            return xs.map { x -> String in
+                guard let c = rep.colorAt(x: x, y: 3)?.usingColorSpace(.deviceRGB) else { return "?" }
+                let (r, g, b) = (c.redComponent, c.greenComponent, c.blueComponent)
+                if r > 0.7 && g > 0.6 && b < 0.4 { return "yellow" }
+                if r > 0.7 && g < 0.5 { return "red" }
+                if g > 0.6 && r < 0.5 { return "green" }
+                return "track"
+            }.joined(separator: " ")
+        }
+        check("a meter at -1 dB, at 30, 150, 175, 193 and 199 pixels", meterPicture(-1, at: [30, 150, 175, 193, 199]),
+              "green green yellow red track")
+        check("  and at -20 dB, at 30, 120, 140 and 175", meterPicture(-20, at: [30, 120, 140, 175]), "green green track track")
+        check("meter widths at -60, -40, -30, -12, -3 and 0 dB (as in 1.4.6)",
+              ([-60, -40, -30, -12, -3, 0] as [Float]).map { String(format: "%.2f", MeterBar.fraction($0)) }.joined(separator: " "),
+              "0.00 0.33 0.50 0.80 0.95 1.00")
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32) -> String {

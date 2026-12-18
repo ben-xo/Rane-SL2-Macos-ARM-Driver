@@ -564,40 +564,46 @@ final class MeterModel {
 /// A reference that doesn't keep its object alive.
 struct Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
 
-/// A horizontal level meter, from meterFloorDb to 0 dB, one colour for its level: green, yellow from -12 dB, red from -3 dB.
-/// Two Core Animation layers, a track and the bar, whose width is set directly (show), with no animation.
+/// A horizontal level meter, from meterFloorDb to 0 dB: green, then yellow from -12 dB, red from -3 dB, as on a VU meter.
+/// Core Animation layers: a track, and the bar, which clips three fixed segments laid out across the whole meter (one per
+/// colour), so only the bar's width changes with the level (show), with no animation.
 final class MeterBar: NSView {
-    private let track = CALayer(), fill = CALayer()
+    private let track = CALayer(), bar = CALayer()
+    private let segments = MeterBar.zones.map { _ in CALayer() }
     private var db = MeterModel.meterFloorDb
-    /// What the layers and the accessibility value last showed: a level that changes neither (under a pixel, the same colour,
-    /// the same whole dB) commits nothing, as each commit is drawn by the window [measured: the layer updates were most of
-    /// the meter timer's time on a 2010 MacBook Air with macOS 12.7.6, 2026-12-17].
-    private var drawnWidth: CGFloat = -1, drawnColor: Color?, spokenDb = Int.min
+    /// What the layers and the accessibility value last showed: a level that changes neither (under a pixel, the same whole
+    /// dB) commits nothing, as each commit is drawn by the window [measured: the layer updates were most of the meter
+    /// timer's time on a 2010 MacBook Air with macOS 12.7.6, 2026-12-17].
+    private var drawnWidth: CGFloat = -1, spokenDb = Int.min
     private(set) var commits = 0   // times the layers were changed, for the test
     var label = "Level"
 
-    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
-    /// How much of the meter the bar covers, 0...1.
-    var fraction: CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+    /// Each segment's colour and the level it starts at.
+    static let zones: [(from: Float, color: Color)] = [(MeterModel.meterFloorDb, .green), (-12, .yellow), (-3, .red)]
+    /// How much of the meter a level covers, 0...1.
+    static func fraction(_ db: Float) -> CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+    var fraction: CGFloat { Self.fraction(db) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.addSublayer(track); layer?.addSublayer(fill)
+        bar.masksToBounds = true
+        segments.forEach { bar.addSublayer($0) }
+        layer?.addSublayer(track); layer?.addSublayer(bar)
+        paint()
         setAccessibilityElement(true); setAccessibilityRole(.levelIndicator)
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     func show(_ db: Float) {
         self.db = db
-        let width = (bounds.width * fraction).rounded(), color = Self.color(db)
-        if width != drawnWidth || color != drawnColor {
-            drawnWidth = width; drawnColor = color; commits += 1
+        let width = (bounds.width * fraction).rounded()
+        if width != drawnWidth {
+            drawnWidth = width; commits += 1
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
-            fill.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
-            fill.isHidden = width < 1
-            fill.backgroundColor = NSColor(color).cgColor
+            bar.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+            bar.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
+            bar.isHidden = width < 1
             CATransaction.commit()
         }
         let whole = db <= MeterModel.meterFloorDb ? Int.min : Int(db.rounded())
@@ -612,12 +618,22 @@ final class MeterBar: NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         track.cornerRadius = bounds.height / 2
         track.frame = bounds
+        // Each segment from its zone's level to the next zone's (the last to 0 dB), across the whole meter.
+        for (i, segment) in segments.enumerated() {
+            let to = i + 1 < Self.zones.count ? Self.fraction(Self.zones[i + 1].from) : 1
+            let left = (bounds.width * Self.fraction(Self.zones[i].from)).rounded(), right = (bounds.width * to).rounded()
+            segment.frame = CGRect(x: left, y: 0, width: right - left, height: bounds.height)   // edges rounded, so no gap between
+        }
         CATransaction.commit()
         drawnWidth = -1   // a new size: draw the bar again
         show(db)
     }
-    /// The track's colour follows light and dark mode.
-    override func updateLayer() { track.backgroundColor = NSColor.quaternaryLabelColor.cgColor }
+    /// The colours follow light and dark mode.
+    override func updateLayer() { paint() }
+    private func paint() {
+        track.backgroundColor = NSColor.quaternaryLabelColor.cgColor
+        for (segment, zone) in zip(segments, Self.zones) { segment.backgroundColor = NSColor(zone.color).cgColor }
+    }
     override var wantsUpdateLayer: Bool { true }
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
 }

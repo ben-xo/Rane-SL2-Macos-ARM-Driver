@@ -4,6 +4,9 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+### Fixed
+- The SL 2 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.6; in 1.5.0 the whole bar took the colour of its level.
+
 ## [1.5.0] — 2026-12-18
 
 ### Added
