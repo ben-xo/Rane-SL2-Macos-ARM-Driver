@@ -166,12 +166,12 @@ enum ControlPanelTest {
         // of CPU on an Apple silicon Mac, where through SwiftUI they took 77 to 99. The check is at half the latter.
         let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
         m.meters.attach(bar, channel: 3)
-        m.meters.levels[3] = -30
-        check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
-        // A level that stays within a pixel (-30.1 dB is 99.67 of 200 pixels, which rounds to 100, as -30 does) changes no layer;
-        // one that moves more, does.
+        m.meters.levels[3] = -18.75
+        check("a meter at -18.75 dB (the volume slider's half-way) covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        // A level that stays within a pixel (-18.8 dB is 99.76 of 200 pixels and -18.7 dB 100.2, which round to 100, as -18.75
+        // does) changes no layer; one that moves more, does.
         let before = bar.commits
-        for d: Float in [-30.1, -30.05, -30.1, -30.0] { m.meters.levels[3] = d }
+        for d: Float in [-18.8, -18.7, -18.8, -18.75] { m.meters.levels[3] = d }
         check("a meter that moves under a pixel: its layers changed", "\(bar.commits - before)", "0")
         m.meters.levels[3] = -20
         check("  and one that moves more: changed", "\(bar.commits - before)", "1")
@@ -193,7 +193,7 @@ enum ControlPanelTest {
         // The meters: 20 times a second, falling 180 dB a second.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
         // The picture of a meter, read along its middle: green up to -12 dB, yellow up to -3 dB, red above, and the track beyond
-        // the level. On 200 pixels, -12 dB is at 160 and -3 dB at 190; -1 dB reaches 197 and -20 dB 133.
+        // the level. On 200 pixels, -12 dB is at 132 and -3 dB at 182; -1 dB reaches 194 and -20 dB 95.
         func meterPicture(_ db: Float, at xs: [Int]) -> String {
             let v = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
             v.layout(); v.show(db)
@@ -210,12 +210,16 @@ enum ControlPanelTest {
                 return "track"
             }.joined(separator: " ")
         }
-        check("a meter at -1 dB, at 30, 150, 175, 193 and 199 pixels", meterPicture(-1, at: [30, 150, 175, 193, 199]),
+        check("a meter at -1 dB, at 30, 120, 150, 188 and 199 pixels", meterPicture(-1, at: [30, 120, 150, 188, 199]),
               "green green yellow red track")
-        check("  and at -20 dB, at 30, 120, 140 and 175", meterPicture(-20, at: [30, 120, 140, 175]), "green green track track")
-        check("meter widths at -60, -40, -30, -12, -3 and 0 dB (as in 1.4.6)",
-              ([-60, -40, -30, -12, -3, 0] as [Float]).map { String(format: "%.2f", MeterBar.fraction($0)) }.joined(separator: " "),
-              "0.00 0.33 0.50 0.80 0.95 1.00")
+        check("  and at -20 dB, at 30, 80, 110 and 150", meterPicture(-20, at: [30, 80, 110, 150]), "green green track track")
+        check("meter widths at -64, -40, -32, -18.75, -12, -3 and 0 dB (the volume slider's curve)",
+              ([-64, -40, -32, -18.75, -12, -3, 0] as [Float]).map { String(format: "%.2f", MeterBar.fraction($0)) }.joined(separator: " "),
+              "0.00 0.14 0.25 0.50 0.66 0.91 1.00")
+        // A full-scale signal through the volume at a slider position (the driver's vol_scalar_to_db) fills that much of a meter.
+        check("a full-scale signal with the slider at 5%, 20% and 50%: the meter's share",
+              ([0.05, 0.2, 0.5] as [Float]).map { s in String(format: "%.2f", MeterBar.fraction(MeterModel.meterFloorDb * (1 - s.squareRoot()))) }
+                  .joined(separator: " "), "0.05 0.20 0.50")
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32) -> String {

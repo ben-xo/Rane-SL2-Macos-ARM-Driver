@@ -524,7 +524,9 @@ final class MeterModel {
     var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: 8) {
         didSet { for b in bars { b.bar.value?.show(levels[b.channel]) } }
     }
-    static let meterFloorDb: Float = -60
+    /// The bottom of the meters: the bottom of the output volume's range (the driver's VOL_MIN_DB), so a meter and the volume slider
+    /// share one scale.
+    static let meterFloorDb: Float = -64
     /// Each tick reads the driver: a round trip into coreaudiod and the driver's host. 20 a second follows the music.
     static let ticksPerSecond = 20.0
     static let fallDbPerTick: Float = 9             // 180 dB a second
@@ -564,7 +566,8 @@ final class MeterModel {
 /// A reference that doesn't keep its object alive.
 struct Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
 
-/// A horizontal level meter, from meterFloorDb to 0 dB: green, then yellow from -12 dB, red from -3 dB, as on a VU meter.
+/// A horizontal level meter, from meterFloorDb to 0 dB on the volume slider's curve: green, then yellow from -12 dB, red from -3 dB,
+/// as on a VU meter.
 /// Core Animation layers: a track, and the bar, which clips three fixed segments laid out across the whole meter (one per
 /// colour), so only the bar's width changes with the level (show), with no animation.
 final class MeterBar: NSView {
@@ -580,8 +583,12 @@ final class MeterBar: NSView {
 
     /// Each segment's colour and the level it starts at.
     static let zones: [(from: Float, color: Color)] = [(MeterModel.meterFloorDb, .green), (-12, .yellow), (-3, .red)]
-    /// How much of the meter a level covers, 0...1.
-    static func fraction(_ db: Float) -> CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+    /// How much of the meter a level covers, 0...1: the volume slider's position for that level (the driver's vol_db_to_scalar,
+    /// CoreAudio's usual curve), so a full-scale signal with the slider at a quarter reaches a quarter of the meter.
+    static func fraction(_ db: Float) -> CGFloat {
+        let x = max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb)))
+        return x * x
+    }
     var fraction: CGFloat { Self.fraction(db) }
 
     override init(frame: NSRect) {
