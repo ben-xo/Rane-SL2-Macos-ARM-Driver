@@ -78,7 +78,7 @@ name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "d
 | What | English | Spanish |
 |---|---|---|
 | Serato | Serato DJ Pro 2.5.5 is the last official version to support the `<model>`. | Serato DJ Pro 2.5.5 es la última versión oficial compatible con `<la SL n>`. |
-| How far it's tested | Tested on `<how many>` so far. | De momento, probado con `<how many>`. |
+| How far it's tested (the testing docs and the kit only, never a README or a main doc: Ben, 2026-12-18, as such lines go out of date fast) | Tested on `<how many>` so far. | De momento, probado con `<how many>`. |
 | A tester's thanks (forms, kit) | Thank you for testing. Tested on `<how many>` so far: your results help. | Gracias por probarlo. De momento, probado con `<how many>`: tus resultados ayudan. |
 | Gigs | Never test before a gig. | Nunca pruebes antes de una actuación. |
 | Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
