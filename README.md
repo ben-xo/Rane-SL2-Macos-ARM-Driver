@@ -1,4 +1,4 @@
-<h1 align="center">Rane SL2 macOS ARM Driver (Apple Silicon M1 / M2 / M3 / M4)</h1>
+<h1 align="center">Rane SL 2 macOS Driver (Apple Silicon and Intel)</h1>
 
 <p align="center">
   <strong>Looking for the Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight?</strong> → <a href="https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver">SL 3 driver</a> · <a href="https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver">SL 4 driver</a> · <a href="https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver">Sixty-series driver</a> (test builds)<br>
