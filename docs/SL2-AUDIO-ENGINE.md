@@ -1307,7 +1307,10 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       with its packet sizing as it was, and stays out for the stream, logged once: the schedule keeps within what the controller
       takes, with no frame left without a transfer.
     - Test: `make faulttest`: 256 slots; with a stand-in refusing playback more than 150 frames ahead, 143 taken and 113 left out
-      once, the frames and their positions in a row; 128 on EHCI; it fails on the code before. On a box: the DVS test's run B.
+      once, the frames and their positions in a row; 128 on EHCI; it fails on the code before.
+    - Shown on a box (2026-12-18, this Mac, the SL 2 through 1 hub): a plain player through the stalls of 150, 165 and 130 ms, no
+      dropout and no restart; the DVS test's run B under Serato in REL, no dropout at any of its 8 stalls and every offset within
+      0.5 ms, where the 128 ms schedule gave the dropouts and delays above.
 
 ## Testing
 
