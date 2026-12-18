@@ -1286,8 +1286,14 @@ static void dp_submit(int slot, uint32_t gen) {
         if (g_dp_next_frame < now_f + DP_DRY_LEAD) {
             /* The schedule has (almost) run dry: under DP_DRY_LEAD frames ahead of the bus, after
                a completion stall of nearly DP_SLOTS ms (or repeated refusals). Re-anchor ahead. */
+#if SL2_DEBUG   /* how far the restart moves the content: frames the box got nothing for, and the positions passed over */
+            uint64_t was_f = g_dp_next_frame, was_pos = g_dp_next_pos;
+#endif
             dp_anchor(now_f + DP_START_LEAD);
             DBG_DO(dbg_dp_resync++);
+            DBG_LOG("DBG dp resync: frames %llu to %llu get nothing (%lld ms); positions %llu to %llu passed over (%+.1f ms)",
+                    was_f, g_dp_next_frame - 1, (long long)(g_dp_next_frame - was_f), was_pos, g_dp_next_pos,
+                    ((double)g_dp_next_pos - (double)was_pos) * 1000.0 / g_sr);
         }
 
         /* Take the next frame of the schedule and its ring entry. */
