@@ -1369,6 +1369,9 @@ Each was removed from the tip in its own commit.
   capture queue (about 250 ms on a USB 3 controller, about 50 ms on a USB 2 one) loses nothing; a longer one leaves
   a gap and a "not captured" line.
 - `errpkts <n>`: treat the next n capture packets as errored.
+- `capdepth <n>`, `caplead <n>`, `playdepth <n>`: the next streams' capture requests in flight, how far ahead the first is,
+  and the playback transfers queued (0: the driver's own), for finding a controller's limits (ledger I11). The debug build
+  logs each capture refusal with how far ahead it was, the requests in flight and how late the completion before it was handled.
 - `lose <ms>`: the next capture request skips that many USB frames, so that much input is lost as after a long stall (the
   "not captured" line, silence, Input Lost), with playback and the USB queue untouched. The gap comes where the capture
   queue ends, its depth later.
