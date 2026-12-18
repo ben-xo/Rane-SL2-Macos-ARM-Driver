@@ -82,7 +82,8 @@ name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "d
 | A tester's thanks (forms, kit) | Thank you for testing. Tested on `<how many>` so far: your results help. | Gracias por probarlo. De momento, probado con `<how many>`: tus resultados ayudan. |
 | Gigs | Never test before a gig. | Nunca pruebes antes de una actuación. |
 | Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
-| Restart | No restart needed. | No hace falta reiniciar el Mac. |
+| Restart, in the files and commands | No restart needed, except on an Intel Mac that had Rane's original driver loaded. | No hace falta reiniciar el Mac, salvo en un Mac Intel que tuviera cargado el driver original de Rane. |
+| Restart, on the installer's pages | No restart needed, unless Rane's old driver is still loaded on an Intel Mac. | No hace falta reiniciar el Mac, salvo que el driver antiguo de Rane siga cargado en un Mac Intel. |
 | The audio engine | The audio engine (coreaudiod) restarts by itself. | El motor de audio (coreaudiod) se reinicia solo. |
 | The audio engine, in a command's report of what it has just done | The audio engine (coreaudiod) has been restarted. | Se ha reiniciado el motor de audio (coreaudiod). |
 | Rane's driver | If Rane's original driver is installed, the installer removes it: this driver replaces it. | Si el driver original de Rane está instalado, el instalador lo quita: este driver lo sustituye. |

@@ -17,9 +17,9 @@ tones.
 | What does your SL 2 report for its input PC7 (note `0x60`)? | It decides whether the decks power up on thru, and on one SL 2 it's on only with the power supply plugged in | everyone (automatic) |
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
 | Which firmware does your SL 2 run, and does the driver work the same on 1.10 as on 2.00? | Only 2.00 has been tested | everyone (automatic) |
-| What do Serato DJ Pro 2.5.5's decks show when it opens: REL or THRU? | It varies from launch to launch, and we don't yet know why (issue #56) | Serato DJ Pro 2.5.5 users |
+| What do Serato DJ Pro 2.5.5's decks show when it opens: REL or THRU? | They should open as you left them (bug catalogue entry 94): this confirms it on more Macs | Serato DJ Pro 2.5.5 users |
 | Was the installer in your Mac's language? | Only the installer tool's lookup has been checked | everyone |
-| Does it work on an Intel Mac, with Rane's own control panel? | Only Apple silicon has been tested | Intel Mac owners |
+| Does it work on your Intel Mac, and with Rane's own control panel? | It works on one Intel Mac, with macOS 12 and Serato DJ Pro 2.5.5; not yet with Rane's control panel, nor on macOS 13 to 15 | Intel Mac owners |
 
 What we don't ask of testers, and why:
 - **A USB 1.1 hub.** Few people have one; the driver should say the SL 2 has no audio on it.
@@ -33,7 +33,7 @@ You need:
 - the SL 2, connected to the Mac by USB, with its decks cabled to your DJ mixer as you use them;
 - the driver installed from the download (`Install.command`, or `Español/Instalar.command`), version 1.4.6 or later;
 - headphones or speakers on the mixer, turned down;
-- Serato DJ Pro 2.5.5, only if you use it. The kit asks you to open it; it never opens or closes it itself.
+- Serato DJ Pro 2.5.5, only if you use it. The kit opens it for that step, and never closes it.
 
 ## 3. Running the test kit
 
@@ -55,7 +55,7 @@ If you close the window or press Control-C, the kit stops and still writes the z
 |---|---|---|
 | Automatic checks | Lines starting `DONE`: your Mac, the driver, the SL 2's firmware and USB link, its state, then 10 seconds of silence played through the driver | All `DONE`. A `FAIL` line says what went wrong |
 | The tone | The kit plays a quiet tone on the SL 2's **Left Deck output**. Turn that mixer channel all the way down, then up a little. Type **y** if you hear it, **n** if not | You hear a steady tone |
-| Serato (only if Serato DJ Pro 2.5.5 is installed) | Quit Serato if it's open, then open it. When its decks appear, type what each shows, left then right: **REL**, **ABS**, **INT** or **THRU** | Either: we're collecting what happens |
+| Serato (only if Serato DJ Pro 2.5.5 is installed) | Quit Serato if it's open; the kit then opens version 2.5.5. When its decks appear, type what each shows, left then right: **REL**, **ABS**, **INT** or **THRU**. Then play any track for about a minute, and type **y** if it played cleanly, **n** if not | The decks: either, we're collecting what happens. The track: yes |
 | The installer | Type **y** or **n**: was the installer's window in your Mac's language? | Yes |
 | Rane's control panel (Intel Macs only, optional) | If you have Rane's own SL 2 control panel, open it: does it show the SL 2, and does a deck's THRU work from it? | Yes |
 
@@ -78,7 +78,8 @@ The zip holds:
   Mac's model;
 - `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
 - the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details, `sl2panel`'s
-  status, Serato DJ Pro's version, the driver's log during the run, and how long the diagnostic took.
+  status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
+  version, the driver's log and that process's errors during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
 becomes `~`), the SL 2's serial number (only "SL2.01.00", which every SL 2 has, or "other"), other devices'
@@ -116,8 +117,8 @@ names, or network details. Read the files before you attach them: they are plain
   Spanish names ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a
   person has seen them, so `LEEME.txt` names no dialog button but "Abrir igualmente". `README.txt` ("IF MACOS
   BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the steps.
-- Timings, from real runs only. The whole kit is not yet timed on this model. The diagnostic took 0.96 s on
-  a Mac with no SL 2 attached (8 Dec 2026, `tools/kit/sl2diag.sh`); with one attached, not yet timed. The
+- Timings, from real runs only. The whole kit is not yet timed on this model. The diagnostic took 9.7 s with
+  an SL 2 attached and a day of test runs in the log (16 Dec 2026, `tools/kit/sl2diag.sh --stdout`). The
   kit's own fixed parts: the silent stream is 10 s, as `sl2panel stream` is told.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,
   generous waits, SKIP for a step nobody did, results printed as they come, and one zip.

@@ -20,7 +20,7 @@
 #define AMP  0.4
 
 static int g_out_ch, g_in_ch;
-static double g_sr = 44100, g_phase;
+static double g_sr, g_phase;
 static float *g_in;
 static size_t g_len, g_n;
 static double g_in0 = -1, g_last_in_end = -1;
@@ -105,7 +105,8 @@ int main(int argc, char **argv) {
     double secs = atof(argv[4]);
     // Read the sample rate, apply the IO buffer size if given, and read back the size in use.
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    UInt32 s = sizeof g_sr; AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr);
+    UInt32 s = sizeof g_sr;
+    if (AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr) || g_sr <= 0) { fprintf(stderr, "no sample rate\n"); return 1; }
     AudioObjectPropertyAddress ba = { kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     if (argc > 5) { UInt32 bf = (UInt32)atoi(argv[5]); AudioObjectSetPropertyData(d, &ba, 0, NULL, sizeof bf, &bf); }
     UInt32 bufsz = 0; s = sizeof bufsz; AudioObjectGetPropertyData(d, &ba, 0, NULL, &s, &bufsz);

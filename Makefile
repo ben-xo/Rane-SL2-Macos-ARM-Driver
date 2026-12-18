@@ -4,7 +4,9 @@ VERSION ?= $(shell tr -d '[:space:]' < VERSION)
 ifeq ($(VERSION),)
 $(error no version: VERSION is missing or empty)
 endif
-CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSL2_VERSION=\"$(VERSION)\"
+# -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they
+# don't mark, check-macos-calls looks for in the built binaries
+CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -Werror=unguarded-availability -DSL2_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl2dbg: test hooks); make install DEBUG=1 also installs it
 PLUGIN_DEFS = $(if $(DEBUG),-DSL2_DEBUG=1)
@@ -18,9 +20,12 @@ endif
 
 all: plugin api panel dump flash controlpanel
 
+# -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
+# interrupted function held has to be released too, or a leaked interface would keep the box busy
 plugin:
-	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL2Device.m -o SL2Device
+	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SL2Device.m -o SL2Device
 	tools/check-kernel-buffers.sh SL2Device
+	tools/check-macos-calls.sh SL2Device
 
 # every buffer the driver and sl2flash hand to the kernel is page-safe: the transaction lists aligned in
 # the built driver (check-txlists, docs/SL2-AUDIO-ENGINE.md bug catalogue entry 82), and no IO buffer
@@ -32,6 +37,12 @@ check-kernel-buffers:
 check-txlists:
 	tools/check-txlists.sh SL2Device
 
+# macos-calls: the program that looks the calls up on a Mac with macOS 12, for tools/macos12-calls.txt; it builds for
+# that Mac, and runs there (tools/macos-calls.m)
+macos-calls:
+	@mkdir -p build
+	$(CC) $(ARCH) -fobjc-arc -O2 -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
+
 # build the driver and install it into the installed driver bundle, then restart coreaudiod
 # (tools/install-sl2.sh; asks for administrator approval). The release package must be installed first.
 # make install DEBUG=1 installs a debug build; make install puts a release build back.
@@ -40,28 +51,38 @@ install: plugin
 
 api:
 	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SL2Api.framework/Versions/A/SL2Api -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SL2Api.m -o SL2Api
+	tools/check-macos-calls.sh SL2Api
 
 panel:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/sl2panel.m tools/SL2Passthrough.m -o sl2panel
+	tools/check-macos-calls.sh sl2panel
 
 dump:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio tools/sl2dump.m tools/SL2Passthrough.m -o sl2dump
+	tools/check-macos-calls.sh sl2dump
 
 # SL 2 Control Panel.app (SwiftUI, universal), in the repository root
 controlpanel:
 	tools/controlpanel/build-app.sh
 
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
-package:
+# hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
+# flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+# (flashstandintest isn't among them: it refuses while a Rane device is attached.)
+hosttests: mixtest flashargstest kittest reporttest faulttest paneltest controlpaneltest
+
+package: hosttests
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
 # sl2apitest: checks SL2Api as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
 apitest:
-	$(CC) $(ARCH) -O2 tools/sl2apitest.c -o sl2apitest
+	$(CC) $(ARCH) -O2 -mmacosx-version-min=12.0 tools/sl2apitest.c -o sl2apitest
+	tools/check-macos-calls.sh sl2apitest
 
 flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sl2flash.m tools/SL2Passthrough.m -o sl2flash
+	tools/check-macos-calls.sh sl2flash
 
 # flashargstest: sl2flash's argument rules (exactly one action, and the options that go with it), on a
 # build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sl2flash-args.sh);
@@ -86,20 +107,42 @@ kittest:
 mixtest:
 	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
-# paneltest: `sl2panel stream` shows a NaN at an input wherever it is in a buffer (hwtest's "input peaks" relies on
-# it), on the panel's own code with CoreAudio's calls replaced: no box needed (tools/test-panel-peaks.m)
+# controlpaneltest: the control panel's "On External Power" row and its notice of a deck that doesn't switch, on a stand-in driver (tools/controlpanel/test-control-panel.sh)
+controlpaneltest:
+	tools/controlpanel/test-control-panel.sh
+
+# reporttest: what the driver does with the reports the box sends, on a stand-in for its HID interface: a note or a type it
+# doesn't know is logged once a connection, and a late reply isn't taken for one (tools/test-reports.m)
+reporttest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
+	build/test-reports
+
+# faulttest: the driver against a stand-in box whose USB calls throw: no lock stays held, and the next stream starts; and its
+# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m)
+faulttest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults
+	build/test-usb-faults
+
+# paneltest: on the panel's own code with CoreAudio's calls replaced, so no box is needed: `sl2panel stream` shows a NaN
+# at an input wherever it is in a buffer (hwtest's "input peaks" relies on it; tools/test-panel-peaks.m), and each
+# command's output and exit status (tools/test-panel-commands.m)
 paneltest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SL2Passthrough.m -o build/test-panel-peaks
 	build/test-panel-peaks
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-commands.m -o build/test-panel-commands
+	build/test-panel-commands
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
 LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
+	tools/check-macos-calls.sh $^
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
 	@mkdir -p tools/latency/bin
-	$(CC) -O2 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
+	$(CC) $(ARCH) -O2 -mmacosx-version-min=12.0 -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 
 # a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
 # debug build and then the release package itself (it asks for administrator approval once), captures the
@@ -127,4 +170,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: all plugin check-kernel-buffers check-txlists install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest paneltest kittest
+.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest paneltest controlpaneltest kittest

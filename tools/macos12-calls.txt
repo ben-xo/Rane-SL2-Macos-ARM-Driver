@@ -1,0 +1,280 @@
+# macos12-calls.txt: the system functions and methods the driver and its tools call that macOS 12 has. The builds fail on
+# any other (tools/check-macos-calls.sh, which says what to do about one).
+# Found on macOS 12.7.6 (21H1320, Intel) by tools/macos-calls.m; after a method, a class there that has it.
+#
+# The same list for the four Rane drivers: a name that only some of them call is here too.
+#
+# Not on macOS 12: the driver asks the opened device for it, and uses frameNumberWithTime: without it (usb_open_hid,
+# dp_ref_refresh in the driver's source).
+newer currentMicroframeWithTime:error:
+# The linker's own, in every x86_64 program built for macOS 12: no framework has it, so macos-calls can't find it. These
+# programs ran there.
+sym dyld_stub_binder
+#
+sel UTF8String NSString
+sel abortWithError: IOUSBHostPipe
+sel addObject: NSHashTable
+sel array NSOrderedSet
+sel bytes IOBufferMutableData
+sel clearStallWithError: IOUSBHostPipe
+sel compare: NSUUID
+sel configurationDescriptor IOUSBHostInterface
+sel configureWithValue:matchInterfaces:error: IOUSBHostDevice
+sel contentsOfDirectoryAtPath:error: NSFileManager
+sel copyPipeWithAddress:error: IOUSBHostInterface
+sel count _NSUndoStack
+sel countByEnumeratingWithState:objects:count: NSOrderedCollectionDifference
+sel dataWithBytes:length: NSData
+sel dataWithContentsOfFile: NSData
+sel defaultManager NSFileManager
+sel destroy IOUSBHostInterestNotifier
+sel enqueueIORequestWithData:completionTimeout:error:completionHandler: IOUSBHostPipe
+sel enqueueIORequestWithData:transactionList:transactionListCount:firstFrameNumber:options:error:completionHandler: IOUSBHostPipe
+sel fileExistsAtPath:isDirectory: NSFileManager
+sel frameNumberWithTime: IOUSBHostObject
+sel initWithIOService:options:queue:error:interestHandler: IOUSBHostObject
+sel interfaceDescriptor IOUSBHostInterface
+sel ioDataWithCapacity:error: IOUSBHostObject
+sel ioService IOUSBHostObject
+sel isEqualToData: NSData
+sel isEqualToString: NSString
+sel length IOBufferMutableData
+sel localizedDescription NSProgress
+sel localizedFailureReason NSError
+sel mutableBytes IOBufferMutableData
+sel name NSXMLNode
+sel objectAtIndexedSubscript: NSOrderedSet
+sel pathExtension NSString
+sel reason NSException
+sel removeObjectAtIndex: NSKeyValueNotifyingMutableOrderedSet
+sel selectAlternateSetting:error: IOUSBHostInterface
+sel sendDeviceRequest:data:bytesTransferred:completionTimeout:error: IOUSBHostObject
+sel sendIORequestWithData:bytesTransferred:completionTimeout:error: IOUSBHostPipe
+sel sortedArrayUsingSelector: NSArray
+sel stringByAppendingPathComponent: NSString
+sel stringWithUTF8String: NSString
+sym _AudioDeviceCreateIOProcID
+sym _AudioDeviceDestroyIOProcID
+sym _AudioDeviceStart
+sym _AudioDeviceStop
+sym _AudioHardwareServiceSetPropertyData
+sym _AudioObjectAddPropertyListener
+sym _AudioObjectAddPropertyListenerBlock
+sym _AudioObjectGetPropertyData
+sym _AudioObjectGetPropertyDataSize
+sym _AudioObjectHasProperty
+sym _AudioObjectRemovePropertyListener
+sym _AudioObjectRemovePropertyListenerBlock
+sym _AudioObjectSetPropertyData
+sym _CC_SHA256
+sym _CFBundleGetIdentifier
+sym _CFBundleGetMainBundle
+sym _CFDataAppendBytes
+sym _CFDataCreate
+sym _CFDataCreateMutable
+sym _CFDataGetBytePtr
+sym _CFDataGetLength
+sym _CFDataGetTypeID
+sym _CFDictionarySetValue
+sym _CFEqual
+sym _CFGetTypeID
+sym _CFNumberCreate
+sym _CFNumberGetTypeID
+sym _CFNumberGetValue
+sym _CFPlugInAddInstanceForFactory
+sym _CFPlugInRemoveInstanceForFactory
+sym _CFRelease
+sym _CFRetain
+sym _CFRunLoopGetCurrent
+sym _CFRunLoopPerformBlock
+sym _CFRunLoopWakeUp
+sym _CFStringCreateWithCString
+sym _CFStringCreateWithFormat
+sym _CFStringGetCString
+sym _CFStringGetTypeID
+sym _CFUUIDCreateFromUUIDBytes
+sym _CFUUIDGetConstantUUIDWithBytes
+sym _IOAllowPowerChange
+sym _IOIteratorNext
+sym _IONotificationPortCreate
+sym _IONotificationPortSetDispatchQueue
+sym _IOObjectConformsTo
+sym _IOObjectIsEqualTo
+sym _IOObjectRelease
+sym _IOObjectRetain
+sym _IORegisterForSystemPower
+sym _IORegistryEntryCreateCFProperty
+sym _IORegistryEntryGetChildIterator
+sym _IORegistryEntryGetParentEntry
+sym _IORegistryEntryGetRegistryEntryID
+sym _IOServiceAddMatchingNotification
+sym _IOServiceGetMatchingService
+sym _IOServiceGetMatchingServices
+sym _IOServiceMatching
+sym _IOUSBGetEndpointDirection
+sym _IOUSBGetEndpointType
+sym _IOUSBGetNextEndpointDescriptor
+sym _MIDIDeviceCreate
+sym _MIDIDeviceGetEntity
+sym _MIDIDeviceGetNumberOfEntities
+sym _MIDIDeviceListGetDevice
+sym _MIDIDeviceListGetNumberOfDevices
+sym _MIDIDeviceNewEntity
+sym _MIDIEndpointSetRefCons
+sym _MIDIEntityAddOrRemoveEndpoints
+sym _MIDIEntityGetDestination
+sym _MIDIEntityGetNumberOfDestinations
+sym _MIDIEntityGetNumberOfSources
+sym _MIDIEntityGetSource
+sym _MIDIEventListAdd
+sym _MIDIEventListInit
+sym _MIDIObjectGetIntegerProperty
+sym _MIDIObjectSetIntegerProperty
+sym _MIDIObjectSetStringProperty
+sym _MIDIReceivedEventList
+sym _MIDISetupAddDevice
+sym _OBJC_CLASS_$_IOUSBHostDevice
+sym _OBJC_CLASS_$_IOUSBHostInterface
+sym _OBJC_CLASS_$_NSData
+sym _OBJC_CLASS_$_NSFileManager
+sym _OBJC_CLASS_$_NSMutableArray
+sym _OBJC_CLASS_$_NSString
+sym _OBJC_EHTYPE_$_NSException
+sym __Block_object_assign
+sym __Block_object_dispose
+sym __NSConcreteGlobalBlock
+sym __NSConcreteStackBlock
+sym __Unwind_Resume
+sym ___CFConstantStringClassReference
+sym ____chkstk_darwin
+sym ___bzero
+sym ___chkstk_darwin
+sym ___error
+sym ___exp10f
+sym ___memcpy_chk
+sym ___objc_personality_v0
+sym ___sincos_stret
+sym ___snprintf_chk
+sym ___stack_chk_fail
+sym ___stack_chk_guard
+sym ___stderrp
+sym ___stdinp
+sym ___stdoutp
+sym ___toupper
+sym __dispatch_source_type_data_or
+sym __dispatch_source_type_timer
+sym __exit
+sym __os_log_debug_impl
+sym __os_log_error_impl
+sym __os_log_impl
+sym _atof
+sym _atoi
+sym _atol
+sym _bzero
+sym _calloc
+sym _clock_gettime
+sym _clock_gettime_nsec_np
+sym _cos
+sym _dispatch_after
+sym _dispatch_async
+sym _dispatch_get_global_queue
+sym _dispatch_once
+sym _dispatch_queue_attr_make_with_qos_class
+sym _dispatch_queue_create
+sym _dispatch_resume
+sym _dispatch_semaphore_create
+sym _dispatch_semaphore_signal
+sym _dispatch_semaphore_wait
+sym _dispatch_source_cancel
+sym _dispatch_source_create
+sym _dispatch_source_get_data
+sym _dispatch_source_merge_data
+sym _dispatch_source_set_event_handler
+sym _dispatch_source_set_timer
+sym _dispatch_sync
+sym _dispatch_time
+sym _dlerror
+sym _dlopen
+sym _dlsym
+sym _fclose
+sym _fflush
+sym _fgets
+sym _fileno
+sym _fmod
+sym _fopen
+sym _fprintf
+sym _fputs
+sym _free
+sym _fsync
+sym _fwrite
+sym _gettimeofday
+sym _hypot
+sym _isatty
+sym _kCFAllocatorDefault
+sym _kCFAllocatorSystemDefault
+sym _kCFRunLoopCommonModes
+sym _kIOMainPortDefault
+sym _kMIDIPropertyName
+sym _kMIDIPropertyOffline
+sym _localtime
+sym _localtime_r
+sym _log10
+sym _log10f
+sym _lround
+sym _mach_absolute_time
+sym _mach_timebase_info
+sym _malloc
+sym _memcmp
+sym _memcpy
+sym _memset
+sym _objc_alloc
+sym _objc_autorelease
+sym _objc_autoreleasePoolPop
+sym _objc_autoreleasePoolPush
+sym _objc_autoreleaseReturnValue
+sym _objc_begin_catch
+sym _objc_end_catch
+sym _objc_enumerationMutation
+sym _objc_msgSend
+sym _objc_opt_respondsToSelector
+sym _objc_release
+sym _objc_retain
+sym _objc_retainAutorelease
+sym _objc_retainAutoreleasedReturnValue
+sym _objc_storeStrong
+sym _objc_sync_enter
+sym _objc_sync_exit
+sym _os_log_create
+sym _os_log_type_enabled
+sym _os_unfair_lock_lock
+sym _os_unfair_lock_unlock
+sym _perror
+sym _printf
+sym _pthread_create
+sym _pthread_join
+sym _pthread_mach_thread_np
+sym _pthread_mutex_lock
+sym _pthread_mutex_unlock
+sym _pthread_self
+sym _putchar
+sym _puts
+sym _qsort
+sym _realloc
+sym _setvbuf
+sym _signal
+sym _sin
+sym _snprintf
+sym _sscanf
+sym _strcasecmp
+sym _strcmp
+sym _strerror
+sym _strftime
+sym _strlcat
+sym _strstr
+sym _strtod
+sym _strtof
+sym _strtol
+sym _sysctlbyname
+sym _time
+sym _unlink
+sym _usleep

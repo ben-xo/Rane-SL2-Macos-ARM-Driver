@@ -18,8 +18,8 @@ echo "=========================================================="
 echo ""
 msg "Never test before a gig. The kit checks the driver, then asks you a few short questions and steps:" \
     "Nunca pruebes antes de una actuación. El kit comprueba el driver y después te hace unas preguntas y pasos cortos:"
-msg "listen for a quiet tone, and (if you use it) open Serato DJ Pro 2.5.5 and say what its decks show." \
-    "escuchar un tono suave y (si lo usas) abrir Serato DJ Pro 2.5.5 y decir lo que muestran sus decks."
+msg "listen for a quiet tone, and (if you use it) say what the decks of Serato DJ Pro 2.5.5 show as it opens, and play a track for about a minute." \
+    "escuchar un tono suave y (si lo usas) decir lo que muestran los decks de Serato DJ Pro 2.5.5 al abrirse, y poner una pista durante un minuto."
 msg "How long it takes is not yet timed on this model. Press Return without typing anything to skip a question." \
     "Cuánto tarda: aún sin cronometrar en este modelo. Pulsa Retorno sin escribir nada para saltar una pregunta."
 msg "Keep the mixer's master, booth and headphone levels low. Nothing is written to the SL 2." \

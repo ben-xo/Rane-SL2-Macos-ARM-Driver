@@ -4,7 +4,25 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-18
+
+### Added
+- `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
+- The SL 2 Control Panel shows whether the box's power supply is plugged in ("On External Power", Yes or No), and follows it as it changes. `make controlpaneltest` tests it on a stand-in driver.
+- `sl2panel status` shows the output and input latency the driver reports.
+- The driver logs any message from the SL 2 that it doesn't know, once each time the box connects, and `make hwtest` fails on one. Firmware 2.00 can send one that nobody has explained.
+- `make faulttest`: the driver against a stand-in box whose USB calls throw, and its USB clock on macOS 12 to 15.
+- The builds fail on a system call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`; `make macos-calls` builds the program that looks them up on such a Mac).
+- `make hwtest`'s tools (the latency tools and `sl2apitest`) are built for Intel and Apple silicon from macOS 12, as the driver is, so hwtest runs on an Intel Mac and on macOS 12 to 15; `make latency` and `make apitest` check their system calls against `tools/macos12-calls.txt`.
+- The SL 2 Control Panel says when the Mac missed input from the SL 2, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sl2panel status` shows it ("Input Lost"), and the status carries it (`in_lost`, `in_lost_at`).
+- `sl2dbg hold <n>` (debug build) sends the next n playback packets empty, to find out what the SL 2's note `0x00` means.
+- `sl2dbg reserve <n>` (debug build) keeps n more (or fewer) samples in the box's playback reserve, to find out why the audio can slip by one sample (bug catalogue entry 87).
+- `make validate` and `make validate-together` say at the start if something, such as Internet Sharing, keeps the Mac from sleeping, and hwtest names it.
+- `make hwtest`'s "IO buffer sizes" also shows how many samples the driver had too late to send at each size (debug build).
+- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as the early input read doesn't work there. The round trip is then about 13.5 ms at a 64-frame buffer. Every other Mac keeps 1.5 ms.
+
 ### Changed
+- `make package` first runs `make hosttests`: every test that needs no box (`mixtest`, `flashargstest`, `kittest`, `reporttest`, `faulttest`, `paneltest`, `controlpaneltest`), so no package is built from a tree that fails one. They took about a minute.
 - `make hwtest` records its results under the names the four Rane drivers share, listed in `tools/hwtest-tests.txt`; `check-package.sh` (check 11) fails if hwtest records a name the list doesn't have. Results from before this change used these names:
   - "SL2Api, arm64" → "Api framework, arm64" (SL2Api in the detail)
   - "SL2Api, x86_64 (Rosetta)" → "Api framework, x86_64 (Rosetta)" (SL2Api in the detail)
@@ -58,6 +76,15 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make hwtest`, `make validate` and `make validate-together` take the same options for running a part of a test: `--only-<section>` or `--no-<section>`, for debug, basics, audio, switches, sleep, replug, serato, kit, power and flash (`--help` lists them, from `tools/sections.sh`). Such a run says so in its verdict ("PASS, only serato and power (not a full validation)"), lists what wasn't asked for, asks only for the cables and the approval it needs, and doesn't install a package that is already installed. `make validate`'s Serato step is part of every run where the device has one, and `--serato` is gone.
 - A plain PASS from `make hwtest`, `make validate` or `make validate-together` means everything ran. Otherwise the last line names each section that nobody did, or that somebody skipped ("PASS, but power wasn't done (not a full validation)"), still with exit status 0. Once a wait shows that nobody is at the box, the steps after it don't wait again.
 - `make validate-together`'s power supply step asks for a 7.5 V power supply, as one fits all three SL boxes. It reads the box again after a stream, so a supply that the box reports late isn't taken for one being unplugged, and it says so if the reading comes and goes.
+- `sl2panel` has the same commands as the other SL drivers' panels. `rate` shows or sets the sample rate (`sr` still works); `usb` and `thru` take one deck; `--help` lists everything; and `status` says whether the box's power supply is plugged in ("Ext. Power"). `rate`, `usb` and `thru` check that the box did it. Wrong usage exits with 2, no box or a refusal with 1, and a box that goes away with 3.
+- The installer, README.txt and LEEME.txt say that an Intel Mac that had Rane's original driver loaded needs a restart. The last page reminds you to connect the SL 2's outputs to LINE inputs, and both text files say how to uninstall.
+- The diagnostic covers the last 24 hours, not 30 minutes, and adds the USB hubs between the SL 2 and the Mac, the process that runs the driver, and that process's errors. It still keeps no names.
+- The SL 2 Control Panel says so when a deck doesn't switch, instead of only moving the switch back; has one plain message for an SL 2 whose firmware isn't running; and no longer asks for no more than one USB hub.
+- `make validate-together` says "That's everything from you, thank you. The rest runs by itself." when nobody is needed any more.
+- The SL 2 Control Panel's level meters update 20 times a second, each one colour for its level, and are drawn without the rest of the window: with the panel open, it and its window took about three quarters of a core on an old Mac. The window is also drawn again only when something in it changes.
+- The SL 2 Control Panel's note under the decks says when they switch: to USB as the first app starts playing, or for Serato as you left them, and back to thru when the last one stops.
+- `make validate`'s Serato step and the test kit open Serato DJ Pro 2.5.5 themselves, and ask you to only if macOS doesn't. When both run together it opens once.
+- The test kits of all three SL boxes ask the same about Serato DJ Pro 2.5.5: what the decks show when it opens, then whether any track plays cleanly for about a minute. A box can add its own question (`serato_more`).
 
 ### Fixed
 - `make hwtest` with `SL_LOOP_CH` set to 2, 3 or 4 names that channel's sockets when it asks for the loopback cable (it always said Left Deck Out L to Left Deck In L). hwtest passes the loop to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`, which they also take alone; `SL_LOOP_CH` still sets both.
@@ -70,9 +97,30 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - `make validate` reports a build or an install that fails as a FAIL with make's last line, not as a step "not run". With an older package still in `build/`, a failed package build could end in PASS, that older package tested; now nothing is installed. A failed debug install is no longer said to be the box not coming back.
 - `sl2panel stream` shows a NaN at an input wherever it is in a buffer; an ordinary sample after it, in the buffer or on the pair's other channel, hid it, so `make hwtest`'s "input peaks" could pass with a NaN at an input. `make paneltest` checks it with no box (found by the SL 3).
 - `make package` (check-package, check 2) names an Api framework that is missing from the package, instead of stopping there with no message (found by the SL 3).
-
-### Added
-- `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
+- The installer's pages link to the right Instagram account, @pepeleedj.
+- Uninstall.command also removes macOS's record that the package is installed.
+- `tools/latency/bin/sinetest` stops if it can't read the device's sample rate. It assumed 44100 Hz, and would have reported glitches that weren't there.
+- The driver streams on macOS 12 to 15 again: those don't have the USB call its timing came from, so every release since 1.3.0 gave no sound there. On those it finds the start of each USB frame from the older call (bug catalogue entry 89). Nothing changes on macOS 26 and later.
+- An unexpected failure in a USB call no longer leaves the driver stuck until the audio system restarts: it is logged, the box is closed, and the next use opens it again (bug catalogue entry 90).
+- The driver opens the SL 2 on Intel Macs, where it looked for the box's older USB entry; `sl2flash`, `sl2panel` and SL2Api look for the same entry as the driver (bug catalogue entry 91).
+- The SL 2 Control Panel's "Sound Settings" link asks macOS 12 for its own Sound pane, which has another name there.
+- `make hwtest`'s "no unknown reports from the box" passed without reading the system log: it gave `log show` arguments that it refuses. A log that can't be read is now a FAIL there, and the test kit, the diagnostic and `restartcheck.sh` say so instead of showing nothing.
+- `make hwtest` on a device with no switches and no steps of its own no longer ends "but switches weren't done".
+- `make validate-together` leaves the power supply step out on a device whose driver doesn't report one, instead of ending "but power wasn't done".
+- On macOS 12 the audio no longer drops an IO cycle about every 46 ms: the driver gives macOS one time for each point of its timeline, and keeps to it (bug catalogue entry 92).
+- Playback no longer stays silent after a long USB stall, for example as Serato DJ Pro opens (seen in use on an old Mac with macOS 12, and forced on macOS 27): the driver sent extra audio to make up for input missed before playback had restarted, and then everything apps played came too late (bug catalogue entry 93).
+- On a Mac with a USB 2 controller, the input safety offset the driver chooses (6 ms) is the one macOS uses, also when the audio system starts with the SL 2 already plugged in, after an install or a restart; it could keep 1.5 ms then (bug catalogue entry 98).
+- The check the driver makes 2 s after the SL 2 is plugged in, and 4 s after the Mac wakes, no longer puts back the decks it noted if the driver has set them itself meanwhile: Serato opening then would have had every deck on thru (bug catalogue entry 97).
+- On a Mac with a USB 2 controller, the driver's count of input dropouts no longer grows by one with every stream's start, which isn't late input (bug catalogue entry 96).
+- The audio no longer slips by one sample in the first seconds of a stream when another Rane box streams on the same USB bus: the SL 2 gets two samples more in reserve, which adds 0.04 ms of output latency (bug catalogue entry 87).
+- Serato DJ Pro 2.5.5 opens each deck as it was left. Each came up as the opposite, THRU for INT or REL and the other way round, because the driver took the decks off thru while Serato was opening. How Serato left them is kept when the Mac restarts, too (issue #56, bug catalogue entry 94).
+- A deck put on thru while an app plays stays on thru when the app's audio stops for less than a second, when another app starts, and when the sample rate changes. The driver sets the decks only when the first app starts to play and after the last has stopped (bug catalogue entry 95).
+- Serato DJ Pro 2.5.5 gets its decks as it left them also when the SL 2 is plugged in with Serato already open.
+- After a sample rate change, CoreAudio is told of the driver's new timeline once the audio has restarted on it, not just before.
+- `make hwtest` passes "early capture read working" on an older Mac's USB 2 controller, where the driver says that it isn't possible and uses a longer input safety offset.
+- The driver knows the SL 2's note `0x00` (firmware 2.00): the box's input wasn't collected for a moment. That is expected as audio starts and stops; in between, the driver logs it. `make hwtest`'s "no unknown reports from the box" no longer fails on it, and `sl2panel watch` names it.
+- The SL 2 Control Panel looks as it does on later macOS on macOS 12, where its sections had no boxes, their headings crowded the rows and the thru switches were checkboxes.
+- The SL 2 Control Panel marks the input safety offset that the driver chose for this Mac as the default: 6 ms on an older Mac's USB controller, where it marked 1.5 ms.
 
 ## [1.4.6] — 2026-12-09
 

@@ -342,7 +342,7 @@ show_stage() {
     fi
     echo
     read -r t next <<< "$(until_you "$k")"
-    if [ -z "$next" ] || [ "$SOMEONE" = no ]; then say "== $what. You're not needed any more."
+    if [ -z "$next" ] || [ "$SOMEONE" = no ]; then say "== $what. That's everything from you, thank you. The rest runs by itself."
     else say "== $what. Next: you, at the boxes, in about $(mins "$t")."; fi
 }
 next_meet() {
@@ -465,7 +465,7 @@ if [ $BOXES = 1 ]; then
         d="$T/${SLUGS[$i]}"; mkdir -p "$d"; : > "$d/ask"; : > "$d/out"
         others=(); for j in $ALL; do [ $j = $i ] || others+=("${DEVS[$j]}"); done
         # The sections chosen, of those this device has: one with no Serato step has no serato.
-        args=$(section_flags debug basics audio switches sleep replug $(grep -q '^SERATO=""' "${ROOTS[$i]}/tools/validate.sh" || echo serato) kit power)
+        args=$(section_flags debug basics audio switches sleep replug $(grep -q '^SERATO=""' "${ROOTS[$i]}/tools/validate.sh" || echo serato) kit $(grep -qs 'Ext\. Power' "${ROOTS[$i]}"/tools/*panel.m && echo power))
         [ -z "$SEC_ONLY" ] || [ -n "$args" ] || { echo "not run: there is nothing for $(sec_list $SEC_ON) on the ${DEVS[$i]}"; exit 2; }
         env -u SL_LOOP_CH -u SL_LOOP_OUT -u SL_LOOP_IN -u SL_DEVICE -u SL_LOG_SUBSYSTEM -u SL_DRIVER_BUNDLE \
             RANE_TOGETHER="$T" RANE_TOGETHER_BOX="${SLUGS[$i]}" RANE_TOGETHER_WITH="$(list ${others[@]+"${others[@]}"})" \
@@ -540,6 +540,7 @@ if [ $BOXES = 1 ]; then
         printf '  %-15s %-39s %s\n' "${DEVS[$i]}${port:+ (USB $port)}" "$cable" "$at"
     done
     [ $LOOPED = 0 ] || echo
+    say_awake
     ! asked power || echo "The last part uses a 7.5 V power supply, which goes into each box in turn. Without one, type n and press Return: those steps are left out."
     if [ $LOOPED = 1 ]; then echo ">>> Connect the $([ ${#left[@]} = 1 ] && echo cable || echo "$(number ${#left[@]}) cables") above, then press Return."
     else echo ">>> Press Return to start."; fi
@@ -584,7 +585,7 @@ if asked flash && [ "$SOMEONE" != no ]; then
         echo; prompt "" "Unplug ${who[0]+$(the_list "${who[@]}")}: the last tests need no Rane box on USB." "$NEXT_WAIT" usb.none
         t0=$SECONDS; while [ -n "$(rane_products)" ] && [ $((SECONDS - t0)) -lt "$NEXT_WAIT" ]; do sleep 1; done
     fi
-    say "You're not needed any more."
+    say "That's everything from you, thank you. The rest runs by itself."
     for i in $ALL; do
         for t in flashstandintest flashimagetest; do      # the ones this driver has
             grep -q "^$t:" "${ROOTS[$i]}/Makefile" 2>/dev/null || continue

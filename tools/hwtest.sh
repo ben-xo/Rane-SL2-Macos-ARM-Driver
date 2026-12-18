@@ -352,12 +352,22 @@ on_usb() {
         ((v " " p) in want) && (fw == "name" ? n : b > 0) && (boot == "" || b != boot + 0) { f = 1 } END { noflash(); exit !(mode == "0" ? g : f) }'
 }
 
+# syslog <predicate> <log show's time arguments>: the system log's lines. A log that can't be read isn't one with
+# nothing in it: then it fails, and the reason goes to LOG_UNREAD, which the run's last check fails on.
+LOG_UNREAD="${TMPDIR:-/tmp}/$SLUG-hwtest-log-unread.txt"
+rm -f "$LOG_UNREAD"
+syslog() {
+    local pred=$1 err; shift
+    { err=$(/usr/bin/log show "$@" --style compact --predicate "$pred" 2>&1 >&3); } 3>&1 ||
+        { echo "${err:-log show failed}" | paste -sd' ' - > "$LOG_UNREAD"; return 1; }
+}
+
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then, from the streamed file
     sleep 1
     if [ -s "$DRVLOG" ]; then
         awk -v t="$1" '/^[0-9][0-9][0-9][0-9]-/ && substr($0, 1, 19) >= t' "$DRVLOG"
     else   # the stream didn't start: the system log instead
-        /usr/bin/log show --start "$1" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null
+        syslog "subsystem == \"$SUBSYS\"" --start "$1"
     fi | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
@@ -413,12 +423,23 @@ thru_count() { status | grep -cE "$THRU_RE"; }
 # the count it judged in nthru or nusb, for a result's detail: a second read could differ.
 both_thru() { nthru=$(thru_count); [ "$nthru" = "$NDECKS_THRU" ]; }
 all_usb() { nusb=$(usb_count); [ "$nusb" = "$NDECKS_THRU" ]; }
+# unknown_messages: each message the box sent that the driver didn't know, since the driver's host started: "note 0x00",
+# "report type 0x44", a line each. The driver logs each once a connection, so one from before this run counts too, and
+# the run's own log wouldn't have it. Fails if the log can't be read (syslog).
+unknown_messages() {
+    local since lines; since=$(date -j -f '%a %b %d %T %Y' "$(LC_ALL=C ps -o lstart= -p "$(host_pid)" 2>/dev/null | xargs)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+    if [ -n "$since" ]; then set -- --start "$since"; else set -- --last 1h; fi
+    lines=$(syslog "subsystem == \"$SUBSYS\" AND eventMessage CONTAINS \"the driver doesn't know: \"" "$@") || return 1
+    echo "$lines" |
+        sed -nE 's/.* sent a (note|report) .*the driver doesn.t know: (0x[0-9a-f]{2}).*/\1 \2/p' | sed 's/^report /report type /' | sort -u
+}
 # restore_done: no thru restore pending, by the driver's log. The driver restores thru STOP_WAIT_MS (1 s) after
 # the last stream stops, and the status can't show one pending; so the last stream stop in the past 10 s, if
-# any, must have "Analogue thru restored" after it.
+# any, must have "Analogue thru restored" after it. A log that can't be read doesn't show it's done.
 restore_done() {
-    ! driver_log_since "$(date -v-10S '+%Y-%m-%d %H:%M:%S')" 'Streaming stopped|Analogue thru restored' | tail -1 |
-        grep -q 'Streaming stopped'
+    local last; last=$(driver_log_since "$(date -v-10S '+%Y-%m-%d %H:%M:%S')" 'Streaming stopped|Analogue thru restored' | tail -1)
+    [ ! -s "$LOG_UNREAD" ] || return 1
+    case $last in *"Streaming stopped"*) return 1 ;; esac
 }
 usb_count() { status | grep -cE "$USB_RE"; }
 # The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
@@ -901,13 +922,16 @@ if asked basics; then
 
     # The early capture read: after 3 s of capture (any input, no cable needed), the driver
     # must judge it working, and no input must have dropped out during it (the dropout count runs from
-    # when the box connected, so compare before and after).
+    # when the box connected, so compare before and after). On a USB 2 (EHCI) controller it isn't possible, the
+    # driver says so, and the input has a longer offset instead.
     drops0=$(field 'Input Dropouts')
     "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
     er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
     drops=$(( ${drops1:-0} - ${drops0:-0} ))
     if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
         record PASS "early capture read working" "USB hubs: $(field 'USB Hubs')"
+    elif [ "${er#not possible on this Mac}" != "$er" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
+        record PASS "early capture read working" "$er; input safety offset $(field 'Input Safety')"
     else
         record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
     fi
@@ -1036,9 +1060,10 @@ if asked audio; then
         fi
 
         # IO buffer sizes: every click found at each, and the round trip measured (45 is 1 ms at 44.1 kHz).
-        # Records what each size gives.
+        # Records what each size gives, and in a debug build the samples the driver had too late to send at each: a
+        # click can come back with some of its neighbours missing.
         running "IO buffer sizes, 7 sizes, $r Hz $(about "$T_IO_SIZES")"
-        ok=1; detail=""; raw="$KEEP-io-buffer-sizes-$r.txt"; : > "$raw"
+        ok=1; detail=""; raw="$KEEP-io-buffer-sizes-$r.txt"; : > "$raw"; start=$(now)
         for buf in 32 45 48 64 128 256 512; do
             # rtlat's whole output kept for each size, then its result line read from it.
             out=$("$B/rtlat" "$DEV" $LOOP_OUT $LOOP_IN 4 $buf 2>&1)
@@ -1048,6 +1073,13 @@ if asked audio; then
             echo "$lat" | grep -q '(4/4 clicks)' || { ok=0; rt="FAIL"; }
             detail="$detail $buf:${rt:-?}"
         done
+        if [ $BUILD = debug ]; then
+            # The streams' result lines, the last 7, one for each size in order.
+            late=$(driver_log_since "$start" 'DBG dp result' | tail -7 | sed -nE 's/.* late ([0-9]+), .*/\1/p' |
+                awk 'BEGIN { split("32 45 48 64 128 256 512", b, " ") } $1 > 0 { printf "%s%s at %s", (s++ ? ", " : ""), $1, b[NR] }
+                     END { print (NR != 7 ? "not known: " NR " of 7 results in the log" : s ? "" : "none") }')
+            detail="$detail; samples sent too late: $late"
+        fi
         [ $ok = 1 ] && record PASS "IO buffer sizes" "$r Hz, round trip ms:$detail" \
             || record FAIL "IO buffer sizes" "$r Hz, round trip ms:$detail; rtlat's output: $raw"
 
@@ -1232,7 +1264,10 @@ if asked audio; then
     # The early read reported not working (debug build): with the early reader switched off (as on a
     # Mac where it can't work), a stream must judge it not working, and leave the input safety offset
     # alone; setting the setting again has the next stream judge it afresh.
-    if [ $BUILD = debug ]; then
+    er=$(field 'Early Read')
+    if [ $BUILD = debug ] && [ "${er#not possible on this Mac}" != "$er" ]; then
+        record SKIP "early read reported not working" "$er"
+    elif [ $BUILD = debug ]; then
         set_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)
         "$DBG" noearly 1 >/dev/null
         "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 3 64 >/dev/null 2>&1
@@ -1288,7 +1323,7 @@ if asked switches; then
     [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS+=("input switches reported")
 fi
 # A device with no switch its driver can see, whose rate isn't set on it, and with no steps of its own.
-if asked switches && [ ${#PHYSICAL_TESTS[@]} = 0 ] && [ "$(declare -f dev_phys_tests | tr -d ' \n')" = 'dev_phys_tests(){:;}' ]; then absent switches; fi
+if asked switches && [ ${#PHYSICAL_TESTS[@]} = 0 ] && [[ "$(declare -f dev_phys_tests | tr -d ' \n')" =~ ^dev_phys_tests\(\)\{:\;?\}$ ]]; then absent switches; fi
 asked sleep && PHYSICAL_TESTS+=("after the Mac sleeps")
 if asked replug; then
     PHYSICAL_TESTS+=("unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
@@ -1455,8 +1490,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # before it, it is the gate.
     SECTION=sleep
     if ! asked sleep; then :
-    elif pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
-        record SKIP "after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
+    elif awake=$(keeps_awake); then
+        record SKIP "after the Mac sleeps" "the Mac can't sleep: $awake"
     else
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)
@@ -1689,6 +1724,23 @@ fi
 # The device's own tests at the box, when the steps at the box didn't run: SKIP with the reason, the rest run.
 SECTION=switches
 if asked switches && [ $nobody = 1 ]; then dev_phys_tests "$nobody_why"; fi
+
+# Last, so it covers the whole run: nothing from the box that the driver doesn't know. In no section: every run has it.
+SECTION=""
+if ! LC_ALL=C grep -qa "the driver doesn't know: " "$DRIVER_PATH/Contents/MacOS/$DRIVER" 2>/dev/null; then
+    record SKIP "no unknown reports from the box" "the installed driver doesn't log them"
+else
+    if ! unknown=$(unknown_messages); then
+        record FAIL "no unknown reports from the box" "not known: the system log couldn't be read ($(cat "$LOG_UNREAD"))"
+    elif [ -z "$unknown" ]; then
+        record PASS "no unknown reports from the box" "none $([ -n "$(host_pid)" ] && echo "since the driver started" || echo "in the last hour")"
+    else
+        detail="the $UNIT sent what the driver doesn't know: $(echo "$unknown" | paste -sd, - | sed 's/,/, /g')"
+        record FAIL "no unknown reports from the box" "$detail"
+    fi
+fi
+# A check above that had to read the system log and couldn't may have taken that for an empty one.
+[ ! -s "$LOG_UNREAD" ] || record FAIL "the system log read" "$(cat "$LOG_UNREAD")"
 echo
 
 # ---------------------------------------------------------------------------- summary

@@ -19,6 +19,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/usb/IOUSBLib.h>
+#import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <os/log.h>
@@ -29,6 +30,7 @@
 #define kSL2PropHIDCommand  'sl2h'
 #define kSL2PropStatus      'sl2s'
 #define kSL2PropUnsolQueue  'sl2q'
+#define kSL2PropAppDecks    'sl2d'
 
 enum {
     RH_OK                = 0,
@@ -166,7 +168,7 @@ static bool hal_get_status(SL2StatusPacket *outSt) {
 
 /* A box with the SL 2's vendor and product IDs is in the USB registry. */
 static bool in_usb_registry(void) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl2_service) */
     if (!m) return false;
     int v = VID, p = PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
@@ -506,11 +508,29 @@ static int send_three(void *h, uint8_t a, uint8_t b, uint8_t c) {
     return RH_send_hidimsg(h, &m);
 }
 
+/* Inside Serato DJ Pro, ask the driver for the decks as Serato left them, before Serato asks the box how they are: Serato
+   counts on the box having kept them, and this driver puts them on thru in between (g_decks_set in plugin/SL2Device.m).
+   By the app's identifier, as Rane's control panel (in System Preferences) asks the same, and opening a control panel
+   must not take the turntables off thru. With a driver that doesn't know the property, nothing happens. */
+static void ask_for_decks(void) {
+    CFStringRef app = CFBundleGetIdentifier(CFBundleGetMainBundle());
+    if (!app || !CFEqual(app, CFSTR("com.serato.seratodj"))) return;
+    AudioObjectID dev = ready_hal_device();   /* as the question that follows does: the box may just have been plugged in */
+    if (dev == kAudioObjectUnknown) return;
+    int one = 1;
+    CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &one);
+    AudioObjectPropertyAddress a = { kSL2PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof n, &n);
+    TRACE(" -> %d", (int)st);
+    CFRelease(n);
+}
+
 /* Ask the box for a state dump (SysEx F0 17 04 F7), as Rane's does. The box answers with 0x40
    reports of notes 0x5C/0x5D (deck thru), 0x61 (the LINE/PHONO switch) and 0x60, which reach the
    hidimsg callback like any other report. */
 EXPORT int RH_get_all_controls(void *h) {
     TRACE(": state dump requested");
+    ask_for_decks();
     RH_hidimsg_data_t m = { .length = 4, .data = { 0xF0, 0x17, 0x04, 0xF7 } };
     return RH_send_hidimsg(h, &m);
 }

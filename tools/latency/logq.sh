@@ -1,9 +1,9 @@
 #!/bin/bash
 # usage: logq.sh [minutes] [lines]
-DEV=${SL_DEVICE:-SL 2}                       # CoreAudio device name, as coreaudiod logs it
-SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl2}     # the driver's os_log subsystem
+. "$(dirname "$0")/../device.sh"             # the device's facts: DEV, LOG_TAG, SUBSYS
 M=${1:-30}; N=${2:-300}
-# The driver's log, coreaudiod lines naming the device or an error, and Audio MIDI Setup.
+# The driver's log, coreaudiod lines naming the device or the driver (LOG_TAG, in both its names) or an error, and
+# Audio MIDI Setup.
 /usr/bin/log show --last "${M}m" --style compact \
-  --predicate "subsystem == \"$SUBSYS\" OR (process == \"coreaudiod\" AND (eventMessage CONTAINS[c] \"$DEV\" OR eventMessage CONTAINS[c] \"error\" OR eventMessage CONTAINS[c] \"fail\")) OR (process == \"Audio MIDI Setup\")" \
+  --predicate "subsystem == \"$SUBSYS\" OR (process == \"coreaudiod\" AND (eventMessage CONTAINS[c] \"$DEV\" OR eventMessage CONTAINS[c] \"$LOG_TAG\" OR eventMessage CONTAINS[c] \"error\" OR eventMessage CONTAINS[c] \"fail\")) OR (process == \"Audio MIDI Setup\")" \
   2>&1 | tail -n "$N"

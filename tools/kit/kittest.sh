@@ -2,7 +2,7 @@
 # kittest.sh: the shared test-kit code and validate's checks, with stand-ins: no box, no app opened, no
 # audio, nothing installed. The device's names come from tools/device.sh. Prints PASS or FAIL per case and "kittest: PASS" or "kittest: FAIL (<n>)"; exit 0 or 1.
 #   1. Serato DJ Pro: the kit's, the diagnostic's and validate's copies of the finder are the same; the finder on
-#      fixture app bundles; the kit's Serato step (serato_step) with the box's hook (serato_check, SERATO_FRESH);
+#      fixture app bundles; the kit's Serato step (serato_step), its questions (serato_check) and the box's own (serato_more);
 #      the diagnostic's list; validate's Serato step.
 #   2. validate's check of the driver's log (check_driver_log, with tools/stoplog.sh) on made-up logs.
 #   3. The kit and the diagnostic find tools/device.sh in a checkout and in the download's folder, and stop with one
@@ -57,48 +57,60 @@ ok $? "serato_pick: the copy in Applications before Spotlight's in Downloads; no
 out=$(OPENED="$A/Serato DJ Pro.app" serato_running); [ "$out" = "$(printf '9.9.9\t%s' "$A/Serato DJ Pro.app")" ]; ok $? "serato_running: the running copy's version and path"
 out=$(OPENED= serato_running); [ $? = 1 ] && [ -z "$out" ]; ok $? "serato_running: none running, status 1"
 
-# The kit's Serato step (serato_step, in its body), with the box's SERATO_FRESH; the box's own check
-# (serato_check) is a stand-in that records CHECKED, so this tests the shared step on every box.
-# kit_step <OPENED> [<fresh> <running>]: the prompts and result; <running> 1: a copy is open before the step
-# (the stand-in running() says so until the quit prompt).
+# The kit's Serato step (serato_step, in its body); its questions (serato_check) are a stand-in here that records
+# CHECKED. kit_step <OPENED> [<running>] [<opens>]: the prompts and result; <running> 1: a copy is open before the step
+# (the stand-in running() says so until the quit prompt); <opens> no: macOS doesn't open it, so the tester does.
 kit_step() {
     ( eval "$(helpers "$KIT")"; SERATO_DIRS=("$HOME/Applications")
       eval "$(sed -n '/^serato_step() {/,/^}/p' "$KIT")"
-      eval "$(block "$KIT" | grep -E '^SERATO_FRESH=')"
-      [ -n "${2:-}" ] && SERATO_FRESH=$2
-      RUNNING=${3:-0}
+      RUNNING=${2:-0}
       serato_check() { echo "CHECKED"; }
-      act() { echo "ACT $1 | $4 | $5"; [ "$1" = guided.serato.quit ] && RUNNING=0; return 0; }
+      act() { echo "ACT $1 | $4 | $5"; case $1 in guided.serato.quit) RUNNING=0 ;; guided.serato.open) RUNNING=1 ;; esac; return 0; }
+      msg() { echo "SAY $1 | $2"; }; OPENS=${3:-yes}; open() { echo "OPEN ${1#"$HOME"/}"; [ "$OPENS" = yes ] && RUNNING=1; }
       record() { echo "RECORD $1 $2 $3 | $4"; }
-      wait_until() { return 0; }; running() { [ "$RUNNING" = 1 ]; }; sleep() { :; }
+      wait_until() { shift; "$@"; }; not_running() { ! running; }; running() { [ "$RUNNING" = 1 ]; }; sleep() { :; }
       WAIT_S=3; OPENED=$1; export OPENED; serato_step )
 }
-block "$KIT" | grep -qE '^SERATO_FRESH=(yes|no)( |$)'; ok $? "kit: the device block sets SERATO_FRESH to yes or no"
-block "$KIT" | grep -q '^serato_check() {'; ok $? "kit: the device block has serato_check"
+block "$KIT" | grep -q '^serato_more() {'; ok $? "kit: the device block has serato_more"
 [ "$(grep -c '; else serato_step; fi$' "$KIT")" = 1 ]; ok $? "kit: the body runs serato_step once"
 # What validate leaves out when it opens the kit (left_out, from the kit's leave-out file): nothing without one.
 leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$D/leave-out"
     eval "$(grep -E '^(LEAVE_OUT=|left_out\(\))' "$KIT")"; for w in listening serato; do left_out $w && printf '%s ' $w; done ); }
 [ "$(leaves "")" = "" ] && [ "$(leaves listening)" = "listening " ] && [ "$(leaves "$(printf 'listening\nserato')")" = "listening serato " ]
 ok $? "kit: asks everything with no leave-out file, and leaves out what one names"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" no 0)
+out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app")
+[ "$out" = "SAY Opening _Serato DJ Pro 2.5.5 from Applications. | Abriendo _Serato DJ Pro 2.5.5 desde Aplicaciones.
+OPEN Applications/_Serato DJ Pro 2.5.5.app
+CHECKED" ]; ok $? "kit: opens the renamed 2.5.5 copy itself, once, then the questions"
+out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" 0 no)
 echo "$out" | grep -qF 'ACT guided.serato.open | Open _Serato DJ Pro 2.5.5 from Applications. Or type n to skip. | Abre _Serato DJ Pro 2.5.5 desde Aplicaciones. O escribe n para saltar.' &&
-    [ "$(echo "$out" | tail -1)" = CHECKED ]; ok $? "kit: names the renamed 2.5.5 copy, then the box's check"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" yes 1)
-[ "$(echo "$out" | cut -c1-21 | paste -sd'|' -)" = "ACT guided.serato.qui|ACT guided.serato.ope|CHECKED" ]
-ok $? "kit: SERATO_FRESH=yes, a copy open: quit, then open, then the check"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" no 1)
-[ "$out" = CHECKED ]; ok $? "kit: SERATO_FRESH=no, a copy open: no prompt to quit or open, straight to the check"
-out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" no 0)
-echo "$out" | grep -q '^ACT guided.serato.open' && ! echo "$out" | grep -q '^ACT guided.serato.quit'
-ok $? "kit: SERATO_FRESH=no, none open: the open prompt only"
-out=$(kit_step "$A/Serato DJ Pro.app" no 0)
+    [ "$(echo "$out" | tail -1)" = CHECKED ]; ok $? "kit: macOS doesn't open it: asks for it by its name, then the questions"
+out=$(kit_step "$A/_Serato DJ Pro 2.5.5.app" 1)
+[ "$(echo "$out" | cut -c1-21 | paste -sd'|' -)" = "ACT guided.serato.qui|SAY Opening _Serato D|OPEN Applications/_Se|CHECKED" ]
+ok $? "kit: a copy open: quit, then open, then the questions"
+out=$(kit_step "$A/Serato DJ Pro.app")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | Serato DJ Pro 9.9.9 was opened, not 2.5.5' && ! echo "$out" | grep -q '^CHECKED'
-ok $? "kit: another version opened: SKIP, said plainly, no check"
+ok $? "kit: another version opened: SKIP, said plainly, no questions"
+# The questions: <what is typed at each> <listening left out: yes or no> <what the box adds>: each prompt's English, then the record.
+kit_asks() {
+    ( eval "$(sed -n '/^serato_check() {/,/^}/p' "$KIT")"; N=0; TYPED=("$1" "$2"); OUT=$3; ADDS=${4:-}
+      ask() { echo "ASK $1 | $2"; ANSWER_ALL=${TYPED[$N]}; ANSWER=${ANSWER_ALL%% *}; case $ANSWER in y) ANSWER=yes ;; n) ANSWER=no ;; esac; N=$((N + 1)); }
+      left_out() { [ "$OUT" = yes ]; }; serato_more() { MORE=$ADDS; }; now() { echo T; }; sleep() { :; }
+      log_since() { case $2 in *captured*) echo "Capture: 12 ms not captured" ;; *) echo "Streaming started" ;; esac; }
+      record() { echo "RECORD $1 $2 $3 | $4"; }; serato_check )
+}
+out=$(kit_asks "rel thru" y no)
+[ "$(echo "$out" | grep -c '^ASK')" = 2 ] && echo "$out" | grep -q '^ASK guided.serato.play | Play any track through the '"$DEV"' for about a minute' &&
+    echo "$out" | grep -qF 'RECORD DONE guided.serato SERATO-01 | decks at launch: rel thru; driver: Streaming started;; a track, 0 s: clean: yes; capture gaps: Capture: 12 ms not captured;'
+ok $? "kit: in Serato, what the decks show, then a track, in one record with the driver's gaps"
+kit_asks "" n yes "the switch held" | grep -q '^ASK guided.serato.play | Play any track on a deck in INT' &&
+    kit_asks "" n yes "the switch held" | grep -q '^RECORD DONE .*decks at launch: no answer; .*clean: no; .*; the switch held$'
+ok $? "kit: with the loopback in, a deck in INT; what the box adds ends the record"
+kit_asks "" "" no | grep -q '^RECORD SKIP guided.serato SERATO-01 | no answer'; ok $? "kit: nothing answered: SKIP"
 mv "$A/_Serato DJ Pro 2.5.5.app" "$D/"; mv "$F/Downloads/Serato copy.app" "$D/"
 out=$(kit_step "")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | no copy of Serato DJ Pro 2.5.5 on this Mac (found: ' && echo "$out" | grep -q '9.9.9' &&
-    ! echo "$out" | grep -q '^ACT'; ok $? "kit: no 2.5.5: SKIP before any prompt, with the versions found"
+    ! echo "$out" | grep -qE '^(ACT|OPEN)'; ok $? "kit: no 2.5.5: SKIP before any prompt, with the versions found"
 mv "$D/_Serato DJ Pro 2.5.5.app" "$A/"
 
 # The diagnostic: every copy, the home folder as ~.
@@ -110,35 +122,100 @@ want=$(printf 'serato_dj_pro: %s\n' "2.4.0 at ~/Applications/Older/Serato DJ Pro
 [ "$(diag "$HOME/Applications" | sort)" = "$want" ]; ok $? "diag: every copy, its version, ~ for the home folder"
 [ "$(diag "$F/empty")" = "serato_dj_pro: not installed" ]; ok $? "diag: none: not installed"
 
+# The diagnostic's USB path and host sections, on canned answers: the box's hubs; the driver's host, its own lines and
+# refusals, and not those of a program that was given the same pid.
+diag_part() {   # <probe>: what it prints
+    ( . "$R/tools/device.sh"; SINCE=
+      eval "$(sed -n '/^usb_tree() /,/^probe_panel() {/p' "$DIAG" | sed '$d')"; eval "$(sed -n '/^processes() /,/^# Serato DJ Pro.s copies/p' "$DIAG" | sed '$d')"
+      read -r VID PID _ <<< "$USB_ID_ALL"
+      usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8142USBXHCI, id 2>\n    +-o A Named Hub@01  <class IOUSBHostDevice, id 3>\n    |   "idVendor" = 1507\n    |   "idProduct" = 1552\n    |   "Device Speed" = 2\n    |   "bDeviceClass" = 9\n    |   "locationID" = 1048576\n      +-o Box@02  <class IOUSBHostDevice, id 4>\n          "idVendor" = %s\n          "idProduct" = %s\n          "Device Speed" = 2\n          "locationID" = 1179648\n' "$VID" "$PID"; }
+      processes() { printf '  123 01:00:00 /usr/sbin/coreaudiod\n  456 00:30:00 Core Audio Driver (%s)\n  457 00:30:00 Core Audio Driver (Other.driver)\n' "$DRIVER_BUNDLE"; }
+      H=com.apple.audio.Core-Audio-Driver-Service.helper
+      DRIVER_LINES="2026-12-16 10:00:00.000 Df $H[456:1a] ($DRIVER) [$SUBSYS:HAL] connected"
+      syslog() { printf '%s\n' "Timestamp  Ty Process[PID:TID]" "2026-12-16 10:00:01.000 E  $H[456:1a] (IOUSBHost) HOST-LINE" "2026-12-16 09:00:01.000 E  otherapp[456:2b] usb OTHER-LINE" \
+          "2026-12-16 10:00:02.000 E  kernel[0:3c] (Sandbox) Sandbox: com.apple.audio.(456) deny(1) REFUSED" "2026-12-16 09:00:02.000 E  kernel[0:3c] (Sandbox) Sandbox: otherapp(456) deny(1) OTHER-REFUSED"; }
+      "$1" )
+}
+out=$(diag_part probe_usb_path)
+echo "$out" | grep -q 'high speed (480 Mb/s), location ID 0x00120000$' && echo "$out" | grep -q '^path: through 1 hub, ' && echo "$out" | grep -q '^  hub 1: 05e3:0610, high speed' &&
+    echo "$out" | grep -q '^controller: AppleT8142USBXHCI$' && ! echo "$out" | grep -q 'Named'; ok $? "diag: the USB path: the hub by its IDs, not its name, and the controller"
+out=$(diag_part probe_host)
+echo "$out" | grep -q '^driver_host: Core Audio Driver (.*), pid 456, running for 00:30:00$' && echo "$out" | grep -q '^other_driver_hosts: 1$' && ! echo "$out" | grep -q 'Other.driver'; ok $? "diag: the driver's host, the others only counted"
+out=$(diag_part probe_host_log)
+echo "$out" | grep -q '^host pids: 456 $' && echo "$out" | grep -q HOST-LINE && echo "$out" | grep -q ' REFUSED$' && ! echo "$out" | grep -q OTHER; ok $? "diag: the host's lines and refusals, and none from a program given its pid"
+
 # validate's Serato step: the 2.5.5 copy named in the prompt; the copy that ran, from its process, in the result.
-val_step() {   # <OPENED>: the step's prompt, result and status
+val_step() {   # <OPENED> [<the kit is open>] [<opens>] [open]: the step's prompt, result and status; <opens> no: macOS doesn't open it;
+               # open: a copy is open before the step
     ( eval "$(helpers "$V")"; SERATO_DIRS=("$HOME/Applications"); mdfind() { :; }
       eval "$(sed -n '/^check_serato() {/,/^}/p' "$V")"
-      SERATO="Serato DJ Pro"; KIT_T0=${2:-}; OPENED=$1; export OPENED; touch "$F/running"
-      act() { echo "ACT $1 | $2"; }; pgrep() { [ -n "$OPENED" ] && [ -f "$F/running" ] && echo 4242; }; sleep() { rm -f "$F/running"; }
+      SERATO="Serato DJ Pro"; KIT_T0=${2:-}; OPENED=$1; export OPENED; OPENS=${3:-yes}; rm -f "$F/running"; [ "${4:-}" = open ] && touch "$F/running"
+      open() { echo "OPEN ${1#"$HOME"/}"; [ "$OPENS" = yes ] && touch "$F/running"; }; skipped() { false; }
+      act() { echo "ACT $1 | $2"; touch "$F/running"; }; pgrep() { [ -n "$OPENED" ] && [ -f "$F/running" ] && echo 4242; }; sleep() { rm -f "$F/running"; }
       now() { echo 0; }; listen() { :; }; log_since() { printf "%s\n" "2026-12-09 10:00:00.000 Streaming started" "2026-12-09 10:00:05.000 Streaming stopped" \
           "2026-12-09 10:00:06.000 Analogue thru restored"; }
       check_serato; echo "STATUS $?" )
 }
 out=$(val_step "$A/_Serato DJ Pro 2.5.5.app")
-echo "$out" | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 from Applications. Wait until its decks appear, then quit it." &&
+[ "$(echo "$out" | grep -c '^OPEN ')" = 1 ] && echo "$out" | grep -qF "OPEN Applications/_Serato DJ Pro 2.5.5.app" &&
+    echo "$out" | grep -qF "ACT client.serato | Wait until the decks appear in _Serato DJ Pro 2.5.5, then quit it." &&
     echo "$out" | grep -qF "thru restored once after it stopped (10:00:05.000 10:00:06.000); Serato DJ Pro 2.5.5 at ~/Applications/_Serato DJ Pro 2.5.5.app" &&
-    echo "$out" | grep -q "^STATUS 0"; ok $? "validate: names the 2.5.5 copy; the result names the copy that ran (~), PASS"
-val_step "$A/_Serato DJ Pro 2.5.5.app" kit-open | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 when the test kit asks. Answer the kit's questions about it, then quit it."
-ok $? "validate: with the test kit open, the prompt waits for the kit's"
-out=$(val_step "$A/Serato DJ Pro.app")
-echo "$out" | grep -qF "; Serato DJ Pro 9.9.9 at ~/Applications/Serato DJ Pro.app; Serato DJ Pro 9.9.9 was opened, not 2.5.5" && echo "$out" | grep -q "^STATUS 0"
+    echo "$out" | grep -q "^STATUS 0"; ok $? "validate: opens the 2.5.5 copy itself, once; the result names the copy that ran (~), PASS"
+out=$(val_step "$A/_Serato DJ Pro 2.5.5.app" "" no)
+echo "$out" | grep -qF "ACT client.serato | Open _Serato DJ Pro 2.5.5 from Applications. Wait until its decks appear, then quit it." && echo "$out" | grep -q "^STATUS 0"
+ok $? "validate: macOS doesn't open it: asks for it by its name"
+out=$(val_step "$A/_Serato DJ Pro 2.5.5.app" kit-open)
+echo "$out" | grep -qF "ACT client.serato | Answer the test kit's questions about _Serato DJ Pro 2.5.5, which the kit opens. Then quit it." && ! echo "$out" | grep -q '^OPEN '
+ok $? "validate: with the test kit open, the kit opens it, not validate"
+out=$(val_step "$A/Serato DJ Pro.app" "" yes open)
+! echo "$out" | grep -q '^OPEN ' && echo "$out" | grep -qF "ACT client.serato | Wait until the decks appear in Serato DJ Pro, then quit it." && echo "$out" | grep -qF "; Serato DJ Pro 9.9.9 at ~/Applications/Serato DJ Pro.app; Serato DJ Pro 9.9.9 was opened, not 2.5.5" && echo "$out" | grep -q "^STATUS 0"
 ok $? "validate: another version opened: the note in the result"
 rm -rf "$A/_Serato DJ Pro 2.5.5.app"
 out=$(val_step "")
-echo "$out" | grep -qF "not run: no copy of Serato DJ Pro 2.5.5 on this Mac (found: " && echo "$out" | grep -q "^STATUS 2" && ! echo "$out" | grep -q "^ACT"
+echo "$out" | grep -qF "not run: no copy of Serato DJ Pro 2.5.5 on this Mac (found: " && echo "$out" | grep -q "^STATUS 2" && ! echo "$out" | grep -qE "^(ACT|OPEN)"
 ok $? "validate: no 2.5.5: not run, with the versions found, before any prompt"
 export HOME=$REAL_HOME
+
+# hwtest's "no unknown reports from the box": the driver's lines for what it doesn't know, each named once.
+unknown_of() {   # <the log's lines>: what hwtest makes of them
+    ( host_pid() { [ "$HOST" = none ] || echo $$; }; HOST=${2:-}; LOG_UNREAD="$D/log-unread"; rm -f "$LOG_UNREAD"
+      eval "$(sed -n -e '/^syslog() {/,/^}/p' -e '/^unknown_messages() {/,/^}/p' "$H" | sed 's#/usr/bin/log show#fake_log#')"
+      # It refuses what log show refuses: an argument that is no option's value, or a time that isn't one.
+      fake_log() {
+          local a=$#
+          while [ $# -gt 0 ]; do
+              case $1 in
+                  --start) date -j -f '%Y-%m-%d %H:%M:%S' "${2:-}" +%s >/dev/null 2>&1 || { echo "Bad date" >&2; return 64; } ;;
+                  --last | --style | --predicate) [ $# -ge 2 ] || return 64 ;;
+                  *) echo "Too many arguments to 'show' verb" >&2; return 64 ;;
+              esac
+              shift 2
+          done
+          [ "$a" -gt 0 ] && [ "$LINES_" != UNREADABLE ] || { echo "Could not open the log" >&2; return 64; }
+          printf '%s\n' "$LINES_"
+      }
+      LINES_=$1; out=$(unknown_messages) || { echo "UNREAD $(cat "$LOG_UNREAD")"; exit; }
+      echo "$out" | paste -sd, - )
+}
+N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
+[ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]")" ]; ok $? "hwtest: no unknown messages"
+[ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]" none)" ]; ok $? "hwtest: no unknown messages, the driver's host not found"
+[ "$(unknown_of UNREADABLE)" = "UNREAD Could not open the log" ]; ok $? "hwtest: a log that can't be read isn't one with nothing in it"
+[ "$(unknown_of "$N The box sent a note the driver doesn't know: 0x62 (91 62 40, passed on to clients; logged once a connection)
+$N The box sent a note the driver doesn't know: 0x62 (91 62 40, passed on to clients; logged once a connection)
+$N The box sent a report of a type the driver doesn't know: 0x44 (05 00 00 00 00 00 00 00, not passed on; logged once a connection)")" = "note 0x62,report type 0x44" ]
+ok $? "hwtest: an unknown note and an unknown report type, each once"
+[ "$(unknown_of "$N The box sent a report of a type the driver doesn't know: 0x0c, 01 02 03 04 05 06 07 08 (not passed on; logged once a type)")" = "report type 0x0c" ]
+ok $? "hwtest: an unknown report type in the SL 4 driver's words"
+# The driver's own words are the ones looked for: each driver that logs them has both parts.
+if grep -q "driver doesn't know: 0x%02x" "$R/plugin/$DRIVER.m"; then
+    grep -qE 'LOG\("The (box|mixer) sent a (note|report of a type) the driver doesn.t know: 0x%02x' "$R/plugin/$DRIVER.m"; ok $? "hwtest: looks for the words the driver logs"
+fi
 
 # validate's power supply step: what the box reports, read in turn from a list, and what the person types.
 power_step() {   # <readings, one each time it asks> <what is typed at the plug prompt> <at the unplug prompt>
     ( echo "$1" | tr ' ' '\n' > "$D/readings"; KEY_PLUG=$2; KEY_OUT=$3; KEY=none
-      POWER_READ=x; without() { return 1; }; nobody_there() { return 1; }; gone_away() { :; }; listen() { KEY=none; }; on_usb() { return 0; }; connected() { return 0; }
+      PANEL=true; grep() { :; }; without() { return 1; }; nobody_there() { return 1; }; gone_away() { :; }; listen() { KEY=none; }; on_usb() { return 0; }; connected() { return 0; }
       sleep() { SECONDS=$((SECONDS + 1)); }; box_streams() { return 0; }; act() { case $1 in power.plug) KEY=$KEY_PLUG ;; *) KEY=$KEY_OUT ;; esac; }
       typed() { [ "$KEY" = "$1" ]; }; skipped() { typed s; }
       # The last reading stays.

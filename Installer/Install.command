@@ -60,7 +60,9 @@ msg " - Terminal tools: /usr/local/bin/sl2panel, sl2dump, sl2flash" \
     " - Utilidades de Terminal: /usr/local/bin/sl2panel, sl2dump, sl2flash"
 msg " - The audio engine (coreaudiod) has been restarted." \
     " - Se ha reiniciado el motor de audio (coreaudiod)."
-msg " - No restart needed." \
-    " - No hace falta reiniciar el Mac."
+msg " - No restart needed, except on an Intel Mac that had" \
+    " - No hace falta reiniciar el Mac, salvo en un Mac Intel que"
+msg "   Rane's original driver loaded." \
+    "   tuviera cargado el driver original de Rane."
 echo ""
 read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

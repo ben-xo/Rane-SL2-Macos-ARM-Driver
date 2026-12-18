@@ -157,6 +157,7 @@ velocity `0x40`):
 |------|-----------|---------|
 | `0x5C` / `0x5D` | a `0x41` message changes it, or on a state dump | Left Deck / Right Deck analogue thru (On = thru on) |
 | `0x60` | input PC7 changes (debounced), or on a state dump | state of PC7 |
+| `0x00` | firmware 2.00 only: a rising edge on PC0, from the FPGA [read]. Seen as a stream starts, about 36 ms in, and as it stops: 35 to 40 each time [measured] | the box's input overran: it had input that the Mac didn't collect [inferred from when it comes]. Expected as a stream starts and stops; in mid-stream it goes with a gap in the input, whether 5 or 55 ms, and never came without one; holding back playback never set it off [measured]. `81 00 00`, one a ms, 40 at most for each edge. The main loop polls PC0, so it can miss a short pulse. The driver logs it in mid-stream only |
 | `0x61` | input PE0 changes, or on a state dump | the LINE/PHONO switch (one, for both decks): On = phono |
 
 These reports are sent **only after `0x36` has enabled them**; until then, queued messages

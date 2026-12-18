@@ -73,10 +73,8 @@ For anything that touches the box you also need an SL 2 and a released driver in
 ```bash
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make                  # everything, release build: driver, SL2Api, sl2panel, sl2dump, sl2flash, the control panel app
-make mixtest          # the driver's handling of the clients' mix, on the host
-make flashargstest    # sl2flash's argument rules; reads no image and touches no device
-make kittest          # the test kit's shared steps and validate's checks, with stand-ins; opens no app
-make package          # the installer package and zip, into build/, then tools/check-package.sh
+make hosttests        # every test that needs no box, safe with one attached: the driver's code on stand-ins, the panels, the kit, sl2flash's arguments
+make package          # make hosttests, then the installer package and zip, into build/, then tools/check-package.sh
 ```
 <!-- per-device: the targets, and what make builds -->
 
@@ -192,7 +190,7 @@ It leaves this checkout's release package installed. Everything goes to `build/v
 It ends with `PASS` (exit 0), `FAIL` (1), or "not run" (2) when the box or the installed driver is missing.
 If anything fails, it prints a command that puts the released driver back.
 
-Where the device has a Serato step, it comes last: open Serato DJ Pro 2.5.5, and quit it once its decks appear.
+Where the device has a Serato step, it comes last: Serato DJ Pro 2.5.5 opens by itself, and you quit it once its decks appear.
 `ARGS="--package <file>"` tests a given package instead of building one.
 
 To run a part of it, use `--only-<section>` or `--no-<section>`, as often as needed but not both kinds together:

@@ -58,7 +58,8 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 - Architecture: a user-space CoreAudio driver (a HAL plug-in on IOUSBHost)
   plus a native SL2Api.framework bridge. It uses NO active kernel
   extensions (.kext), so it does NOT need the Mac's security lowered (SIP /
-  Reduced Security). No restart needed.
+  Reduced Security). No restart needed, except on an Intel Mac that had
+  Rane's original driver loaded.
 - If Rane's original driver is installed, the installer removes it: this
   driver replaces it. It removes its kext, the "SL 2 Audio Control Panel"
   pane and the SL2SettingsService service.
@@ -108,8 +109,9 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 
 3. HOW TO INSTALL IT ON ANY MAC
 -------------------------------
-There are two ways to install it, and both install exactly the same. No
-restart needed.
+There are two ways to install it, and both install exactly the same.
+No restart needed, except on an Intel Mac that had Rane's original
+driver loaded.
 
 OPTION A (recommended, and quicker):
 1. Double-click "Install.command".
@@ -135,6 +137,8 @@ OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
   (with a space at the end), drag the Rane-SL2-Installer folder into the
   Terminal window and press Return. Then open "Install.command" or the
   ".pkg".
+
+To uninstall, double-click "Uninstall.command", in this folder.
 
 
 4. USE WITH SERATO DJ PRO 2.5.5

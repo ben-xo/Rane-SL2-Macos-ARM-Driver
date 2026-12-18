@@ -83,7 +83,7 @@ At a 64-frame IO buffer, the round trip breaks down as:
 | 2 × IO buffer | 2.9 ms |
 | input safety offset | 1.5 ms |
 | output safety offset | 2 ms |
-| output latency | 1.5 ms |
+| output latency | 1.5 ms and 2 samples |
 | the box (FIFO, converters) | ~1.3 ms |
 
 ## Background
@@ -128,7 +128,8 @@ At a 64-frame IO buffer, the round trip breaks down as:
   nominal 44.1 kHz, and the tracker holds the phase error under 2 frames.
 - **Times are bus times.**
   - A capture transfer's frame number gives its time on the bus, through a (microframe, host time)
-    reference from `currentMicroframeWithTime:`. This is refreshed at most every 0.5 ms and read through a
+    reference from `currentMicroframeWithTime:` (on macOS 12 to 15, which don't have it, from when
+    `frameNumberWithTime:`'s number changes: entry 89). This is refreshed at most every 0.5 ms and read through a
     bounded sequence lock (`dp_ref_*`; `usb_frame_time` and `dp_frame_at` convert both ways).
   - Completion `timeStamp`s are not used. They record when the stack processed the transfer, which can be
     many ms after the bus.
@@ -206,11 +207,29 @@ At a 64-frame IO buffer, the round trip breaks down as:
     itself: applying it takes the device out of the device list for a moment, which apps holding it idle
     (or the system's default output) would see as the device going away. Changing the setting has the next
     stream judge afresh. `sl2dbg noearly 1` *(debug)* switches the early reader off to test this.
+- **On a USB 2 (EHCI) controller the driver chooses a longer offset by itself: 6 ms, with the early read off** (`g_late_input`).
+  Only older Macs have one; every other Mac keeps 1.5 ms.
+  - It is decided when the box is opened, from the controller's class in the registry (`AppleUSBEHCI` among the box's ancestors),
+    before the device is listed. So no app sees it change, and nothing changes while a stream runs. If the box
+    opens only at a retry, the device is set up again then.
+  - A setting somebody chose comes first. Setting the driver's own value gives the choice back to it.
+  - Measured on a 2010 MacBook Air with macOS 12.7.6, 40 s tests, idle and busy, at both rates: 2 ms, 13 to 31 glitches; 4 ms, 1 to
+    5; 6 ms, none. The round trip at a 64-frame buffer is 13.7 ms at 44.1 kHz and 13.4 ms at 48 kHz (9.7 ms at 2 ms). Over 15 min
+    at 6 ms, busy for 5 of them: at 48 kHz no glitch; at 44.1 kHz none but for one minute in the busy part, with stalls of up
+    to 197 ms, which no such offset covers. In that minute macOS's Notification Centre widgets logged more than in any other of
+    the two runs; whether they caused it isn't known.
+  - Why no early read: at 48 kHz about 70% of the frames it placed were wrong, and waiting longer after a packet's microframe (2 to
+    8) placed fewer without getting them right. The cause isn't known. At 44.1 kHz none was wrong, but it placed
+    under 1%.
 - **Input health is reported.** The status (`sl2s`) carries the offset in use, the early read's judgement,
-  the IO cycles in which input wasn't captured in time (ReadInput returned silence) since the device was set
+  the IO cycles in which input wasn't captured in time (ReadInput returned silence, once the stream's input had caught up with it) since the device was set
   up (the box connected, or the offset changed: dropouts at another offset say nothing about this one),
-  and how many USB hubs the box is behind (its ancestors in the I/O Registry that are USB
-  devices). The SL 2 Control Panel warns about the first three and shows the hub count. A high-speed hub
+  the gaps in capture filled with silence since the box connected, and when the last was (input that never
+  came, which no offset helps: one also counts as many dropouts), and how many USB hubs the box is behind
+  (its ancestors in the I/O Registry that are USB devices). The SL 2 Control Panel warns about the early
+  read, about lost input, and about dropouts only where none was lost, and shows the hub count. Note `0x00`
+  (firmware 2.00) comes with every such gap, but isn't what's counted: the driver's own count works with
+  any firmware. A high-speed hub
   adds no latency that matters here (it forwards packets within microseconds, inside the 125 us
   microframe schedule); every figure in this document was measured through two.
 
@@ -249,9 +268,10 @@ At a 64-frame IO buffer, the round trip breaks down as:
 - Sizes are fixed when a transfer is queued, about 128 ms before it plays, so they cannot be copied from
   capture packets.
 - They are predicted from the clock tracker's rate and steered so that the cumulative frames sent through
-  each USB frame equal the cumulative frames captured through it (`dp_track_capture`, over about 1 s). The
+  each USB frame stay `DP_RESERVE` (2) ahead of the cumulative frames captured through it (`dp_track_capture`,
+  over about 1 s): the box's playback reserve, which a stream's first packets carry as silence (entry 87). The
   captured count includes silence-filled frames (see Capture).
-- The SL 2 accepts predicted sizes. The sent − captured difference stays within ±2 frames.
+- The SL 2 accepts predicted sizes. The sent − captured difference stays within ±2 frames of the reserve.
 
 **Refusals and recovery.**
 - A refused enqueue publishes nothing. Its timeline positions move to the next frame, so the audio stays
@@ -283,7 +303,7 @@ At a 64-frame IO buffer, the round trip breaks down as:
 
 | Property | Value |
 |---|---|
-| Output device latency | 1.5 ms (66 frames at 44.1 kHz) |
+| Output device latency | 1.5 ms and the 2 samples of the reserve (68 frames at 44.1 kHz) |
 | Output safety offset | 2 ms |
 | Input device latency | 32 frames |
 | Input safety offset | 1.5 ms (the default setting; 8 ms recommended where the early read doesn't work) |
@@ -291,10 +311,10 @@ At a 64-frame IO buffer, the round trip breaks down as:
 | Input stream latency | 0 |
 | Zero-timestamp period | 16384 frames |
 
-Clients add device and stream latency, so the reported total is 66 + 32 + 32 + 0 = 130 frames, or 2.95 ms,
-at 44.1 kHz, and 72 + 32 + 32 + 0 = 136 frames, or 2.83 ms, at 48 kHz. The loopback measures 2.8–2.9 ms and
+Clients add device and stream latency, so the reported total is 68 + 32 + 32 + 0 = 132 frames, or 2.99 ms,
+at 44.1 kHz, and 74 + 32 + 32 + 0 = 138 frames, or 2.88 ms, at 48 kHz. The loopback measures 2.8–2.9 ms and
 2.7 ms (129 frames, at IO buffers from 32 to 512 frames): `rtlat`'s unreported latency, since input moved to bus
-time. The report is within about 0.15 ms at both rates, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
+time. The reserve's two samples (0.04 ms) don't show at `rtlat`'s 0.1 ms: 2.8 and 2.7 ms with and without them. The report is within about 0.15 ms at both rates, on the safe side. Most of it is fixed by design (the 1.5 ms output latency) or by
 the box's converters and buffers, so it should not vary between Macs; a different USB controller might
 shift it slightly. Both rates have been measured on one Mac.
 
@@ -379,12 +399,14 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   Observed: the HAL does send a StopIO shortly after the device disappears; it is logged and ignored.
   If a client was streaming, each deck's thru state is remembered: a box back within 30 s gets that
   routing at connect and at the next stream start, and goes back on thru if no stream starts within 5 s.
-- **Thru at stream stop** waits 1 s (`STOP_WAIT_MS`), and a stream starting within it cancels it, as a
-  replug mid-stream waits 5 s for the stream to restart (`RESUME_WAIT_MS`): entry 84.
+- **The decks' thru is set at two moments only** (`g_decks_set`). The first stream to start takes the decks off
+  thru: to USB audio or, for Serato, to how it left them (entry 94). 1 s after the last one stops
+  (`STOP_WAIT_MS`) they go back on thru. Nothing in between changes them: a second client, one of two stopping,
+  a stop shorter than that second, a rate change or a replug. What the DJ or an app sets meanwhile stays.
 - **StartIO fails** (`kAudioHardwareNotRunningError`) when the box can't be opened, rather than running a
   timeline with no box behind it.
 
-### 7. The HID path for clients (`sl2h`, `sl2s`, `sl2q`, `sl2m`, `sl2i`)
+### 7. The HID path for clients (`sl2h`, `sl2s`, `sl2q`, `sl2m`, `sl2i`, `sl2d`)
 
 - **`sl2h`:** writing a 64-byte command sends it to the box and keeps the reply for the calling process; the
   next read returns it once, and a read never sends anything. The driver tags each request with its own
@@ -396,10 +418,14 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   in a ring of 256 with a read position per client process, so every client gets every report.
 - **`sl2s`:** the status (connected, streaming, rate, version, serial, thru and LINE/PHONO, frame counts,
   boot mode, debug build, and the input health: the input safety offset in use, the early read's judgement,
-  input dropouts and USB hubs). Reading it has no side effects. Fields are only ever
+  input dropouts, input lost and USB hubs). Reading it has no side effects. Fields are only ever
   added at the end, so a client copies what it knows and older drivers read as zeros.
 - **`sl2i`:** the input safety offset setting, in microseconds, as a CFNumber. Writing it is refused while a
   stream runs (see Capture).
+- **`sl2d`:** Serato asking for its decks back. SL2Api writes it inside Serato DJ Pro (`ask_for_decks`), any value, before its state
+  dump. With the decks on thru and the box open, the driver puts them as Serato left them, and back on thru if no stream starts
+  within 5 s (`app_decks`, entry 94); decks in use stay as they are. Reading it gives 1 from that ask until the decks go back on
+  thru, else 0.
 - **`sl2m`:** level meters for the control panel: the peak level (0–1) of each input channel as captured and
   each output channel as sent (after the volume) since the last read, which resets them. The driver
   measures only while some client has read them in the last second, so they cost nothing otherwise. There
@@ -477,7 +503,7 @@ For maintainers (`docs/MAINTAINING.md`, section 5). Entries refer to the [bug ca
 
 | Applies | Entries |
 |---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
+| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 87 two samples more in the box's playback reserve (check how much room each box's playback has); 96 a stream's start not counted as a dropout; 97 the settle check leaves decks the driver set during it; 98 the device set up again after every open if the HAL read another input offset; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
 | **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
 | **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
 | **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
@@ -1052,29 +1078,205 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       count, as before. The SL 3's first run with the lines had one such stop: a count of 1,
       completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
     - `269d7c4`.
-87. **The audio slips by one sample while another Rane box is being stress-tested on the same Mac.** Open: the cause.
-    - Symptom: on a debug build at 48 kHz, with an SL 3 and an SL 4 being tested on the same Mac, hwtest's 30 s glitch
-      test had 1 glitch and no level drop, and `dptest.sh` failed straight after it. Both passed when they ran again
-      with the other boxes idle [measured: `build/validate-20261216-092355`].
-    - Reproduced: the same 30 s test 10 times beside the SL 4's `stopstress.sh` (streams started and stopped about every
-      1.4 s, each with a 20 ms stall of the SL 4 driver's USB queue), and 10 times without it, turn and turn about. 8 of
-      10 had a glitch beside it, and 0 of 10 without [measured: debug builds, 48 kHz, 2026-12-16].
-    - What it is: in all 8 the sine carries on at the same level, exactly one sample later, the join spread over 10 to 21
-      samples. One sample was added somewhere in the loop, and none was lost. One a stream at most, 1.2 to 3.7 s into it
-      (the first second isn't checked) [measured: the samples `sinetest` saves].
-    - Ruled out as a trace of it: the driver's counters are the same with and without one. 0 playback packets failed on USB,
-      late 0, resyncs 0, sent − captured within 2 frames, the same capture packet sizes and clock rate. Nor do the glitches
-      line up with the SL 4's stream starts, stops or stalls.
-    - Cause, not known. The candidate that fits: with the SL 4's packets on the bus, the SL 2's arrive later in each
-      microframe, so the box's converter runs short by one sample once and repeats it, and has room after that [inferred].
-      Not known either: whether the first test's glitch was one of these (its samples weren't kept), and whether
-      the SL 4 streaming without the stress is enough.
+87. **The audio slipped by one sample, once, when a second box streamed on the same USB bus.**
+    - Symptom: at 48 kHz, with another Rane box streaming on the same bus, hwtest's glitch test has 1 glitch and no level drop. A
+      stream has one at most, 1.1 to 3.2 s after it starts.
+    - Measured, 15 runs of 7 s each [2026-12-17, debug builds but where it says, firmware 2.00]:
+
+      | The SL 2 | Runs with a slip |
+      |---|---|
+      | by itself, before and after the rest | 0 of 30 |
+      | beside the SL 4's `stopstress.sh` | 10 of 15 |
+      | beside the SL 4, streaming without a break | 10 of 15 |
+      | beside the SL 3's `stopstress.sh` | 1 of 15 |
+      | at 44.1 kHz, beside the SL 4's `stopstress.sh` | 0 of 15 |
+      | on the released 1.4.6, beside the SL 4's `stopstress.sh` | 11 of 15 |
+      | on another USB bus, beside the SL 4's `stopstress.sh` | 0 of 15 |
+
+      So it takes another box on the same bus, and neither stress nor a debug build. In 30 s runs on 2026-12-16 it was 8 of 10
+      beside the SL 4's stress, and 0 of 10 without.
+    - What it is: one sample of silence put into the box's output; the sine carries on one sample later at the same level [measured:
+      32 of 32 recordings]. It is on the playback side: streams with a slip captured no more samples than those without (one
+      more would be +2.6 ppm in a run; they are 0.8 ppm lower).
+    - Ruled out as a trace of it: the driver's counters. 0 playback packets failed on USB, late 0, resyncs 0, sent − captured within 2
+      frames. Note `0x00` isn't one either: no burst comes near a slip, though one sample may be too short for the box to notice.
+    - Cause, the one that fits [inferred]: the box's playback runs dry by one sample. With the other box's packets on the bus
+      first, the SL 2's arrive later in each microframe: by about 0.4 of a sample for the SL 4's, and 0.2 for the SL 3's
+      [calculated]. The driver's balancing (`dp_packet_frames`) lets what the box has in reserve sink by about one sample
+      in the first seconds, lowest at about 2 s at 48 kHz [simulated from the driver's own rule], which is when the slips come. The
+      added silence then stays as reserve, so it happens once. At 44.1 kHz the same rule reaches its low point in the first half
+      second, which `sinetest` doesn't check: a slip there would go unseen.
     - Diagnostics, debug builds only, no change to behaviour: the playback completion counts the packets whose status
       isn't success (`dbg_dp_count`). The result line at stream stop ends "playback packets failed on USB N of M", and
       the first 8 in a stream are logged with their status and time. A count of 0 means the Mac sent every packet. It
       can't show one damaged on the way: isochronous packets aren't acknowledged.
     - Test: `make plugin` before and after the diagnostics gives the same file, byte for byte. A clean stream counts 0.
     - `506b4f3` (the count), `ed8a54c` (the glitch's time and samples).
+    - Shown: with one sample fewer in reserve the SL 2 slipped by itself, at 48 kHz: 1 of 10, and with two fewer 3 of 3. With 0, 2,
+      4 or 6 more, by itself, none of 36; at 44.1 kHz none at any setting, the first second included [measured: `sl2dbg reserve`,
+      2026-12-17].
+    - Fix: the box gets two samples more in reserve (`DP_RESERVE`), carried as silence by a stream's first packets; `dp_packet_frames`
+      steers sent − captured to it. Each sample plays two samples (0.04 ms) later, and the output latency reported says so.
+    - Test: beside the SL 4 streaming at 48 kHz, with `sl2dbg reserve` in turn: 13 of 15 streams slipped as before, 0 of 30 with
+      two more [2026-12-17]. `make faulttest` checks a stream's first packets and the latency reported. `sl2dbg reserve <n>`
+      still sets n more or fewer than `DP_RESERVE`.
+
+88. **A message from the box that the driver doesn't know left no trace.**
+    - Symptom: none seen, which is the fault. Firmware 2.00 can send note `0x00` [read], and nothing would have shown it:
+      no log line, and no failed test.
+    - Cause: `hid_read` passed over a note it has no use for, and dropped a report that isn't `0x40` as if it were a late
+      reply.
+    - Fix: each is logged once a connection, in every build: a report of an unknown type that carries the box's own USB
+      IDs where a reply has its tag, and an unknown note in a `0x40` report. What clients receive is unchanged. The code
+      runs only when the box sends a report, so the audio path is as it was: in the release build only `hid_read`'s
+      completion and `usb_open_hid` have different instructions [measured: both slices' disassembly, before and after].
+    - Note `0x00` has since been understood: the box's input overran (`input_overrun_note`). The driver logs it in mid-stream
+      only, beside its own "ms not captured" for the same gap.
+    - Test: hwtest's "no unknown reports from the box" fails on any since the driver started; `make
+      kittest` has its parsing. `make reporttest` runs the driver's own code on made-up reports.
+89. **On macOS 12 to 15 no stream started.**
+    - Symptom: the SL 2 opened, and the first app to play or record through it got nothing (issue #59, macOS 12.7.6, Intel). The
+      log, under CoreFoundation and not the driver's own name: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
+      unrecognized selector".
+    - Cause: the USB frame clock came from that call alone. Apple's headers for 12.3, 13.3, 14.5 and 15.5 don't have it
+      [read]; the newer ones don't say which macOS it is for, so the compiler gives no warning.
+    - Fix: the driver asks whether the call is there. Where it isn't, the clock comes from `frameNumberWithTime:`, which gives
+      the 1 ms frame's number and the time of the call, anywhere in the frame [measured on macOS 27: 3,900 stream starts]. Used
+      as it is, that would be up to 1 ms out; so the driver asks until the number changes, which is the frame's start
+      (`fn_edge`). Everything that uses the clock is as it was, and so is the latency it reports. `make plugin` and the tools'
+      builds fail on a call that isn't known to be on macOS 12 (`tools/check-macos-calls.sh`).
+    - Measured on macOS 12.7.6, on a 2010 MacBook Air (Core 2 Duo), on the USB controller of its keyboard: a call takes 0.008 ms
+      (median; 0.011 ms at 99%), and 3,300 frame starts in a row lie within 0.005 ms (99%) of a straight line, with every core
+      busy too. The early capture read waits 0.125 ms. A controller that is asleep gives time 0 and a number that doesn't
+      change: then there is no clock, and the stream doesn't start.
+    - Test: `make faulttest` measures the clock against a stand-in's own frames: at most 0.003 ms out on that Mac. `sl2dbg
+      oldclock 1` *(hook)* uses it on any macOS, and the log at the stream's stop says how far it was from
+      `currentMicroframeWithTime:`. With a box: not yet run.
+90. **An exception from a USB call left the driver locked.**
+    - Symptom: after entry 89's exception the driver answered nothing: an unplug went unnoticed, and `sl2panel` hung, until the
+      audio system was restarted.
+    - Cause: the exception left `StartIO` with `g_mutex` locked, and every other way into the driver waits for it.
+    - Fix: every USB call made under `g_mutex` is in `usb_open_hid`, `usb_open_all`, `usb_stop_streaming`, `usb_close_all` or
+      `hid_cmd`, and an exception ends there (`usb_guard`): it is logged and the caller gets an error. In the first four the box is
+      also closed, and the next use opens it again; in `hid_cmd`, which holds the HID locks, only that command fails. The driver is built with `-fobjc-arc-exceptions`, so the interrupted function's interfaces are
+      released too.
+    - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate change
+      and a command; the locks are free afterwards and the next stream starts.
+91. **On Intel Macs the driver couldn't open the box.**
+    - Symptom: "Failed to open IOUSBHostDevice", 0xE00002C7, at every connect (issues #59 and #60).
+    - Cause: the box was looked for as an `IOUSBDevice`. On Apple silicon one registry entry answers to that name and to
+      `IOUSBHostDevice`; on Intel they are two objects, and IOUSBHost opens only the second [read in the tester's report].
+    - Fix: the driver, `sl2flash`, `sl2panel` and SL2Api all look for `IOUSBHostDevice`, and the driver opens only
+      `IOUSBHostInterface` children. `scan_attached` too: while it asked for the older entry, it could count a box that had just gone.
+    - Test: #59's tester confirmed that a build with the driver's part opens the SL 2 on macOS 12.7.6.
+92. **On macOS 12 the audio was full of gaps: an IO cycle skipped about every 46 ms.**
+    - Symptom: on macOS 12.7.6 (Intel), once a stream could start (entry 89), an 8 s glitch test had about 600 glitches and 165
+      gaps in the input's timestamps. The same Mac's built-in output had none.
+    - Cause: `GetZeroTimeStamp` worked the latest period boundary's host time out again at each call, from the line as it was
+      by then. `clk_track` changes the line's rate every 2048 captured frames, so the same boundary came back with a host
+      time some microseconds off, and macOS 12's HAL then skipped an IO cycle [measured: at each correction]. macOS 27's
+      doesn't show it.
+    - Fix: a boundary once given keeps its host time (`clk_zero`, `g_zts_*`); the next one is on the corrected line. The line
+      and its corrections are unchanged, so what they are there for stays: the timeline doesn't jump (entry 2), follows the
+      box's clock (entry 4), and its period is 16384 (entry 30).
+    - What it changes for the HAL: a correction reaches it at the next boundary, up to 0.37 s later. Until then its timeline is at
+      most 2.3 samples (0.05 ms) from the driver's for a box 105 ppm off, and 5.8 (0.13 ms) for one 300 ppm off, the
+      first second included [simulated with `clk_track` itself, against a HAL that holds the nominal rate]. The margins
+      are 1.5 ms (input) and 1.0 ms (the write guard).
+    - Measured on macOS 12.7.6, the two answers in turn in one build: 101 skipped cycles in 5 s and none, twice each.
+    - Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails on the code
+      before. Over 15 min at 44.1 kHz on macOS 12.7.6: no skipped cycle, and a phase error of at most 1.1 samples. On
+      macOS 27 hwtest gives the same round trips with either answer, and in 15 min at each rate the phase error is at most
+      2.2 samples as the stream starts and 0.7 once settled, with no sample sent late.
+93. **After a long USB stall, playback could stay silent.**
+    - Symptom: every sample from the apps was counted late, with sent − captured back at 0, and the stream went on. Seen twice on
+      macOS 12.7.6: for 33 s, during a minute and a half of stalls of 10 to 200 ms; and from the moment Serato DJ Pro
+      2.5.5 opened, after one of 245 ms as its stream started. Another restart of the schedule, or a new stream, ends it.
+    - Cause: a stall that runs the 128 ms schedule dry restarts it (`dp_anchor`), and capture restarts too (`cap_submit`), each 8 ms
+      ahead. If capture's first frame is the schedule's first or later, its completion brings the silence filled in for the
+      whole gap, and `dp_track_capture` counted all of it as captured since the restart. So `dp_packet_frames` sent up to 7
+      samples a packet to catch up on audio the box had never been short of. The schedule's positions ran ahead by as
+      much, and every write came too late. If capture's first frame comes before the schedule's, nothing is
+      counted and nothing happens: so it was on an SL 3 on macOS 27, through 12 restarts with gaps of up to 1.3 s
+      [measured: logs of 2026-12-11].
+    - Fix: of the filled frames, only those from the restart on count.
+    - Not specific to macOS 12: the code is the same everywhere, and in every release since 1.3.0 [read]. On macOS 27 a stall
+      aimed at the stream's start (below) silenced 5 of 51 streams with the code before the fix, all 5 whose two restarts
+      it fell between; with the fix it fell so in 5 of 51, and none went silent.
+    - Checked against the second failure's own numbers: capture came back 8 ms after the schedule's restart, after a gap of 245 ms.
+      Counted in full, that is 10,849 samples captured against 397 sent, so 10,452 out; the log has 10,452. Counted from
+      the restart it is 397 against 397.
+    - And against the first's: the count was 3,792 samples out after a gap of 129 ms, which puts capture's restart 44 ms
+      after the schedule's; and the error then shrank at 1/s as the steering has it, 1,621 samples after 0.85 s by
+      calculation, 1,638 in the log.
+    - Shown on a box: an SL 2 on a Mac with macOS 12.7.6, a 200 ms stall (`sl2dbg stall`'s command) sent 20 to 70 ms after a stream's
+      start, 1 ms apart, with the code before the fix and after it in turn in one build, 102 streams each. The stall fell between
+      the two restarts in 7 streams with the old code, and all 7 went silent, each as far out as calculated (6,394 to
+      6,571 samples); and in 6 with the new, none silent and at most 3 samples out. No other stream went silent.
+    - Stalls in mid-stream don't show it: the old code recovered from all 87 restarts forced that way.
+    - Test: `make faulttest`, on the driver's own code: after a 124 ms gap, sent and captured stay within 10 samples; without
+      the fix they end 5,762 apart.
+94. **Serato DJ Pro 2.5.5 opened each deck as the opposite of how it had been left** (issue #56).
+    - Symptom: a deck left on INT or REL opened on THRU, and one left on THRU opened on INT or REL, each deck by itself. It looked
+      random to somebody who changed the decks between openings.
+    - Cause: Serato counts on the box to keep each deck's thru. Rane's driver sends the thru command only when an app asks for it
+      [read: its kext], so what Serato set is what it finds when it opens and asks. This driver puts the decks on thru when
+      nothing streams and on USB audio when a stream starts. So Serato was told thru for both decks, and about 100 to 180 ms
+      later, as its audio started, that they were off it [measured: SL2Api's trace]. Why that turns each deck round is inside
+      Serato and not known. It does so when the second message comes before its audio is ready: 10 of the 11 openings
+      with both logs, 3 to 21 ms before; the one with it 12 ms after came up right.
+    - Fix: SL2Api, inside Serato, first asks the driver for the decks as Serato left them (`kSL2PropAppDecks`, `ask_for_decks`). The
+      driver puts them back (`app_decks`), leaves them alone when the stream starts, and notes them when it stops, in the
+      plug-in's storage, so over a restart of the Mac too (`app_thru_note`). They go on thru after that, as for any app,
+      or if no stream starts within 5 s. SL2Api knows Serato by its identifier, `com.serato.seratodj`: Rane's control
+      panel asks the same question, and opening one must not take the turntables off thru. With another app streaming
+      already, the decks are in use and stay as they are.
+    - Known limit: the decks are noted as the stream stops. A Mac that loses power or crashes in mid-stream opens them as
+      they were at the stop before.
+    - Test: `make faulttest`, "The decks". With Serato 2.5.5 on macOS 27, the old behaviour and the new in turn, every way of leaving two
+      decks: all 5 openings with the new as left, all 4 with the old the opposite.
+95. **A short stop of an app's audio took a deck off thru.**
+    - Symptom: with a deck put on thru by hand while an app streams, the app stopping and starting again within a second put
+      the deck on USB audio, and what played through it went silent.
+    - Cause: every stream's start sent both decks to USB audio, also while the thru of the last stop was still waiting, with
+      the decks as the DJ had them.
+    - Fix: the decks are on thru or in use (`g_decks_set`), and only a start that finds them on thru sets them.
+    - Found by: reading (the SL 3's and SL 4's port plans).
+    - Test: `make faulttest`, "The decks": a brief stop, a second app, a rate change and a replug each leave a deck on thru.
+96. **On a USB 2 controller, every stream's start counted as an input dropout.**
+    - Symptom: on a Mac whose USB controller is EHCI (USB 2 only), "Input Dropouts" grew by one with every stream, however long, with no
+      gap in the audio: 20 streams of 1 s and 10 s on macOS 12.7.6, one each [measured: 2026-12-17]. hwtest's "early capture read working"
+      failed there on it, and the Control Panel would have told the owner to raise the input safety offset, which doesn't help.
+    - Cause: a dropout was any read capture couldn't fill, from the stream's first capture on. On such a controller nothing is read
+      early, and the stream's first read comes before its input has caught up with it: that read isn't late input, the stream is
+      starting.
+    - Fix: a read capture can't fill counts only once capture has filled one in this stream (`g_rd_served`).
+    - Test: `make faulttest`, "Input dropouts": no dropout before capture has caught up, one for a short read after; both fail on the
+      code before.
+97. **The settle check could undo decks the driver had just set.**
+    - Symptom: none seen; found by the code review for 1.5.0 [read]. Serato opening 2 s after the SL 2 is plugged in, or 4 s after the
+      Mac wakes, would get every deck on thru for the session: #56 again.
+    - Cause: the settle check (entry 50) notes the decks, asks the box for a state dump, and 200 ms later puts the noted decks back if the
+      box reports others. It didn't see that the driver had set them itself in between: Serato's decks put back (entry 94), or the thru
+      after a stop.
+    - Fix: the driver counts its own settings of the decks (`g_thru_sets`, in `set_thru`), and the put-back does nothing if the count has
+      moved since the check began.
+    - Test: `make faulttest`: Serato asks during the settle check's dump, and its decks stay; it fails on the code before.
+98. **On a USB 2 controller, the HAL could keep the 1.5 ms input offset after coreaudiod started with the box attached.**
+    - Symptom: none seen on the SL 2: its round trip at 64 frames on the Monterey Mac was 13.3 to 13.7 ms, the 6 ms figure, in every run,
+      the one after an install with nothing set up again included. The SL 4 saw it after an install: 8.8 to 9.1 ms, the 1.5 ms figure,
+      while its driver logged and reported 6 ms; at 1.5 ms that Mac's input comes too late [measured, 2026-12-17].
+    - Cause: the HAL reads the input offset as it sets the device up. When coreaudiod starts with the box attached, that can be before
+      the box is open, so before the driver knows it is on a USB 2 controller (`g_late_input`), and it reads 1.5 ms. The driver set the
+      device up again only for an open on a later attempt, and compared its own two values, not what the HAL had read.
+    - Fix: the driver notes the input offset the HAL last read (`g_hal_safety_us`), and after every open of the box sets the device up
+      again if that isn't its choice (`relist_if_hal_stale`). A stream running then puts that off (a device can't be set up again under
+      it), so it is tried again once nothing has streamed for a second, where the decks go back on thru: not at the stop itself, as an
+      app's brief stop would lose the device.
+    - Why setting it up again, not a configuration change: the record's "Platform facts" say a no-op configuration change doesn't have
+      the HAL read the offsets again. That was never measured; testing it is for 1.5.1.
+    - Test: `make faulttest`: the HAL reads 1.5 ms, the box opens on USB 2, and the HAL then reads 6 ms; with a stream running at the
+      open, it reads 6 ms a second after the stream stops. Each fails on the code before.
 
 ## Testing
 
@@ -1120,7 +1322,7 @@ Each was removed from the tip in its own commit.
 - `enqueue refused 0`;
 - `resyncs 0`;
 - `playback packets failed on USB 0` of those completed (the result line only);
-- sent − captured within ±2;
+- sent − captured within ±2 of the reserve, 2;
 - `rewritten samples 0`;
 - `capture packet errors` rarely above 0;
 - `DBG capture packet sizes` (at stream stop): 5 and 6 frames at 44.1 kHz, 6 at 48 kHz, `not live: 0`, and

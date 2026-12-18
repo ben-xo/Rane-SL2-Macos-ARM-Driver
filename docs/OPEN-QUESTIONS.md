@@ -38,6 +38,7 @@ the kit is built from this table.
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
 | BOX-01 | Does the board input PC7 (note `0x60`) read "external power present" on every box? It decides whether the decks power up on thru, and whether the audio side powers down on USB suspend. | On with a 7.5 V power supply in, off without it, and reported as soon as that changes [measured: one SL 2, 2026-12-16]; how it's wired, not traced; its effects [read] | `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", note `0x60`; `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports", "PE0 is the LINE/PHONO switch"; `docs/SL2-COMMANDS.md`, "Running-firmware hardware map", PC7; `docs/SL2-AUDIO-ENGINE.md`, "6. Connect, disconnect and status", "passes thru or not depending on a board input"; `docs/SL2-AUDIO-ENGINE.md`, entry 37; `plugin/SL2Device.m`, `SL2_NOTE_PC7`; `plugin/SL2Device.m`, `connect_box()`, its comment | auto: the state dump's note `0x60` (`sl2panel watch`), on every box, with the rest of its setup. With the supply in and out: `make validate-together`'s power step | `auto.status` (from the state dump, with the panel of 1.4.6 or later) |
+| BOX-02 | Does the box send anything the driver doesn't know: a report that isn't `0x40`, or a note other than `0x00`, `0x5C`, `0x5D`, `0x60` and `0x61`? | Nothing so far. Note `0x00`, which only firmware 2.00 sends, is known: the box's input wasn't collected, as at a stream's start and stop or in a gap [measured] | `docs/SL2-COMMANDS.md`, "Unsolicited `0x40` reports"; `plugin/SL2Device.m`, `first_seen`; `docs/SL2-AUDIO-ENGINE.md`, entry 88 | auto: the driver logs each once a connection; hwtest's "no unknown reports from the box", and the driver's log in the diagnostic | the diagnostic |
 
 ## FX2: the firmware's hardware
 
@@ -78,14 +79,14 @@ the kit is built from this table.
 
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
-| SERATO-01 | Why does Serato DJ Pro 2.5.5 start each deck in REL on some launches and THRU on others (issue #56)? | A race between Serato reading the box's thru state and the driver routing the decks to USB at its stream start [inferred]; that Serato takes the mode from the box's state [measured on the SL 3] | `docs/SL2-AUDIO-ENGINE.md`, entry 53, issue #56 | guided: launch Serato a few times, saying REL or THRU each time, with SL2Api's debug trace and the driver's log captured | `guided.serato` |
+| SERATO-01 | Why does Serato DJ Pro 2.5.5 start each deck in REL on some launches and THRU on others (issue #56)? | Answered on the SL 2, 2026-12-17: each deck opened as the opposite of how it was left, because the driver changed the decks' thru while Serato was opening [measured]. Fixed: the decks are put back as Serato left them first. To confirm on testers' Macs | `docs/SL2-AUDIO-ENGINE.md`, entry 53, issue #56 | guided: launch Serato a few times, saying REL or THRU each time, with SL2Api's debug trace and the driver's log captured | `guided.serato` |
 
 ## SYS: the Mac
 
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
 | SYS-01 | Does the driver work on other Macs, macOS versions (12 and later), USB ports and hubs than the one setup tested? | Yes [inferred]; tested on one Apple-silicon Mac with macOS 27, directly and through hubs [measured] | `README.md`, "Why does this exist?" | auto: every run records the Mac, macOS, the link and the hub depth with its results | `auto.mac`; `auto.stream`; `guided.tone`; every record has the configuration |
-| SYS-02 | Does the driver, with Serato DJ Pro 2.5.5 and Rane's SL 2 control panel, work on an Intel Mac? | Yes [inferred: every binary has an x86_64 slice for macOS 12, checked by `check-package`; SL2Api's x86_64 slice runs under Rosetta] | `README.md`, "Why does this exist?"; `Makefile`, `ARCH`; `docs/SL2-AUDIO-ENGINE.md`, "8. SL2Api", "Tested with Rane's control panel" | special (an Intel Mac): the whole run | `special.intel_panel`; the whole run on an Intel Mac |
+| SYS-02 | Does the driver, with Serato DJ Pro 2.5.5 and Rane's SL 2 control panel, work on an Intel Mac? | The driver with Serato DJ Pro 2.5.5: yes [measured: one Intel Mac, macOS 12.7.6, hwtest and Serato's decks, 2026-12-17]. With Rane's control panel: yes [inferred: every binary has an x86_64 slice for macOS 12, checked by `check-package`; SL2Api's x86_64 slice runs under Rosetta]. On macOS 13 to 15 [unknown] | `README.md`, "Why does this exist?"; `Makefile`, `ARCH`; `docs/SL2-AUDIO-ENGINE.md`, "8. SL2Api", "Tested with Rane's control panel" | special (an Intel Mac): the whole run | `special.intel_panel`; the whole run on an Intel Mac |
 | SYS-03 | Does a macOS that runs no "Core Audio Driver" host processes load the driver into coreaudiod itself? | Yes [inferred: not seen on a Mac yet] | `tools/latency/driver-host.sh`, its header comment, "a host process of its own" | auto: whether the host process exists, with the macOS version | `auto.host` |
 | SYS-04 | Does Installer.app show the installer's title in the Mac's language (Spanish or English)? | Yes [inferred: it uses the lookup measured with `installer -pkginfo`; its window wasn't opened] | `docs/LOCALISATION.md`, "1. The package's pages and title", "How Installer picks"; `Installer/package/resources/en.lproj/Localizable.strings`; `Installer/package/resources/es.lproj/Localizable.strings` | guided: "was the installer's window in your Mac's language?" | `guided.installer` |
 | SYS-05 | Is a playback transaction list fatal only when 192 bytes or more lie before a page boundary? | [inferred: every build checked]; moot, as no list crosses a page now | `docs/SL2-AUDIO-ENGINE.md`, entry 82, "a list is fatal when 192 bytes or more" | none | — |
@@ -109,13 +110,13 @@ Kept for where the answer is recorded:
 | Area | Rows | auto | guided | special | unsafe | none |
 |---|---|---|---|---|---|---|
 | USB | 3 | 1 | 0 | 1 | 0 | 1 |
-| BOX | 1 | 1 | 0 | 0 | 0 | 0 |
+| BOX | 2 | 2 | 0 | 0 | 0 | 0 |
 | FX2 | 3 | 0 | 0 | 0 | 0 | 3 |
 | FMT | 3 | 1 | 0 | 0 | 0 | 2 |
 | LAT | 2 | 0 | 1 | 0 | 0 | 1 |
 | FW | 7 | 2 | 0 | 4 | 1 | 0 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
 | SYS | 5 | 2 | 1 | 1 | 0 | 1 |
-| **All** | **25** | **7** | **3** | **6** | **1** | **8** |
+| **All** | **26** | **8** | **3** | **6** | **1** | **8** |
 
 A row is counted by the first way its answer column gives.

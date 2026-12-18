@@ -5,18 +5,11 @@ the deck output, and whether that audio ever breaks up. They were used to take t
 DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO buffer and 9.3 ms at a 64-frame one,
 with no glitches under load. See `docs/SL2-AUDIO-ENGINE.md`.
 
-They are written for the SL 2 driver, but they are a model for testing the SL 3 and SL 4 drivers. The
-measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take the
-device name, the driver's log subsystem and the loopback from environment variables: `SL_LOOP_OUT` and
-`SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets; or `SL_LOOP_CH`,
-one channel for both (default 1). `restartcheck.sh` takes the driver's bundle too (the other tools take the
-device name and channels as arguments):
-
-```bash
-SL_DEVICE="SL 3" SL_LOG_SUBSYSTEM=com.rane.sl3 SL_LOOP_CH=3 SL_DRIVER_BUNDLE=SL3Device.driver tools/latency/restartcheck.sh
-```
-
-The log lines the scripts look for are the SL 2 driver's, so they need adapting for another driver.
+Most of them are the same in the SL 2, SL 3 and SL 4 drivers (`tools/shared.txt`), and the measurement tools work with any
+CoreAudio device. The scripts read the device's name and the driver's log subsystem from `tools/device.sh`, but for
+`restartcheck.sh`, which hwtest gives them; its log lines are this driver's. `dptest.sh` and `restartcheck.sh` take the
+loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
+`SL_LOOP_CH`, one channel for both. By themselves they use Left Deck L.
 
 ## Setup
 
@@ -94,7 +87,7 @@ second Ctrl-C quits at once.
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL2Device.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL2Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
-| `bin/sl2dbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl2panel safety <ms>`.) | — |
+| `bin/sl2dbg stall <ms> \| errpkts <n> \| noearly 1\|0 \| oldclock 1\|0 \| hold <n> \| reserve <n>` | Debug build only: test hooks that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sl2panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording in 100 ms windows | — |
@@ -114,9 +107,9 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 - `rtlat "SL 2" 1 1 20 64` (a 64-frame buffer): "DVS round trip est. 9.3 ms".
 - `dptest.sh 60` (debug build): "0 glitches" idle and loaded, `memload`'s GB/s for the loaded run, then PASS.
 - The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
-  0, resyncs 0, sent − captured within ±2, rewritten samples 0. Its `DBG early read` lines: completion
+  0, resyncs 0, sent − captured within ±2 of the reserve (2), rewritten samples 0. Its `DBG early read` lines: completion
   found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
 - `sl2dbg stall 100` during a `sinetest`: one gap, shorter than the stall (the 64 one-millisecond capture
   transfers already queued keep receiving audio, so only the rest is lost: about 40 ms for a 100 ms stall),
   the driver logs "Capture: N ms not captured", and the stream carries on. `sl2dbg stall 20`: no gap (the
-  early capture read covers it). `sl2dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2.
+  early capture read covers it). `sl2dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2 of the reserve.

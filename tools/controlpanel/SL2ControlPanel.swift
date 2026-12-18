@@ -4,6 +4,7 @@
 // SL2Device HAL plug-in through CoreAudio, as sl2panel does:
 //   'sl2s'  the driver's status (SL2StatusPacket, plugin/SL2Status.h)
 //   'sl2h'  a 64-byte HID command to the box; reading it back returns the box's reply
+//   'sl2q'  the box's own reports since this app's last read (its power supply: plugged in or out)
 //   'sl2m'  the peak level of each input and output channel since the last read
 //   'sl2i'  the input safety offset setting, in microseconds (set with nothing streaming)
 // and the device's standard output volume.
@@ -31,6 +32,11 @@ enum SL2Driver {
     // deck's thru on / off (docs/SL2-COMMANDS.md).
     static let cmdHidi: UInt8 = 0x41
     static let noteThru: [UInt8] = [0x5C, 0x5D]
+    // The box's reports are the same messages, in report 0x40. This note is On while its power supply is
+    // plugged in, reported as that changes and with the state the box is asked for.
+    static let reportHidi: UInt8 = 0x40
+    static let notePower: UInt8 = 0x60
+    static let askState: [UInt8] = [0xF0, 0x17, 0x04, 0xF7]
 
     static func fourCC(_ s: String) -> AudioObjectPropertySelector {
         s.utf8.reduce(0) { $0 << 8 | AudioObjectPropertySelector($1) }
@@ -38,6 +44,7 @@ enum SL2Driver {
     static let propStatus = fourCC("sl2s")
     static let propHID = fourCC("sl2h")
     static let propInSafety = fourCC("sl2i")
+    static let propReports = fourCC("sl2q")
 
     static func address(_ selector: AudioObjectPropertySelector,
                         _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
@@ -101,15 +108,15 @@ enum SL2Driver {
         return packet
     }
 
-    /// Send one 3-byte MIDI-style message to the box (HID 0x41) and wait for its reply.
+    /// Send one MIDI-style message to the box (HID 0x41) and wait for its reply.
     @discardableResult
-    static func sendHidi(_ dev: AudioObjectID, _ status: UInt8, _ note: UInt8, _ velocity: UInt8 = 0) -> Bool {
+    static func sendHidi(_ dev: AudioObjectID, _ message: [UInt8]) -> Bool {
         // Build the command: [0] 0x41, [1..4] tag, [5] message length, [6...] the message.
         var request = [UInt8](repeating: 0, count: 64)
         request[0] = cmdHidi
         request[1] = 1
-        request[5] = 3
-        request[6] = status; request[7] = note; request[8] = velocity
+        request[5] = UInt8(message.count)
+        request.replaceSubrange(6..<6 + message.count, with: message)
         // Writing 'sl2h' sends it.
         var addr = address(propHID)
         let cfIn = Data(request) as CFData
@@ -124,6 +131,26 @@ enum SL2Driver {
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &reply) == noErr,
               let out = reply?.takeRetainedValue() as Data? else { return false }
         return out.first == cmdHidi
+    }
+
+    /// Whether the box's power supply is plugged in, if the reports queued for this app since its last read say
+    /// so: the newest one that does. The first read starts the queue, and returns none.
+    static func reportedPower(_ dev: AudioObjectID) -> Bool? {
+        var addr = address(propReports)
+        var data: Unmanaged<CFData>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
+              let bytes = data?.takeRetainedValue() as Data? else { return nil }
+        var power: Bool?
+        // 64 bytes a report: [0] its type, [5] the messages' length, [6...] messages of 3 bytes each.
+        for start in stride(from: 0, through: bytes.count - 64, by: 64) {
+            let report = [UInt8](bytes[start..<start + 64])
+            guard report[0] == reportHidi else { continue }
+            for at in stride(from: 6, through: 6 + min(Int(report[5]), 58) - 3, by: 3) where report[at + 1] == notePower {
+                power = report[at] & 0xF0 == 0x90
+            }
+        }
+        return power
     }
 
     static let propMeters = fourCC("sl2m")
@@ -174,8 +201,12 @@ enum SL2Driver {
         AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
     }
 
-    /// System Settings' Sound pane, where the SL 2 can be chosen as the input device.
-    static let soundSettings = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")
+    /// System Settings' Sound pane, where the SL 2 can be chosen as the input device. On macOS 12 it is System
+    /// Preferences' Sound pane, which has another identifier.
+    static var soundSettings: URL? {
+        if #available(macOS 13, *) { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
+    }
 
     /// Audio MIDI Setup, where each output channel's volume is set.
     static let audioMIDISetup = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup")
@@ -243,6 +274,7 @@ struct BoxState: Equatable {
     var phono: Bool
     var thru: [Bool]
     var fullSpeed: Bool      // connected at USB full speed, which carries no audio
+    var externalPower: Bool? // its power supply is plugged in; nil until the box has said
     var outputLatencyMs: Double
     var inputLatencyMs: Double
     var volume: Volume?      // the main output volume; nil if none
@@ -254,10 +286,18 @@ struct BoxState: Equatable {
     var input: InputHealth?  // nil from a driver too old to report it
     struct InputHealth: Equatable {
         let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
-        let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working
+        let safetyAutoUs: Int    // what the driver chooses with no setting, for this USB controller; 0 from an older driver
+        let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
         let hubs: Int            // USB hubs between the box and the Mac
         let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the box connected
                                  // or the input safety offset changed
+        let lost: Int            // times the Mac missed input from the box altogether, since it connected
+        let lostAt: Date?        // the last of them
+        /// These, with the counts of another.
+        func withCounts(of o: InputHealth) -> InputHealth {
+            InputHealth(safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs,
+                        dropouts: o.dropouts, lost: o.lost, lostAt: o.lostAt)
+        }
     }
 }
 
@@ -277,16 +317,30 @@ func repeatingTimer(every interval: TimeInterval, _ body: @escaping @MainActor (
     return timer
 }
 
+/// A window of the app can be seen: not hidden, minimised or covered. What only a person looking needs waits for it.
+@MainActor
+func windowVisible() -> Bool {
+    NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
+}
+
 @MainActor
 final class PanelModel: ObservableObject {
-    @Published var state: PanelState = .noBox
-    @Published var driverVersion: String?
+    /// What the window shows. refresh() sets them every half second; only a different value tells the window, which otherwise
+    /// renders itself again each time [measured: on a 2010 MacBook Air with macOS 12.7.6, the window's updates and layout took
+    /// most of the panel's 39% of a core, 2026-12-17].
+    var state: PanelState = .noBox { willSet { if newValue != state { objectWillChange.send() } } }
+    var driverVersion: String? { willSet { if newValue != driverVersion { objectWillChange.send() } } }
     /// A short-lived message about something the user just tried (shown with the warnings).
     @Published var notice: String?
+    private var noticeGeneration = 0
     /// The level meters, which read the device this model finds (not published: they redraw alone).
     let meters = MeterModel()
     private var timer: Timer?
     private(set) var device: AudioObjectID?
+    /// What the box last said about its power supply, on this connection.
+    private var externalPower: Bool?
+    private var powerAsked: Date?
+    var visible: () -> Bool = windowVisible
     /// The device whose volume and mute changes we are told of, and the listener that hears them.
     private var watched: AudioObjectID?
     private lazy var volumeListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
@@ -321,12 +375,26 @@ final class PanelModel: ObservableObject {
         watched = dev
     }
 
+    /// Follow the box's power supply: its reports, after asking once for its present state. Asked again every 2 s
+    /// until it has answered, as it can be busy connecting, but only while the window can be seen.
+    private func followPower(_ dev: AudioObjectID) {
+        let reported = SL2Driver.reportedPower(dev)   // read first: it starts this app's queue
+        if let reported { externalPower = reported }
+        guard externalPower == nil, powerAsked.map({ visible() && Date().timeIntervalSince($0) >= 2 }) ?? true else { return }
+        powerAsked = Date()
+        SL2Driver.sendHidi(dev, SL2Driver.askState)
+        // The box reports within a few milliseconds.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
+    }
+    private func forgetPower() { externalPower = nil; powerAsked = nil }
+
     func refresh() {
         driverVersion = SL2Driver.driverVersion()
         // No driver device: either no box, or no driver to list one.
         guard let dev = SL2Driver.device(), let s = SL2Driver.status(dev) else {
             device = nil
             watch(nil)
+            forgetPower()
             state = SL2Driver.pluginLoaded() ? .noBox : .driverMissing
             return
         }
@@ -335,15 +403,17 @@ final class PanelModel: ObservableObject {
         // The bundle's version can't tell a debug build (make install DEBUG=1 replaces only the
         // binary in it); the running driver says so in its status.
         if s.debug_build != 0, let version = driverVersion { driverVersion = version + " (debug build)" }
+        if s.boot_mode != 0 || s.connected == 0 { forgetPower() }
         if s.boot_mode != 0 { state = .bootloader; return }
         if s.connected == 0 { state = .noBox; return }
+        followPower(dev)
         // Connected: collect what the panel shows.
         let rate = Double(s.sample_rate > 0 ? s.sample_rate : 44100)
         let volume = SL2Driver.volume(dev)
         let serial = withUnsafeBytes(of: s.serial) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
-        state = .connected(BoxState(
+        state = holdingCounts(.connected(BoxState(
             streaming: s.streaming != 0,
             sampleRate: Int(s.sample_rate),
             firmware: s.version_maj == 0 && s.version_min == 0 ? "—" : String(format: "%u.%02u", s.version_maj, s.version_min),
@@ -353,13 +423,34 @@ final class PanelModel: ObservableObject {
             phono: s.phono.0 != 0,
             thru: [s.thru.0 != 0, s.thru.1 != 0],
             fullSpeed: s.usb_link == 1,
+            externalPower: externalPower,
             outputLatencyMs: Double(SL2Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
             inputLatencyMs: Double(SL2Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
             volume: volume.map { BoxState.Volume(scalar: $0.scalar, db: $0.db) },
             muted: SL2Driver.muted(dev),
             input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
-                safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
-                hubs: Int(s.hub_depth), dropouts: s.in_dropouts)))
+                safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
+                hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
+                lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))))))
+    }
+
+    /// The input counts climb with every IO cycle input is late, many times a second under load. Each change would redraw the whole
+    /// window, its volume slider costly on macOS 12 [inferred from a sample: about 25 ms of CPU a time on a 2010 MacBook Air,
+    /// 2026-12-17]. So a state whose counts alone changed keeps the counts shown before, unless a warning's text would change,
+    /// and then only countsEvery after the last time they were shown. A warning that wasn't there before shows at once.
+    static let countsEvery: TimeInterval = 5
+    static var countsEveryForTest: TimeInterval?   // the test's own wait, in place of countsEvery
+    private var countsShown = Date.distantPast
+    func holdingCounts(_ next: PanelState) -> PanelState {
+        guard case .connected(var box) = next, case .connected(let shown) = state,
+              let fresh = box.input, let before = shown.input else { return next }
+        let held = fresh.withCounts(of: before)
+        if held != before { return next }   // more than the counts changed
+        let was = PanelView.warnings(shown), now = PanelView.warnings(box)
+        if was == now { box.input = held; return .connected(box) }   // nothing on screen changes
+        if !was.isEmpty && Date().timeIntervalSince(countsShown) < (Self.countsEveryForTest ?? Self.countsEvery) { box.input = held; return .connected(box) }
+        countsShown = Date()
+        return next
     }
 
     /// Set the main output volume (a slider position, 0...1); the menu bar and Audio MIDI Setup follow.
@@ -376,10 +467,23 @@ final class PanelModel: ObservableObject {
         SL2Driver.setMuted(dev, muted)
     }
 
-    /// Switch a deck's analogue thru (deck 0 or 1), then show what the box reports.
+    /// Show a notice for 5 s, or until the next one.
+    private func show(_ text: String) {
+        notice = text
+        noticeGeneration += 1
+        let generation = noticeGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            if self.noticeGeneration == generation { self.notice = nil }
+        }
+    }
+
+    /// Switch a deck's analogue thru (deck 0 or 1), then show what the box reports. Say so if it didn't take it, as the
+    /// switch then only goes back.
     func setThru(deck: Int, on: Bool) {
         guard let dev = device else { return }
-        SL2Driver.sendHidi(dev, on ? 0x90 : 0x80, SL2Driver.noteThru[deck])
+        if !SL2Driver.sendHidi(dev, [on ? 0x90 : 0x80, SL2Driver.noteThru[deck], 0]) {
+            show("The \(deck == 0 ? "left" : "right") deck wasn't switched: the SL 2 didn't take the command.")
+        }
         // The box reports the change within a few milliseconds; the driver keeps it in its status.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
     }
@@ -390,8 +494,7 @@ final class PanelModel: ObservableObject {
         guard let dev = device else { return }
         // Refused if an app started using the SL 2 since the window last looked: say so, for a while.
         if !SL2Driver.setInputSafety(dev, us) {
-            notice = "The input safety offset wasn't changed: an app is using the SL 2."
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.notice = nil }
+            show("The input safety offset wasn't changed: an app is using the SL 2.")
             refresh()
             return
         }
@@ -406,19 +509,28 @@ final class PanelModel: ObservableObject {
     }
 }
 
-/// The level meters: each deck's input and output, read from the driver 60 times a second. Kept
-/// apart from PanelModel so the meters redraw on their own, not the whole window. They respond fast
-/// (a new peak at once, falling the full range in a third of a second), so they show how promptly
-/// audio, a DVS record's timecode for one, starts and stops.
+/// The level meters: each deck's input and output, read from the driver 20 times a second. They respond fast (a new peak at
+/// once, falling the full range in a third of a second), so they show how promptly audio, a DVS record's timecode for one,
+/// starts and stops.
+///
+/// Outside SwiftUI: a new level goes straight to the meters' layers (MeterBar), and the window is told nothing. Any change
+/// SwiftUI is told of has it update and lay out the whole window, about 0.8 ms on an Apple silicon Mac, and on the 2010
+/// MacBook Air with macOS 12.7.6 that, 20 times a second, was most of the panel's 39% of a core and WindowServer's 37%
+/// [measured, 2026-12-17], CPU the box's input needs.
 @MainActor
-final class MeterModel: ObservableObject {
+final class MeterModel {
     /// Peak level in dB (meterFloorDb...0) of each channel: inputs 1-4 (left deck L, R, right deck L, R),
-    /// then outputs 1-4.
-    @Published var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: 8)
+    /// then outputs 1-4. Setting it shows it.
+    var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: 8) {
+        didSet { for b in bars { b.bar.value?.show(levels[b.channel]) } }
+    }
     static let meterFloorDb: Float = -60
-    private static let ticksPerSecond = 60.0
-    private static let fallDbPerTick: Float = 3     // 180 dB a second
+    /// Each tick reads the driver: a round trip into coreaudiod and the driver's host. 20 a second follows the music.
+    static let ticksPerSecond = 20.0
+    static let fallDbPerTick: Float = 9             // 180 dB a second
     private var timer: Timer?
+    /// The meters on screen, each with its channel; a closed window's are gone.
+    private var bars: [(bar: Weak<MeterBar>, channel: Int)] = []
     /// The device to read, from PanelModel.
     var device: () -> AudioObjectID? = { nil }
 
@@ -426,10 +538,17 @@ final class MeterModel: ObservableObject {
         timer = repeatingTimer(every: 1.0 / Self.ticksPerSecond) { [weak self] in self?.tick() }
     }
 
+    /// A meter on screen shows channel's level from now on.
+    func attach(_ bar: MeterBar, channel: Int) {
+        bars.removeAll { $0.bar.value == nil || $0.bar.value === bar }
+        bars.append((Weak(bar), channel))
+        bar.show(levels[channel])
+    }
+
     private func tick() {
         // Read the driver only while the window can be seen: once nothing reads them, the driver stops
         // measuring (after a second), so a hidden or minimised panel costs nothing.
-        guard NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) else { return }
+        guard windowVisible() else { return }
         let peaks = device().flatMap { SL2Driver.meters($0) } ?? Array(repeating: 0, count: 8)
         // A meter jumps up to a new peak and falls back fast, but not so fast that a short peak is gone
         // before it is drawn.
@@ -437,65 +556,154 @@ final class MeterModel: ObservableObject {
             let db = peak > 0 ? max(20 * log10(peak), Self.meterFloorDb) : Self.meterFloorDb
             return max(db, shown - Self.fallDbPerTick)
         }
-        // Publish only a change, so still meters don't redraw.
+        // Only a change, so still meters aren't drawn again.
         if next != levels { levels = next }
     }
 }
 
-/// A horizontal level meter, from meterFloorDb to 0 dB: green, then yellow from -12 dB, red from -3 dB.
-struct LevelMeter: View {
-    let db: Float
+/// A reference that doesn't keep its object alive.
+struct Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
+
+/// A horizontal level meter, from meterFloorDb to 0 dB, one colour for its level: green, yellow from -12 dB, red from -3 dB.
+/// Two Core Animation layers, a track and the bar, whose width is set directly (show), with no animation.
+final class MeterBar: NSView {
+    private let track = CALayer(), fill = CALayer()
+    private var db = MeterModel.meterFloorDb
+    /// What the layers and the accessibility value last showed: a level that changes neither (under a pixel, the same colour,
+    /// the same whole dB) commits nothing, as each commit is drawn by the window [measured: the layer updates were most of
+    /// the meter timer's time on a 2010 MacBook Air with macOS 12.7.6, 2026-12-17].
+    private var drawnWidth: CGFloat = -1, drawnColor: Color?, spokenDb = Int.min
+    private(set) var commits = 0   // times the layers were changed, for the test
     var label = "Level"
-    var body: some View {
-        GeometryReader { geo in
-            let floor = MeterModel.meterFloorDb
-            let fraction = CGFloat((db - floor) / -floor)
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary)
-                Capsule()
-                    .fill(LinearGradient(stops: [.init(color: .green, location: 0),
-                                                 .init(color: .green, location: 0.78),
-                                                 .init(color: .yellow, location: 0.8),
-                                                 .init(color: .yellow, location: 0.93),
-                                                 .init(color: .red, location: 0.95)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: geo.size.width)
-                    .mask(alignment: .leading) { Capsule().frame(width: geo.size.width * max(0, min(1, fraction))) }
-            }
-        }
-        .frame(height: 6)
-        .accessibilityElement()
-        .accessibilityLabel(label)
-        .accessibilityValue(db <= MeterModel.meterFloorDb ? "silent" : String(format: "%.0f dB", db))
+
+    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
+    /// How much of the meter the bar covers, 0...1.
+    var fraction: CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(track); layer?.addSublayer(fill)
+        setAccessibilityElement(true); setAccessibilityRole(.levelIndicator)
     }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    func show(_ db: Float) {
+        self.db = db
+        let width = (bounds.width * fraction).rounded(), color = Self.color(db)
+        if width != drawnWidth || color != drawnColor {
+            drawnWidth = width; drawnColor = color; commits += 1
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+            fill.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
+            fill.isHidden = width < 1
+            fill.backgroundColor = NSColor(color).cgColor
+            CATransaction.commit()
+        }
+        let whole = db <= MeterModel.meterFloorDb ? Int.min : Int(db.rounded())
+        if whole != spokenDb {
+            spokenDb = whole
+            setAccessibilityLabel(label)
+            setAccessibilityValue(whole == Int.min ? "silent" : "\(whole) dB")
+        }
+    }
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        track.cornerRadius = bounds.height / 2
+        track.frame = bounds
+        CATransaction.commit()
+        drawnWidth = -1   // a new size: draw the bar again
+        show(db)
+    }
+    /// The track's colour follows light and dark mode.
+    override func updateLayer() { track.backgroundColor = NSColor.quaternaryLabelColor.cgColor }
+    override var wantsUpdateLayer: Bool { true }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+}
+
+/// A meter in the window: a MeterBar showing one channel of the meters.
+struct LevelMeter: NSViewRepresentable {
+    let meters: MeterModel
+    let channel: Int
+    var label = "Level"
+    func makeNSView(context: Context) -> MeterBar {
+        let bar = MeterBar(frame: .zero)
+        bar.label = label
+        meters.attach(bar, channel: channel)
+        return bar
+    }
+    func updateNSView(_ bar: MeterBar, context: Context) { meters.attach(bar, channel: channel) }
 }
 
 /// A deck's stereo meter: one bar for its left channel, one for its right.
 struct StereoMeter: View {
-    let left: Float, right: Float
+    let meters: MeterModel
+    let left: Int, right: Int   // indexes into meters.levels
     var body: some View {
         VStack(spacing: 3) {
-            ForEach([("L", left), ("R", right)], id: \.0) { side, db in
+            ForEach([("L", left), ("R", right)], id: \.0) { side, channel in
                 HStack(spacing: 6) {
                     Text(side).font(.caption2).foregroundStyle(.secondary).frame(width: 8)
-                    LevelMeter(db: db, label: side == "L" ? "Left" : "Right")
+                    LevelMeter(meters: meters, channel: channel, label: side == "L" ? "Left" : "Right").frame(height: 6)
                 }
             }
         }
     }
 }
 
-/// A labelled stereo meter row, observing the meters itself so that only it redraws as they move.
+/// A labelled stereo meter row.
 struct DeckMeterRow: View {
-    @ObservedObject var meters: MeterModel
+    let meters: MeterModel
     let name: String
     let left: Int, right: Int   // indexes into meters.levels
     var body: some View {
-        LabeledRow(name) { StereoMeter(left: meters.levels[left], right: meters.levels[right]) }
+        LabeledRow(name) { StereoMeter(meters: meters, left: left, right: right) }
     }
 }
 
 // MARK: - The window
+
+/// A section of the window. On macOS 13 and later, a form's own section. On macOS 12, whose form has no grouped style
+/// (it puts each section's labels in a column of their own, and its headers against the rows), drawn by hand: the
+/// header, the rows in a box, and the footer.
+struct PanelSection<Content: View, Header: View, Footer: View>: View {
+    let content: Content, header: Header, footer: Footer
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.content = content(); self.header = header(); self.footer = footer()
+    }
+    var body: some View {
+        if #available(macOS 13, *) {
+            Section { content } header: { header } footer: { footer }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                header.font(.headline)
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) { content }
+                        .padding(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                footer.font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+extension PanelSection where Header == EmptyView, Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) { self.init(content: content, header: { EmptyView() }, footer: { EmptyView() }) }
+}
+extension PanelSection where Header == Text, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.init(content: content, header: { Text(title) }, footer: { EmptyView() }) }
+}
+
+/// A row with a switch at the trailing edge, as a grouped form draws a toggle; macOS 12 would draw a checkbox.
+struct SwitchRow: View {
+    let title: String
+    let isOn: Binding<Bool>
+    init(_ title: String, isOn: Binding<Bool>) { self.title = title; self.isOn = isOn }
+    var body: some View {
+        LabeledRow(title) { Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch) }
+    }
+}
 
 /// A form row: a label, and its value or control at the trailing edge.
 struct LabeledRow<Content: View>: View {
@@ -538,10 +746,10 @@ struct PanelView: View {
                         text: "Install the Rane SL 2 driver package, then open this app again.")
             case .noBox:
                 Message(symbol: "cable.connector", title: "No SL 2 connected",
-                        text: "Connect the SL 2 by USB, directly or through a single hub.")
+                        text: "Connect the SL 2 by USB.")
             case .bootloader:
-                Message(symbol: "exclamationmark.triangle", title: "The SL 2 has no firmware loaded",
-                        text: "The box is in its USB bootloader and passes no audio until its firmware is restored.") {
+                Message(symbol: "exclamationmark.triangle", title: "The SL 2's firmware isn't running",
+                        text: "It passes no audio until its firmware is restored.") {
                     if SL2Driver.firmwareScript != nil {
                         Button("Restore Firmware…") { SL2Driver.updateFirmware() }
                     }
@@ -559,14 +767,15 @@ struct PanelView: View {
     private func column<Content: View>(@ViewBuilder _ sections: () -> Content) -> some View {
         Group {
             // The grouped form style, which puts the form in a scroll view, and turning that scrolling
-            // off: macOS 13 and later. On macOS 12 a form has neither: it is laid out as it is, padded.
+            // off: macOS 13 and later. macOS 12's form has no grouped style, and lays sections out as
+            // columns of labels: there the sections (PanelSection) are a plain stack.
             if #available(macOS 13, *) {
                 Form { sections() }
                     .formStyle(.grouped)
                     .scrollDisabled(true)
                     .scrollIndicators(.never)
             } else {
-                Form { sections() }
+                VStack(alignment: .leading, spacing: 16) { sections() }
                     .padding()
             }
         }
@@ -589,7 +798,7 @@ struct PanelView: View {
     /// The left column: the box, its audio settings and the decks.
     @ViewBuilder
     private func boxSections(_ box: BoxState) -> some View {
-        Section("Rane SL 2") {
+        PanelSection("Rane SL 2") {
             LabeledRow("Status", value: box.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest known, with a button that runs the
             // update (or, without the bundled script, the newest version beside it).
@@ -613,8 +822,9 @@ struct PanelView: View {
                 LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
                                              input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
+            LabeledRow("On External Power", value: box.externalPower.map { $0 ? "Yes" : "No" } ?? "—")
         }
-        Section {
+        PanelSection {
             Picker("Sample rate", selection: Binding(get: { box.sampleRate },
                                                      set: { model.setSampleRate($0) })) {
                 Text("44.1 kHz").tag(44100)
@@ -625,8 +835,8 @@ struct PanelView: View {
             if let input = box.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0) })) {
-                    ForEach(Self.safetyChoices(input.safetyUs), id: \.self) { us in
-                        Text(Self.ms(us) + Self.safetyNote(us)).tag(us)
+                    ForEach(Self.safetyChoices(input), id: \.self) { us in
+                        Text(Self.ms(us) + Self.safetyNote(us, input)).tag(us)
                     }
                 }
                 .disabled(box.streaming)
@@ -637,35 +847,37 @@ struct PanelView: View {
             Text("Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
                 .foregroundStyle(.secondary)
         }
-        Section {
+        PanelSection {
             ForEach(0..<2, id: \.self) { deck in
-                Toggle("\(Self.deckNames[deck]) analogue thru", isOn: Binding(get: { box.thru[deck] },
-                                                                      set: { model.setThru(deck: deck, on: $0) }))
+                SwitchRow("\(Self.deckNames[deck]) analogue thru", isOn: Binding(get: { box.thru[deck] },
+                                                                         set: { model.setThru(deck: deck, on: $0) }))
             }
             LabeledRow("Input", value: box.phono ? "Phono" : "CD (line)")
         } header: {
             Text("Decks")
         } footer: {
-            Text("Thru sends a deck's input straight to its outputs. An app playing through the SL 2 switches both decks to USB when it starts, and back to thru when it stops. CD / Phono is the switch on the box, for both decks.")
+            Text("Thru sends a deck's input straight to its outputs. The first app to play through the SL 2 switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. CD / Phono is the switch on the box, for both decks.")
                 .foregroundStyle(.secondary)
         }
     }
 
-    /// The input safety offsets to choose from, with the current setting among them.
-    static func safetyChoices(_ setting: Int) -> [Int] {
-        let choices = [500, 1000, 1500, 2000, 3000, 4000, 8000]
-        return choices.contains(setting) ? choices : (choices + [setting]).sorted()
+    /// What the driver chooses with nothing set, as its status says: more on a USB controller whose input can't be read early.
+    /// An older driver doesn't say, and chose 1.5 ms everywhere.
+    static func safetyDefault(_ input: BoxState.InputHealth) -> Int { input.safetyAutoUs > 0 ? input.safetyAutoUs : 1500 }
+    /// The input safety offsets to choose from, with the current setting and the driver's own choice among them.
+    static func safetyChoices(_ input: BoxState.InputHealth) -> [Int] {
+        Set([500, 1000, 1500, 2000, 3000, 4000, 8000, input.safetyUs, safetyDefault(input)]).sorted()
     }
     /// Below the default, input can drop out under load (measured: at 1 ms, 0.23 ms of margin left).
-    static func safetyNote(_ us: Int) -> String {
-        us == 1500 ? " (default)" : us < 1500 ? " (not recommended)" : ""
+    static func safetyNote(_ us: Int, _ input: BoxState.InputHealth) -> String {
+        us == safetyDefault(input) ? " (default)" : us < safetyDefault(input) ? " (not recommended)" : ""
     }
     static func ms(_ us: Int) -> String {
         us % 1000 == 0 ? "\(us / 1000) ms" : String(format: "%.1f ms", Double(us) / 1000)
     }
 
     /// What the panel warns about: a full-speed USB connection, input the driver couldn't read early,
-    /// and input dropouts.
+    /// and input that was lost, or else came late.
     static func warnings(_ box: BoxState) -> [String] {
         var w: [String] = []
         // At full speed the box enumerates without its audio interfaces.
@@ -677,7 +889,13 @@ struct PanelView: View {
         if input.earlyRead == 2 && input.safetyUs < 8000 {
             w.append("Input can't be read early on this Mac, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to 8 ms.")
         }
-        if input.dropouts > 0 {
+        // Input that never came: a longer offset can't help, and each loss also counts as many dropouts, so it is said
+        // instead of them.
+        if input.lost > 0 {
+            let times = input.lost == 1 ? "once" : "\(input.lost) times"
+            let at = input.lostAt.map { ", last at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
+            w.append("The Mac missed input from the SL 2 \(times) since it was connected\(at). Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+        } else if input.dropouts > 0 {
             let times = input.dropouts == 1 ? "once" : "\(input.dropouts) times"
             w.append("Input dropped out \(times) since the SL 2 was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
         }
@@ -709,7 +927,7 @@ struct PanelView: View {
     private func levelSections(_ box: BoxState) -> some View {
         let warnings = (model.notice.map { [$0] } ?? []) + Self.warnings(box)
         if !warnings.isEmpty {
-            Section {
+            PanelSection {
                 ForEach(warnings, id: \.self) { text in
                     Label(text, systemImage: "exclamationmark.triangle.fill")
                         .symbolRenderingMode(.multicolor)
@@ -717,7 +935,7 @@ struct PanelView: View {
                 }
             }
         }
-        Section {
+        PanelSection {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
@@ -742,7 +960,7 @@ struct PanelView: View {
             Text("The level of each deck's input, left and right, while an app is using the SL 2 (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio.")
                 .foregroundStyle(.secondary)
         }
-        Section {
+        PanelSection {
             if let volume = box.volume {
                 LabeledRow("Volume") {
                     HStack {
@@ -755,7 +973,7 @@ struct PanelView: View {
                 }
             }
             if let muted = box.muted {
-                Toggle("Mute", isOn: Binding(get: { muted }, set: { model.setMuted($0) }))
+                SwitchRow("Mute", isOn: Binding(get: { muted }, set: { model.setMuted($0) }))
             }
             DeckMeterRow(meters: model.meters, name: Self.deckNames[0], left: 4, right: 5)
             DeckMeterRow(meters: model.meters, name: Self.deckNames[1], left: 6, right: 7)

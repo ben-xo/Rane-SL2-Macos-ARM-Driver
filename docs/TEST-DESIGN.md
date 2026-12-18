@@ -88,7 +88,7 @@ word for word, in all four drivers.
 | `switches` | The switches, and the device's own steps | yes | `hwtest`, `validate`, `validate-together` |
 | `sleep` | The Mac's sleep | yes | `hwtest`, `validate`, `validate-together` |
 | `replug` | Unplugging and plugging back in, idle and with a stream running | yes | `hwtest`, `validate`, `validate-together` |
-| `serato` | Serato DJ Pro 2.5.5, opened and quit | yes | `validate`, `validate-together` |
+| `serato` | Serato DJ Pro 2.5.5, opened by the test, and quit | yes | `validate`, `validate-together` |
 | `kit` | The test kit | yes | `validate-together` |
 | `power` | A power supply, plugged into the device and out again | yes | `validate-together` |
 | `flash` | The flashers' tests on stand-ins, with every Rane device unplugged | yes | `validate-together` |
