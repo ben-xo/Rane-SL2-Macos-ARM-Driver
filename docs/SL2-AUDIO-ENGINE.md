@@ -1164,6 +1164,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       `hid_cmd`, and an exception ends there (`usb_guard`): it is logged and the caller gets an error. In the first four the box is
       also closed, and the next use opens it again; in `hid_cmd`, which holds the HID locks, only that command fails. The driver is built with `-fobjc-arc-exceptions`, so the interrupted function's interfaces are
       released too.
+    - Not covered: USB calls made in blocks on the USB queue, the completions' re-queues and the clock's frame calls. libdispatch
+      ends the process on an exception that leaves a block, so one there would stop the driver's host process; every method called
+      there is one `check-macos-calls` finds on macOS 12 (1.5.0 review, driver-core-6).
     - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate change
       and a command; the locks are free afterwards and the next stream starts.
 91. **On Intel Macs the driver couldn't open the box.**

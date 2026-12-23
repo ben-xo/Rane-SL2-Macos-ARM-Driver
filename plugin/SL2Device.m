@@ -2382,7 +2382,10 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
    closed object) ends in each of them: one that went further would leave g_mutex locked, and every later call into
    the driver would wait for it for ever. In the first four the box is closed (usb_fault), the caller sees an ordinary
    failure, and the next use opens the box from scratch. In hid_cmd, which holds the HID locks, only that command fails:
-   the box stays open, and a later command can throw again. usb_guard: true if work finished. */
+   the box stays open, and a later command can throw again. Not covered: USB calls made in blocks on g_q (the completion
+   handlers' re-queues in cap_submit, dp_submit and hid_read, dp_ref_refresh's frame and microframe calls). libdispatch
+   ends the process on an exception that leaves a block, so one there would stop coreaudiod's host for the driver; every
+   method called there is one check-macos-calls finds on macOS 12. usb_guard: true if work finished. */
 static bool usb_guard(const char *what, dispatch_block_t work) {
     @try {
         work();
