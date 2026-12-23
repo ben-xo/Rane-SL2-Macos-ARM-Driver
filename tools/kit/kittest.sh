@@ -206,7 +206,7 @@ N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
 # hwtest's wait for the thru restore: one failed read of the system log earlier in the run doesn't fail it, when this read
 # worked (the streamed log file); a read that fails now does.
 restore_of() {   # <the streamed log's line, or nothing>
-    ( LOG_UNREAD="$D/log-unread"; echo "an earlier read failed" > "$LOG_UNREAD"; DRVLOG="$D/drvlog"; SUBSYS=x; LOG_TAG=SL2
+    ( LOG_UNREAD="$D/log-unread"; echo "an earlier read failed" > "$LOG_UNREAD"; DRVLOG="$D/drvlog"
       eval "$(sed -n -e '/^syslog() {/,/^}/p' -e '/^driver_log_since() {/,/^}/p' -e '/^restore_done() {/,/^}/p' "$H" |
               sed 's#/usr/bin/log show#false#')"
       sleep() { :; }
@@ -214,7 +214,7 @@ restore_of() {   # <the streamed log's line, or nothing>
 }" > "$DRVLOG"
       restore_done )
 }
-restore_of "$(date '+%Y-%m-%d %H:%M:%S').000 Df x [x:HAL] [SL2] Analogue thru restored"; ok $? "hwtest: the thru restore seen, after an earlier failed log read"
+restore_of "$(date '+%Y-%m-%d %H:%M:%S').000 Df x [x:HAL] [$LOG_TAG] Analogue thru restored"; ok $? "hwtest: the thru restore seen, after an earlier failed log read"
 ! restore_of ""; ok $? "hwtest: the thru restore not known when this read of the system log fails"
 # The driver's start time on a Mac set to Spanish: ps gives it in English, which date must read in English too (the real ps
 # and date: the stand-ins in $F/bin are for the kit).
