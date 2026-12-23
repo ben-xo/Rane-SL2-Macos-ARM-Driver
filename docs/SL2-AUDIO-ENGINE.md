@@ -392,7 +392,7 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL2Device.m` includes it, then defines the SL 2's
-own part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
+own part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
 for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
 `relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. The SL 2's own part of it
 follows its include: which device is open (`open_device_removed`), its bootstrap (`box_loader_open`), the decks and the
@@ -403,9 +403,12 @@ search for the box to open all use one matching dictionary (`usb_matching`: the 
 starts, the driver logs each SL 2 that search finds ("USB at start: sees the Rane SL 2 (1cc5:0013), bcdDevice
 0x0100"), or that it finds none.
 
-- **The device is listed only while a box is attached.** The plug-in's device list, owned objects and UID
-  lookup include the device only then, and `PropertiesChanged` tells the HAL when that changes. A box in its
-  USB bootloader keeps the device listed, so clients can read `boot_mode` from the status.
+- **The device is listed only while a box is attached, once its first open has settled.** The plug-in's device
+  list, owned objects and UID lookup include the device only then: once `connect_box` has opened the box, or tried
+  every time and failed (a box that won't open is still listed, and its status says it isn't connected), so the HAL
+  sets the device up with what the open learnt, such as the controller's input safety offset. `hal_sync` tells the HAL
+  (`PropertiesChanged`) whenever the listing differs from what it was last told (`g_hal_listed`). A box in its USB
+  bootloader keeps the device listed from its arrival, so clients can read `boot_mode` from the status.
 - **Opening the box at connect.** `connect_box` opens the device once and keeps it; if its HID interface is
   not registered yet (interfaces appear asynchronously after configuring), it looks again, every 100 ms for
   up to a second. The first open is occasionally refused while macOS is still setting the box up.
@@ -1471,6 +1474,21 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       lifecycle design (12-23); found by the four drivers' comparison (the same code in all four; C7).
     - Test: `make faulttest`: with a stand-in box open but `g_box_present` false, StartIO is refused and opens nothing; with
       it true again a stream starts (on the code before, the stream started).
+114. **The device was listed before the box was open, and after a refused first open, with the last connection's input safety offset.**
+    - Symptom: [read; no case seen on a box] the HAL could read the device in its list from the moment a box arrived,
+      before it was open; when the first open was refused (about 1 connect in 30), the HAL was told the device was there
+      and set it up with the input safety offset of the previous connection's controller, then had to be set up again
+      after the retry opened the box.
+    - Cause: `on_usb_added` set `g_box_present`, which lists the device, before `connect_box`, and told the HAL after the
+      first try whatever its result.
+    - Fix: a box running its firmware is listed once its first open has settled (`g_box_settled`): when `connect_box`
+      opened it, or after its last try. `hal_sync` tells the HAL whenever the listing differs from what it was last told
+      (`g_hal_listed`, noted in `notify_device_list_changed` before the HAL is told; it was the SL 4's alone, for its rate
+      following, and is now the four drivers'). A box in its bootloader is listed at arrival, as before. Ben's decision 2
+      of the lifecycle design (12-23, C3).
+    - Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next, which
+      opens the box, lists it and tells the HAL once; a last try that fails lists it once too (on the code before, no
+      notification: the arrival sent it).
 
 ## Testing
 

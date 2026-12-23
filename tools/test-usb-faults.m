@@ -170,6 +170,7 @@ static void plug_in(void) {
     atomic_store(&g_hw_connected, false);
     g_has_microframes = false;
     atomic_store(&g_box_present, true);
+    atomic_store(&g_box_settled, true);
 }
 // The stand-in after a stream's stop has taken its interfaces, as the driver finds them again for the next.
 static void box_again(void) {
@@ -464,6 +465,35 @@ int main(void) { @autoreleasepool {
         #undef SET_SAFETY
     }
 #endif
+    // A box that has just arrived is listed once its first open has settled: after the try that opened it, once; or after
+    // the last try, if none did. Not before.
+    usleep(700 * 1000);   // the relists above are over
+    unplug();
+    plug_in();
+    atomic_store(&g_box_settled, false);
+    hal_sync();           // the HAL told it has gone
+    atomic_store(&g_hal_safety_us, -1);   // nor has it read an offset for the next setup
+    atomic_store(&list_changes, 0);
+    throw_at = "copyPipeWithAddress:error:";
+    connect_box(CONNECT_TRIES - 2, atomic_load(&g_conn_gen));   // fails, with one try left (in 100 ms)
+    bool not_yet = atomic_load(&list_changes) == 0 && !device_published();
+    throw_at = "";
+    g_dev = (id)[Standin new]; g_hid = (id)[Standin new];      // the box, as the next try finds it
+    usleep(300 * 1000);
+    check(not_yet && atomic_load(&list_changes) == 1 && device_published() && atomic_load(&g_hal_listed) && atomic_load(&g_hw_connected),
+          "a box is listed once its first open has settled: after the try that opened it, once", "");
+    unplug();
+    plug_in();
+    atomic_store(&g_box_settled, false);
+    hal_sync();
+    atomic_store(&g_hal_safety_us, -1);
+    atomic_store(&list_changes, 0);
+    throw_at = "copyPipeWithAddress:error:";
+    connect_box(CONNECT_TRIES - 1, atomic_load(&g_conn_gen));   // the last try, and it fails
+    throw_at = "";
+    check(atomic_load(&list_changes) == 1 && device_published() && !atomic_load(&g_hw_connected),
+          "  or after the last try, if none opened it", "");
+    unplug();
     atomic_store(&g_late_input, false);
     in_safety_apply();
     g_host = NULL;

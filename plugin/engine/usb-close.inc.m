@@ -2,11 +2,11 @@
    changed (usb_release_hid, usb_fault, usb_close_all, device_published, usb_matching, scan_attached,
    notify_device_list_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
-   globals it uses (g_boot_mode, g_box_present, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
+   globals it uses (g_boot_mode, g_box_present, g_box_settled, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
    box's own part, declared below and defined by the driver just after the include: usb_forget_box (reset as the box
-   closes), usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is),
-   box_stand_in (a stand-in for a box is on) and device_list_changing (just before the HAL is told). It isn't
+   closes), usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is)
+   and box_stand_in (a stand-in for a box is on). It isn't
    built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
    the compiler sees fit. The driver's engine doc describes this code, and its bug catalogue has its history. */
 
@@ -21,7 +21,6 @@ static void usb_forget_box(void);
 static int usb_match_pid(void);
 static SvcKind svc_kind(io_service_t s);
 static bool box_stand_in(void);
-static void device_list_changing(void);
 
 /* Release the HID side: its pipes, its interface and the device. */
 static void usb_release_hid(void) {
@@ -81,11 +80,15 @@ static void usb_close_all(void) {
 /* The device is published (in the plug-in's device list, so it shows in the system's device
    lists) only while a box is attached. A box in its bootloader or firmware updater keeps it published so
    clients can read boot_mode from the driver's status property. */
-static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
+static _Atomic bool g_unlisted;     /* briefly out of the list, to be set up again (relist_device) */
+static _Atomic bool g_box_settled;  /* the attached box's first open has settled: it opened, or every try failed */
+static _Atomic bool g_hal_listed;   /* the device is in the list as the HAL was last told (notify_device_list_changed) */
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
     if (box_stand_in()) return true;
-    return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
+    /* A box running its firmware is listed once its first open has settled, so the HAL sets the device up with what the
+       open learnt (the controller, so the input safety offset; a box-set rate). */
+    return (atomic_load(&g_box_present) && atomic_load(&g_box_settled)) || atomic_load(&g_boot_mode);
 }
 
 /* A matching dictionary for the driver's boxes (the caller owns it). The class is the modern entry's, which IOUSBHost
@@ -139,7 +142,8 @@ static void notify_device_list_changed(void) {
     AudioObjectPropertyAddress alive = {
         kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
     };
-    device_list_changing();
+    /* What the HAL is told, noted first, so it holds when the HAL acts on it. */
+    atomic_store(&g_hal_listed, device_published());
     /* The device's own change only when it goes: while it is being added the HAL doesn't know it yet, and
        logs "PropertiesChanged: the object is not valid" [measured on one of the Rane drivers: macOS 27.0.1]. */
     if (!device_published()) g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);

@@ -19,6 +19,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- The SL 2's device appears in the Mac's device list once the driver has opened the box (or tried for a second and failed), not before: the Mac no longer sets it up with the last connection's input safety offset when the first open is refused, and no longer sees the device before the box answers (bug catalogue entry 114).
 - A stream can no longer start on an SL 2 that is being unplugged, or when none is attached: StartIO is refused, and the unplug marks the box gone under the driver's lock (bug catalogue entry 113).
 - After a quick unplug and replug, the first connection's retries and settle check no longer run against the second, and a settle check no longer opens an SL 2 that isn't open, which sent it no routing (bug catalogue entry 112).
 - An open of the SL 2 that failed part way (a buffer not allocated, after the pipes were open) is finished by the next one; it had been taken for open, and the box then answered no command until it was unplugged (bug catalogue entry 111).

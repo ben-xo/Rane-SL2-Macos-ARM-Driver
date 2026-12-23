@@ -2344,13 +2344,11 @@ static void usb_stop_streaming(bool box_attached) {
    usb_forget_box: what is reset when the box is closed, before it is marked disconnected (no bootstrap loader can
    still be running). usb_match_pid: the one product ID the SL 2 has. svc_kind: the box in its bootloader (bcdDevice
    0x0000), or running its firmware; the matching already leaves out every other device. box_stand_in: the SL 2 has no
-   stand-in. device_list_changing: just before the HAL is told the device list changed, so what it notes holds when
-   the HAL acts on it (nothing to note on the SL 2). */
+   stand-in. */
 static void usb_forget_box(void) { atomic_store(&g_bootstrap_open, false); }
 static int usb_match_pid(void) { return PID; }
 static SvcKind svc_kind(io_service_t s) { return svc_bcd(s) == BCD_LOADER ? SVC_LOADER : SVC_AUDIO; }
 static bool box_stand_in(void) { return false; }
-static void device_list_changing(void) { }
 
 /* ----------------------------------------------------------------------------
  * Bootloader detection. The SL 2 keeps its firmware in an on-board I2C EEPROM. If that is blank

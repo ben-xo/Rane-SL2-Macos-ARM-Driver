@@ -30,6 +30,15 @@ static const char *svc_name(io_service_t s);          /* what a device with the 
    queue writes it. */
 static _Atomic uint32_t g_conn_gen;
 
+/* Tell the HAL if the device's listing differs from what it was last told. A device it is about to set up gets the
+   input safety offset for the controller as the open found it. */
+static void hal_sync(void) {
+    bool now = device_published();
+    if (now == atomic_load(&g_hal_listed)) return;
+    if (now) in_safety_apply();
+    notify_device_list_changed();
+}
+
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
    offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
    read them again): take the device out of the device list and put it back half a second later. Only with nothing
@@ -97,6 +106,11 @@ static void connect_box(int attempt, uint32_t gen) {
        bootloader attached alongside doesn't stop this one.) */
     if (ok && !atomic_load(&g_io_running) && !box_loader_open()) box_connected(routed);
     pthread_mutex_unlock(&g_mutex);
+    /* The first open has settled, opened or out of tries: the device is listed now (hal_sync). */
+    if (ok || attempt + 1 >= CONNECT_TRIES) {
+        atomic_store(&g_box_settled, true);
+        hal_sync();
+    }
     if (ok) {
         if (attempt > 0) LOG_BOX(" opened on attempt %d", attempt + 1);
         relist_if_hal_stale();   /* the HAL may have set the device up before the box was open, so before g_late_input was known */
@@ -131,9 +145,8 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         IOObjectRelease(s);
     }
     if (!audio && !bootloader) return;
-    bool was_published = device_published();
 
-    /* A box with firmware: open it. */
+    /* A box with firmware: open it (connect_box lists the device once that has settled). */
     if (audio) {
         /* A new connection: its early read is judged afresh. */
         atomic_store(&g_early_state, EARLY_UNKNOWN);
@@ -152,11 +165,8 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         atomic_store(&g_boot_mode, true);
         note_bootloader_device();
     }
-    /* The device has just appeared in the HAL's list: tell the HAL, which sets it up. */
-    if (!was_published) {
-        in_safety_apply();
-        notify_device_list_changed();
-    }
+    /* A box in its bootloader is listed at once: tell the HAL, which sets the device up. */
+    hal_sync();
 }
 
 /* Drain the terminated iterator (which re-arms it): whether anything was removed, and whether the device the driver has
@@ -184,7 +194,6 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* The removed service can no longer be asked what it was: see what is still attached. */
     bool audio, bootloader, other;
     scan_attached(&audio, &bootloader, &other);
-    bool was_published = device_published();
 
     /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
        new device arrived first): close everything that was open on it. */
@@ -192,7 +201,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         LOG_BOX(" USB disconnected");
         /* Under g_mutex: StartIO checks it there, so no stream starts on a box that is going. */
         pthread_mutex_lock(&g_mutex);
-        if (!audio) atomic_store(&g_box_present, false);
+        if (!audio) { atomic_store(&g_box_present, false); atomic_store(&g_box_settled, false); }
         box_leaving();
         usb_close_all();
         box_left();
@@ -208,7 +217,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* Boot mode follows what is still attached (a box in its bootloader, or the open box running a loader); tell the
        HAL if the device left its list. */
     atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && box_loader_open()));
-    if (was_published != device_published()) notify_device_list_changed();
+    hal_sync();
     /* No box of the model the driver drives is left, but one of another model is (several models): take that one. */
     if (!audio && !bootloader && other) {
         io_iterator_t it = 0;
