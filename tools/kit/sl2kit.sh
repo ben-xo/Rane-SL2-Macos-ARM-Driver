@@ -327,9 +327,11 @@ record DONE auto.host "$Q_HOST" "coreaudiod runs the driver in $h"
 
 if ! on_usb; then
     echo ""
-    act phys.connect "$WAIT_S" change "$CONNECT_EN" "$CONNECT_ES"
-    if ! wait_until "$WAIT_S" on_usb; then
-        record SKIP phys.connect - "no $DEV seen on USB within ${WAIT_S} s"
+    act phys.connect "$WAIT_S" change "$CONNECT_EN Or type n to skip." "$CONNECT_ES O escribe n para saltar."
+    wait_until "$WAIT_S" on_usb; rc=$?
+    if [ $rc != 0 ]; then
+        if [ $rc = 2 ]; then why="skipped by the tester"; else why="no $DEV seen on USB within ${WAIT_S} s"; fi
+        record SKIP phys.connect - "$why"
         for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $DEV connected"; done
         finish
     fi
