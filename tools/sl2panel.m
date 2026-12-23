@@ -31,6 +31,8 @@
 #define SL2_EVT_RATE        0x4F      /* the driver's own event: the sample rate changed, [5..7] big-endian */
 #define SL2_NOTE_INPUT_OVERRUN 0x00   /* firmware 2.00: the Mac didn't collect the box's input for a moment (expected as a stream starts and stops) */
 #define SL2_NOTE_THRU_DECK1 0x5C      /* Left Deck analogue thru (0x5D the Right Deck): On = thru */
+#define SL2_FW_LATEST_MAJ   2         /* Rane's last firmware for the SL 2, 2.00 (tools/firmware/README.md) */
+#define SL2_FW_LATEST_MIN   0
 #define SL2_NOTE_PC7        0x60      /* board input PC7: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
 #define SL2_NOTE_LINE_PHONO 0x61      /* the one CD/PHONO switch: On = PHONO */
 
@@ -145,6 +147,10 @@ static bool ask_state(AudioObjectID dev) {
     req[5] = 4; req[6] = 0xF0; req[7] = 0x17; req[8] = 0x04; req[9] = 0xF7;
     return sl2h_command(dev, req, reply);
 }
+/* Red on a terminal, for what needs doing. */
+static const char *warn_on(void)  { return isatty(STDOUT_FILENO) ? "\033[31m" : ""; }
+static const char *warn_off(void) { return isatty(STDOUT_FILENO) ? "\033[0m" : ""; }
+
 static UInt32 u32(AudioObjectID o, AudioObjectPropertySelector what, AudioObjectPropertyScope scope) {
     AudioObjectPropertyAddress a = { what, scope, kAudioObjectPropertyElementMain };
     UInt32 v = 0, sz = sizeof v;
@@ -196,7 +202,13 @@ static bool print_status(AudioObjectID dev) {
     /* The box's own rate (0x30), which can differ from the driver's if the box has lost it. */
     uint8_t rq[SL2_REPORT] = { SL2_CMD_GET_RATE }, rr[SL2_REPORT];
     if (s.connected && sl2h_command(dev, rq, rr)) printf("  Box Rate      : %u Hz\n", (unsigned)(rr[5] << 8 | rr[6]));
-    printf("  Firmware Ver  : %u.%02u\n", s.version_maj, s.version_min);
+    /* The firmware, flagged if it is older than 2.00, Rane's last for the SL 2: the update is where it should go. */
+    bool fw_known = s.version_maj || s.version_min;
+    if (fw_known && (s.version_maj << 8 | s.version_min) < (SL2_FW_LATEST_MAJ << 8 | SL2_FW_LATEST_MIN))
+        printf("  Firmware Ver  : %s%u.%02u (older than %u.%02u, Rane's last for the SL 2: Update-Firmware.command or the SL 2 "
+               "Control Panel updates it)%s\n", warn_on(), s.version_maj, s.version_min, SL2_FW_LATEST_MAJ, SL2_FW_LATEST_MIN, warn_off());
+    else
+        printf("  Firmware Ver  : %u.%02u\n", s.version_maj, s.version_min);
     if (s.usb_link) printf("  USB Link      : %s\n", s.usb_link == 2 ? "high speed" : "FULL SPEED (no audio: use a USB 2.0 port)");
     printf("  Serial Number : %s\n", s.serial[0] ? (const char *)s.serial : "N/A");
     /* The power supply, as the box last reported it (the status's ext_power: 2 in, 1 out, 0 not known). */
@@ -237,8 +249,6 @@ static bool print_status(AudioObjectID dev) {
     return true;
 }
 
-static const char *warn_on(void)  { return isatty(STDOUT_FILENO) ? "\033[31m" : ""; }
-static const char *warn_off(void) { return isatty(STDOUT_FILENO) ? "\033[0m" : ""; }
 
 /* One report from the box, on one line: the time, its bytes, and what it says. Notes the SL 2 isn't
    known to send are marked, so a new one stands out. */

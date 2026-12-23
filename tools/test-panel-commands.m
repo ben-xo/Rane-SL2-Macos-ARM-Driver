@@ -10,6 +10,7 @@
 
 /* The stand-in driver and its box. */
 static bool b_usb, b_driver, b_answers, b_power, b_takes_rate, b_streaming, b_leaves, b_overrun;
+static uint32_t b_fw_min = 0;   // the box's firmware 2.<this>, or 1.10 when 10
 static double b_rate;
 static uint8_t b_sent[16][3];       /* each thru message sent: status, note */
 static int b_nsent, b_safety, b_reads;
@@ -80,7 +81,7 @@ static kern_return_t t_release(io_object_t o) { (void)o; return 0; }
 #undef main
 
 NSData *t_status(void) {
-    SL2StatusPacket s = { .connected = 1, .streaming = b_streaming, .sample_rate = (uint32_t)b_rate, .version_maj = 2, .usb_link = 2,
+    SL2StatusPacket s = { .connected = 1, .streaming = b_streaming, .sample_rate = (uint32_t)b_rate, .version_maj = b_fw_min == 10 ? 1 : 2, .version_min = b_fw_min, .usb_link = 2,
                           .in_safety_us = (uint32_t)b_safety, .early_read = 1, .hub_depth = 1,
                           .ext_power = b_answers ? (b_power ? 2 : 1) : 0 };   // as the box's note 0x60 left it, if it answers
     return [NSData dataWithBytes:&s length:sizeof s];
@@ -127,6 +128,9 @@ int main(void) {
     check("status", 0, "  Latency       : output 3.0 ms, input 2.5 ms");
     b_power = true; check("status", 0, "  Ext. Power    : yes\n");
     b_answers = false; check("status", 0, "  Ext. Power    : not known\n");
+    box(); check("status", 0, "  Firmware Ver  : 2.00\n");
+    b_fw_min = 10; check("status", 0, "  Firmware Ver  : 1.10 (older than 2.00, Rane's last for the SL 2: Update-Firmware.command or the SL 2 Control Panel updates it)\n");
+    b_fw_min = 0;
     /* The rate. */
     box(); check("rate", 0, "Sample rate: 48000 Hz"); check("rate 44100", 0, "Sample rate: 44100 Hz"); check("sr 48000", 0, "Sample rate: 48000 Hz");
     b_takes_rate = false; check("rate 44100", 1, "wasn't changed: it is 48000 Hz");
