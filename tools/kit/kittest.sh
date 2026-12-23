@@ -184,7 +184,7 @@ export HOME=$REAL_HOME
 # hwtest's "no unknown reports from the box": the driver's lines for what it doesn't know, each named once.
 unknown_of() {   # <the log's lines>: what hwtest makes of them
     ( host_pid() { [ "$HOST" = none ] || echo $$; }; HOST=${2:-}; LOG_UNREAD="$D/log-unread"; rm -f "$LOG_UNREAD"
-      eval "$(sed -n -e '/^syslog() {/,/^}/p' -e '/^unknown_messages() {/,/^}/p' "$H" | sed 's#/usr/bin/log show#fake_log#')"
+      eval "$(sed -n -e '/^syslog() {/,/^}/p' -e '/^unknown_since() {/,/^}/p' -e '/^unknown_messages() {/,/^}/p' "$H" | sed 's#/usr/bin/log show#fake_log#')"
       # It refuses what log show refuses: an argument that is no option's value, or a time that isn't one.
       fake_log() {
           local a=$#
@@ -203,6 +203,10 @@ unknown_of() {   # <the log's lines>: what hwtest makes of them
       echo "$out" | paste -sd, - )
 }
 N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
+# The driver's start time on a Mac set to Spanish: ps gives it in English, which date must read in English too (the real ps
+# and date: the stand-ins in $F/bin are for the kit).
+since_es=$( ( PATH=/usr/bin:/bin; host_pid() { echo $$; }; eval "$(sed -n '/^unknown_since() {/,/^}/p' "$H")"; LANG=es_ES.UTF-8 LC_ALL=es_ES.UTF-8 unknown_since ) )
+echo "$since_es" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}$'; ok $? "hwtest: the driver's start time read on a Mac set to Spanish"
 [ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]")" ]; ok $? "hwtest: no unknown messages"
 [ -z "$(unknown_of "Timestamp   Ty Process[PID:TID]" none)" ]; ok $? "hwtest: no unknown messages, the driver's host not found"
 [ "$(unknown_of UNREADABLE)" = "UNREAD Could not open the log" ]; ok $? "hwtest: a log that can't be read isn't one with nothing in it"

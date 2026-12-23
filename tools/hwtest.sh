@@ -426,8 +426,13 @@ all_usb() { nusb=$(usb_count); [ "$nusb" = "$NDECKS_THRU" ]; }
 # unknown_messages: each message the box sent that the driver didn't know, since the driver's host started: "note 0x00",
 # "report type 0x44", a line each. The driver logs each once a connection, so one from before this run counts too, and
 # the run's own log wouldn't have it. Fails if the log can't be read (syslog).
+# unknown_since: when the driver's host started, as log show takes it, or nothing if that isn't known. Both ps and date
+# in the C locale: date reads the day and month names in its own, so a Mac set to Spanish wouldn't parse ps's English.
+unknown_since() {
+    LC_ALL=C date -j -f '%a %b %d %T %Y' "$(LC_ALL=C ps -o lstart= -p "$(host_pid)" 2>/dev/null | xargs)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null
+}
 unknown_messages() {
-    local since lines; since=$(date -j -f '%a %b %d %T %Y' "$(LC_ALL=C ps -o lstart= -p "$(host_pid)" 2>/dev/null | xargs)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+    local since lines; since=$(unknown_since)
     if [ -n "$since" ]; then set -- --start "$since"; else set -- --last 1h; fi
     lines=$(syslog "subsystem == \"$SUBSYS\" AND eventMessage CONTAINS \"the driver doesn't know: \"" "$@") || return 1
     echo "$lines" |
@@ -1741,7 +1746,7 @@ else
     if ! unknown=$(unknown_messages); then
         record FAIL "no unknown reports from the box" "not known: the system log couldn't be read ($(cat "$LOG_UNREAD"))"
     elif [ -z "$unknown" ]; then
-        record PASS "no unknown reports from the box" "none $([ -n "$(host_pid)" ] && echo "since the driver started" || echo "in the last hour")"
+        record PASS "no unknown reports from the box" "none $([ -n "$(unknown_since)" ] && echo "since the driver started" || echo "in the last hour")"
     else
         detail="the $UNIT sent what the driver doesn't know: $(echo "$unknown" | paste -sd, - | sed 's/,/, /g')"
         record FAIL "no unknown reports from the box" "$detail"
