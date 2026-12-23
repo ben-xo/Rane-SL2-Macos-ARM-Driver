@@ -362,13 +362,18 @@ syslog() {
         { echo "${err:-log show failed}" | paste -sd' ' - > "$LOG_UNREAD"; return 1; }
 }
 
-driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then, from the streamed file
+# driver_log_since <start time> <grep pattern>: the driver's log lines since then, from the streamed file. Fails only if
+# this call's read of the system log failed.
+driver_log_since() {
+    local lines
     sleep 1
     if [ -s "$DRVLOG" ]; then
-        awk -v t="$1" '/^[0-9][0-9][0-9][0-9]-/ && substr($0, 1, 19) >= t' "$DRVLOG"
+        lines=$(awk -v t="$1" '/^[0-9][0-9][0-9][0-9]-/ && substr($0, 1, 19) >= t' "$DRVLOG")
     else   # the stream didn't start: the system log instead
-        syslog "subsystem == \"$SUBSYS\"" --start "$1"
-    fi | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
+        lines=$(syslog "subsystem == \"$SUBSYS\"" --start "$1") || return 1
+    fi
+    echo "$lines" | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
+    return 0
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -442,9 +447,8 @@ unknown_messages() {
 # the last stream stops, and the status can't show one pending; so the last stream stop in the past 10 s, if
 # any, must have "Analogue thru restored" after it. A log that can't be read doesn't show it's done.
 restore_done() {
-    local last; last=$(driver_log_since "$(date -v-10S '+%Y-%m-%d %H:%M:%S')" 'Streaming stopped|Analogue thru restored' | tail -1)
-    [ ! -s "$LOG_UNREAD" ] || return 1
-    case $last in *"Streaming stopped"*) return 1 ;; esac
+    local lines; lines=$(driver_log_since "$(date -v-10S '+%Y-%m-%d %H:%M:%S')" 'Streaming stopped|Analogue thru restored') || return 1
+    case $(echo "$lines" | tail -1) in *"Streaming stopped"*) return 1 ;; esac
 }
 usb_count() { status | grep -cE "$USB_RE"; }
 # The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
