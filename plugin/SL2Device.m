@@ -1428,7 +1428,7 @@ static void dp_track_capture(uint64_t fc, int frames, uint64_t missed, uint64_t 
        long enough to leave a gap also restarts the schedule (dp_submit), in the middle of that gap. */
     uint64_t F0 = atomic_load(&g_dp_F0);
     if (!g_dp_started || fc < F0) return;
-    if (missed > fc - F0) { filled = filled * (fc - F0) / missed; missed = fc - F0; }
+    if (missed > fc - F0) filled = filled * (fc - F0) / missed;
     g_dp_in_cum += (uint64_t)frames + filled;
     /* Compare it with what was sent through the same frame; dp_packet_frames steers by the gap. */
     DPEntry *e = &g_dp_sched[fc & (DP_SCHED_N - 1)];
