@@ -23,6 +23,27 @@ copy. Command names in the "SL2Api" column are the names of the SL2Api functions
 them. `tools/firmware/BOOTSTRAP-ANALYSIS.md` covers how the images were analysed and the
 EEPROM-programming commands in depth.
 
+## Hardware, as seen from the firmware (running firmware, as far as traced)
+
+| signal | direction | use |
+|--------|-----------|-----|
+| PA0 | out | mute: low for 500 ms on a sample-rate change |
+| PA1 | out | toggled on every USB start-of-frame (8 kHz) while configured at high speed — a USB-timing reference, presumably for the FPGA |
+| PA7 | out | status LED: blinks (250 ms) until the FPGA is loaded; then on while configured at high speed |
+| PC0, PC1, PC2 | in, in, out | FPGA configuration — by their use in the loading sequence: INIT, DONE, PROG |
+| PC5 | out (only in `0x16`) | pulsed low after disconnecting in `0x16`; most likely resets the FX2 so it reboots from EEPROM |
+| PC6, PE4, PE5 | out | audio clock / power: PE4 = 44.1 kHz, PE5 = 48 kHz; all raised when powering down |
+| PC7 | in | on with the power supply in (debounced, 6 ms); reported as note `0x60`; decides the thru default and whether the audio side is powered down on suspend |
+| PE0 | in | the LINE/PHONO switch; reported as note `0x61` (On = phono). Any change, in either direction, also sends the constant word `0x8000` to the FPGA: a change notification, without the switch position (also sent once when the FPGA has loaded) |
+| PE1, PE2 | out | Right Deck / Left Deck analogue thru |
+| PE6 | out | select line for 16-bit writes to the FPGA over serial port 0 |
+| serial port 0 | out | FPGA configuration data and clock (LSB first), then 16-bit FPGA writes |
+
+At startup the running firmware loads the board's **Xilinx Spartan-3A XC3S50A FPGA** from the EEPROM (bytes
+`0x2A78–0xFFFF` of the 64 KiB image) before the audio interface works; see
+`tools/firmware/BOOTSTRAP-ANALYSIS.md` → "The 64 KiB EEPROM image". Timings above assume
+the firmware's 1 ms timer tick (Timer 0, mode 0, 48 MHz CPU clock / 12, reload `0x821F`).
+
 ## Transport
 
 - USB interface 3 is a HID interface (class 3) with a 28-byte vendor-defined report
@@ -120,7 +141,7 @@ the flash of Rane's flash-based devices); the SL 2 answers all of them `0xFF`.
   internal RAM — no port, FPGA or flag access — and the handler copies the result into the
   reply and nothing else. The firmware has no timeout that `0x37` could be resetting:
   its only timers are the input debounce, the `0x31` mute and the LED blink. Nothing the
-  8051 sends to the FPGA (the signals in the hardware map below) depends on `0x37` either.
+  8051 sends to the FPGA (the signals in "Hardware, as seen from the firmware", above) depends on `0x37` either.
   So the box behaves the same whether or not the challenge arrives; its evident purpose is
   to let the *host* software confirm it is talking to genuine Rane hardware (Serato DJ Pro
   2.5.5 sends a random challenge through `SL2_driver_timer` and checks the answer). Confirmed
@@ -131,21 +152,6 @@ the flash of Rane's flash-based devices); the SL 2 answers all of them `0xFF`.
 - **`0x06`** is a no-op in both images: the handler only re-arms EP1 OUT for the next
   command. It changes no state and sends **no reply**, so a host waiting for one will time
   out. SL2Api never sends it.
-
-## `0x41` — Hidi messages (running firmware only)
-
-The bytes from `[6]` are MIDI-style messages, processed in order:
-
-| message | effect |
-|---------|--------|
-| Note Off `0x80`, note `0x5C` | Left Deck (the firmware's deck 1) analogue thru **off** (USB audio) — output PE2 low |
-| Note On `0x90`, note `0x5C` | Left Deck analogue thru **on** — PE2 high |
-| Note Off / On, note `0x5D` | the same for the Right Deck (the firmware's deck 2; PE1) |
-| SysEx `F0 17 04 F7` | report the current state of notes `0x5C`, `0x5D`, `0x61`, `0x60` as `0x40` messages |
-
-Each thru change is confirmed with an unsolicited `0x40` message (`0x81` / `0x91`, same note,
-velocity `0x40`). At power-up both thru switches start **on** if input PC7 is high and
-**off** if it is low.
 
 ## Unsolicited `0x40` reports (device → host)
 
@@ -165,26 +171,20 @@ are discarded. The bootstrap contains the same sender but nothing in it ever que
 message. PE0 is the LINE/PHONO switch (verified on the hardware by flipping it). PC7 is on with the power supply
 plugged in and off without it (measured on one SL 2; the board isn't traced).
 
-## Running-firmware hardware map (as far as traced)
+## `0x41` — Hidi messages (running firmware only)
 
-| signal | direction | use |
-|--------|-----------|-----|
-| PA0 | out | mute: low for 500 ms on a sample-rate change |
-| PA1 | out | toggled on every USB start-of-frame (8 kHz) while configured at high speed — a USB-timing reference, presumably for the FPGA |
-| PA7 | out | status LED: blinks (250 ms) until the FPGA is loaded; then on while configured at high speed |
-| PC0, PC1, PC2 | in, in, out | FPGA configuration — by their use in the loading sequence: INIT, DONE, PROG |
-| PC5 | out (only in `0x16`) | pulsed low after disconnecting in `0x16`; most likely resets the FX2 so it reboots from EEPROM |
-| PC6, PE4, PE5 | out | audio clock / power: PE4 = 44.1 kHz, PE5 = 48 kHz; all raised when powering down |
-| PC7 | in | on with the power supply in (debounced, 6 ms); reported as note `0x60`; decides the thru default and whether the audio side is powered down on suspend |
-| PE0 | in | the LINE/PHONO switch; reported as note `0x61` (On = phono). Any change, in either direction, also sends the constant word `0x8000` to the FPGA: a change notification, without the switch position (also sent once when the FPGA has loaded) |
-| PE1, PE2 | out | Right Deck / Left Deck analogue thru |
-| PE6 | out | select line for 16-bit writes to the FPGA over serial port 0 |
-| serial port 0 | out | FPGA configuration data and clock (LSB first), then 16-bit FPGA writes |
+The bytes from `[6]` are MIDI-style messages, processed in order:
 
-At startup the running firmware loads the board's **Xilinx Spartan-3A XC3S50A FPGA** from the EEPROM (bytes
-`0x2A78–0xFFFF` of the 64 KiB image) before the audio interface works; see
-`tools/firmware/BOOTSTRAP-ANALYSIS.md` → "The 64 KiB EEPROM image". Timings above assume
-the firmware's 1 ms timer tick (Timer 0, mode 0, 48 MHz CPU clock / 12, reload `0x821F`).
+| message | effect |
+|---------|--------|
+| Note Off `0x80`, note `0x5C` | Left Deck (the firmware's deck 1) analogue thru **off** (USB audio) — output PE2 low |
+| Note On `0x90`, note `0x5C` | Left Deck analogue thru **on** — PE2 high |
+| Note Off / On, note `0x5D` | the same for the Right Deck (the firmware's deck 2; PE1) |
+| SysEx `F0 17 04 F7` | report the current state of notes `0x5C`, `0x5D`, `0x61`, `0x60` as `0x40` messages |
+
+Each thru change is confirmed with an unsolicited `0x40` message (`0x81` / `0x91`, same note,
+velocity `0x40`). At power-up both thru switches start **on** if input PC7 is high and
+**off** if it is low.
 
 ## Audio streaming
 
@@ -234,3 +234,9 @@ frames) with a success status, presumably the FPGA's data backed up while the en
   resets streaming (`ResetStreaming`, reason 8). The packet's status is read only to tell whether it has
   arrived (`0xFFFFFFFF`, as queued, or `'llit'` `0x6C6C6974` stop the scan); an error status is not
   checked.
+
+## Firmware storage and update
+
+How the firmware is stored in the box's EEPROM and written to it over USB is in `tools/firmware/`: `README.md`
+(the tools), `UPLOAD-PROTOCOL.md` (the host's side) and `BOOTSTRAP-ANALYSIS.md` (the bootstrap's side, and where
+the firmware persists).
