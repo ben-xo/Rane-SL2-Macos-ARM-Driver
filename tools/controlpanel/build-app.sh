@@ -1,21 +1,34 @@
 #!/bin/bash
-# build-app.sh [output-dir] — build "SL 2 Control Panel.app" (universal: arm64 + x86_64, macOS 12+)
-# into output-dir (default: the repository root), ad-hoc signed. Run by `make controlpanel`.
+# build-app.sh [output-dir] — build the Control Panel app, "<APP_NAME>.app" from tools/device.sh (universal: arm64 +
+# x86_64, macOS 12+), into output-dir (default: the repository root), ad-hoc signed. Run by `make controlpanel` and
+# by Installer/build-pkg.sh. The same in every Rane driver but for its device block (tools/shared.txt).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
+. "$ROOT/tools/device.sh"
+
+# ============================================================================================================
+# The device, each path from the repository's top. STATUS_HEADER: the driver's status layout, which the app imports.
+# SOURCES: the app's Swift sources. EXEC: its binary, Info.plist's CFBundleExecutable. FIRMWARE_FILES: what the app's
+# firmware update runs, copied into its Resources/Firmware; "": none.
+STATUS_HEADER=plugin/SL2Status.h
+SOURCES=tools/controlpanel/SL2ControlPanel.swift
+EXEC=SL2ControlPanel
+FIRMWARE_FILES="Installer/Update-Firmware.command tools/firmware/extract-sl2-firmware.py tools/firmware/sl2-firmware-install.sh"
+# ============================================================================================================
+
 OUT=${1:-$ROOT}
+mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd)   # absolute: the build runs from the repository's top
 VERSION=${VERSION:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}   # default: the one place it is kept
 [ -n "$VERSION" ] || { echo "build-app.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
-APP="$OUT/SL 2 Control Panel.app"
+APP="$OUT/$APP_NAME.app"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 # Compile each architecture, then join them.
 for arch in arm64 x86_64; do
-    swiftc -O -parse-as-library -target "$arch-apple-macos12.0" \
-        -import-objc-header "$HERE/../../plugin/SL2Status.h" \
-        "$HERE/SL2ControlPanel.swift" -o "$TMP/SL2ControlPanel-$arch"
+    (cd "$ROOT" && swiftc -O -parse-as-library -target "$arch-apple-macos12.0" \
+        -import-objc-header "$STATUS_HEADER" $SOURCES -o "$TMP/$EXEC-$arch")
 done
 
 # Draw the icon (make-icon.swift) and pack it into an .icns.
@@ -26,14 +39,15 @@ iconutil -c icns "$TMP/AppIcon.iconset" -o "$TMP/AppIcon.icns"
 # Lay out the bundle and sign it.
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-lipo -create "$TMP/SL2ControlPanel-arm64" "$TMP/SL2ControlPanel-x86_64" -output "$APP/Contents/MacOS/SL2ControlPanel"
+lipo -create "$TMP/$EXEC-arm64" "$TMP/$EXEC-x86_64" -output "$APP/Contents/MacOS/$EXEC"
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$APP/Contents/Info.plist"
 cp "$TMP/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 # The firmware update the app offers: the installer's script and the tools it runs.
-mkdir -p "$APP/Contents/Resources/Firmware"
-cp "$ROOT/Installer/Update-Firmware.command" "$ROOT/tools/firmware/extract-sl2-firmware.py" \
-    "$ROOT/tools/firmware/sl2-firmware-install.sh" "$APP/Contents/Resources/Firmware/"
+if [ -n "$FIRMWARE_FILES" ]; then
+    mkdir -p "$APP/Contents/Resources/Firmware"
+    (cd "$ROOT" && cp $FIRMWARE_FILES "$APP/Contents/Resources/Firmware/")
+fi
 codesign --force --sign - "$APP"
 echo "built $APP"

@@ -80,6 +80,8 @@ Installer/package/Distribution.xml                 whole    ad845571b698b13c2d35
 Installer/package/resources/en.lproj/Localizable.strings whole    d8becede2b5c5ca3f88110fcc922cd2f all
 Installer/package/resources/es.lproj/Localizable.strings whole    f2a42c982fc89e0b74a974100649edf5 all
 Installer/build-pkg.sh                             body     480ca7e1ef14bf7cb14b9796d7f4f968 all
+tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
+tools/controlpanel/build-app.sh                    body     8c63f63e346927acb8d5c8f06999780f all
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     044c59351e208953483748f407382b08 all
@@ -98,6 +100,7 @@ keys Installer/Uninstall.command all leftovers()
 keys Installer/Control-Panel.command all banner()
 keys Installer/package/scripts/preinstall all rane_daemon() rane_files()
 keys Installer/build-pkg.sh all MAKE_TARGETS stage_more()
+keys tools/controlpanel/build-app.sh all EXEC FIRMWARE_FILES SOURCES STATUS_HEADER
 keys tools/device.sh all API_FRAMEWORKS APP_NAME BIN_TOOLS DEV DRIVER FLASHER LOG_TAG MIDI_DRIVER PANEL_NAME PKG_FILE PKG_ID PRODUCT PRODUCT_ES RANE_KEXTS REPO SERIAL_ALL SLUG STUB_KEXTS SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP
 keys tools/device.sh sixty ZIP_FILE_SIM
 keys tools/check-package.sh all dev_checks() dev_option() ES_COMMANDS FIRMWARE_WORDS KIT_SH VERSION_BINS VERSION_BUNDLES ZIP_FILES ZIP_SCRIPTS ZIP_TREES
