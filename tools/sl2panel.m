@@ -231,9 +231,17 @@ static bool print_status(AudioObjectID dev) {
                latency(dev, kAudioObjectPropertyScopeOutput) * 1000.0 / s.sample_rate,
                latency(dev, kAudioObjectPropertyScopeInput) * 1000.0 / s.sample_rate);
     if (s.in_safety_us) {
-        printf("  Input Safety  : %g ms\n", s.in_safety_us / 1000.0);
+        /* The offset, and whether it is the driver's own for this USB controller or a setting (one kept from an older
+           version, say); where the early read isn't possible, whether it allows for that. */
+        if (s.in_safety_auto_us && s.in_safety_us != s.in_safety_auto_us)
+            printf("  Input Safety  : %g ms (a setting; the driver's own here: %g ms)\n", s.in_safety_us / 1000.0, s.in_safety_auto_us / 1000.0);
+        else printf("  Input Safety  : %g ms\n", s.in_safety_us / 1000.0);
+        bool short_ = s.in_safety_auto_us && s.in_safety_us < s.in_safety_auto_us;
+        char none[96];
+        snprintf(none, sizeof none, short_ ? "not possible on this Mac's USB (use an input safety offset of %g ms)"
+                                           : "not possible on this Mac's USB (the input safety offset allows for it)", s.in_safety_auto_us / 1000.0);
         printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" :
-               s.early_read == 3 ? "not possible on this Mac's USB (the input safety offset allows for it)" : "not judged yet");
+               s.early_read == 3 ? none : "not judged yet");
         printf("  Input Dropouts: %llu\n", s.in_dropouts);
         if (s.in_lost) {
             char at[16];

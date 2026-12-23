@@ -912,6 +912,11 @@ struct PanelView: View {
         if input.earlyRead == 2 && input.safetyUs < 8000 {
             w.append("Input can't be read early on this Mac, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to 8 ms.")
         }
+        // Where it isn't possible (a USB 2 controller), the driver's own offset allows for that; a setting under it (one kept
+        // from an older version, say) doesn't.
+        if input.earlyRead == 3 && input.safetyAutoUs > 0 && input.safetyUs < input.safetyAutoUs {
+            w.append("Input can't be read early on this Mac's USB, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to \(ms(input.safetyAutoUs)) (default).")
+        }
         // Input that never came: a longer offset can't help, and each loss also counts as many dropouts, so it is said
         // instead of them.
         if input.lost > 0 {
