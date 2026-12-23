@@ -416,7 +416,11 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_early_state, EARLY_UNKNOWN);
     early_read_judge();
     check(atomic_load(&g_early_state) == EARLY_NONE, "the early read isn't judged there: it isn't possible", "");
+    check(CHOOSE(8000) == 0 && atomic_load(&g_early_state) == EARLY_NONE,
+          "  and a new setting leaves it so, without a stream (not \"not judged yet\")", "");
+    check(CHOOSE(6000) == 0, "  (the setting given back)", "");
     atomic_store(&g_late_input, false);
+    check(CHOOSE(1500) == 0 && atomic_load(&g_early_state) == EARLY_UNKNOWN, "  on another controller, judged again at the next stream", "");
 
     // The decks: set by the first stream, put back on thru after the last, and nothing in between (g_decks_set). thru_sent counts the
     // commands to them; the stand-in takes none, but the driver notes what it set.
