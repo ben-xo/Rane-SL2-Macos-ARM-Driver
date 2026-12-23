@@ -12,7 +12,6 @@
 
 import AppKit
 import CoreAudio
-import IOKit
 import SwiftUI
 
 // MARK: - The driver, through CoreAudio
@@ -25,8 +24,6 @@ enum SL2Driver {
     static let pluginBundleID = "io.github.pepeleedj.sl2device"
     static let driverBundlePath = "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
 
-    static let vendorID = 0x1cc5
-    static let productID = 0x0013
     /// The newest SL 2 firmware known: 2.00, the image in Rane's last driver (SL2Api 2.0.1f2); sl2flash
     /// installs it (tools/firmware/README.md). Rane's earlier drivers carry 1.10.
     static let latestFirmware = (major: 2, minor: 0)
@@ -78,17 +75,6 @@ enum SL2Driver {
                                        UInt32(MemoryLayout<CFString>.size), $0, &size, &plugin)
         }
         return err == noErr && plugin != kAudioObjectUnknown
-    }
-
-    /// An SL 2 is in the USB registry (with or without the driver).
-    static func boxOnUSB() -> Bool {
-        guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
-        match["idVendor"] = vendorID
-        match["idProduct"] = productID
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
-        guard service != 0 else { return false }
-        IOObjectRelease(service)
-        return true
     }
 
     /// The installed driver's version, from its bundle.
