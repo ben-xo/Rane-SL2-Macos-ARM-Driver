@@ -13,6 +13,7 @@
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
 #endif
 
+static bool box_arrivals_held(io_iterator_t iter);   /* a stand-in for the box holds USB arrivals (drained, ignored) */
 static void box_adopt(io_service_t s, bool first);   /* an arriving device, before it is sorted (several models: choose one) */
 static void note_other_device(io_service_t s);       /* a box the driver doesn't drive now arrived (several models) */
 static bool box_loader_open(void);                    /* the open box runs a loader, not its firmware */
@@ -108,6 +109,7 @@ static void connect_box(int attempt) {
 
 /* Hot-plug: the box's USB devices appeared (on the hot-plug queue). */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
+    if (box_arrivals_held(iter)) return;
     /* Which kinds arrived: running firmware and/or bootloader (draining also re-arms the iterator). */
     io_service_t s;
     bool audio = false, bootloader = false;

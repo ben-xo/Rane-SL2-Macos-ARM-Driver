@@ -2410,8 +2410,10 @@ static void app_decks(void) {
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
 
-/* The SL 2's own part of it. box_adopt, note_other_device: the SL 2 has one model. box_loader_open: the open box runs
+/* The SL 2's own part of it. box_arrivals_held: the SL 2 has no stand-in. box_adopt, note_other_device: the SL 2 has
+   one model. box_loader_open: the open box runs
    Rane's bootstrap. svc_name: what the start's log calls a device it sees. */
+static bool box_arrivals_held(io_iterator_t iter) { return false; }
 static void box_adopt(io_service_t s, bool first) { }
 static void note_other_device(io_service_t s) { }
 static bool box_loader_open(void) { return atomic_load(&g_bootstrap_open); }
