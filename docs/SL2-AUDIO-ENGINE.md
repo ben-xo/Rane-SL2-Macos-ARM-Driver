@@ -460,6 +460,10 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees the Ran
   Observed: the HAL does send a StopIO shortly after the device disappears; it is logged and ignored.
   If a client was streaming, each deck's thru state is remembered: a box back within 30 s gets that
   routing at connect and at the next stream start, and goes back on thru if no stream starts within 5 s.
+- The decks' policy below is `plugin/engine/deck.inc.m`, the same in the four drivers. A deck's command comes from the
+  box's facts (`deck_write`: on the SL 2, a Hidi Note On or Off of note 0x5C + the deck, through 0x41). A box with two
+  USB ports (`TWO_PORTS`) sets no deck while a computer is on the other port; a box whose report gives every deck at
+  once (`DECK_REPORT_ALL`) hides a half-done change from clients. The SL 2 has neither.
 - **The decks' thru is set at two moments only** (`g_decks_set`). The first stream to start takes the decks off
   thru: to USB audio or, for Serato, to how it left them (entry 94). 1 s after the last one stops
   (`STOP_WAIT_MS`) they go back on thru. Nothing in between changes them: a second client, one of two stopping,

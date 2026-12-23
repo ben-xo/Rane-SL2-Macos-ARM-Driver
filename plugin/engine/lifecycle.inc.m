@@ -16,10 +16,12 @@
 static bool box_arrivals_held(io_iterator_t iter);   /* a stand-in for the box holds USB arrivals (drained, ignored) */
 static void box_adopt(io_service_t s, bool first);   /* an arriving device, before it is sorted (several models: choose one) */
 static void note_other_device(io_service_t s);       /* a box the driver doesn't drive now arrived (several models) */
-static void box_before_open(void);                    /* under g_mutex, before connect_box opens the box */
-static void box_connected(bool routed);               /* under g_mutex, the box opened with nothing streaming */
-static void box_leaving(void);                        /* under g_mutex, before the box is closed after an unplug */
-static void box_left(void);                           /* under g_mutex, after it is closed */
+/* The decks' part (engine/deck.inc.m), under g_mutex: before connect_box opens the box; the box opened with nothing
+   streaming; before the box is closed after an unplug; after it is closed. */
+static void box_before_open(void);
+static void box_connected(bool routed);
+static void box_leaving(void);
+static void box_left(void);
 static void settle_box(const char *why, uint32_t gen);   /* the settle check's work, for connection gen (see settle_check) */
 static bool relist_other_way(void);                   /* set the device up again another way: true if done */
 static const char *svc_name(io_service_t s);          /* what a device with the box's vendor ID is, for the log */

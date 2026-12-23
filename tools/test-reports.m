@@ -179,6 +179,16 @@ int main(void) { @autoreleasepool {
     check("a rate the box hasn't: refused", request_sample_rate(96000.0) == kAudioDeviceUnsupportedFormatError &&
                                             config_change(kObjDevice, 96000) == kAudioHardwareBadObjectError && g_sr == 48000.0);
 
+    // The decks (engine/deck.inc.m), from the SL 2's facts: a deck's command, and the log's list of them.
+    box_answers = true;
+    deck_write(1, true);
+    bool on = last_cmd[0] == SL2_CMD_HIDI && last_cmd[5] == 0x03 && last_cmd[6] == 0x90 && last_cmd[7] == 0x5D && last_cmd[8] == 0;
+    deck_write(0, false);
+    bool off = last_cmd[0] == SL2_CMD_HIDI && last_cmd[5] == 0x03 && last_cmd[6] == 0x80 && last_cmd[7] == 0x5C && last_cmd[8] == 0;
+    check("a deck's command: Note On (thru) or Off (USB) of its note, 0x5C + the deck", on && off);
+    char list[64]; const uint8_t decks[2] = { 1, 0 };
+    check("the decks in the log: \"left thru, right USB\"", !strcmp(deck_list(decks, list, sizeof list), "left thru, right USB"));
+
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
 } }
