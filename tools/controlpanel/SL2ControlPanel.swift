@@ -4,7 +4,6 @@
 // SL2Device HAL plug-in through CoreAudio, as sl2panel does:
 //   'sl2s'  the driver's status (SL2StatusPacket, plugin/SL2Status.h)
 //   'sl2h'  a 64-byte HID command to the box; reading it back returns the box's reply
-//   'sl2q'  the box's own reports since this app's last read (its power supply: plugged in or out)
 //   'sl2m'  the peak level of each input and output channel since the last read
 //   'sl2i'  the input safety offset setting, in microseconds (set with nothing streaming)
 // and the device's standard output volume.
@@ -35,11 +34,6 @@ enum SL2Driver {
     // deck's thru on / off (docs/SL2-COMMANDS.md).
     static let cmdHidi: UInt8 = 0x41
     static let noteThru: [UInt8] = [0x5C, 0x5D]
-    // The box's reports are the same messages, in report 0x40. This note is On while its power supply is
-    // plugged in, reported as that changes and with the state the box is asked for.
-    static let reportHidi: UInt8 = 0x40
-    static let notePower: UInt8 = 0x60
-    static let askState: [UInt8] = [0xF0, 0x17, 0x04, 0xF7]
 
     static func fourCC(_ s: String) -> AudioObjectPropertySelector {
         s.utf8.reduce(0) { $0 << 8 | AudioObjectPropertySelector($1) }
@@ -47,7 +41,6 @@ enum SL2Driver {
     static let propStatus = fourCC("sl2s")
     static let propHID = fourCC("sl2h")
     static let propInSafety = fourCC("sl2i")
-    static let propReports = fourCC("sl2q")
 
     static func address(_ selector: AudioObjectPropertySelector,
                         _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
@@ -135,26 +128,6 @@ enum SL2Driver {
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &reply) == noErr,
               let out = reply?.takeRetainedValue() as Data? else { return false }
         return out.first == cmdHidi
-    }
-
-    /// Whether the box's power supply is plugged in, if the reports queued for this app since its last read say
-    /// so: the newest one that does. The first read starts the queue, and returns none.
-    static func reportedPower(_ dev: AudioObjectID) -> Bool? {
-        var addr = address(propReports)
-        var data: Unmanaged<CFData>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
-        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
-              let bytes = data?.takeRetainedValue() as Data? else { return nil }
-        var power: Bool?
-        // 64 bytes a report: [0] its type, [5] the messages' length, [6...] messages of 3 bytes each.
-        for start in stride(from: 0, through: bytes.count - 64, by: 64) {
-            let report = [UInt8](bytes[start..<start + 64])
-            guard report[0] == reportHidi else { continue }
-            for at in stride(from: 6, through: 6 + min(Int(report[5]), 58) - 3, by: 3) where report[at + 1] == notePower {
-                power = report[at] & 0xF0 == 0x90
-            }
-        }
-        return power
     }
 
     static let propMeters = fourCC("sl2m")
@@ -342,10 +315,6 @@ final class PanelModel: ObservableObject {
     let meters = MeterModel()
     private var timer: Timer?
     private(set) var device: AudioObjectID?
-    /// What the box last said about its power supply, on this connection.
-    private var externalPower: Bool?
-    private var powerAsked: Date?
-    var visible: () -> Bool = windowVisible
     /// The device whose volume and mute changes we are told of, and the listener that hears them.
     private var watched: AudioObjectID?
     private lazy var volumeListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
@@ -380,26 +349,12 @@ final class PanelModel: ObservableObject {
         watched = dev
     }
 
-    /// Follow the box's power supply: its reports, after asking once for its present state. Asked again every 2 s
-    /// until it has answered, as it can be busy connecting, but only while the window can be seen.
-    private func followPower(_ dev: AudioObjectID) {
-        let reported = SL2Driver.reportedPower(dev)   // read first: it starts this app's queue
-        if let reported { externalPower = reported }
-        guard externalPower == nil, powerAsked.map({ visible() && Date().timeIntervalSince($0) >= 2 }) ?? true else { return }
-        powerAsked = Date()
-        SL2Driver.sendHidi(dev, SL2Driver.askState)
-        // The box reports within a few milliseconds.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
-    }
-    private func forgetPower() { externalPower = nil; powerAsked = nil }
-
     func refresh() {
         driverVersion = SL2Driver.driverVersion()
         // No driver device: no box, a box the driver doesn't list, or no driver to list one.
         guard let dev = SL2Driver.device(), let s = SL2Driver.status(dev) else {
             device = nil
             watch(nil)
-            forgetPower()
             let usb = SL2Driver.boxOnUSB()
             if !SL2Driver.pluginLoaded() { state = .driverMissing(onUSB: usb); return }
             state = usb ? .unlisted : .noBox
@@ -410,10 +365,8 @@ final class PanelModel: ObservableObject {
         // The bundle's version can't tell a debug build (make install DEBUG=1 replaces only the
         // binary in it); the running driver says so in its status.
         if s.debug_build != 0, let version = driverVersion { driverVersion = version + " (debug build)" }
-        if s.boot_mode != 0 || s.connected == 0 { forgetPower() }
         if s.boot_mode != 0 { state = .bootloader; return }
         if s.connected == 0 { state = .noBox; return }
-        followPower(dev)
         // Connected: collect what the panel shows.
         let rate = Double(s.sample_rate > 0 ? s.sample_rate : 44100)
         let volume = SL2Driver.volume(dev)
@@ -430,7 +383,8 @@ final class PanelModel: ObservableObject {
             phono: s.phono.0 != 0,
             thru: [s.thru.0 != 0, s.thru.1 != 0],
             fullSpeed: s.usb_link == 1,
-            externalPower: externalPower,
+            // The power supply as the box last reported it (the status's ext_power: 2 in, 1 out, 0 not known).
+            externalPower: s.ext_power == 0 ? nil : s.ext_power == 2,
             outputLatencyMs: Double(SL2Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
             inputLatencyMs: Double(SL2Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
             volume: volume.map { BoxState.Volume(scalar: $0.scalar, db: $0.db) },

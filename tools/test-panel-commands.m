@@ -81,7 +81,8 @@ static kern_return_t t_release(io_object_t o) { (void)o; return 0; }
 
 NSData *t_status(void) {
     SL2StatusPacket s = { .connected = 1, .streaming = b_streaming, .sample_rate = (uint32_t)b_rate, .version_maj = 2, .usb_link = 2,
-                          .in_safety_us = (uint32_t)b_safety, .early_read = 1, .hub_depth = 1 };
+                          .in_safety_us = (uint32_t)b_safety, .early_read = 1, .hub_depth = 1,
+                          .ext_power = b_answers ? (b_power ? 2 : 1) : 0 };   // as the box's note 0x60 left it, if it answers
     return [NSData dataWithBytes:&s length:sizeof s];
 }
 
@@ -121,7 +122,7 @@ int main(void) {
     const char *all[] = { "", "status", "rate", "sr 48000", "usb", "thru left", "watch 1", "stream 1", "safety" };
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) check(all[i], 1, "No SL 2 connected");
     box(); b_driver = false; check("status", 1, "driver is not loaded");
-    /* The status, with the supply asked of the box. */
+    /* The status, with the supply as the driver's status has it. */
     box(); check("", 0, "  Ext. Power    : no\n"); check("status", 0, "  Box Rate      : 48000 Hz");
     check("status", 0, "  Latency       : output 3.0 ms, input 2.5 ms");
     b_power = true; check("status", 0, "  Ext. Power    : yes\n");

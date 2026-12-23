@@ -145,27 +145,6 @@ static bool ask_state(AudioObjectID dev) {
     req[5] = 4; req[6] = 0xF0; req[7] = 0x17; req[8] = 0x04; req[9] = 0xF7;
     return sl2h_command(dev, req, reply);
 }
-/* Whether the box's power supply is plugged in, asked of the box now: 1, 0, or -1 if it doesn't say within 0.2 s. */
-static int ext_power(AudioObjectID dev) {
-    int power = -1;
-    CFDataRef d = read_reports(dev);   /* registers this process: its queue starts now */
-    if (d) CFRelease(d);
-    if (!ask_state(dev)) return -1;
-    for (int ms = 0; power < 0 && ms < 200; ms += 2) {
-        usleep(2000);
-        if (!(d = read_reports(dev))) return -1;
-        const uint8_t *p = CFDataGetBytePtr(d);
-        for (CFIndex i = 0; i + SL2_REPORT <= CFDataGetLength(d); i += SL2_REPORT) {
-            const uint8_t *b = p + i;
-            if (b[0] != SL2_REPORT_HIDI) continue;
-            for (uint8_t k = 0; k + 2 < b[5] && k + 8 < SL2_REPORT; k += 3)
-                if (b[7 + k] == SL2_NOTE_PC7) power = (b[6 + k] & 0xF0) == 0x90;
-        }
-        CFRelease(d);
-    }
-    return power;
-}
-
 static UInt32 u32(AudioObjectID o, AudioObjectPropertySelector what, AudioObjectPropertyScope scope) {
     AudioObjectPropertyAddress a = { what, scope, kAudioObjectPropertyElementMain };
     UInt32 v = 0, sz = sizeof v;
@@ -220,7 +199,8 @@ static bool print_status(AudioObjectID dev) {
     printf("  Firmware Ver  : %u.%02u\n", s.version_maj, s.version_min);
     if (s.usb_link) printf("  USB Link      : %s\n", s.usb_link == 2 ? "high speed" : "FULL SPEED (no audio: use a USB 2.0 port)");
     printf("  Serial Number : %s\n", s.serial[0] ? (const char *)s.serial : "N/A");
-    int power = s.connected ? ext_power(dev) : -1;
+    /* The power supply, as the box last reported it (the status's ext_power: 2 in, 1 out, 0 not known). */
+    int power = s.connected && s.ext_power ? s.ext_power == 2 : -1;
     printf("  Ext. Power    : %s\n", power < 0 ? "not known" : power ? "yes" : "no");
     printf("  Deck 1 Input  : %s  |  Mode: %s\n", s.phono[0] ? "PHONO" : "LINE ", s.thru[0] ? "ANALOG THRU" : "USB AUDIO");
     printf("  Deck 2 Input  : %s  |  Mode: %s\n", s.phono[1] ? "PHONO" : "LINE ", s.thru[1] ? "ANALOG THRU" : "USB AUDIO");

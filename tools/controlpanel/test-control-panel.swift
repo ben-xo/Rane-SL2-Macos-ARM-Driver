@@ -1,4 +1,5 @@
-// test-control-panel.swift — the control panel on a stand-in driver (make controlpaneltest): the "On External Power" row, the notice of a
+// test-control-panel.swift — the control panel on a stand-in driver (make controlpaneltest): the "On External Power" row (from the
+// driver's status), the notice of a
 // deck that doesn't switch, what it says about the input (lost input, dropouts, the offset against the early read), the
 // window's refreshes, the meters' scale, the input safety offset menu, and why it has no box (the driver, the USB registry);
 // no box and no CoreAudio. test-control-panel.sh builds it with the app's own source, where the functions below take
@@ -15,24 +16,16 @@ enum Standin {
     static var attached = true          // the box on USB: the driver lists its device only then
     static var loaded = true            // the driver's plug-in loaded in coreaudiod
     static var onUSB: Bool?             // the box in the USB registry; nil: as attached (a box the driver lists is on USB)
-    static var answers = true           // the box takes the request for its state
+    static var answers = true           // the box answers: it takes commands, and has reported its power supply
     static var power = false
     static var deviceID = AudioObjectID(77)
-    static var queue: [[UInt8]]?        // this app's reports; nil until its first read, as in the driver
-    static var asked = 0, tries = 0     // requests for its state it took, and those it was sent
+    static var asked = 0                // requests for its state it was sent
     static var reply: [UInt8]?
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
 
-    static func report(_ messages: [UInt8]) {
-        guard queue != nil else { return }   // a report before the first read isn't kept for it
-        var r: [UInt8] = [0x40, 0x1C, 0xC5, 0x00, 0x13, UInt8(messages.count)] + messages
-        r += [UInt8](repeating: 0, count: 64 - r.count)
-        queue!.append(r)
-    }
-    static func note(_ on: Bool) -> [UInt8] { [on ? 0x91 : 0x81, 0x60, 0x40] }
-    /// The supply plugged in or out: the box reports it by itself.
-    static func supply(_ on: Bool) { power = on; report(note(on)) }
-    static func unplug() { attached = false; queue = nil }
+    /// The supply plugged in or out: the box reports it by itself, and the driver's status has it.
+    static func supply(_ on: Bool) { power = on }
+    static func unplug() { attached = false }
     static func plug(power on: Bool) { attached = true; power = on; deviceID += 1 }
 
     static func give<T>(_ value: T, _ size: UnsafeMutablePointer<UInt32>, _ out: UnsafeMutableRawPointer) -> OSStatus {
@@ -54,11 +47,9 @@ enum Standin {
             p.connected = 1; p.sample_rate = 48000; p.version_maj = 2; p.usb_link = 2; p.thru = (1, 1, 0, 0)
             p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
             p.in_lost_at = lost > 0 ? 1797500000 : 0
+            p.ext_power = attached && answers ? (power ? 2 : 1) : 0   // as the box's note 0x60 left it, if it reports
             withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("SL2.01.00".utf8)) }
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
-        case SL2Driver.propReports:
-            let r = queue ?? []; queue = []
-            return give(data(r.flatMap { $0 }), size, out)
         case SL2Driver.propHID:
             guard let r = reply else { return kAudioHardwareUnspecifiedError }
             reply = nil; return give(data(r), size, out)
@@ -70,13 +61,9 @@ enum Standin {
         let command = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
         // The app may ask for the state and switch thru, nothing else: this box's other commands can write to it.
         guard command[0] == 0x41 else { fatalError("sent the box command \(command[0])") }
-        tries += 1
+        if command[5] == 4, Array(command[6..<10]) == [0xF0, 0x17, 0x04, 0xF7] { asked += 1 }
         guard answers else { return kAudioHardwareUnspecifiedError }
         reply = command
-        if command[5] == 4, Array(command[6..<10]) == [0xF0, 0x17, 0x04, 0xF7] {
-            asked += 1
-            report([0x91, 0x5C, 0x40, 0x91, 0x5D, 0x40, 0x81, 0x61, 0x40] + note(power))
-        }
         return noErr
     }
 }
@@ -113,23 +100,19 @@ enum ControlPanelTest {
             print("\(got == want ? "PASS" : "FAIL")  \(what): \(got)\(got == want ? "" : ", wanted \(want)")"); if got != want { failed += 1 }
         }
         for on in [true, false] {
-            Standin.power = on; Standin.queue = nil
+            Standin.power = on
             let m = PanelModel(); wait(0.3)
             check("opened with the supply \(on ? "in" : "out")", row(m), on ? "Yes" : "No")
         }
-        Standin.power = false; Standin.queue = nil; Standin.asked = 0
+        Standin.power = false; Standin.asked = 0
         let m = PanelModel(); wait(0.3)
         Standin.supply(true); wait(0.8); check("plugged in while open", row(m), "Yes")
         Standin.supply(false); wait(0.8); check("plugged out again", row(m), "No")
-        Standin.supply(true); Standin.supply(false); Standin.supply(true); wait(0.8); check("in, out and in between two reads", row(m), "Yes")
-        Standin.report([0x91, 0x61, 0x40]); Standin.report([0x81, 0x5C, 0x40]); wait(0.8); check("other reports leave it alone", row(m), "Yes")
-        check("asked the box once", "\(Standin.asked)", "1")
+        check("never asks the box itself", "\(Standin.asked)", "0")
         Standin.unplug(); wait(0.8); check("the box unplugged", row(m), "no box")
         Standin.plug(power: false); wait(0.8); check("back, with the supply out", row(m), "No")
-        Standin.answers = false; Standin.unplug(); wait(0.8); Standin.plug(power: true); wait(0.8); check("back, the box not answering", row(m), "—")
-        // Asked again only while the window can be seen; the test shows none, so it says so itself.
-        Standin.tries = 0; wait(2.5); check("asked again with the window hidden", "\(Standin.tries)", "0")
-        m.visible = { true }; Standin.answers = true; wait(2.5); check("then answering, the window in view", row(m), "Yes")
+        Standin.answers = false; Standin.unplug(); wait(0.8); Standin.plug(power: true); wait(0.8); check("back, the box not reporting it", row(m), "—")
+        Standin.answers = true; wait(0.8); check("then reporting it", row(m), "Yes")
         m.setThru(deck: 0, on: false); check("a deck switched", m.notice ?? "no notice", "no notice")
         Standin.answers = false; m.setThru(deck: 1, on: false)
         check("a deck the box doesn't switch", m.notice ?? "no notice", "The right deck wasn't switched: the SL 2 didn't take the command.")
@@ -154,6 +137,7 @@ enum ControlPanelTest {
               "Input can't be read early on this Mac's USB, so it can drop out at 1.5 ms. Set the input safety offset to 6 ms (default).")
         check("  and at the driver's 6 ms", said(0, 0, safety: 6000, auto: 6000, early: 3), "")
         // The window is told only of a change: refreshing a box that hasn't changed tells it nothing.
+        Standin.answers = true; wait(0.8)   // the box answering again, so its status has a supply to change
         var told = 0
         let watcher = m.objectWillChange.sink { _ in told += 1 }
         m.refresh(); m.refresh(); m.refresh()
