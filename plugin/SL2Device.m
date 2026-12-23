@@ -3372,6 +3372,14 @@ static OSStatus SL2_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UIn
         LOG("StartIO refused: %d clients already running", IO_CLIENTS_MAX);
         return kAudioHardwareUnspecifiedError;
     }
+    /* No SL 2 running its firmware is attached (unplugged, or only one in its bootloader): nothing to stream from. An
+       unplug clears g_box_present under g_mutex, so a stream either starts before it, and the unplug stops it, or not
+       at all. */
+    if (!atomic_load(&g_box_present)) {
+        pthread_mutex_unlock(&g_mutex);
+        LOG("StartIO refused: no SL 2 is attached");
+        return kAudioHardwareNotRunningError;
+    }
     /* No IO is running yet, so a new stream starts at the current gain rather than ramping from
        the level the last one ended at. */
     if (g_io_clients == 0) vol_snap();

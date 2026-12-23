@@ -190,8 +190,9 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
        new device arrived first): close everything that was open on it. */
     if ((!audio || ours) && atomic_load(&g_box_present)) {
         LOG_BOX(" USB disconnected");
-        if (!audio) atomic_store(&g_box_present, false);
+        /* Under g_mutex: StartIO checks it there, so no stream starts on a box that is going. */
         pthread_mutex_lock(&g_mutex);
+        if (!audio) atomic_store(&g_box_present, false);
         box_leaving();
         usb_close_all();
         box_left();

@@ -302,6 +302,15 @@ int main(void) { @autoreleasepool {
           "a settle check or a retry for an earlier connection does nothing, and the settle check opens no box", "");
     unplug();
 
+    // StartIO with no box attached (unplugged, or only one in its bootloader): refused, nothing opened.
+    plug_in();
+    atomic_store(&g_box_present, false);
+    OSStatus no_box = SL2_StartIO(NULL, kObjDevice, 7);
+    check(no_box == kAudioHardwareNotRunningError && g_io_clients == 0 && !atomic_load(&g_io_running) && !atomic_load(&g_hw_connected),
+          "StartIO with no box attached is refused and opens nothing", "");
+    atomic_store(&g_box_present, true);
+    check(stream_runs(), "  and with the box back, a stream starts", "");
+
     // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
     bool gone[3] = { false, false, false };
     atomic_store(&g_dev_regid, 7);
