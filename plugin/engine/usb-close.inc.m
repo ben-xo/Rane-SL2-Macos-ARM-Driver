@@ -14,8 +14,10 @@
 #endif
 
 /* What a USB device is to the driver (svc_kind): not a box; the box, running its firmware; the box in its bootloader
-   or firmware updater; or a box the driver doesn't drive now (another model, while one is attached). */
-typedef enum { SVC_NONE, SVC_AUDIO, SVC_LOADER, SVC_OTHER } SvcKind;
+   or firmware updater; a box the driver doesn't drive now (another model, while one is attached); or a box in a state
+   the driver doesn't know (neither its firmware nor its loader: another bcdDevice, or none), which it leaves alone and
+   logs. */
+typedef enum { SVC_NONE, SVC_AUDIO, SVC_LOADER, SVC_OTHER, SVC_UNKNOWN } SvcKind;
 static int usb_match_pid(void);
 static SvcKind svc_kind(io_service_t s);
 static bool box_stand_in(void);

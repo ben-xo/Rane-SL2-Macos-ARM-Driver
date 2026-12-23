@@ -83,8 +83,8 @@ Installer/build-pkg.sh                             body     fd715d5a6e4c68069905
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
-plugin/engine/usb-close.inc.m                      whole    bb7e14631808681dddd385584801c50a all
-plugin/engine/lifecycle.inc.m                      whole    26a40c0339f9d2ad3a762234d8f377ce all
+plugin/engine/usb-close.inc.m                      whole    716e6f520afd064262fd0afbc9c06489 all
+plugin/engine/lifecycle.inc.m                      whole    fbfc2537fbd72569734cd327019b28be all
 plugin/engine/hw-status.inc.m                      whole    53fea60e655697fad16b6f13653a9fee all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
 plugin/engine/rate.inc.m                           whole    d579bf1bdbc38630defbea8e948bf7e0 all

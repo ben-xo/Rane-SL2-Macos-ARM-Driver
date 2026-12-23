@@ -2264,13 +2264,13 @@ static void usb_stop_streaming(bool box_attached) {
 
 /* The box's own part of closing it, and of finding it: what the shared code above calls.
    usb_match_pid: the one product ID the SL 2 has. svc_kind: the box in its bootloader (bcdDevice
-   0x0000), or running its firmware (0x0100, the only one with the audio interfaces); another bcdDevice is neither, and
-   is left alone. The matching already leaves out every other device. box_stand_in: the SL 2 has no
-   stand-in. */
+   0x0000), or running its firmware (0x0100, the only one with the audio interfaces); another bcdDevice, or none, is
+   neither (SVC_UNKNOWN), and is left alone. The matching already leaves out every other device, so none is SVC_NONE.
+   box_stand_in: the SL 2 has no stand-in. */
 static int usb_match_pid(void) { return PID; }
 static SvcKind svc_kind(io_service_t s) {
     int bcd = svc_bcd(s);
-    return bcd == BCD_LOADER ? SVC_LOADER : bcd == BCD_AUDIO ? SVC_AUDIO : SVC_NONE;
+    return bcd == BCD_LOADER ? SVC_LOADER : bcd == BCD_AUDIO ? SVC_AUDIO : SVC_UNKNOWN;
 }
 static bool box_stand_in(void) { return false; }
 

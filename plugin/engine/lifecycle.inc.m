@@ -157,12 +157,11 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         box_adopt(s, !audio && !bootloader);
         SvcKind k = svc_kind(s);
         if (k == SVC_OTHER) note_other_device(s);
-        else if (k == SVC_NONE) {
-            /* A device with the box's IDs that is neither its firmware nor its loader (another bcdDevice): left alone. */
-            if (svc_int(s, CFSTR(kUSBVendorID)) == VID)
-                LOG("USB: a device with the box's IDs and bcdDevice 0x%04x arrived: neither its firmware nor its loader, left "
-                    "alone", svc_bcd(s) & 0xffff);
-        } else {
+        else if (k == SVC_UNKNOWN) {
+            /* The box, neither in its firmware nor in its loader: left alone. */
+            LOG("USB: a device with the box's IDs and bcdDevice 0x%04x arrived: neither its firmware nor its loader, left "
+                "alone", svc_bcd(s) & 0xffff);
+        } else if (k != SVC_NONE) {
             bool loader = k == SVC_LOADER;
             bootloader |= loader;
             audio |= !loader;
