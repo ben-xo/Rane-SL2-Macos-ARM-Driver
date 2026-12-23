@@ -163,6 +163,8 @@ the design:
 - Code that is replaced is removed from the tip in its own commit, so it stays findable in history. Don't
   leave dead paths or switches for old behaviour in the tip.
 - Shared helpers live in one place (`SL2Passthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
+- **When you see multiple variations on one idea:** assess whether the differences are essential or just drift, present
+  the findings, ask for the common code path for the idea to be implemented, and hook in the essential differences.
 
 **Comments**
 - Describe what the code does now and why. No code archaeology: not "the original code used…", "used to",
