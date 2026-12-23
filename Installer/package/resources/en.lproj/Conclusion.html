@@ -1,96 +1,32 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <style>
-    body {
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-        font-size: 13px;
-        line-height: 1.5;
-        color: #222222;
-        margin: 0;
-        padding: 8px 14px;
-    }
-    @media (prefers-color-scheme: dark) {
-        body { color: #eaeaea; }
-        .card { background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.12) !important; }
-        .success { background: #30d158 !important; color: #081b0c !important; }
-        .footer { border-color: rgba(255,255,255,0.12) !important; color: #b0b8c4 !important; }
-    }
-    h1 {
-        font-size: 20px;
-        font-weight: 700;
-        margin: 0 0 6px 0;
-    }
-    .success {
-        display: inline-block;
-        background: #28cd41;
-        color: #ffffff;
-        font-size: 10px;
-        font-weight: 700;
-        padding: 2px 8px;
-        border-radius: 4px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 8px;
-    }
-    .card {
-        background: rgba(0,0,0,0.04);
-        border: 1px solid rgba(0,0,0,0.08);
-        border-radius: 8px;
-        padding: 10px 14px;
-        margin: 10px 0;
-    }
-    .card h3 {
-        margin: 0 0 6px 0;
-        font-size: 13px;
-        font-weight: 600;
-    }
-    ul {
-        margin: 0;
-        padding-left: 18px;
-    }
-    li {
-        margin-bottom: 4px;
-    }
-    .footer {
-        margin-top: 16px;
-        padding-top: 10px;
-        border-top: 1px solid rgba(0,0,0,0.1);
-        font-size: 11.5px;
-        color: #555555;
-    }
-    a {
-        color: #0096ff;
-        text-decoration: none;
-        font-weight: 600;
-    }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; font-size: 13px; line-height: 1.5; margin: 12px 16px; }
+  .header { display: flex; align-items: center; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0 0 4px 0; font-weight: 700; }
+  .credits { border-left: 4px solid #ffd600; padding: 10px 14px; margin: 14px 0; border-radius: 6px; background: rgba(255, 214, 0, 0.12); }
+  a { color: #007aff; text-decoration: none; font-weight: 600; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f5f5f7; }
+    a { color: #ffd600; }
+  }
 </style>
 </head>
 <body>
-    <div class="success">Installation Complete</div>
-    <h1>Your Rane SL 2 is Ready to Play!</h1>
-
-    <p>The audio engine (coreaudiod) restarts by itself. You can plug in your <strong>Rane SL 2</strong> right now. <strong>No restart needed, unless Rane's old driver is still loaded on an Intel Mac.</strong></p>
-
-    <div class="card">
-        <h3>Quick Tips:</h3>
-        <ul>
-            <li><strong>Audio &amp; DVS Software:</strong> Select <strong>"SL 2"</strong> in Serato DJ Pro (up to 2.5.5), VirtualDJ, Traktor, Mixxx, Ableton Live, or Logic Pro.</li>
-            <li><strong>Automatic Thru Switching:</strong> the first app to play through the SL 2 switches both decks (Left Deck and Right Deck) to USB audio, or Serato DJ Pro to how you left them, and they go back to analogue thru when the last one stops.</li>
-            <li><strong>SL 2 Control Panel:</strong> open it from Applications to see the SL 2's status and switch analogue thru per deck. CD / Phono is the switch on the box.</li>
-            <li><strong>Terminal tools:</strong> Run <code>sl2panel status</code>, <code>sl2panel thru</code>, <code>sl2panel usb</code>, <code>sl2panel rate 48000</code> or <code>sl2panel safety 2</code> (the input safety offset, in ms) at any time from Terminal.</li>
-        </ul>
+  <div class="header">
+    <div>
+      <h1>Your Rane SL 2 is ready to play!</h1>
+      <p style="margin:0; opacity:0.85;">The audio engine (coreaudiod) restarts by itself. No restart needed, unless Rane's old driver is still loaded on an Intel Mac.</p>
     </div>
-
-    <p><em>Always connect the Rane SL 2's RCA outputs to <strong>LINE (LINE / CD)</strong> inputs on your mixer.</em></p>
-
-    <div class="footer">
-        Enjoying your Rane SL 2 on your Mac?<br>
-        Created by <strong>Pepe Lee DJ</strong> and <strong>Ben XO</strong> &mdash;
-        &#127760; <a href="https://pepeleedj.com">pepeleedj.com</a> &nbsp;|&nbsp;
-        &#128247; Instagram: <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a>
-        <br>&#128247; Instagram: <a href="https://www.instagram.com/benxo/">@benxo</a>
-    </div>
+  </div>
+  <p>You can now connect your <strong>Rane SL 2</strong> over USB and choose it in <em>System Settings &rarr; Sound</em>, or directly in the audio preferences of <strong>Ableton Live</strong>, Traktor or your favourite app.</p>
+  <p><em>Always connect the Rane SL 2's RCA outputs to <strong>LINE (LINE / CD)</strong> inputs on your mixer.</em></p>
+  <div class="credits">
+    <strong>A project by pepelee (PPLEE) and Ben XO</strong><br/>
+    Follow us on Instagram: <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> (<code>https://www.instagram.com/pepeleedj/</code>)<br/>
+    and <a href="https://www.instagram.com/benxo/">@benxo</a> (<code>https://www.instagram.com/benxo/</code>)
+  </div>
 </body>
 </html>

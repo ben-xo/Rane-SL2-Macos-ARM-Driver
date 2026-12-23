@@ -1,101 +1,43 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <style>
-    body {
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-        font-size: 13px;
-        line-height: 1.5;
-        color: #222222;
-        margin: 0;
-        padding: 8px 14px;
-    }
-    @media (prefers-color-scheme: dark) {
-        body { color: #eaeaea; }
-        .card { background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.12) !important; }
-        .badge { background: #00d2ff !important; color: #0b111e !important; }
-        .footer { border-color: rgba(255,255,255,0.12) !important; color: #b0b8c4 !important; }
-    }
-    h1 {
-        font-size: 20px;
-        font-weight: 700;
-        margin: 0 0 4px 0;
-        letter-spacing: -0.3px;
-    }
-    .subtitle {
-        font-size: 12px;
-        opacity: 0.75;
-        margin-bottom: 14px;
-    }
-    .badge {
-        display: inline-block;
-        background: #007aff;
-        color: #ffffff;
-        font-size: 10px;
-        font-weight: 700;
-        padding: 2px 7px;
-        border-radius: 4px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 8px;
-    }
-    .card {
-        background: rgba(0,0,0,0.04);
-        border: 1px solid rgba(0,0,0,0.08);
-        border-radius: 8px;
-        padding: 10px 14px;
-        margin: 10px 0;
-    }
-    .card h3 {
-        margin: 0 0 6px 0;
-        font-size: 13px;
-        font-weight: 600;
-    }
-    ul {
-        margin: 0;
-        padding-left: 18px;
-    }
-    li {
-        margin-bottom: 4px;
-    }
-    .footer {
-        margin-top: 16px;
-        padding-top: 10px;
-        border-top: 1px solid rgba(0,0,0,0.1);
-        font-size: 11.5px;
-        color: #555555;
-    }
-    a {
-        color: #0096ff;
-        text-decoration: none;
-        font-weight: 600;
-    }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; font-size: 13px; line-height: 1.5; margin: 12px 16px; }
+  .header { display: flex; align-items: center; margin-bottom: 14px; }
+  h1 { font-size: 20px; margin: 0 0 4px 0; font-weight: 700; }
+  .sub { font-size: 13px; opacity: 0.85; margin: 0; }
+  .credits { border-left: 4px solid #ffd600; padding: 10px 14px; margin: 14px 0; border-radius: 6px; background: rgba(255, 214, 0, 0.12); }
+  a { color: #007aff; text-decoration: none; font-weight: 600; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #f5f5f7; }
+    a { color: #ffd600; }
+  }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin-bottom: 5px; }
 </style>
 </head>
 <body>
-    <div class="badge">Apple Silicon &amp; Intel</div>
-    <h1>Rane SL 2 — Native CoreAudio HAL Driver</h1>
-    <div class="subtitle">Version @VERSION@ &bull; macOS Monterey (12), Ventura (13), Sonoma (14), Sequoia (15), Tahoe (26) &amp; Golden Gate (27)</div>
-
-    <p>Welcome to the modern user-space macOS driver installer for the <strong>Rane SL 2</strong> USB 2.0 DJ Audio Interface. This package replaces the discontinued legacy Kernel Extension (<code>.kext</code>) with a native Apple Silicon &amp; Intel CoreAudio HAL Plug-In.</p>
-
-    <div class="card">
-        <h3>What Will Be Installed:</h3>
-        <ul>
-            <li><strong>SL2Device.driver</strong> &mdash; 4-Channel (4 In / 4 Out) 24-bit @ 44.1 / 48 kHz CoreAudio HAL Plug-In with Implicit Feedback clock sync.</li>
-            <li><strong>SL2Api.framework</strong> &mdash; Universal bridge allowing <strong>Serato DJ Pro 2.5.5</strong> to communicate with the SL 2 without a kernel extension.</li>
-            <li><strong>SL 2 Control Panel</strong> &mdash; an app (in Applications, macOS 12 or later) showing the SL 2's status, CD / Phono switch and latency, for switching analogue thru per deck and choosing the sample rate; plus the <code>sl2panel</code> Terminal utility.</li>
-        </ul>
+  <div class="header">
+    <div>
+      <h1>Rane SL 2 CoreAudio Driver</h1>
+      <p class="sub">Version @VERSION@ &bull; Native for Apple Silicon &amp; Intel</p>
+      <p class="sub">macOS Monterey (12), Ventura (13), Sonoma (14), Sequoia (15), Tahoe (26) &amp; Golden Gate (27)</p>
     </div>
-
-    <p><strong>No Reduced Security or kext approval required:</strong> Because this driver runs 100% in user space via Apple's modern <code>IOUSBHost</code> framework, your Mac's security settings remain intact. No restart needed, unless Rane's old driver is still loaded on an Intel Mac.</p>
-
-    <div class="footer">
-        Developed &amp; Packaged by <strong>Pepe Lee DJ</strong> and <strong>Ben XO</strong><br>
-        &#127760; <a href="https://pepeleedj.com">pepeleedj.com</a> &nbsp;|&nbsp;
-        &#128247; Instagram: <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a>
-        <br>&#128247; Instagram: <a href="https://www.instagram.com/benxo/">@benxo</a>
-    </div>
+  </div>
+  <div class="credits">
+    <strong>Original idea and project by:</strong> pepelee (PPLEE)<br/>
+    <strong>Instagram:</strong> <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &mdash; <code>instagram.com/pepeleedj/</code><br/>
+    <strong>Co-authored and maintained with:</strong> Ben XO<br/>
+    <strong>Instagram:</strong> <a href="https://www.instagram.com/benxo/">@benxo</a> &mdash; <code>instagram.com/benxo/</code>
+  </div>
+  <p>This installer sets up the low-latency driver for the <strong>Rane SL 2</strong> audio interface on your Mac:</p>
+  <ul>
+    <li><strong>4 inputs and 4 outputs</strong> (Left Deck and Right Deck) at 24-bit / 44.1 or 48 kHz, with a low-latency audio engine.</li>
+    <li><strong>Automatic USB / Thru switching:</strong> the first app to play through the SL 2 switches both decks (Left Deck and Right Deck) to USB audio, or Serato DJ Pro to how you left them, and they go back to analogue thru when the last one stops.</li>
+    <li><strong>SL 2 Control Panel app</strong> (in Applications) and the <code>sl2panel</code> utility: the CD / Phono switch, Thru on each deck, the sample rate, the input safety offset, volume and levels.</li>
+    <li><strong>Serato DJ Pro 2.5.5</strong>: includes <code>SL2Api.framework</code> (DVS modes ABS / REL / INT and THRU).</li>
+    <li><strong>Works straight away:</strong> no need to turn off System Integrity Protection (SIP), and no restart needed, unless Rane's old driver is still loaded on an Intel Mac.</li>
+  </ul>
 </body>
 </html>
