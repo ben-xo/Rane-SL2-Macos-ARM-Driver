@@ -4,6 +4,9 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.
+
 ### Changed
 - `sl2panel status` flags firmware older than 2.00, in red on a terminal, and names what updates it, as `sl4panel` and `sixtypanel` flag theirs.
 - `sl2flash` writes firmware older than 2.00, Rane's last, only with `--force`, and `Update-Firmware.command` writes only 2.00: it no longer falls back to Scratch Live's 1.10, and says where to get Rane's 2.0.1f2 zip when it can't download it.
@@ -50,7 +53,6 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [1.5.0] — 2026-12-18
 
 ### Added
-- `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.
 - `make hwtest`'s audio section checks both channels of the looped deck ("loopback channels"): a different tone on L and R at the same time, each of which must come back on its own input, at the loop's gain, and on no other. It catches a silent, swapped or misplaced channel, which no other test shows. The setup check names the lead at fault, and every text asks for a stereo cable from the deck's output to its input. `tools/latency/bin/chancheck` does the measuring.
 - The SL 2 Control Panel shows whether the box's power supply is plugged in ("On External Power", Yes or No), and follows it as it changes. `make controlpaneltest` tests it on a stand-in driver.
 - `sl2panel status` shows the output and input latency the driver reports.
