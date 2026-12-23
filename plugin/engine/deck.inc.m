@@ -261,8 +261,9 @@ static void deck_reported(int d, bool thru) {
 }
 
 /* A client's command, sent through the driver's passthrough and taken by the box (req: [0] the command, [5..] its
-   payload): if it sets decks the way deck_write does, the status and the routing the driver knows follow it, so the
-   settle check keeps the client's choice. The inverse of deck_write, over the same facts. Under g_mutex. */
+   payload): if it sets decks the way deck_write does, the routing the driver knows follows it, so the settle check keeps
+   the client's choice. The status waits for the box's own report of the change (deck_reported), which every box sends:
+   it shows what the box did, not what was asked. The inverse of deck_write, over the same facts. Under g_mutex. */
 static void deck_catch(const uint8_t *req) {
     const uint8_t *pl = req + 5, tmpl[DECK_LEN] = DECK_TEMPLATE;
     if (req[0] != DECK_CMD) return;
@@ -280,7 +281,7 @@ static void deck_catch(const uint8_t *req) {
         if (same) value = pl[DECK_VALUE_AT];
 #endif
         if (value != DECK_THRU_VALUE && value != DECK_USB_VALUE) continue;
-        ST_LOCK(); g_st.thru[d] = g_routing_known[d] = value == DECK_THRU_VALUE; ST_UNLOCK();
+        ST_LOCK(); g_routing_known[d] = value == DECK_THRU_VALUE; ST_UNLOCK();
     }
     (void)tmpl;
 }

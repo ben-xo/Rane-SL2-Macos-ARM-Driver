@@ -204,8 +204,8 @@ int main(void) { @autoreleasepool {
     uint8_t other[HID_REPORT_LEN]     = { SL2_CMD_HIDI, 1, 0, 0, 0, 0x03, 0x90, 0x61, 0x00 };
     g_routing_known[0] = g_routing_known[1] = 1; g_st.thru[0] = g_st.thru[1] = 1;
     deck_catch(usb_right); deck_catch(other);
-    check("a client's deck is caught (right deck to USB), another note isn't", g_routing_known[0] == 1 && g_routing_known[1] == 0 &&
-                                                                                g_st.thru[0] == 1 && g_st.thru[1] == 0);
+    check("a client's deck is caught (right deck to USB), another note isn't; the status waits for the box's report",
+          g_routing_known[0] == 1 && g_routing_known[1] == 0 && g_st.thru[0] == 1 && g_st.thru[1] == 1);
 
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
