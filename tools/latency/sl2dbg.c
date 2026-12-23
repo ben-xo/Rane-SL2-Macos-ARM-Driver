@@ -38,8 +38,8 @@ enum {
     SL2_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SL2_CMD_DBG_OLDCLOCK = 0xF6,  /* [5] 1 = from frame numbers, 0 = as this macOS has it */
     SL2_CMD_DBG_LOSE    = 0xF9,   /* [5..6] ms, big-endian */
-    SL2_CMD_DBG_CAPDEPTH = 0xFA,  /* [5..6] n, big-endian */
-    SL2_CMD_DBG_CAPLEAD  = 0xFB,  /* [5] n */
+    SL2_CMD_DBG_CAPDEPTH = 0xF0,  /* [5..6] n, big-endian */
+    SL2_CMD_DBG_CAPLEAD  = 0xF1,  /* [5] n */
     SL2_CMD_DBG_PLAYDEPTH = 0xFC, /* [5..6] n, big-endian */
 };
 

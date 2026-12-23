@@ -1320,7 +1320,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       96 and 256 deep and playback 256 deep, refusing nothing, and refused frames fell evenly over the frame counter's cycles
       (SL-ALIGNMENT/i11-ehci-refusal.md).
     - Fix: a request refused once the stream has stopped is the stop's own: capture and playback return without a word.
-    - Test: on the Air, hwtest's restarts with no such line. The debug hooks 0xFA to 0xFC (d84bb04) set the next stream's depths and
+    - Test: on the Air, hwtest's restarts with no such line. The debug hooks 0xF0, 0xF1 and 0xFC (d84bb04) set the next stream's depths and
       lead for experiments like this.
 102. **On a USB 2 controller, a stall over about 120 ms still broke the output.**
     - Symptom: on the 2010 MacBook Air (EHCI), playback held 128 ms there (entry 100), so a longer stall emptied it.
