@@ -24,7 +24,8 @@ static bool reply_is_awaited(const uint8_t *b, uint32_t rseq, uint8_t cmd, uint3
 }
 
 /* A report that isn't an awaited reply is the box's own when bytes [1..3], where a reply has its tag, are Rane's vendor
-   ID and the high byte of a product ID (1C C5 00: the SL 2, SL 4 and Sixty-series mixers) or zero (the SL 3); otherwise
+   ID and the high byte of a product ID (1C C5 00, as the boxes with a Hidi core report) or zero (as a box whose firmware
+   leaves the tag bytes clear reports); otherwise
    it is a reply that came after hid_cmd gave up. A tag looks like either only once in 2^24 commands, and then a reply is
    only logged as a report of a type the driver doesn't know. */
 static bool report_is_boxs(const uint8_t *b) {

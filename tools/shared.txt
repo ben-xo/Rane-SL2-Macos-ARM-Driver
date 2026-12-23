@@ -86,7 +86,7 @@ plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350
 plugin/engine/usb-close.inc.m                      whole    bb7e14631808681dddd385584801c50a all
 plugin/engine/lifecycle.inc.m                      whole    26a40c0339f9d2ad3a762234d8f377ce all
 plugin/engine/hw-status.inc.m                      whole    53fea60e655697fad16b6f13653a9fee all
-plugin/engine/hid-rules.inc.m                      whole    4c492ddf02a4c53f07f34255d3ed4498 all
+plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
@@ -100,7 +100,7 @@ tools/hwtest.sh                                    body     5876425ae934fef2ed68
 tools/kit/BOXkit.sh                                body     65be54c130cded5343c04aa8648da79c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     df5a92bb22b4254e663e18e303720a8d sl2,sl3,sl4
 tools/device.sh                                    body     1560d44a1b5d83af7cf73d31c27b6245 all
-tools/check-package.sh                             body     6d6fcbf29a6e4a10c7540bcbd8bc326e all
+tools/check-package.sh                             body     1fc8afaea15fe57dd41c60b7660bba6f all
 tools/kit/kittest.sh                               whole    e74f7be68f2fb6f16d96056a5ec424da sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

@@ -1018,8 +1018,8 @@ NAMES
     want=$(grep -n '^F ' "$tmp/stand-in.inc.m" | cut -d: -f1 | tr '\n' ' ')
     [ "$got" = "$want" ] || fail "check 19's box-name search finds lines '$got' of its stand-in, not '$want'"
     rm -rf "$tmp"
-    # Every engine file (grep finding none is no error).
-    files=$(cd "$ROOT" && git ls-files -- 'plugin/engine/*.inc.m')
+    # Every engine file, committed or not yet, so a new one is checked before its commit (grep finding none is no error).
+    files=$(cd "$ROOT" && git ls-files --cached --others --exclude-standard -- 'plugin/engine/*.inc.m')
     [ -n "$files" ] || { pass "no shared engine file yet"; return; }
     hits=$( (cd "$ROOT" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -HnE "$BOX_NAME_RE" -- 2>/dev/null || true) | cut -d: -f1,2)
     [ -z "$hits" ] || fail "a shared engine file names a box, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (use a neutral name the driver defines): $(printf '%s\n' "$hits" | tr '\n' ' ')"
