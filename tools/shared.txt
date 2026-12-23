@@ -71,20 +71,25 @@ Installer/Español/Instalar.command                whole    61419cfb31a5c0f0d34b
 Installer/Español/Panel-de-Control.command        whole    adad3ae15f44c26ec1511f53de9543aa all
 Installer/Español/Pruebas.command                 whole    2b5ae9ea040c64222910c7b33ee14458 all
 Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efddca2909afac25 sl2,sl3
-Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
+Installer/Install.command                          body     7dea13ec3ce63abec949215980872fac all
+Installer/Uninstall.command                        body     d9debb97e1a6a5bd00692d04f9081754 all
+Installer/Control-Panel.command                    body     f9e980191ebefc6ffef0b4e4a94a563c all
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     044c59351e208953483748f407382b08 all
 tools/hwtest.sh                                    body     5876425ae934fef2ed68cf01b976c510 all
 tools/kit/BOXkit.sh                                body     65be54c130cded5343c04aa8648da79c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     df5a92bb22b4254e663e18e303720a8d sl2,sl3,sl4
-tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
-tools/check-package.sh                             body     6312af6e8e75ac002c123c4d7e533138 all
+tools/device.sh                                    body     1560d44a1b5d83af7cf73d31c27b6245 all
+tools/check-package.sh                             body     10f8f761a5a285a8876910607304acbc all
 tools/kit/kittest.sh                               whole    e74f7be68f2fb6f16d96056a5ec424da sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh sl2,sl3,sl4 OURS RANES
-keys tools/device.sh all DEV DRIVER FLASHER LOG_TAG PANEL_NAME PKG_FILE PKG_ID REPO SERIAL_ALL SLUG SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP
+keys Installer/Install.command all banner() closing() notice()
+keys Installer/Uninstall.command all leftovers()
+keys Installer/Control-Panel.command all banner()
+keys tools/device.sh all API_FRAMEWORKS APP_NAME BIN_TOOLS DEV DRIVER FLASHER LOG_TAG MIDI_DRIVER PANEL_NAME PKG_FILE PKG_ID PRODUCT PRODUCT_ES RANE_KEXTS REPO SERIAL_ALL SLUG STUB_KEXTS SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP
 keys tools/device.sh sixty ZIP_FILE_SIM
-keys tools/check-package.sh all API_FRAMEWORKS dev_checks() dev_option() ES_COMMANDS FIRMWARE_WORDS KIT_SH STUB_KEXTS TOOLS VERSION_BINS VERSION_BUNDLES ZIP_FILES ZIP_SCRIPTS ZIP_TREES
+keys tools/check-package.sh all dev_checks() dev_option() ES_COMMANDS FIRMWARE_WORDS KIT_SH VERSION_BINS VERSION_BUNDLES ZIP_FILES ZIP_SCRIPTS ZIP_TREES

@@ -1,7 +1,8 @@
 #!/bin/bash
+# Install.command: installs the driver's package, which sits beside it, and says what went where. The same in
+# every Rane driver but for its device block; the names come from tools/device.sh (tools/shared.txt).
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-PKG="$DIR/RaneSL2-macOS-Universal.pkg"
 
 # >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
 # copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
@@ -15,19 +16,54 @@ msg() {
 # <<< ui-lang
 
 clear 2>/dev/null || true   # no screen to clear (TERM=dumb or none: sudo from a script, ssh) is no reason to stop
+
+# The device's names, from tools/device.sh: beside this command in the download, one folder up in the repository.
+for d in "$DIR/tools" "$DIR/../tools"; do
+    if [ -f "$d/device.sh" ]; then . "$d/device.sh"; break; fi
+done
+if [ -z "${PKG_FILE:-}" ]; then
+    msg "Error: tools/device.sh isn't here. Run this from the download's folder, as it came." \
+        "Error: No se encuentra tools/device.sh. Ejecútalo desde la carpeta de la descarga, tal como venía."
+    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")" || true
+    exit 1
+fi
+# The names in capitals, for the title lines.
+PRODUCT_UP=$(tr '[:lower:]' '[:upper:]' <<< "$PRODUCT")
+PRODUCT_ES_UP=$(tr '[:lower:]' '[:upper:]' <<< "$PRODUCT_ES")
+PKG="$DIR/$PKG_FILE"
+
+# ============================================================================================================
+# The device: what only the SL 2's installer says.
+# banner: the lines under the title. notice: anything to read before installing. closing: the lines under
+# "INSTALLATION COMPLETE".
+banner() {
+    msg "   Original idea and project by: pepelee (PPLEE)" \
+        "   Idea original y proyecto por: pepelee (PPLEE)"
+    msg "   Co-authored and maintained with: Ben XO" \
+        "   Coautor y mantenedor: Ben XO"
+    msg "   Instagram: https://www.instagram.com/pepeleedj/" \
+        "   Instagram: https://www.instagram.com/pepeleedj/"
+    msg "   Instagram: https://www.instagram.com/benxo/" \
+        "   Instagram: https://www.instagram.com/benxo/"
+}
+notice() { :; }
+closing() {
+    msg "   by pepelee and Ben XO" \
+        "   by pepelee and Ben XO"
+    msg "   Instagram: @pepeleedj (instagram.com/pepeleedj/)" \
+        "   Instagram: @pepeleedj (instagram.com/pepeleedj/)"
+    msg "   Instagram: @benxo (instagram.com/benxo/)" \
+        "   Instagram: @benxo (instagram.com/benxo/)"
+}
+# ============================================================================================================
+
 echo "=========================================================="
-msg "   RANE SL 2 DRIVER INSTALLER (Apple Silicon and Intel)   " \
-    "   INSTALADOR DEL DRIVER RANE SL 2 (Apple Silicon e Intel)"
-msg "   Original idea and project by: pepelee (PPLEE)          " \
-    "   Idea original y proyecto por: pepelee (PPLEE)          "
-msg "   Co-authored and maintained with: Ben XO                " \
-    "   Coautor y mantenedor: Ben XO                           "
-msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
-    "   Instagram: https://www.instagram.com/pepeleedj/        "
-msg "   Instagram: https://www.instagram.com/benxo/            " \
-    "   Instagram: https://www.instagram.com/benxo/            "
+msg "   RANE $PRODUCT_UP DRIVER INSTALLER (Apple Silicon and Intel)" \
+    "   INSTALADOR DEL DRIVER RANE $PRODUCT_ES_UP (Apple Silicon e Intel)"
+banner
 echo "=========================================================="
 echo ""
+notice
 
 if [ ! -f "$PKG" ]; then
     msg "Error: $PKG isn't in this folder." \
@@ -40,8 +76,9 @@ msg "Removing macOS's quarantine block (Gatekeeper)..." \
     "Eliminando bloqueo de cuarentena de macOS (Gatekeeper)..."
 xattr -cr "$DIR" 2>/dev/null || true
 
-msg "Installing the Rane SL2 CoreAudio driver, SL2Api (Serato DJ) and the Control Panel..." \
-    "Instalando Rane SL2 CoreAudio Driver, SL2Api (Serato DJ) y Panel de Control..."
+APIS=${API_FRAMEWORKS// /, }
+msg "Installing the Rane $PRODUCT CoreAudio driver, $APIS (Serato DJ) and the Control Panel..." \
+    "Instalando el driver CoreAudio de Rane $PRODUCT_ES, $APIS (Serato DJ) y el Panel de Control..."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
@@ -49,27 +86,34 @@ sudo installer -pkg "$PKG" -target /
 
 echo ""
 echo "=========================================================="
-msg "   INSTALLATION COMPLETE — by pepelee and Ben XO          " \
-    "   INSTALACIÓN COMPLETADA — by pepelee and Ben XO         "
-msg "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       " \
-    "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       "
-msg "   Instagram: @benxo (instagram.com/benxo/)               " \
-    "   Instagram: @benxo (instagram.com/benxo/)               "
+msg "   INSTALLATION COMPLETE" \
+    "   INSTALACIÓN COMPLETADA"
+closing
 echo "=========================================================="
-msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SL2Device.driver" \
-    " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SL2Device.driver"
-msg " - Serato DJ (2.5.5) library: /Library/Frameworks/SL2Api.framework" \
-    " - Librería Serato DJ (2.5.5): /Library/Frameworks/SL2Api.framework"
-msg " - Control app: /Applications/SL 2 Control Panel.app" \
-    " - App de control: /Applications/SL 2 Control Panel.app"
-msg " - Terminal tools: /usr/local/bin/sl2panel, sl2dump, sl2flash" \
-    " - Utilidades de Terminal: /usr/local/bin/sl2panel, sl2dump, sl2flash"
+msg " - CoreAudio driver: $DRIVER_PATH" \
+    " - Driver CoreAudio: $DRIVER_PATH"
+if [ -n "$MIDI_DRIVER" ]; then
+    msg " - MIDI driver: /Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin" \
+        " - Driver MIDI: /Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
+fi
+for fw in $API_FRAMEWORKS; do
+    msg " - Serato DJ (2.5.5) library: /Library/Frameworks/$fw.framework" \
+        " - Librería Serato DJ (2.5.5): /Library/Frameworks/$fw.framework"
+done
+msg " - Control app: $APP_PATH" \
+    " - App de control: $APP_PATH"
+msg " - Terminal tools: /usr/local/bin/${BIN_TOOLS// /, }" \
+    " - Utilidades de Terminal: /usr/local/bin/${BIN_TOOLS// /, }"
 msg " - The audio engine (coreaudiod) has been restarted." \
     " - Se ha reiniciado el motor de audio (coreaudiod)."
-# Rane's own kext (com.rane.driver.sl2, or .sl2.10.6 in its 1.0.x), on an Intel Mac: the installer unloads it where it can, and
-# only a restart takes out one still loaded. Checked here, so the notice is definite.
+if [ -n "$MIDI_DRIVER" ]; then
+    msg " - So has the MIDI server (MIDIServer)." \
+        " - También el servidor MIDI (MIDIServer)."
+fi
+# Rane's own kext, on an Intel Mac: the installer unloads it where it can, and only a restart takes out one still
+# loaded. Checked here, so the notice is definite.
 rane_kext=""
-for id in com.rane.driver.sl2 com.rane.driver.sl2.10.6; do
+for id in $RANE_KEXTS; do
     kmutil showloaded --list-only -b "$id" 2>/dev/null | grep -q "$id" && rane_kext=$id
 done
 if [ -n "$rane_kext" ]; then

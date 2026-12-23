@@ -7,6 +7,8 @@
 #
 # The names the device block sets:
 #   DEV            the CoreAudio device's name, as the latency tools find it; and the name in texts
+#   PRODUCT        what the end-user commands call the driver's device after "Rane": "Rane <PRODUCT> driver"
+#   PRODUCT_ES     the same in Spanish, for "Driver Rane <PRODUCT_ES>"
 #   UNIT           what texts call it: box or mixer
 #   SLUG           the driver's slug: its file names (tools/kit/<SLUG>kit.sh) and tools/shared.txt's lists
 #   SUBSYS         the driver's log subsystem
@@ -24,10 +26,20 @@
 #   PKG_FILE       the installer package (make package builds it into build/)
 #   ZIP_TOP        the download zip's one folder
 #   ZIP_FILE       the download zip (make package builds it into build/)
+#   APP_NAME       the Control Panel app, installed as /Applications/<APP_NAME>.app
+#   API_FRAMEWORKS Rane's frameworks this driver replaces for Serato DJ Pro 2.5.5, each installed as
+#                  /Library/Frameworks/<name>.framework
+#   STUB_KEXTS     the empty kexts the package installs where Serato looks for Rane's, each as
+#                  /Library/Extensions/<name>.10.9.kext; "": none
+#   RANE_KEXTS     the bundle IDs of Rane's own kexts for the device, which the package replaces; "": none
+#   MIDI_DRIVER    the MIDI driver, installed as /Library/Audio/MIDI Drivers/<MIDI_DRIVER>.plugin; "": none
+#   BIN_TOOLS      the Terminal tools the package installs in /usr/local/bin
 
 # ============================================================================================================
 # The device: everything here is particular to the SL 2.
 DEV="SL 2"
+PRODUCT="SL 2"
+PRODUCT_ES="$PRODUCT"
 UNIT=box
 SLUG=sl2
 SUBSYS=com.rane.sl2
@@ -45,6 +57,12 @@ PKG_ID=com.pepelee.ranesl2.driver
 PKG_FILE=RaneSL2-macOS-Universal.pkg
 ZIP_TOP=Rane-SL2-Installer
 ZIP_FILE=$ZIP_TOP-macOS-Universal.zip
+APP_NAME="SL 2 Control Panel"
+API_FRAMEWORKS=SL2Api
+STUB_KEXTS=SL2
+RANE_KEXTS="com.rane.driver.sl2 com.rane.driver.sl2.10.6"
+MIDI_DRIVER=""
+BIN_TOOLS="sl2panel sl2dump sl2flash"
 # ============================================================================================================
 
 # The names that follow from the block, the same for every driver.
@@ -53,3 +71,4 @@ DRIVER_PATH=/Library/Audio/Plug-Ins/HAL/$DRIVER_BUNDLE    # where the package in
 DRIVER_PLIST=$DRIVER_PATH/Contents/Info.plist
 HOST_BUNDLE="$DRIVER\\.driver"                            # the bundle as a pattern, for its host process's name
 PANEL_INSTALLED=/usr/local/bin/$PANEL_NAME
+APP_PATH="/Applications/$APP_NAME.app"                    # where the package installs the Control Panel

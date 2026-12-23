@@ -116,10 +116,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # is the same in all four.
 # Paths in the payload are from its root. Check 2 reads each one's version, and check 3 each bundle's signature.
 VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "usr/local/bin/$PANEL_NAME")   # the version is a string in it
-VERSION_BUNDLES=("${DRIVER_PATH#/}" "Applications/SL 2 Control Panel.app")             # it is in the Info.plist
-API_FRAMEWORKS=(SL2Api)                      # in Library/Frameworks; it is the library's current version
-STUB_KEXTS=(SL2)                             # Library/Extensions/<name>.10.9.kext (check 4)
-TOOLS=(sl2panel sl2dump sl2flash)            # in /usr/local/bin (check 6)
+VERSION_BUNDLES=("${DRIVER_PATH#/}" "${APP_PATH#/}")                                 # it is in the Info.plist
 KIT_SH=tools/kit/sl2kit.sh                   # the test kit, from the repository's top; "": it isn't a script
 ZIP_SCRIPTS=(tools/kit/sl2diag.sh tools/kit/sl2kit.sh)                   # what an owner runs from the zip, stamped
 ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/device.sh)                          # the zip's files besides the commands,
@@ -195,7 +192,7 @@ check_versions() {
             same_version "$b ($a)" "${v% }"
         done
     done
-    for f in "${API_FRAMEWORKS[@]}"; do
+    for f in $API_FRAMEWORKS; do
         b=Library/Frameworks/$f.framework/Versions/A/$f
         for a in arm64 x86_64; do
             v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }' || true)
@@ -219,7 +216,7 @@ check_versions() {
         same_version "the zip's $KIT_SH" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/$KIT_SH" 2>/dev/null | head -n 1)"
     fi
     if [ "$FAILS" = "$mark" ]; then
-        v=$(for b in "${VERSION_BINS[@]}" "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]}" ${KIT_SH:+"$KIT_SH"}; do printf '%s, ' "${b##*/}"; done)
+        v=$(for b in "${VERSION_BINS[@]}" "${VERSION_BUNDLES[@]}" $API_FRAMEWORKS ${KIT_SH:+"$KIT_SH"}; do printf '%s, ' "${b##*/}"; done)
         pass "every part is version $VERSION: ${v}the package and its pages; the receipt is $PKG_ID, and the background is there"
     fi
 }
@@ -248,8 +245,8 @@ check_binaries() {
     b=release
     [ ! -f "$f" ] || [ "$(strings "$f" | grep -c 'DBG ' || true)" = 0 ] || b=debug
     [ -f "$f" ] && [ "$b" = "$DRIVER_BUILD" ] || fail "the driver isn't a $DRIVER_BUILD build"
-    for b in "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]/%/.framework}"; do
-        case $b in */*) ;; *) b=Library/Frameworks/$b ;; esac
+    for b in "${VERSION_BUNDLES[@]}" $API_FRAMEWORKS; do
+        case $b in */*) ;; *) b=Library/Frameworks/$b.framework ;; esac
         codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
     done
     [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
@@ -291,7 +288,7 @@ check_stub_kext() {   # <kext>
     if at_least_2_0_0b3 "$v"; then pass "$k: CFBundleVersion $v reads as $parts, at least 2.0.0b3"
     else fail "$k: CFBundleVersion $v reads as $parts, older than 2.0.0b3"; fi
 }
-for k in "${STUB_KEXTS[@]}"; do check_stub_kext "$k.10.9.kext"; done
+for k in $STUB_KEXTS; do check_stub_kext "$k.10.9.kext"; done
 
 # 5. Every script parses, in macOS's own bash.
 # quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
@@ -332,7 +329,7 @@ check_scripts_parse
 # 6. The tools, the zip, and no firmware image anywhere.
 check_tools_zip() {
     local mark=$FAILS t f
-    for t in "${TOOLS[@]}"; do
+    for t in $BIN_TOOLS; do
         [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
     if [ -d "$WORK/zip" ]; then
@@ -348,7 +345,7 @@ check_tools_zip() {
         case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
         [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
     done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-    if [ "$FAILS" = "$mark" ]; then pass "$(commas "${TOOLS[@]}") are in /usr/local/bin; the zip's $(commas "${ZIP_SCRIPTS[@]##*/}") have their version and no firmware tool in them, with the repository's tools/device.sh; no firmware image"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "$(commas $BIN_TOOLS) are in /usr/local/bin; the zip's $(commas "${ZIP_SCRIPTS[@]##*/}") have their version and no firmware tool in them, with the repository's tools/device.sh; no firmware image"; fi
 }
 check_tools_zip
 

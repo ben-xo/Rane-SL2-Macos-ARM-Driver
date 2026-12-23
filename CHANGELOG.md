@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- Install.command, Uninstall.command and Control-Panel.command are one template shared by the four Rane drivers: each reads the driver's names from tools/device.sh, beside it in the download, and keeps only what is the SL 2's own in its device block.
 - The installer's texts, the test kit and the hardware tests no longer remark on what is not timed or tested yet: `docs/TO-TEST.md` is the list of what is still to test on a box.
 - The SL 2 Control Panel says when the SL 2 is connected but the driver isn't loaded, and when the driver is loaded but has no device for a connected SL 2 ("The SL 2 isn't ready": unplug it and plug it in again), as the Sixty-series panel does.
 - Diagnostic-Capture.command opens a Finder window with its file selected, as the test kit does with its zip, and no longer asks you to read the file first; it, Test-Kit.command and README.txt/LEEME.txt say to run one of the two, not both, as the kit's zip has the diagnostic in it.
