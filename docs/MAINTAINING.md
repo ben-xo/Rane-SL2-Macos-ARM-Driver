@@ -38,7 +38,8 @@ a contributor sees.
 
 - **Listed files.** `tools/shared.txt` gives each one's md5, and is itself the same in all four. A file is shared
   whole, or all but its device block (the lines between its two `# ====` rules), or only for its language
-  snippet. The list also names what each device block must set.
+  snippet, or, for a doc, all but its marked per-device lines (a line ending in `<!-- per-device: <what> -->`, a
+  block between `<!-- per-device { -->` and `<!-- } -->`). The list also names what each device block must set.
 - **`CONTRIBUTING.md`**, but for the lines marked per-device. No check covers it: compare the four by eye.
 - **The engine**: the driver's source, which differs where the hardware does. No check covers it either.
 

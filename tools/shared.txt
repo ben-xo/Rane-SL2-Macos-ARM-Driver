@@ -8,6 +8,8 @@
 #   kind     whole: the whole file
 #            body: the file without its device block (the lines from its first `# =====` rule to its second)
 #            ui-lang: its ui-lang snippet (`# >>> ui-lang` to `# <<< ui-lang`), the same in every copy
+#            marked: a doc without its per-device lines: each line ending in `<!-- per-device: <what> -->`, and each
+#              block from a `<!-- per-device { -->` line to a `<!-- } -->` line
 #   drivers  all, or the slugs of the drivers that have it, separated by commas
 # A keys line: keys <path> <drivers> <name>...: the names that file's device block must set, as NAME= or, for
 #   name(), as a function.
@@ -16,8 +18,8 @@
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
-docs/LOCALISATION.md                               whole    6fe55fe4c1c27aa8529898e86a584e35 all
-docs/MAINTAINING.md                                whole    f98e156734375e53547cd3fb4126336e all
+docs/LOCALISATION.md                               whole    bdea6947dbaeadecdfaa642d0ab20f80 all
+docs/MAINTAINING.md                                whole    7c23de97ccee1b9164a90cf213ed5312 all
 docs/PHRASES.md                                    whole    e9944592387565e05ec240ae533f8f32 all
 docs/TEST-DESIGN.md                                whole    1d3f1c1ec7d3f98e54c82da08db424f5 all
 
@@ -66,7 +68,7 @@ tools/hwtest.sh                                    body     858f827f2a83ab8d1727
 tools/kit/BOXkit.sh                                body     ed4053d90b4cf2c52d00a82bda223fc9 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     df5a92bb22b4254e663e18e303720a8d sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all
-tools/check-package.sh                             body     0e1bcf73dc8d2c7e25f95f5034ccfa34 all
+tools/check-package.sh                             body     27c1319afaf322baf00f71ad25a4774a all
 tools/kit/kittest.sh                               whole    e74f7be68f2fb6f16d96056a5ec424da sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

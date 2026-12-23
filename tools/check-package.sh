@@ -82,12 +82,13 @@
 #      too: each line is joined to the next, that one's comment marker and indent dropped. Each hit is printed
 #      as file:line, the line it starts on.
 #  16. The files the four drivers share (tools/shared.txt, itself the same in all four): each one listed for this
-#      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
-#      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here is a
-#      NOTE, and passes: a contributor changes it here and says so in the pull request (CONTRIBUTING.md, section
-#      10). In the maintainers' strict mode it fails, until the change is in all four (docs/MAINTAINING.md):
-#      `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make package STRICT=1) decides
-#      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
+#      driver has the md5 its line gives, of the whole file, of what's outside its device block, of its ui-lang
+#      snippet, or of a doc without its marked per-device lines; and each device block sets the names its keys line
+#      gives. A shared file changed here is a NOTE, and passes: a contributor changes it here and says so in the pull
+#      request (CONTRIBUTING.md, section 10). In the maintainers' strict mode it fails, until the change is in all
+#      four (docs/MAINTAINING.md): `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make
+#      package STRICT=1) decides for one run. A listed file that's missing or has lost its markers, and a key not set,
+#      fail in both.
 #      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
 #      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
 #      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing. And
@@ -766,7 +767,7 @@ check_phrases() {
 check_phrases
 
 # 16. The shared files: tools/shared.txt's md5s, and the names each device block sets.
-# shared_md5 <whole|body|ui-lang> <file>: the md5 the manifest gives for that kind of line, or why there's none.
+# shared_md5 <whole|body|ui-lang|marked> <file>: the md5 the manifest gives for that kind of line, or why there's none.
 shared_md5() {
     local a b
     case $1 in
@@ -780,6 +781,14 @@ shared_md5() {
         ui-lang)
             grep -q '^# >>> ui-lang' "$2" || { echo "no ui-lang snippet"; return 1; }
             sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$2" | md5 -q ;;
+        marked)
+            # A doc shared but for its marked lines: each line that ends in `<!-- per-device: ... -->`, and each block from a
+            # line with `<!-- per-device { -->` to one with `<!-- } -->`, left out. Blocks must close, and not nest.
+            a=$(awk '/<!-- per-device \{ -->/ { if (o) { print NR ": a block opened inside another"; exit } o = NR }
+                     /<!-- \} -->/ { if (!o) { print NR ": a block closed that wasn'"'"'t open"; exit } o = 0 }
+                     END { if (o) print o ": a block not closed" }' "$2")
+            [ -z "$a" ] || { echo "per-device markers: line $a"; return 1; }
+            sed -e '/<!-- per-device { -->/,/<!-- } -->/d' -e '/<!-- per-device: .*-->[[:space:]]*$/d' "$2" | md5 -q ;;
         *) echo "an unknown kind, $1"; return 1 ;;
     esac
 }
@@ -851,6 +860,16 @@ check_shared() {
             esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
         done
     done < "$m"
+    # Stand-ins for the marked kind: two docs that differ only in their marked lines and blocks have one md5, one that
+    # differs elsewhere another, and a block left open is refused.
+    local sa sb sc
+    printf '%s\n' 'Shared.' 'For the SL 2. <!-- per-device: the box -->' '<!-- per-device { -->' 'gh repo fork a/b' '<!-- } -->' 'Shared too.' > "$WORK/marked-a"
+    printf '%s\n' 'Shared.' 'For the Sixty. <!-- per-device: the box -->' '<!-- per-device { -->' 'gh repo fork c/d' 'and more' '<!-- } -->' 'Shared too.' > "$WORK/marked-b"
+    printf '%s\n' 'Shared, but other.' '<!-- per-device { -->' 'gh repo fork a/b' '<!-- } -->' 'Shared too.' > "$WORK/marked-c"
+    sa=$(shared_md5 marked "$WORK/marked-a"); sb=$(shared_md5 marked "$WORK/marked-b"); sc=$(shared_md5 marked "$WORK/marked-c")
+    printf '%s\n' 'Shared.' '<!-- per-device { -->' 'never closed' > "$WORK/marked-d"
+    [ "$sa" = "$sb" ] && [ "$sa" != "$sc" ] && ! shared_md5 marked "$WORK/marked-d" >/dev/null ||
+        fail "check 16's marked kind gets its stand-ins wrong: $sa, $sb, $sc"
     # The sections a hardware run can be narrowed to: docs/TEST-DESIGN.md has the list as tools/sections.sh prints it.
     cmp -s <(bash "$ROOT/tools/sections.sh") <(sed -n '/^<!-- sections -->$/,/^<!-- \/sections -->$/p' "$ROOT/docs/TEST-DESIGN.md" | sed '1d;$d') ||
         fail "docs/TEST-DESIGN.md's table of sections isn't what tools/sections.sh prints"
@@ -859,7 +878,7 @@ check_shared() {
         echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"
         echo "      drivers. There's nothing more to do, here or in any other repository."
     fi
-    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set; tools/device.sh only assigns, and no shared script sets its names"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set; tools/device.sh only assigns, and no shared script sets its names; the marked kind's stand-ins right"; fi
 }
 check_shared
 
