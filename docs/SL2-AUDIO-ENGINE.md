@@ -478,8 +478,11 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 - Real-time priority for USB completion threads is not available from user space, and would not help anyway.
 - Completion delivery stalls happen about once a minute, of 5–11 ms, and they are worst when the Mac is idle.
 - `ioDataWithCapacity:` buffers keep their interface claimed. Release them before the next stream claims it.
-- The HAL reads safety offsets only at device setup. Neither `PropertiesChanged` nor a no-op configuration
-  change refreshes them; taking the device out of the device list and putting it back does.
+- The HAL reads safety offsets at device setup. Neither `PropertiesChanged` nor a no-op configuration change
+  refreshes them; taking the device out of the device list and putting it back does. Whether a configuration change
+  that does change the offset has the HAL read it is not known: Apple's `AudioServerPlugIn.h` names "changing the safety
+  offset" among the changes that must go through `RequestDeviceConfigurationChange`, and libASPL's `SetSafetyOffsetAsync`
+  relies on it, but nobody has measured it here. A debug build tries it (`sl2dbg cfgsafety 1`, "Still open").
 - A HAL plug-in can keep settings across restarts in the storage the HAL keeps for it (`WriteToStorage`,
   `CopyFromStorage`).
 - An isochronous transfer scheduled 4 frames ahead was refused (`0xe00002ee`) on an M-series Mac. Start 8 ahead.
@@ -1453,5 +1456,13 @@ Each was removed from the tip in its own commit.
 
 ## Still open
 
+- **A new input safety offset without the device leaving the list.** Today the driver takes the device out of the
+  device list for half a second (`relist_device`), which an app holding it idle sees as the device going away. A debug
+  build can use a configuration change instead (`sl2dbg cfgsafety 1`: `RequestDeviceConfigurationChange` with its own
+  action, the offset applied in `PerformDeviceConfigurationChange`). The test, on a box: with a debug build and
+  `cfgsafety 1`, `sl2panel safety 4` with an app holding the device idle; the log must say "the HAL read the input
+  safety offset: 4.0 ms" with no device list change, the app must keep the device, and in a stream after it the `DBG early read` lines' least margin must be
+  about 3.6 ms, not about 1.1 ms (the margin is the offset the HAL uses less about 0.35 ms idle; `rtlat`'s estimate
+  can't tell, as it adds the offset the driver reports). If it passes, the release build changes over to it.
 - The output side (2 ms safety offset + 1.5 ms output latency) is set by the 1 ms write guard and 1 ms
   transfers; shorter transfers or a smaller guard might save up to ~1 ms. Untested.

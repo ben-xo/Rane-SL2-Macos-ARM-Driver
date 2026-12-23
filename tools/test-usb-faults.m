@@ -114,8 +114,19 @@ static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef key, CFProper
     return 0;
 }
 static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef key) { return 0; }
-static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) { return 0; }
-static const AudioServerPlugInHostInterface host = { .PropertiesChanged = host_changed, .CopyFromStorage = host_copy, .WriteToStorage = host_write, .DeleteFromStorage = host_delete };
+// It counts the device list's changes, and notes the configuration changes asked for, performing none: the test does, as the HAL would.
+static _Atomic int list_changes, cfg_asked;
+static _Atomic UInt64 cfg_action;
+static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
+    for (UInt32 i = 0; i < n; i++) if (a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&list_changes, 1);
+    return 0;
+}
+static OSStatus host_request(AudioServerPlugInHostRef h, AudioObjectID o, UInt64 action, void *info) {
+    atomic_fetch_add(&cfg_asked, 1); atomic_store(&cfg_action, action);
+    return 0;
+}
+static const AudioServerPlugInHostInterface host = { .PropertiesChanged = host_changed, .CopyFromStorage = host_copy, .WriteToStorage = host_write,
+                                                     .DeleteFromStorage = host_delete, .RequestDeviceConfigurationChange = host_request };
 
 static int failed;
 static void check(bool ok, const char *what, const char *where) {
@@ -344,6 +355,33 @@ int main(void) { @autoreleasepool {
     usleep((STOP_WAIT_MS + 900) * 1000);
     SL2_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
     check(through && held && atomic_load(&g_hal_safety_us) == 6000, "  and with a stream running then: set up again a second after it stops", "");
+#if SL2_DEBUG
+    // On trial in a debug build (sl2dbg cfgsafety 1): a new input safety offset by a configuration change, the device staying listed.
+    // The driver asks the HAL for one and applies the offset only when the HAL performs it; the HAL then reads 4 ms. Switched off,
+    // the device is taken out of the list and put back, as in a release build.
+    {
+        AudioObjectPropertyAddress ia = { kSL2PropInSafety, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        #define SET_SAFETY(us) ({ int v_ = (us); CFNumberRef n_ = CFNumberCreate(NULL, kCFNumberIntType, &v_); \
+                                  OSStatus s_ = SL2_SetPropertyData(NULL, kObjDevice, 1, &ia, 0, NULL, sizeof n_, &n_); CFRelease(n_); s_; })
+        atomic_store(&dbg_cfg_safety, true);
+        atomic_store(&list_changes, 0); atomic_store(&cfg_asked, 0);
+        bool set = SET_SAFETY(4000) == 0;
+        usleep(200 * 1000);
+        bool asked = set && atomic_load(&cfg_asked) == 1 && atomic_load(&cfg_action) == CFG_SAFETY && atomic_load(&list_changes) == 0 &&
+                     atomic_load(&g_in_safety_us) == 6000;
+        SL2_PerformDeviceConfigurationChange(NULL, kObjDevice, CFG_SAFETY, NULL);
+        SL2_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
+        check(asked && atomic_load(&g_in_safety_us) == 4000 && atomic_load(&g_hal_safety_us) == 4000 && atomic_load(&list_changes) == 0,
+              "cfgsafety 1: a new offset asked for by a configuration change, applied when performed, the device still listed", "");
+        atomic_store(&dbg_cfg_safety, false);
+        atomic_store(&cfg_asked, 0);
+        bool back = SET_SAFETY(6000) == 0;   // the driver's own: the choice given back
+        usleep(800 * 1000);
+        check(back && atomic_load(&cfg_asked) == 0 && atomic_load(&list_changes) == 2 && atomic_load(&g_in_safety_us) == 6000,
+              "cfgsafety 0: the device taken out of the list and put back", "");
+        #undef SET_SAFETY
+    }
+#endif
     atomic_store(&g_late_input, false);
     in_safety_apply();
     g_host = NULL;

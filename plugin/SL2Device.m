@@ -111,6 +111,8 @@ enum {
     SL2_CMD_DBG_LOSE       = 0xF9,   /* [5..6] ms, big-endian: the next capture request skips this many USB frames, once */
     SL2_CMD_DBG_CAPDEPTH   = 0xF0,   /* [5..6] n, big-endian: the next streams' capture requests in flight (0: the driver's own) */
     SL2_CMD_DBG_CAPLEAD    = 0xF1,   /* [5] n: the next streams' first capture request this many frames ahead (0: the driver's 32) */
+    SL2_CMD_DBG_CFGSAFETY  = 0xF2,   /* [5] 1: a new input safety offset reaches the HAL by a configuration change, the device
+                                        staying listed; 0: by taking it out of the list (relist_device) */
     SL2_CMD_DBG_PLAYDEPTH  = 0xFC,   /* [5..6] n, big-endian: the next streams' playback transfers queued (0: the driver's own) */
 };
 
@@ -180,6 +182,7 @@ static uint64_t dbg_cap_done_fc;           /* the USB frame of the last capture 
 static double   dbg_cap_done_late;         /* how long after that frame it was handled, in frames (g_q) */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
+static _Atomic bool     dbg_cfg_safety;    /* 0xF2: a new input safety offset by a configuration change (relist_device) */
 static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
 static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
 
@@ -2749,6 +2752,9 @@ static void usb_close_all(void) {
    lists) only while a box is attached. A box in its bootloader keeps it published so clients can
    read boot_mode from the 'sl2s' status. */
 static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
+#if SL2_DEBUG
+#define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
+#endif
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
     return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
@@ -2847,11 +2853,22 @@ static void app_decks(void) {
 }
 
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
-   offsets only at device setup; a configuration change doesn't refresh them): take the device out of
-   the device list and put it back half a second later. Only with nothing streaming; on the hot-plug
+   offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
+   read them again): take the device out of the device list and put it back half a second later. Only with nothing streaming; on the hot-plug
    queue. */
 static void relist_device(void) {
     if (atomic_load(&g_io_running) || !device_published()) return;
+#if SL2_DEBUG
+    /* On trial (sl2dbg cfgsafety 1): a configuration change instead, which keeps the device listed. Apple's
+       AudioServerPlugIn.h names "changing the safety offset" among the changes that go through it, and says the
+       HAL works out what changed after PerformDeviceConfigurationChange returns; whether it reads the offset
+       again then is what the trial finds out (the debug log says when the HAL reads it). */
+    if (atomic_load(&dbg_cfg_safety) && g_host) {
+        OSStatus st = g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, CFG_SAFETY, NULL);
+        DBG_LOG("DBG input safety offset %.1f ms asked for by a configuration change: %d", in_safety_setting() / 1000.0, (int)st);
+        if (st == 0) return;
+    }
+#endif
     if (atomic_exchange(&g_unlisted, true)) return;   /* already being set up again */
     notify_device_list_changed();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
@@ -3168,12 +3185,21 @@ static OSStatus SL2_CreateDevice(AudioServerPlugInDriverRef d, CFDictionaryRef d
 static OSStatus SL2_DestroyDevice(AudioServerPlugInDriverRef d, AudioObjectID id) { return kAudioHardwareUnsupportedOperationError; }
 static OSStatus SL2_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
 static OSStatus SL2_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
-/* Sample-rate changes go through the HAL's configuration-change handshake: the setters call
-   RequestDeviceConfigurationChange with the new rate as the action, and the HAL calls this with
+/* Sample-rate changes go through the HAL's configuration-change handshake (and, on trial in a debug build, a new
+   input safety offset: relist_device): the setters call RequestDeviceConfigurationChange with the new rate as the action, and the HAL calls this with
    IO stopped, then re-reads the device's rate and formats. The HAL caches the rate, so a plug-in
    must not change it any other way: the HAL would keep rendering at the cached rate into a box
    clocked at the new one. */
 static OSStatus SL2_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
+#if SL2_DEBUG
+    /* A new input safety offset (relist_device, on trial): IO is stopped; the HAL reads what changed when this returns. */
+    if (id == kObjDevice && action == CFG_SAFETY) {
+        in_safety_apply();
+        atomic_store(&g_in_dropouts, 0);
+        LOG("Device set up again: input safety offset %.1f ms (by a configuration change)", atomic_load(&g_in_safety_us) / 1000.0);
+        return kAudioHardwareNoError;
+    }
+#endif
     if (id != kObjDevice || (action != 44100 && action != 48000)) return kAudioHardwareBadObjectError;
     pthread_mutex_lock(&g_mutex);
     if ((Float64)action != g_sr) {
@@ -3733,7 +3759,10 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : 32;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
-                if (sc == kAudioObjectPropertyScopeInput) atomic_store(&g_hal_safety_us, atomic_load(&g_in_safety_us));
+                if (sc == kAudioObjectPropertyScopeInput) {
+                    int now = atomic_load(&g_in_safety_us);
+                    if (atomic_exchange(&g_hal_safety_us, now) != now) DBG_LOG("DBG the HAL read the input safety offset: %.1f ms", now / 1000.0);
+                }
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeInput) ? in_safety_frames() : out_safety_frames();
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyIsHidden: *(UInt32*)outData = 0; *outSize = sizeof(UInt32); return 0;
@@ -3995,6 +4024,10 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SL2_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SL2_CMD_DBG_CFGSAFETY:
+            atomic_store(&dbg_cfg_safety, c[5] != 0);
+            DBG_LOG("DBG a new input safety offset by %{public}s", c[5] ? "a configuration change" : "taking the device out of the list");
             return 0;
         case SL2_CMD_DBG_CAPDEPTH:
         case SL2_CMD_DBG_PLAYDEPTH:

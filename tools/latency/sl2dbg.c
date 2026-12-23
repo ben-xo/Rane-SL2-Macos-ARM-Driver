@@ -19,13 +19,17 @@
 //                             does, from the next stream (-6 to 12; normally 0): how near it is to running dry
 //   sl2dbg oldclock 1|0       1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this
 //                             macOS has it. Set it with nothing streaming
+//   sl2dbg cfgsafety 1|0      1: a new input safety offset (sl2panel safety) reaches the HAL by a
+//                             configuration change, the device staying listed; 0: by taking the device
+//                             out of the list for half a second, as a release build does. On trial: the
+//                             log says when the HAL reads the offset
 #include <CoreAudio/CoreAudio.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static int usage(void) {
-    fprintf(stderr, "usage: sl2dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | hold <n> | reserve <n> | oldclock 1|0\n");
+    fprintf(stderr, "usage: sl2dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | hold <n> | reserve <n> | oldclock 1|0 | cfgsafety 1|0\n");
     return 2;
 }
 
@@ -40,6 +44,7 @@ enum {
     SL2_CMD_DBG_LOSE    = 0xF9,   /* [5..6] ms, big-endian */
     SL2_CMD_DBG_CAPDEPTH = 0xF0,  /* [5..6] n, big-endian */
     SL2_CMD_DBG_CAPLEAD  = 0xF1,  /* [5] n */
+    SL2_CMD_DBG_CFGSAFETY = 0xF2, /* [5] 1|0 */
     SL2_CMD_DBG_PLAYDEPTH = 0xFC, /* [5..6] n, big-endian */
 };
 
@@ -61,6 +66,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "hold"))      { if (v < 1 || v > 255) return usage(); cmd[0] = SL2_CMD_DBG_HOLD; cmd[5] = (UInt8)v; }
     else if (!strcmp(argv[1], "reserve"))   { if (v < -6 || v > 12) return usage(); cmd[0] = SL2_CMD_DBG_RESERVE; cmd[5] = (UInt8)(int8_t)v; }
     else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SL2_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }
+    else if (!strcmp(argv[1], "cfgsafety")) { cmd[0] = SL2_CMD_DBG_CFGSAFETY; cmd[5] = v ? 1 : 0; }
     else return usage();
 
     // Find the driver's device by its UID.

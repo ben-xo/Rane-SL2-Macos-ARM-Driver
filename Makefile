@@ -120,11 +120,14 @@ reporttest:
 	build/test-reports
 
 # faulttest: the driver against a stand-in box whose USB calls throw: no lock stays held, and the next stream starts; and its
-# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m)
+# USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m). Built twice, release and debug: the debug build also
+# runs the cases for its test hooks.
 faulttest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults
 	build/test-usb-faults
+	$(CC) $(CFLAGS) -DSL2_DEBUG=1 -fobjc-arc-exceptions -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-usb-faults.m -o build/test-usb-faults-debug
+	build/test-usb-faults-debug
 
 # paneltest: on the panel's own code with CoreAudio's calls replaced, so no box is needed: `sl2panel stream` shows a NaN
 # at an input wherever it is in a buffer (hwtest's "input peaks" relies on it; tools/test-panel-peaks.m), and each
