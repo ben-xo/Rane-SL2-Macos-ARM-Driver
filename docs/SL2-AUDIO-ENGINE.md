@@ -397,7 +397,8 @@ for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, 
 `relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. The SL 2's own part of it
 follows its include: which device is open (`open_device_removed`), its bootstrap (`box_loader_open`), the decks and the
 rate at connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the
-settle check checks (`settle_box`).
+settle check checks (`settle_box`). A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is
+opened and cleared when it closes), which a terminated service still has, so it needs no lock.
 
 - **The device is listed only while a box is attached.** The plug-in's device list, owned objects and UID
   lookup include the device only then, and `PropertiesChanged` tells the HAL when that changes. A box in its
@@ -1420,6 +1421,18 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest`: the stand-in HAL counts DeviceIsAlive by whether the device was listed; after the device is set
       up again, once while unlisted and never while listed (on the code before, FAIL). On a box: replug with coreaudiod's log
       open, no "the object is not valid".
+110. **A removal waited for the driver's lock just to learn which device the driver had open.**
+    - Symptom: [inferred] a USB removal on the hot-plug queue waits while a HAL thread holds `g_mutex`, up to about a
+      second when a box being opened doesn't answer its commands (9 commands of up to 150 ms each). The close and the
+      HAL's notification wait with it. No case seen on a box.
+    - Cause: `on_usb_removed` took `g_mutex` to read `g_dev`'s service, retained it, and compared each terminated service
+      with it.
+    - Fix: the open device's registry entry ID is stored when it is opened (`g_dev_regid`) and cleared when it closes, before
+      the connection is marked closed; a removal compares each terminated service's ID with it, with no lock
+      (`open_device_removed`, shared). The SL 3 driver's form, carried over to the four (lifecycle design, 12-23).
+    - Test: `make faulttest`: the stand-in's services have a registry ID; the open device's removal is known by it, another
+      device's isn't, and none is when nothing is open; the close clears it (on the code before, the first FAIL). On a box:
+      unplug while streaming and while idle, the log says "disconnected" and the box reopens on replug.
 
 ## Testing
 

@@ -2,7 +2,7 @@
    on_usb_removed), the checks a while after connecting and after the Mac wakes (settle_check, on_power), and setting
    the device up again for a new input safety offset (relist_device, relist_if_hal_stale, relist_if_safety_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after
-   engine/usb-close.inc.m and the globals it uses (g_box_arrived, g_box_present, g_boot_mode, g_hal_safety_us,
+   engine/usb-close.inc.m and the globals it uses (g_box_arrived, g_box_present, g_boot_mode, g_dev_regid, g_hal_safety_us,
    g_hotplug_q, g_in_dropouts, g_in_lost, g_in_lost_at, g_early_state, g_in_safety_us, g_io_clients, g_io_running,
    g_mutex, g_unlisted), with LOG_BOX defined (LOG with the box's name in front). The box's own part is declared below
    and defined by the driver just after the include. It isn't built on its own: it is part of the driver's one
@@ -12,7 +12,6 @@
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
 #endif
 
-static bool open_device_removed(io_iterator_t iter, bool *removed);   /* drain the terminated iterator: did the open device go? */
 static void box_adopt(io_service_t s, bool first);   /* an arriving device, before it is sorted (several models: choose one) */
 static void note_other_device(io_service_t s);       /* a box the driver doesn't drive now arrived (several models) */
 static bool box_loader_open(void);                    /* the open box runs a loader, not its firmware */
@@ -149,10 +148,25 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
     }
 }
 
+/* Drain the terminated iterator (which re-arms it): whether anything was removed, and whether the device the driver has
+   open is among it. The open device is known by its registry entry ID (g_dev_regid, set when it is opened), which a
+   terminated service still has: no lock is needed to read it, so a HAL thread holding g_mutex doesn't hold this up. */
+static bool open_device_removed(io_iterator_t iter, bool *removed) {
+    io_service_t s;
+    bool ours = false;
+    uint64_t open_id = atomic_load(&g_dev_regid);
+    while ((s = IOIteratorNext(iter))) {
+        uint64_t rid = 0;
+        if (open_id && IORegistryEntryGetRegistryEntryID(s, &rid) == KERN_SUCCESS && rid == open_id) ours = true;
+        IOObjectRelease(s);
+        *removed = true;
+    }
+    return ours;
+}
+
 /* Hot-plug: the box's USB devices went away (on the hot-plug queue). */
 static void on_usb_removed(void *refcon, io_iterator_t iter) {
-    /* Drain the iterator (which re-arms it), noting whether the device the driver has open went; stop if
-       nothing was actually removed. */
+    /* Which devices went; stop if nothing was actually removed. */
     bool removed = false;
     bool ours = open_device_removed(iter, &removed);
     if (!removed) return;

@@ -1,7 +1,7 @@
 /* plugin/engine/usb-close.inc.m: closing the box after a disconnect or a fault, and telling the HAL the device list
    changed (usb_release_hid, usb_fault, usb_close_all, device_published, scan_attached, notify_device_list_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
-   globals it uses (g_boot_mode, g_box_present, g_cap, g_cpipe, g_dev, g_hbuf_in, g_hbuf_out, g_hid, g_host,
+   globals it uses (g_boot_mode, g_box_present, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
    box's own part, declared below and defined by the driver just after the include: usb_forget_box (reset as the box
    closes), usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is),
@@ -40,6 +40,7 @@ static void usb_release_hid(void) {
     if (g_dev)  { [g_dev destroy]; g_dev = nil; }
     /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
        open one once this one is closing. */
+    atomic_store(&g_dev_regid, 0);
     usb_forget_box();
     atomic_store(&g_hw_connected, false);
 }
@@ -65,6 +66,7 @@ static void usb_fault(void) {
     g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
     /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
        open one once this one is closing. */
+    atomic_store(&g_dev_regid, 0);
     usb_forget_box();
     atomic_store(&g_hw_connected, false);
 }

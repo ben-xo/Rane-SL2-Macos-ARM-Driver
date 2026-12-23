@@ -18,6 +18,13 @@
 static int services;   // how many the next iterator has
 static io_service_t next_service(io_iterator_t i) { return services > 0 ? services--, (io_service_t)1 : IO_OBJECT_NULL; }
 #define IOIteratorNext next_service
+static uint64_t services_regid;   // the registry entry ID the iterator's services have (0: none to read)
+static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
+    if (!services_regid) return KERN_INVALID_ARGUMENT;
+    *id = services_regid;
+    return KERN_SUCCESS;
+}
+#define IORegistryEntryGetRegistryEntryID service_regid
 #define IOObjectRelease(o) ((void)(o))
 #include "SL2Device.m"
 #undef IOServiceMatching
@@ -256,6 +263,24 @@ int main(void) { @autoreleasepool {
     check(ran && thrown && all_unlocked() && nothing_held(), "a rate change in mid-stream lets go of everything", throw_at);
     SL2_StopIO(NULL, kObjDevice, 7);
     check(stream_runs(), "  and the next stream starts", "");
+
+    // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
+    bool gone[3] = { false, false, false };
+    atomic_store(&g_dev_regid, 7);
+    services_regid = 7; services = 1;
+    bool ours_went = open_device_removed(0, &gone[0]);
+    services_regid = 8; services = 1;
+    bool other_went = open_device_removed(0, &gone[1]);
+    atomic_store(&g_dev_regid, 0);
+    services_regid = 7; services = 1;
+    bool none_open = open_device_removed(0, &gone[2]);
+    check(ours_went && !other_went && !none_open && gone[0] && gone[1] && gone[2],
+          "an unplug knows the open device by its registry entry ID, and no other", "");
+    plug_in();
+    atomic_store(&g_dev_regid, 7);
+    services_regid = 0;
+    unplug();
+    check(atomic_load(&g_dev_regid) == 0 && !g_dev, "  and the close forgets it", "");
 
     // The timeline as the HAL reads it, over 1.5 s: the rate corrected every 10 ms, by as much as clk_track may (0.5%).
     clk_reset();

@@ -246,6 +246,7 @@ static _Atomic bool g_boot_mode = false;     /* a box needing its firmware is at
                                                 the device list; what the open box can do follows
                                                 g_bootstrap_open */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
+static _Atomic uint64_t g_dev_regid;         /* registry entry ID of the device g_dev opened, 0 if none */
 static _Atomic bool g_bootstrap_open = false;   /* the box the driver has open is running Rane's bootstrap */
 static uint32_t g_ref_count = 0;
 
@@ -1942,6 +1943,9 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
         if (!svc) return false;
         g_dev = [[IOUSBHostDevice alloc] initWithIOService:svc options:IOUSBHostObjectInitOptionsNone queue:g_q error:&e interestHandler:nil];
         g_hid_reconfigured = false;
+        uint64_t rid = 0;
+        IORegistryEntryGetRegistryEntryID(svc, &rid);
+        atomic_store(&g_dev_regid, g_dev ? rid : 0);
         bool ehci;
         uint32_t hubs = usb_hub_depth(svc, &ehci);
         atomic_store(&g_late_input, ehci);
@@ -2412,24 +2416,8 @@ static void app_decks(void) {
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
 
-/* The SL 2's own part of it. open_device_removed: which device the driver has open is known from g_dev's service,
-   compared with each terminated one. box_adopt, note_other_device: the SL 2 has one model. box_loader_open: the open
-   box runs Rane's bootstrap. */
-static bool open_device_removed(io_iterator_t iter, bool *removed) {
-    pthread_mutex_lock(&g_mutex);
-    io_service_t open_svc = g_dev ? g_dev.ioService : IO_OBJECT_NULL;
-    if (open_svc) IOObjectRetain(open_svc);
-    pthread_mutex_unlock(&g_mutex);
-    io_service_t s;
-    bool ours = false;
-    while ((s = IOIteratorNext(iter))) {
-        if (open_svc && IOObjectIsEqualTo(s, open_svc)) ours = true;
-        IOObjectRelease(s);
-        *removed = true;
-    }
-    if (open_svc) IOObjectRelease(open_svc);
-    return ours;
-}
+/* The SL 2's own part of it. box_adopt, note_other_device: the SL 2 has one model. box_loader_open: the open box runs
+   Rane's bootstrap. */
 static void box_adopt(io_service_t s, bool first) { }
 static void note_other_device(io_service_t s) { }
 static bool box_loader_open(void) { return atomic_load(&g_bootstrap_open); }
