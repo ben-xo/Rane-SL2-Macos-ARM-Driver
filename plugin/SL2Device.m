@@ -913,18 +913,21 @@ static void app_thru_load(void) {
         for (int d = 0; d < 2; d++) g_app_thru[d] = (bits >> d) & 1;
     CFRelease(v);
 }
+static bool g_app_thru_unsaved;   /* g_app_thru differs from what storage holds: the last write failed (tried again at the next stop) */
 static void app_thru_note(void) {
     uint8_t now[2];
     ST_LOCK();
     for (int d = 0; d < 2; d++) now[d] = g_st.thru[d] ? 1 : 0;
     ST_UNLOCK();
-    if (!memcmp(now, g_app_thru, sizeof now)) return;
+    if (!memcmp(now, g_app_thru, sizeof now) && !g_app_thru_unsaved) return;
     memcpy(g_app_thru, now, sizeof now);
+    /* Stored too, for the next session: a write that fails is logged once and tried again at the next stop. */
     int bits = now[0] | now[1] << 1;
     CFNumberRef n = g_host ? CFNumberCreate(NULL, kCFNumberIntType, &bits) : NULL;
-    if (!n) return;
-    g_host->WriteToStorage(g_host, APP_THRU_STORAGE_KEY, n);
-    CFRelease(n);
+    OSStatus st = n ? g_host->WriteToStorage(g_host, APP_THRU_STORAGE_KEY, n) : kAudioHardwareUnspecifiedError;
+    if (n) CFRelease(n);
+    if (st != 0 && !g_app_thru_unsaved) LOG_ERR("Serato's decks couldn't be stored for the next session (%d): tried again at the next stop", (int)st);
+    g_app_thru_unsaved = st != 0;
 }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {

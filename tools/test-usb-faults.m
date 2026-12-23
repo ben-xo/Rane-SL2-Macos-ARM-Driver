@@ -99,11 +99,13 @@ static void maybe_throw(SEL s) {
 
 // macOS's side: the plug-in's storage (one number, -1: none), and nobody to tell of changes.
 static int stored = -1;
+static bool store_fails;   // the next writes to storage fail
 static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef key, CFPropertyListRef *v) {
     *v = !CFEqual(key, APP_THRU_STORAGE_KEY) || stored == -1 ? NULL : stored == -2 ? (CFPropertyListRef)CFRetain(CFSTR("?")) : (CFPropertyListRef)CFNumberCreate(NULL, kCFNumberIntType, &stored);
     return 0;
 }
 static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef key, CFPropertyListRef v) {
+    if (store_fails) return kAudioHardwareUnspecifiedError;
     if (CFEqual(key, APP_THRU_STORAGE_KEY)) CFNumberGetValue(v, kCFNumberIntType, &stored);
     // A rate change keeps the rate between the stream's stop and its restart: the interfaces are there to claim again.
     else if (!g_play && !g_cap) { g_play = (id)[Standin new]; g_cap = (id)[Standin new]; }
@@ -513,6 +515,14 @@ int main(void) { @autoreleasepool {
     usleep((SETTLE_DUMP_MS + 200) * 1000);
     check(DECKS(1, 0), "Serato asks during the settle check: its decks stay as it left them", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
+
+    // A store that fails: logged, and tried again at the next stop, even with the decks as they were.
+    stored = 0; g_app_thru[0] = g_app_thru[1] = 0;
+    BY_HAND(1, 1);
+    store_fails = true; app_thru_note();
+    bool held_back = stored == 0 && g_app_thru_unsaved;
+    store_fails = false; app_thru_note();
+    check(held_back && stored == 3 && !g_app_thru_unsaved, "a store of Serato's decks that fails is tried again at the next stop", "");
 
     stored = 1;
     g_app_thru[0] = g_app_thru[1] = 0;
