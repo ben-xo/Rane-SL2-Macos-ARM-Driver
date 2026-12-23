@@ -4,7 +4,7 @@
 # Maintainers: docs/MAINTAINING.md, section 3.
 docs/RELEASING.md                                  marked   68395c9ab45377d55fef0d5e05fceb15 sl2,sl3,sl4
 docs/COMMUNITY-TESTING.md                          marked   12c5c5daee49978f7d3b12323cc37ac6 sl2,sl3,sl4
-tools/latency/README.md                            marked   8f7edb4b938049c64ec1b5a42ad50899 sl2,sl3,sl4
+tools/latency/README.md                            marked   7b4da6f25ffa7fe0a80154a8232591bd sl2,sl3,sl4
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
@@ -56,6 +56,7 @@ tools/latency/volctl.c                             whole    44a3b30c3234007e50cf
 tools/latency/rtlat.c                              whole    0faa646690fc2ad76d172450522a8e08 sl2,sl3,sl4
 tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b sl2,sl3,sl4
 tools/latency/meters.c                             whole    dfee992aeda03f0891fa75e94d617b9c sl2,sl3
+tools/latency/setrate.c                            whole    bce0b6cd936db261407cc708c9595fbe sl2,sl3,sl4
 tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all
 tools/check-macos-calls.sh                         whole    c8358573dbee68c2775342db6abb2c48                                all
