@@ -368,6 +368,13 @@ static UInt32 out_safety_frames(void) {
    was 13 streams of 15 with none, and 0 of 30 with two [measured: 2026-12-17]. More than about six could lose a whole
    packet instead [inferred: the box holds two]. Each sample plays this much later, so it is in the latency reported. */
 #define DP_RESERVE 2
+/* The latency reported besides the output device's (out_latency_frames): the input device's, and the output stream's.
+   Clients add device and stream latency. With 32 frames on the output stream and none on the input stream, the
+   reported total (68 + 32 out, 32 in = 132 frames, 2.99 ms at 44.1 kHz; 138 frames, 2.88 ms at 48 kHz) is just over
+   the round trip measured through a loopback cable (rtlat: 2.8 to 2.9 ms and 2.7 ms), on the safe side
+   (docs/SL2-AUDIO-ENGINE.md, "Clients add device and stream latency"). */
+#define IN_DEVICE_LATENCY_FRAMES  32
+#define OUT_STREAM_LATENCY_FRAMES 32
 static UInt32 out_latency_frames(void) {
     return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5) + DP_RESERVE;
 }
@@ -3764,7 +3771,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioDevicePropertyDeviceCanBeDefaultDevice:
             case kAudioDevicePropertyDeviceCanBeDefaultSystemDevice: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyLatency:
-                *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : 32;
+                *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : IN_DEVICE_LATENCY_FRAMES;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
                 if (sc == kAudioObjectPropertyScopeInput) {
@@ -3943,11 +3950,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyStartingChannel: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyLatency:
-                /* Clients add device and stream latency. With 32 frames on the output stream and
-                   none on the input, the device's total (66 + 32 out, 32 in = 130 frames, 2.95 ms
-                   at 44.1 kHz) matches the round trip measured through a loopback cable (rtlat:
-                   2.8 ms), slightly over rather than under. */
-                *(UInt32*)outData = (oid == kObjStreamOut) ? 32 : 0;
+                *(UInt32*)outData = (oid == kObjStreamOut) ? OUT_STREAM_LATENCY_FRAMES : 0;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyVirtualFormat:
             case kAudioStreamPropertyPhysicalFormat:
