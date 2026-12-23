@@ -6,7 +6,7 @@
 
 <p>
   <strong>Native User-Space CoreAudio Driver + Serato DJ Pro 2.5.5 Bridge (<code>SL2Api.framework</code>) for Rane SL 2 on Modern Macs</strong><br>
-  <em>Original idea & project by <strong>pepelee (PPLEE)</strong> — <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &nbsp;|&nbsp; Co-authored & maintained with <strong>Ben XO</strong> (<a href="https://github.com/ben-xo">@ben-xo</a>)</em>
+  <em>Original idea & project by <strong>pepelee (PPLEE)</strong> — <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &nbsp;|&nbsp; Co-authored & maintained with <strong>Ben XO</strong> (<a href="https://github.com/ben-xo">@ben-xo</a>, Instagram <a href="https://www.instagram.com/benxo/">@benxo</a>)</em>
 </p>
 
 <p>
@@ -40,13 +40,17 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 ### 🚀 Quick Installation (1-Click)
 
 1. [**Download `Rane-SL2-Installer-macOS-Universal.zip`**](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases/latest/download/Rane-SL2-Installer-macOS-Universal.zip) and unzip it on your Mac.
-2. Open Terminal and clear macOS Gatekeeper quarantine on the downloaded folder:
+2. Open Terminal and clear macOS Gatekeeper quarantine on the downloaded folder (type `xattr -cr ` with a space at the end, drag the unzipped folder into Terminal, and press **Return**):
    ```bash
    xattr -cr ~/Downloads/Rane-SL2-Installer
    ```
 3. Open the **`Rane-SL2-Installer`** folder: `README.txt` says which command to run. Double-click **`Install.command`** (or **`RaneSL2-macOS-Universal.pkg`**). If macOS blocks it, `README.txt`'s "IF MACOS BLOCKS IT" gives the steps.
 4. Approve it when macOS asks (with your Mac's password or Touch ID).
 5. **Done!** The audio engine (coreaudiod) restarts by itself. No restart needed, except on an Intel Mac that had Rane's original driver loaded. Plug in your Rane SL 2 via USB!
+
+#### Audio Channels (4 In / 4 Out, 24-bit, 44.1 / 48 kHz)
+* **Channels 1–2:** Left Deck (turntable / CDJ 1)
+* **Channels 3–4:** Right Deck (turntable / CDJ 2)
 
 > ℹ️ **To help test it:** if you have an SL 2, run the test kit in the download (`Test-Kit.command`): see `docs/COMMUNITY-TESTING.md`.
 > If something's wrong, run `Diagnostic-Capture.command`: no questions, one text file on your Desktop to attach to a Bug report.
@@ -77,12 +81,13 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 2. Si macOS bloquea los archivos descargados de Internet, abre la app Terminal y escribe: `xattr -cr ` (con un espacio al final), arrastra la carpeta descomprimida dentro de la Terminal y pulsa **Retorno**.
 3. Abre la carpeta **`Español`**, dentro de **`Rane-SL2-Installer`**: `LEEME.txt` dice qué comando ejecutar. Haz doble clic en **`Instalar.command`** (o abre **`RaneSL2-macOS-Universal.pkg`**, en la carpeta de arriba) y apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con Touch ID).
 
-> ℹ️ **Para ayudar a probarlo:** si tienes una SL 2, ejecuta el kit de pruebas de la descarga (`Español/Pruebas.command`): mira
-> `docs/COMMUNITY-TESTING.md`.
-
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)
 * **Canales 3–4:** Right Deck (Plato / CDJ 2)
+
+> ℹ️ **Para ayudar a probarlo:** si tienes una SL 2, ejecuta el kit de pruebas de la descarga (`Español/Pruebas.command`): mira
+> `docs/COMMUNITY-TESTING.md`.
+> Si algo falla, ejecuta `Diagnostic-Capture.command`: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report".
 
 Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
@@ -90,6 +95,6 @@ Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### 🙌 Créditos y Licencia / Credits & License
 * **Original idea, CoreAudio HAL architecture, Serato (`SL2Api.framework`) bridge, `sl2panel` & Universal Installer:** **pepelee (PPLEE)** — Instagram: [@pepeleedj](https://www.instagram.com/pepeleedj/)
-* **Ultra-low-latency audio engine (deep-schedule late-write + early-read capture), `SL 2 Control Panel.app`, macOS volume/mute controls, firmware recovery toolkit (`sl2dump` / `sl2flash`), hardware test suite & protocol documentation:** **Ben XO** — GitHub: [@ben-xo](https://github.com/ben-xo)
+* **Ultra-low-latency audio engine (deep-schedule late-write + early-read capture), `SL 2 Control Panel.app`, macOS volume/mute controls, firmware recovery toolkit (`sl2dump` / `sl2flash`), hardware test suite & protocol documentation:** **Ben XO** — GitHub: [@ben-xo](https://github.com/ben-xo) · Instagram: [@benxo](https://www.instagram.com/benxo/)
 * **Licencia:** [GPL-3.0-or-later](LICENSE).
 * *Disclaimer:* Proyecto independiente no afiliado con Rane ni Serato.
