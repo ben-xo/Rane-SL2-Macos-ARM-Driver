@@ -77,9 +77,9 @@ Installer/Control-Panel.command                    body     f9e980191ebefc6ffef0
 Installer/package/scripts/preinstall               body     743464a133efdce9939a84bd3cb37304 all
 Installer/package/scripts/postinstall              whole    4f214bf73db23936d8a7eaaddd6fb34f all
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
-Installer/package/resources/en.lproj/Localizable.strings whole    d8becede2b5c5ca3f88110fcc922cd2f sl2,sl3,sl4
-Installer/package/resources/es.lproj/Localizable.strings whole    f2a42c982fc89e0b74a974100649edf5 sl2,sl3,sl4
-Installer/build-pkg.sh                             body     b05601a05e1af7ee7afea7712617eaa1 sl2,sl3,sl4
+Installer/package/resources/en.lproj/Localizable.strings whole    8571a4574c459b629c4aec1eef0da499 all
+Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1e9fa1082c7f532ad9f all
+Installer/build-pkg.sh                             body     fd715d5a6e4c68069905999a8474f04e all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
@@ -104,7 +104,7 @@ keys Installer/Install.command all banner() closing() notice()
 keys Installer/Uninstall.command all leftovers()
 keys Installer/Control-Panel.command all banner()
 keys Installer/package/scripts/preinstall all rane_daemon() rane_files()
-keys Installer/build-pkg.sh sl2,sl3,sl4 MAKE_TARGETS stage_more()
+keys Installer/build-pkg.sh all dev_option() make_parts() resources_more() stage_more() stage_tools() TITLE TITLE_ES zip_more()
 keys tools/controlpanel/build-app.sh all EXEC FIRMWARE_FILES SOURCES STATUS_HEADER
 keys tools/device.sh all API_FRAMEWORKS APP_NAME BIN_TOOLS DEV DRIVER FLASHER LOG_TAG MIDI_DRIVER PANEL_NAME PKG_FILE PKG_ID PRODUCT PRODUCT_ES RANE_KEXTS REPO SERIAL_ALL SLUG STUB_KEXTS SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP
 keys tools/device.sh sixty ZIP_FILE_SIM

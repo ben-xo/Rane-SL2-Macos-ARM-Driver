@@ -1,3 +1,3 @@
 /* The installer's title (Distribution.xml's <title>DISTRIBUTION_TITLE</title>; Installer/build-pkg.sh fills in
-   @PRODUCT@ from tools/device.sh), in English. */
-"DISTRIBUTION_TITLE" = "Rane @PRODUCT@ — Driver for macOS (Apple Silicon & Intel)";
+   the title from its device block's TITLE and TITLE_ES), in English. */
+"DISTRIBUTION_TITLE" = "@TITLE@";

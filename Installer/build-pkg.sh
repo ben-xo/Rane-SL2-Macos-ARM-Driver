@@ -1,11 +1,12 @@
 #!/bin/bash
-# build-pkg.sh [version] — build the installer package and the download zip from this checkout, under the
-# names tools/device.sh gives them:
+# build-pkg.sh [option]... [version] — build the installer package and the download zip from this checkout, under
+# the names tools/device.sh gives them:
 #   build/<PKG_FILE>   what Install.command installs
 #   build/<ZIP_FILE>   one folder, <ZIP_TOP>: the commands, the instructions, the package, Español/,
-#                      tools/firmware, tools/kit and tools/device.sh, as published
+#                      tools/device.sh and what the device block's zip_more adds, as published
 # Nothing committed is touched: copy the results over Installer/<PKG_FILE> and <ZIP_FILE> to publish them.
-# Run by `make package` (VERSION=x.y.z).
+# Run by `make package` (VERSION=x.y.z). An option is the device block's (dev_option); it may build another package
+# into another folder.
 #
 # The package installs, all ad-hoc signed, under tools/device.sh's names:
 #   DRIVER_PATH                                    the CoreAudio driver (plugin/)
@@ -13,7 +14,7 @@
 #   /Library/Extensions/<STUB_KEXTS>.10.9.kext     Info.plist only: no code, nothing loads (Serato DJ Pro
 #                                                  2.5.5 looks for Rane's kext at this path)
 #   APP_PATH                                       the Control Panel (tools/controlpanel/)
-#   /usr/local/bin/<BIN_TOOLS>
+#   /usr/local/bin/<BIN_TOOLS>                     staged by the device block's stage_tools
 # and what the device block's stage_more adds, with Installer/package/scripts and tools/device.sh as its pre- and
 # post-install scripts (the preinstall script removes Rane's own driver).
 # The same in every Rane driver but for its device block (tools/shared.txt).
@@ -23,25 +24,60 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/tools/device.sh"
 
 # ============================================================================================================
-# The device: what only the SL 2's package builds. MAKE_TARGETS: the make targets that build its parts, release
-# builds. stage_more <stage>: stages anything else the package installs.
-MAKE_TARGETS="plugin api panel dump flash"
+# The device: what only the SL 2's package builds.
+# TITLE, TITLE_ES: the installer's title, in English and Spanish (Localizable.strings' @TITLE@).
+# dev_option <arg>: takes an option of its own (status 0) or refuses it (1); it may set OUT, ZIPNAME and NOTE.
+# make_parts: builds the parts, at VERSION. stage_tools <dir>: puts BIN_TOOLS into dir, signed.
+# stage_more <stage>: stages anything else the package installs. resources_more <resources>: changes the
+# installer's pages and strings after the shared substitutions. zip_more <folder>: adds the device's own files to
+# the download's folder.
+TITLE="Rane $PRODUCT — Driver for macOS (Apple Silicon & Intel)"
+TITLE_ES="Rane $PRODUCT_ES — Driver para macOS (Apple Silicon e Intel)"
+dev_option() { return 1; }
+# Release builds: DEBUG= even if the environment sets it.
+make_parts() { make VERSION="$VERSION" DEBUG= plugin api panel dump flash; }
+# Signed like the driver: the linker signs only their arm64 slices, which leaves the x86_64 ones unsigned.
+stage_tools() {
+    local t
+    for t in $BIN_TOOLS; do cp -X "$t" "$1/$t"; codesign --force --sign - "$1/$t"; done
+}
 stage_more() { :; }
+resources_more() { :; }
+# tools/firmware as committed (the extractor, its README and the install script; never an image, which git
+# ignores); tools/kit, the community test kit and the diagnostic (docs/COMMUNITY-TESTING.md), with their version
+# stamped in, which Test-Kit.command and Diagnostic-Capture.command run from the download, so the diagnostic
+# works before the driver is installed.
+zip_more() {
+    local f
+    git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$1" && tar xf -)
+    mkdir -p "$1/tools/kit"
+    for f in "tools/kit/${SLUG}diag.sh" "tools/kit/${SLUG}kit.sh"; do
+        sed "s/@VERSION@/$VERSION/g" "$f" > "$1/$f"
+        chmod 755 "$1/$f"
+    done
+}
 # ============================================================================================================
 
+# Where the package and the zip go, the zip's name, and a note for the last line; an option may change them.
+OUT="$ROOT/build"
+ZIPNAME=$ZIP_FILE
+NOTE=""
+while [[ ${1:-} == --* ]]; do
+    dev_option "$1" || { echo "build-pkg.sh: no option $1" >&2; exit 2; }
+    shift
+done
 # The version: the argument, else VERSION (the one place it is kept).
 DEFAULT_VER=$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)
 VERSION=${1:-$DEFAULT_VER}
 [ -n "$VERSION" ] || { echo "build-pkg.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 PKGSRC="$ROOT/Installer/package"
-OUT="$ROOT/build"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/root"
 
-# Build everything from source (release driver, no debug code), each part at this version.
+# Build everything from source, each part at this version.
 cd "$ROOT"
-VERSION="$VERSION" make $MAKE_TARGETS
+make_parts
 VERSION="$VERSION" tools/controlpanel/build-app.sh "$WORK"
 
 # The driver bundle.
@@ -74,9 +110,7 @@ done
 # The control panel app and the Terminal tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/$APP_NAME.app" "$STAGE$APP_PATH"
-cp -X $BIN_TOOLS "$STAGE/usr/local/bin/"
-# Signed like the driver: the linker signs only their arm64 slices, which leaves the x86_64 ones unsigned.
-for t in $BIN_TOOLS; do codesign --force --sign - "$STAGE/usr/local/bin/$t"; done
+stage_tools "$STAGE/usr/local/bin"
 
 # Anything else this device's package installs.
 stage_more "$STAGE"
@@ -98,40 +132,35 @@ pkgbuild --root "$STAGE" --component-plist "$WORK/components.plist" --scripts "$
 # The product package, with the installer's pages (in English and Spanish, en.lproj and es.lproj: the
 # Installer shows the Mac's language) and its background drawn from the control panel's icon.
 # Distribution.xml and the title strings take the version, the receipt, the component package, the organization
-# and the product.
+# and the title.
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@PKG_ID@/$PKG_ID/g" -e "s/@CORE_PKG@/$CORE_PKG/g" -e "s/@ORG@/io.github.${REPO%%/*}/g" \
     "$PKGSRC/Distribution.xml" > "$WORK/Distribution.xml"
 cp -R "$PKGSRC/resources" "$WORK/resources"
 # sed_text <text>: the text with the characters a sed replacement treats as its own (& / \) escaped.
 sed_text() { sed 's/[&/\]/\\&/g' <<< "$1"; }
 for f in "$WORK"/resources/*.lproj/*.html "$WORK"/resources/*.lproj/Localizable.strings; do
-    sed -i '' -e "s/@VERSION@/$VERSION/g" -e "s/@PRODUCT@/$(sed_text "$PRODUCT")/g" -e "s/@PRODUCT_ES@/$(sed_text "$PRODUCT_ES")/g" "$f"
+    sed -i '' -e "s/@VERSION@/$VERSION/g" "$f"
 done
+sed -i '' "s/@TITLE@/$(sed_text "$TITLE")/" "$WORK/resources/en.lproj/Localizable.strings"
+sed -i '' "s/@TITLE@/$(sed_text "$TITLE_ES")/" "$WORK/resources/es.lproj/Localizable.strings"
+resources_more "$WORK/resources"
 swiftc -O tools/controlpanel/make-icon.swift -o "$WORK/make-icon"
 "$WORK/make-icon" --installer-background "$WORK/resources/background.png"
 mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/$PKG_FILE"
 
-# The download zip, one folder, ZIP_TOP (tools/check-package.sh, check 14, checks its layout): at
-# its top the English commands (install, uninstall, control panel, firmware update, test kit, diagnostic
-# capture), README.txt and the new package; Español/, the Spanish instructions (LEEME.txt) and the Spanish
-# commands, each of which runs its English twin in Spanish; tools/firmware as committed (the extractor, its
-# README and the install script; never an image, which git ignores); tools/kit, the community test kit and
-# the diagnostic (docs/COMMUNITY-TESTING.md), with their version stamped in, which Test-Kit.command and
-# Diagnostic-Capture.command run from the download, so the diagnostic works before the driver is installed; and
-# tools/device.sh, the device's facts, which both read, as it is in the repository.
+# The download zip, one folder, ZIP_TOP (tools/check-package.sh, check 14, checks its layout): at its top the English
+# commands, README.txt and the new package; Español/, the Spanish instructions (LEEME.txt) and the Spanish commands,
+# each of which runs its English twin in Spanish; tools/device.sh, the device's names, which the commands read, as
+# it is in the repository; and the device's own files (zip_more).
 T="$WORK/zip/$ZIP_TOP"
-mkdir -p "$T/Español" "$T/tools/kit"
+mkdir -p "$T/Español" "$T/tools"
 cp Installer/*.command Installer/README.txt "$OUT/$PKG_FILE" "$T/"
 cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
 cp tools/device.sh "$T/tools/"
-git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
-for f in "tools/kit/${SLUG}diag.sh" "tools/kit/${SLUG}kit.sh"; do
-    sed "s/@VERSION@/$VERSION/g" "$f" > "$T/$f"
-    chmod 755 "$T/$f"
-done
-rm -f "$OUT/$ZIP_FILE"
-(cd "$WORK/zip" && zip -qry "$OUT/$ZIP_FILE" "$ZIP_TOP")
+zip_more "$T"
+rm -f "$OUT/$ZIPNAME"
+(cd "$WORK/zip" && zip -qry "$OUT/$ZIPNAME" "$ZIP_TOP")
 
-echo "built $OUT/$PKG_FILE ($VERSION) and $OUT/$ZIP_FILE"
+echo "built $OUT/$PKG_FILE ($VERSION${NOTE:+, $NOTE}) and $OUT/$ZIPNAME"
