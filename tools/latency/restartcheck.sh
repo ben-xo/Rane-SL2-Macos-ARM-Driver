@@ -8,16 +8,17 @@
 # device, or no driver host): no result either way.
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
-DEV=${SL_DEVICE:-SL 2}                       # CoreAudio device name (substring)
-SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl2}     # the driver's os_log subsystem
-LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Left deck L (hwtest sets it)
+. "$S/../device.sh"                          # the device's facts: DEV, SUBSYS, LOG_TAG, DRIVER_BUNDLE, UNIT
+# The output the loop starts from: hwtest sets it; by itself, the loop's channel in hwtest's device block.
+LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
 LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the same channel, unless set
-BUNDLE=${SL_DRIVER_BUNDLE:-SL2Device.driver} # the driver's bundle: its host is "Core Audio Driver (<bundle>)"
+BUNDLE=${SL_DRIVER_BUNDLE:-$DRIVER_BUNDLE}   # the driver's bundle: its host is "Core Audio Driver (<bundle>)"
 start=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
 # The device, and its rate, read once. No device is "not run", not a failure.
 rate=$("$B/setrate" "$DEV" 2>/dev/null | grep -oE '[0-9]{5,6}' | head -1)
-[ -n "$rate" ] || { echo "not run: no \"$DEV\" device (is the box connected, and the driver loaded?)"; exit 2; }
+[ -n "$rate" ] || { echo "not run: no \"$DEV\" device (is the $UNIT connected, and the driver loaded?)"; exit 2; }
 echo "$DEV at $rate Hz (read once: a rate change during the run isn't followed)"
 # The driver's host process before the streams (a crash in the driver restarts it: driver-host.sh). None
 # means the driver isn't loaded: "not run" too.
@@ -35,7 +36,7 @@ done
 sleep 1
 all=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>&1) \
     || { echo "FAIL: the system log couldn't be read: $(echo "$all" | tail -1)"; exit 1; }
-log=$(echo "$all" | grep -E 'Deep-schedule playback started|Failed to claim|enqueue refused|dp result' | sed -E 's/.*\] \[SL2\] //')
+log=$(echo "$all" | grep -E 'Deep-schedule playback started|Failed to claim|enqueue refused|dp result' | sed -E "s/.*\\] \\[$LOG_TAG\\] //")
 echo "$log"
 # Pass only if all three streams started, none failed to claim, and no enqueue was refused.
 [ "$(echo "$log" | grep -c 'Deep-schedule playback started')" -ge 3 ] || { echo "FAIL: fewer than 3 streams started"; fail=1; }
