@@ -81,6 +81,7 @@ Installer/package/resources/en.lproj/Localizable.strings whole    d8becede2b5c5c
 Installer/package/resources/es.lproj/Localizable.strings whole    f2a42c982fc89e0b74a974100649edf5 all
 Installer/build-pkg.sh                             body     480ca7e1ef14bf7cb14b9796d7f4f968 all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
+plugin/engine/clock.inc.m                          whole    e9a2b359cd2935cdf38c32950ca725bf all
 tools/controlpanel/build-app.sh                    body     8c63f63e346927acb8d5c8f06999780f all
 
 # The shared bodies, and the names each one's device block sets.
