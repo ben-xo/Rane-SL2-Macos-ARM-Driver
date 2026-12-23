@@ -429,9 +429,13 @@ static void clk_zero(double *sample, uint64_t *host) {
     for (int i = 0; i < 64; i++) {
         uint32_t s1 = atomic_load_explicit(&g_clk_seq, memory_order_acquire);
         uint64_t h = g_clk_host, zh = g_zts_host; double s = g_clk_sample, t = g_clk_tpf, zs = g_zts_sample;
+        /* The time is read inside the checked section: a clk_set that takes its own time after this one changes
+           g_clk_seq first, so this try is retried, and a boundary never gets the old line's host time and then the
+           new one's (entry 92). */
+        uint64_t now = mach_absolute_time();
         atomic_thread_fence(memory_order_acquire);
         if ((s1 & 1) || atomic_load_explicit(&g_clk_seq, memory_order_relaxed) != s1) continue;
-        zts_advance(mach_absolute_time(), h, s, t, &zs, &zh);
+        zts_advance(now, h, s, t, &zs, &zh);
         atomic_store_explicit(&g_zts_last_s, zs, memory_order_relaxed);
         atomic_store_explicit(&g_zts_last_h, zh, memory_order_relaxed);
         *sample = zs; *host = zh;
