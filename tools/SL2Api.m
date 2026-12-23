@@ -480,11 +480,12 @@ EXPORT int RH_get_firmware_version(void *h, uint32_t v[4]) {
     return RET(RH_OK);
 }
 
-/* The firmware Rane's framework embeds is v1.10: two values {major, minor}. */
+/* The firmware the framework stands for: 2.00, Rane's last for the SL 2, the one a box should run (tools/firmware/README.md).
+   Two values {major, minor}. A client that compares it with the box's sees an older firmware as one to update. */
 EXPORT int RH_get_firmware_embedded_version(void *h, uint32_t v[2]) {
     if (!handle_ok(h) || !v) return RET(RH_ERR_BAD_ARG);
-    v[0] = 1;
-    v[1] = 10;
+    v[0] = 2;
+    v[1] = 0;
     return RET(RH_OK);
 }
 
