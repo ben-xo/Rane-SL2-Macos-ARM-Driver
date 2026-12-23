@@ -85,7 +85,7 @@ static AudioObjectID find_hal_device(void) {
    attached, so this tells "no box" from "driver not loaded". */
 static bool sl2_on_usb(void) {
     /* Match USB devices with the SL 2's vendor and product IDs. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_sl2_service) */
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
     if (!m) return false;
     int v = 0x1cc5, p = 0x0013;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);

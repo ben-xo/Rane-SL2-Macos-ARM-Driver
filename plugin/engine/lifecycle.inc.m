@@ -25,6 +25,16 @@ static void settle_box(const char *why, uint32_t gen);   /* the settle check's w
 static bool relist_other_way(void);                   /* set the device up again another way: true if done */
 static const char *svc_name(io_service_t s);          /* what a device with the box's vendor ID is, for the log */
 
+/* A number from a USB device's registry entry (its vendor or product ID), or -1. */
+static int svc_int(io_service_t svc, CFStringRef key) {
+    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, key, kCFAllocatorDefault, 0);
+    if (!n) return -1;
+    int v = -1;
+    CFNumberGetValue(n, kCFNumberIntType, &v);
+    CFRelease(n);
+    return v;
+}
+
 /* Each connection of a box has a number: a box arriving, or a restarted box opened again, starts a new one. Work queued
    for a connection (connect_box's retries, the settle checks) does nothing once another has started. Only the hot-plug
    queue writes it. */
@@ -148,7 +158,12 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         box_adopt(s, !audio && !bootloader);
         SvcKind k = svc_kind(s);
         if (k == SVC_OTHER) note_other_device(s);
-        else if (k != SVC_NONE) {
+        else if (k == SVC_NONE) {
+            /* A device with the box's IDs that is neither its firmware nor its loader (another bcdDevice): left alone. */
+            if (svc_int(s, CFSTR(kUSBVendorID)) == VID)
+                LOG("USB: a device with the box's IDs and bcdDevice 0x%04x arrived: neither its firmware nor its loader, left "
+                    "alone", svc_bcd(s) & 0xffff);
+        } else {
             bool loader = k == SVC_LOADER;
             bootloader |= loader;
             audio |= !loader;
@@ -271,16 +286,6 @@ static void start_power_monitor(void) {
     g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
     if (!g_pm_root) { LOG("System wake notifications could not be set up: the box isn't checked again after a wake"); return; }
     IONotificationPortSetDispatchQueue(g_pm_port, g_hotplug_q);
-}
-
-/* A number from a USB device's registry entry (its vendor or product ID), or -1. */
-static int svc_int(io_service_t svc, CFStringRef key) {
-    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, key, kCFAllocatorDefault, 0);
-    if (!n) return -1;
-    int v = -1;
-    CFNumberGetValue(n, kCFNumberIntType, &v);
-    CFRelease(n);
-    return v;
 }
 
 /* What the driver can see on USB as it starts, logged once, one line per device with the box's vendor ID: what it is

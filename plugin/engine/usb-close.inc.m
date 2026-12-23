@@ -1,5 +1,5 @@
 /* plugin/engine/usb-close.inc.m: closing the box after a disconnect or a fault, and telling the HAL the device list
-   changed (usb_release_hid, usb_fault, usb_close_all, device_published, usb_matching, scan_attached,
+   changed (usb_release_hid, usb_fault, usb_close_all, device_published, usb_matching, find_box_service, scan_attached,
    notify_device_list_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
    globals it uses (g_boot_mode, g_box_present, g_box_settled, g_hal_safety_us, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
@@ -108,6 +108,22 @@ static CFMutableDictionaryRef usb_matching(void) {
         CFRelease(vn); CFRelease(pn);
     }
     return m;
+}
+
+/* The attached box running its firmware (svc_kind: SVC_AUDIO), the first the search finds (the caller releases it), or
+   IO_OBJECT_NULL. Nothing else is opened: a box in its bootloader stays untouched, so the firmware tools can reach it. */
+static io_service_t find_box_service(void) {
+    CFMutableDictionaryRef m = usb_matching();
+    if (!m) return IO_OBJECT_NULL;
+    io_iterator_t it = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return IO_OBJECT_NULL;
+    io_service_t s, found = IO_OBJECT_NULL;
+    while ((s = IOIteratorNext(it))) {
+        if (!found && svc_kind(s) == SVC_AUDIO) found = s;
+        else IOObjectRelease(s);
+    }
+    IOObjectRelease(it);
+    return found;
 }
 
 /* Which boxes are attached now: running firmware and/or bootloader; and whether a box the driver doesn't drive now is

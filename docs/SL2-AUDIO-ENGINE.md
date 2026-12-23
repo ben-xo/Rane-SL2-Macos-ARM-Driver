@@ -1522,6 +1522,17 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       (`scan_attached`), which covers every way out of boot mode (the bootloader's device going, or Rane's bootstrap's).
       Found by the four drivers' lifecycle comparison (the same code in all four; lifecycle design C9).
     - Test: `make faulttest`: with boot mode on, a box with firmware arriving leaves it on (on the code before, FAIL).
+118. **A device with the box's IDs and an unexpected bcdDevice was listed as a box that never opened.**
+    - Symptom: [read; no case seen on a box] a device with the SL 2's vendor and product IDs and a bcdDevice other than
+      0x0100 or 0x0000 (or none readable) was taken for the box running its firmware: listed, then ten failed opens, as
+      the open takes only 0x0100.
+    - Cause: the arrival and the scan of what is attached counted anything that wasn't the bootloader as the firmware;
+      the open had its own, narrower, test.
+    - Fix: one classifier, `svc_kind`: 0x0100 the firmware, 0x0000 the bootloader, anything else neither, left alone and
+      logged at its arrival. The arrival, the scan and the open (`find_box_service`, now shared) all use it. Found by the
+      four drivers' lifecycle comparison (SL 2, SL 4 and Sixty traces; lifecycle design C2).
+    - Test: `make faulttest`: the stand-in's bcdDevice is set: 0x0100 is the firmware, 0x0000 the bootloader, 0x1234 and
+      none are neither, and an arrival of one is left alone (on the code before, it was listed).
 
 ## Testing
 
