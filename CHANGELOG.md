@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the Rane SL 2 macOS ARM Driver project are documented in this file.
+All notable changes to the Rane SL 2 macOS driver are documented in this file.
 
 ## [Unreleased]
 
@@ -136,17 +136,6 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 ## [1.4.6] — 2026-12-09
 
-### Fixed
-- The test kit's waits for a change (connecting the SL 2, Serato opening or quitting) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone.
-- `sl2panel` with no SL 2 on USB says "No SL 2 connected." without calling CoreAudio, so it never waits on a slow coreaudiod or adds to its load; the output and exit code are as before (from the SL 4's 46bb8fa).
-- Playback: a channel whose data from a client isn't audio (not a number, or beyond +24 dBFS) is silenced for that IO buffer, before the volume and the meters, not clipped to a full-scale buzz; the driver logs one line at stream stop if it muted any. Serato DJ Pro 2.5.5, left running across a rate change, has sent such data (seen on the SL 4). `make mixtest` checks it on the host (from the SL 4's 625c48e).
-- The install, uninstall and firmware commands, `README.txt`, `LEEME.txt` and the README say to approve it when macOS asks (with your Mac's password or Touch ID), not to type a password: with Touch ID set up for `sudo`, there is no password to type.
-- The Terminal tools in `/usr/local/bin` (`sl2panel`, `sl2dump`, `sl2flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64), as in 1.4.5's package. `check-package.sh` now checks every binary's slices, macOS and signature (check 3).
-- `Install.command` and `Uninstall.command` no longer stop at once, having done nothing, when run with no terminal type (`TERM` unset or `dumb`, as from `sudo` in a script or over `ssh`): their screen clear failed, and they stop on any error. Every command now carries on if the clear fails.
-- Installing and uninstalling restart the Mac's audio with AirPlay's helper (`AirPlayXPCHelper`), which can otherwise keep it busy and the Mac slow, the keyboard and mouse included, until both are restarted.
-- The Spanish instructions (`Español/LEEME.txt`) and the Spanish messages of the install, uninstall, control-panel and firmware commands are written with their accents, ñ, ¿ and ¡ ("contraseña", "versión", "¿Escribir ahora el firmware…?"), as the installer's Spanish pages already were.
-- The download's commands run the test kit and the diagnostic with macOS's own `/bin/bash`, not the first bash on the Mac's PATH (Homebrew's bash 5 on some Macs, which runs what the checks never did), and their closing "Press ENTER" exits cleanly when there is no input (run from a script, or with input closed). `check-package.sh` checks both (check 13).
-
 ### Added
 - `tools/shared.txt` lists the files the four Rane drivers share (the shared texts and scripts, the Spanish wrappers, the language snippet, and validate's, the test kit's and the diagnostic's bodies outside their device blocks) with their md5s, and the names each device block must set; `make package` fails when one doesn't match (check-package's check 16).
 - The community test kit, in the download: `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) checks the driver on a tester's SL 2 (automatic checks, then a few short questions; how long it takes is not yet timed on this model) and writes one results zip to attach to an "SL 2 test report" issue, with the diagnostic in it; `Diagnostic-Capture.command` (English only) writes one plain-text diagnostic for a Bug report, also before installing. Neither keeps names, serial numbers or personal files, or writes to the box (`docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`).
@@ -161,15 +150,18 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The download is one folder, `Rane-SL2-Installer`, English first: `README.txt` and the commands `Install`, `Uninstall`, `Control-Panel`, `Update-Firmware`, `Test-Kit` and `Diagnostic-Capture.command` at the top, and in `Español/` the Spanish instructions (`LEEME.txt`) and the Spanish commands (`Instalar`, `Desinstalar`, `Panel-de-Control`, `Actualizar-Firmware`, `Pruebas`), each of which runs its English twin in Spanish. Each set of instructions opens with which one to run. The commands speak the language of their folder, not the Mac's; the installer still follows the Mac's language. `check-package.sh` checks the layout exactly (check 14).
 - `README.txt` and `Español/LEEME.txt` give the steps for when macOS blocks a command or the package ("IF MACOS BLOCKS IT", "SI MACOS LO BLOQUEA"): on macOS 15 and later, where right-click → Open no longer overrides it, "Open Anyway" in System Settings → Privacy & Security. The release notes give them too.
 
-## [1.4.5] — 2026-12-04
-
 ### Fixed
-- `sl2flash` doesn't write older firmware over a newer build of Rane's still in the EEPROM of a box in its bootloader (it wrote 1.10 over 2.00 without `--force`); a backup or dump that fails is removed, and the message says why (`sl2dump` too).
-- The driver reads the decks' routing under the status lock in the settle check and when a box is unplugged (it could read it while a report was updating it).
-- A second SL 2 attached in its bootloader no longer stops the working one from streaming, or its thru and rate being set when it connects.
-- SL2Api no longer reports a firmware update or an alternate product ID as done when it does neither: the updates return 12 (not connected) and the alternate product ID 4 (not done). `sl2flash` updates the firmware.
-- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released.
-- The decks no longer pass thru for a few hundred ms when a client stops and restarts its stream (Serato DJ Pro 2.5.5 does at launch and after a replug): thru at a stop waits 1 s, and a stream starting in that time cancels it. After a replug, the decks' routing goes to the box as soon as it is open and its version is read, before its other status.
+- The test kit's waits for a change (connecting the SL 2, Serato opening or quitting) took up to twice the time their prompts gave, because bash 3.2's `read` returns the same status when its second runs out as at the end of its input; they now count the seconds gone.
+- `sl2panel` with no SL 2 on USB says "No SL 2 connected." without calling CoreAudio, so it never waits on a slow coreaudiod or adds to its load; the output and exit code are as before (from the SL 4's 46bb8fa).
+- Playback: a channel whose data from a client isn't audio (not a number, or beyond +24 dBFS) is silenced for that IO buffer, before the volume and the meters, not clipped to a full-scale buzz; the driver logs one line at stream stop if it muted any. Serato DJ Pro 2.5.5, left running across a rate change, has sent such data (seen on the SL 4). `make mixtest` checks it on the host (from the SL 4's 625c48e).
+- The install, uninstall and firmware commands, `README.txt`, `LEEME.txt` and the README say to approve it when macOS asks (with your Mac's password or Touch ID), not to type a password: with Touch ID set up for `sudo`, there is no password to type.
+- The Terminal tools in `/usr/local/bin` (`sl2panel`, `sl2dump`, `sl2flash`) are signed in both slices: the x86_64 slice was unsigned (the linker signs only arm64), as in 1.4.5's package. `check-package.sh` now checks every binary's slices, macOS and signature (check 3).
+- `Install.command` and `Uninstall.command` no longer stop at once, having done nothing, when run with no terminal type (`TERM` unset or `dumb`, as from `sudo` in a script or over `ssh`): their screen clear failed, and they stop on any error. Every command now carries on if the clear fails.
+- Installing and uninstalling restart the Mac's audio with AirPlay's helper (`AirPlayXPCHelper`), which can otherwise keep it busy and the Mac slow, the keyboard and mouse included, until both are restarted.
+- The Spanish instructions (`Español/LEEME.txt`) and the Spanish messages of the install, uninstall, control-panel and firmware commands are written with their accents, ñ, ¿ and ¡ ("contraseña", "versión", "¿Escribir ahora el firmware…?"), as the installer's Spanish pages already were.
+- The download's commands run the test kit and the diagnostic with macOS's own `/bin/bash`, not the first bash on the Mac's PATH (Homebrew's bash 5 on some Macs, which runs what the checks never did), and their closing "Press ENTER" exits cleanly when there is no input (run from a script, or with input closed). `check-package.sh` checks both (check 13).
+
+## [1.4.5] — 2026-12-04
 
 ### Changed
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
@@ -182,6 +174,14 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - At stream stop the driver logs one error line if any captured sample's pad byte wasn't 0, the property the early capture read relies on; none is expected.
 - The hardware tests (`make hwtest`) start the rate tests from the box's own rate and stop for a box in its bootloader. They watch the driver's own host process for a crash, not only coreaudiod (`restartcheck.sh` too, which says "not run" with no box). The steps at the box come last, with no separate gate or list: the first step's own wait is the gate, the loopback cable can stay in, each prompt leads with its instruction, and a step nobody does is reported as skipped, not failed. The summary gives each failure's reason, what wasn't tested and why, and the test configuration.
 
+### Fixed
+- `sl2flash` doesn't write older firmware over a newer build of Rane's still in the EEPROM of a box in its bootloader (it wrote 1.10 over 2.00 without `--force`); a backup or dump that fails is removed, and the message says why (`sl2dump` too).
+- The driver reads the decks' routing under the status lock in the settle check and when a box is unplugged (it could read it while a report was updating it).
+- A second SL 2 attached in its bootloader no longer stops the working one from streaming, or its thru and rate being set when it connects.
+- SL2Api no longer reports a firmware update or an alternate product ID as done when it does neither: the updates return 12 (not connected) and the alternate product ID 4 (not done). `sl2flash` updates the firmware.
+- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released.
+- The decks no longer pass thru for a few hundred ms when a client stops and restarts its stream (Serato DJ Pro 2.5.5 does at launch and after a replug): thru at a stop waits 1 s, and a stream starting in that time cancels it. After a replug, the decks' routing goes to the box as soon as it is open and its version is read, before its other status.
+
 ## [1.4.4] — 2026-12-03
 
 **A stream could crash macOS.** A few seconds into a stream, the Mac could restart with a kernel panic in Apple's USB driver. The cause was where one of the driver's USB transfer lists happened to sit in memory: across a page boundary. Each build places the lists differently. In 1.4.0–1.4.3, the Apple silicon part of the driver was on the safe side, but the Intel part had a list on the side that crashes. 1.4.4 places every list so that none can cross a page, and the build checks it. Nothing in the setup needs to change: install 1.4.4 over the earlier version.
@@ -193,22 +193,22 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 
 **On macOS 26 Tahoe or older?** The driver in 1.4.0, 1.4.1 and 1.4.2 only loaded on macOS 27 Golden Gate (and 1.3.0's only on macOS 26), so on an older macOS the SL 2 didn't appear at all. 1.4.3 works on macOS 12 Monterey and later.
 
+### Changed
+- `make hwtest` checks for stale audio at stream start at both rates (`startcheck`) and fails on a capture packet that isn't live audio; its load test now loads memory as well as the cores (`memload`, which reports the bandwidth it applied).
+
 ### Fixed
 - The driver, SL2Api and the Terminal tools load on macOS 12 and later: in 1.4.0-1.4.2 they were built for the macOS they were built on and loaded only on macOS 27 (1.3.0: macOS 26). The installer refuses an older macOS, and its Welcome page names every supported version, Monterey (12) to Golden Gate (27).
 - The installer removes Rane's own SL 2 driver if it is installed (its kext, System Settings pane, settings daemon and preferences), which kept its daemon running against this driver's SL2Api; and it sets the owner and mode of all three Terminal tools.
 - `sl2flash --wait` finds a box plugged in during the wait, and doesn't load the bootstrap into a box in its bootloader when the driver isn't there; a box left on Rane's bootstrap is restarted instead of left without audio; a backup that didn't reach the disk is reported as failed, and nothing is written to the box (`sl2dump` too).
 - No stale audio at stream start: the box sends the end of the previous stream's audio again when capture restarts; the driver discards a stream's first millisecond of capture, and ignores packets that aren't whole frames of a size the box uses, as Rane's driver does.
 
-### Changed
-- `make hwtest` checks for stale audio at stream start at both rates (`startcheck`) and fails on a capture packet that isn't live audio; its load test now loads memory as well as the cores (`memload`, which reports the bandwidth it applied).
-
 ## [1.4.2] — 2026-11-17
-
-### Changed
-- `Firmware-SL2.command` installs firmware 2.00, the newest: it downloads Rane's SL 2 driver 2.0.1f2 from the Internet Archive (Rane no longer hosts it) and checks it against the original's SHA-256. The Scratch Live download (firmware 1.10) is the fallback when that fails, as before.
 
 ### Added
 - The SL 2 Control Panel offers "Update Firmware…" beside firmware older than 2.00, and "Restore Firmware…" for a box in bootloader mode. Both run `Firmware-SL2.command`, which the app now carries, in Terminal; it no longer needs a checkout or `make flash`.
+
+### Changed
+- `Firmware-SL2.command` installs firmware 2.00, the newest: it downloads Rane's SL 2 driver 2.0.1f2 from the Internet Archive (Rane no longer hosts it) and checks it against the original's SHA-256. The Scratch Live download (firmware 1.10) is the fallback when that fails, as before.
 
 ## [1.4.1] — 2026-11-17
 
@@ -257,14 +257,14 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - **Repository Package Builder (`make package`):** Builds `RaneSL2-macOS-Universal.pkg` and `Rane-SL2-Installer-Mac-M1-M2-M3-M4.zip` 100% from source (`Installer/build-pkg.sh`) with zero proprietary Rane binaries.
 - **Contributor & Architecture Documentation:** Added `AGENTS.md`, `CLAUDE.md`, and `docs/SL2-AUDIO-ENGINE.md`.
 
+### Removed
+- Removed Rane's proprietary `SL 2 Audio Control Panel.prefPane` from the installer package; the `postinstall` script removes any copy left by earlier installs.
+
 ### Fixed
 - **Serato DJ Pro 2.5.5 compatibility with open-source `SL2Api.framework`:** Fixed `SL2_driver_timer`, `SL2_send_hidimsg`, `RH_get_firmware_version`, `RH_get_firmware_embedded_version`, `RH_get_all_controls`, and hot-plug startup wait so Serato DJ Pro 2.5.5 unlocks DVS (`ABS`/`REL`) and controls Thru reliably using the open-source `SL2Api`.
 - **USB Hot-plug & Device Listing:** The CoreAudio HAL device is now published only while an SL 2 is physically connected on USB, and automatically switches decks to Analog Thru on connect/disconnect.
 - **Sample-Rate Switching:** Routed sample-rate changes (44.1 kHz / 48 kHz) through CoreAudio's `RequestDeviceConfigurationChange` handshake.
 - **Line / Phono Status:** Fixed reading of the hardware `LINE/PHONO` switch (`0x61`) so `sl2panel` and `SL 2 Control Panel.app` report the true switch state.
-
-### Removed
-- Removed Rane's proprietary `SL 2 Audio Control Panel.prefPane` from the installer package; the `postinstall` script removes any copy left by earlier installs.
 
 ## [1.2.0] — 2026-11-05
 
