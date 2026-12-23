@@ -73,6 +73,7 @@ static int failed;
 static void check(const char *what, bool ok) { printf("%s: %s\n", ok ? "PASS" : "FAIL", what); failed += !ok; }
 static bool connect_standin(void) {
     g_hpipe_in = g_hpipe_out = nil;
+    atomic_store(&g_hw_connected, false);   /* as a close leaves it */
     return usb_open_hid(false, NULL);
 }
 

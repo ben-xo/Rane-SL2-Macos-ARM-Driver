@@ -1925,7 +1925,9 @@ static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_adde
 static uint64_t g_box_routed;    /* host time its routing was sent at open */
 static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     if (routed) *routed = false;
-    if (g_dev && g_hid && g_hpipe_in && g_hpipe_out) return true;
+    /* Open only once it has got to the end (g_hw_connected): an open that failed part way, after the pipes say, is
+       finished by the next call, not taken for open. */
+    if (atomic_load(&g_hw_connected)) return true;
     NSError *e = nil;
     /* The USB queue and hid_cmd's reply semaphore, created once and kept. */
     if (!g_q) g_q = usb_queue_create();

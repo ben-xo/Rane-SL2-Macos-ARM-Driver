@@ -43,6 +43,7 @@ static int cap_ok, cap_refused;     // capture requests the stand-in took, and r
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
 static int play_ok, play_refused;   // playback requests the stand-in took (their frames in play_f), and refused
 static uint64_t play_f[512];
+static int buffers_fail;            // the next this many buffer allocations fail (nil, no exception)
 
 static void maybe_throw(SEL s) {
     if (strcmp(sel_getName(s), throw_at)) return;
@@ -91,7 +92,11 @@ static void maybe_throw(SEL s) {
 - (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); if (a) seed_at_start = atomic_load(&g_zts_seed); return YES; }
 - (void)destroy { maybe_throw(_cmd); }
 - (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return [Standin new]; }
-- (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e { maybe_throw(_cmd); return [NSMutableData dataWithLength:n]; }
+- (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e {
+    maybe_throw(_cmd);
+    if (buffers_fail) { buffers_fail--; return nil; }
+    return [NSMutableData dataWithLength:n];
+}
 - (uint64_t)frameNumberWithTime:(uint64_t *)t {
     maybe_throw(_cmd);
     frame_asks++;
@@ -160,6 +165,7 @@ static bool nothing_held(void) {
 static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
+    atomic_store(&g_hw_connected, false);
     g_has_microframes = false;
     atomic_store(&g_box_present, true);
 }
@@ -263,6 +269,18 @@ int main(void) { @autoreleasepool {
     check(ran && thrown && all_unlocked() && nothing_held(), "a rate change in mid-stream lets go of everything", throw_at);
     SL2_StopIO(NULL, kObjDevice, 7);
     check(stream_runs(), "  and the next stream starts", "");
+
+    // An open that fails part way (a buffer not allocated, after the pipes) is finished by the next, not taken for open.
+    plug_in();
+    buffers_fail = 1;
+    pthread_mutex_lock(&g_mutex);
+    bool first_open = usb_ensure_hid();
+    bool half_open = g_hpipe_out && !g_hbuf_in;
+    bool next_open = usb_ensure_hid();
+    pthread_mutex_unlock(&g_mutex);
+    check(!first_open && half_open && next_open && g_hbuf_in && g_hbuf_out && atomic_load(&g_hw_connected) && hid_read_done,
+          "an open that failed after its pipes is finished by the next one", "");
+    unplug();
 
     // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
     bool gone[3] = { false, false, false };

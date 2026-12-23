@@ -19,6 +19,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- An open of the SL 2 that failed part way (a buffer not allocated, after the pipes were open) is finished by the next one; it had been taken for open, and the box then answered no command until it was unplugged (bug catalogue entry 111).
 - Connecting the SL 2, or the driver setting its device up again, no longer leaves a "the object is not valid" line in coreaudiod's log: the driver no longer tells the HAL about a device it hasn't set up yet (as the Sixty-series driver does).
 - The installer's pages, README.txt, LEEME.txt and the README call the input switch "CD / Phono", as it is printed on the SL 2 and as the Control Panel says, not "Phono / Line".
 - The SL 2 Control Panel on macOS 12: the input and output meters line up in one column, as on macOS 13 and later; each started where its deck's name ended.
