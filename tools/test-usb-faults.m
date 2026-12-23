@@ -312,6 +312,19 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_box_present, true);
     check(stream_runs(), "  and with the box back, a stream starts", "");
 
+    // The offset the HAL read is forgotten when the device leaves its list: after a replug, nothing is compared with it.
+    g_host = &host;
+    box_again();
+    hal_sync();
+    atomic_store(&g_hal_safety_us, 1500);   // as the HAL read it for this setup
+    unplug();
+    bool forgotten = atomic_load(&g_hal_safety_us) == -1;
+    atomic_store(&list_changes, 0);
+    relist_if_hal_stale();
+    usleep(100 * 1000);
+    check(forgotten && atomic_load(&list_changes) == 0, "the offset the HAL read is forgotten when the device leaves its list", "");
+    g_host = NULL;
+
     // A box that restarts: its new device arriving while the old one is open gets nothing, nor does the old one; the old one's
     // removal opens the new one (that half needs a box: the stand-in can't report a device still attached).
     box_again();
