@@ -226,7 +226,7 @@ static AudioObjectID ready_hal_device(void) {
 /* Send one HID command through the driver and get the box's reply. RH_OK (reply_out holds the
    reply, which is SL2_REJECTED if the box refused the command), RH_ERR_NOT_CONNECTED or
    RH_ERR_NO_REPLY. */
-static int send_hid_cmd(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *reply_out) {
+static int hid_request(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *reply_out) {
     /* No driver device (after waiting for one that is on its way) means no box; otherwise take the
        lock so each command gets its own reply. */
     AudioObjectID dev = ready_hal_device();
@@ -245,24 +245,24 @@ static int send_hid_cmd(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t 
     OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(CFDataRef), &in);
     CFRelease(in);
 
-    /* Read the reply back. */
+    /* Read the reply back (the driver keeps it even when the write failed, so always take it). */
     int result = RH_ERR_NO_REPLY;
-    if (st == noErr) {
-        CFDataRef out = NULL;
-        UInt32 sz = sizeof(CFDataRef);
-        if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &out) == noErr && out) {
-            /* Copy at most one report, and accept it only if it carries our tag. */
-            uint8_t reply[HID_REPORT_LEN] = {0};
-            CFIndex n = CFDataGetLength(out);
-            memcpy(reply, CFDataGetBytePtr(out), (size_t)(n < HID_REPORT_LEN ? n : HID_REPORT_LEN));
-            CFRelease(out);
-            if (memcmp(reply + 1, req + 1, 4) == 0) {
-                if (reply_out) memcpy(reply_out, reply, HID_REPORT_LEN);
-                result = RH_OK;
-            }
+    CFDataRef out = NULL;
+    UInt32 sz = sizeof(CFDataRef);
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &out) == noErr && out) {
+        /* Copy at most one report, and accept it only if the write succeeded and it carries our tag. */
+        uint8_t reply[HID_REPORT_LEN] = {0};
+        CFIndex n = CFDataGetLength(out);
+        memcpy(reply, CFDataGetBytePtr(out), (size_t)(n < HID_REPORT_LEN ? n : HID_REPORT_LEN));
+        CFRelease(out);
+        if (st == noErr && memcmp(reply + 1, req + 1, 4) == 0) {
+            if (reply_out) memcpy(reply_out, reply, HID_REPORT_LEN);
+            result = RH_OK;
         }
     }
     pthread_mutex_unlock(&g_lock);
+    if (result == RH_OK && reply_out && reply_out[0] != cmd)
+        TRACE(": command 0x%02x answered 0x%02x", cmd, reply_out[0]);
     return result;
 }
 
@@ -436,7 +436,7 @@ EXPORT int RH_get_usb_port_status(void *h, int st[2]) {
 EXPORT int RH_get_port_speed(void *h, int *speed) {
     if (!handle_ok(h) || !speed) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = send_hid_cmd(SL2_CMD_PORT_SPEED, NULL, 0, r);
+    int e = hid_request(SL2_CMD_PORT_SPEED, NULL, 0, r);
     if (e) return RET(e);
     if (r[0] != SL2_CMD_PORT_SPEED) return RET(RH_ERR_NO_REPLY);
     *speed = r[5];
@@ -457,7 +457,7 @@ EXPORT int RH_driver_timer(void *h, const uint8_t *in, uint32_t inlen, uint8_t *
     TRACE(": challenge %{public}.*P (%u bytes, answer buffer %u)", in && inlen <= HID_MAX_ARGS ? (int)inlen : 0, in, inlen, outlen);
     if (!handle_ok(h) || !in || !out || inlen != 8 || outlen != 8) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = send_hid_cmd(SL2_CMD_CHALLENGE, in, 8, r);
+    int e = hid_request(SL2_CMD_CHALLENGE, in, 8, r);
     if (e) return RET(e);
     if (r[0] != SL2_CMD_CHALLENGE) return RET(RH_ERR_NO_REPLY);
     memcpy(out, r + 5, 8);
@@ -470,7 +470,7 @@ EXPORT int RH_driver_timer(void *h, const uint8_t *in, uint32_t inlen, uint8_t *
 EXPORT int RH_get_firmware_version(void *h, uint32_t v[4]) {
     if (!handle_ok(h) || !v) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = send_hid_cmd(SL2_CMD_VERSION, NULL, 0, r);
+    int e = hid_request(SL2_CMD_VERSION, NULL, 0, r);
     if (e) return RET(e);
     if (r[0] != SL2_CMD_VERSION) return RET(RH_ERR_NO_REPLY);
     v[0] = r[5];
@@ -498,7 +498,7 @@ EXPORT int RH_send_hidimsg(void *h, const RH_hidimsg_data_t *m) {
     args[0] = m->length;
     memcpy(args + 1, m->data, m->length);
     uint8_t r[HID_REPORT_LEN];
-    int e = send_hid_cmd(SL2_CMD_HIDI, args, 1u + m->length, r);
+    int e = hid_request(SL2_CMD_HIDI, args, 1u + m->length, r);
     if (e) return RET(e);
     return RET(r[0] == SL2_CMD_HIDI ? RH_OK : RH_ERR_NO_REPLY);
 }
@@ -678,7 +678,7 @@ EXPORT int SL2_is_C0_device(void *h, int *b) {
 EXPORT int SL2_get_sample_rate(void *h, int *rate) {
     if (!handle_ok(h) || !rate) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = send_hid_cmd(SL2_CMD_GET_RATE, NULL, 0, r);
+    int e = hid_request(SL2_CMD_GET_RATE, NULL, 0, r);
     if (e) return RET(e);
     if (r[0] != SL2_CMD_GET_RATE) return RET(RH_ERR_NO_REPLY);
     *rate = (r[5] << 8) | r[6];
