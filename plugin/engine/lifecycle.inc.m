@@ -16,7 +16,6 @@
 static bool box_arrivals_held(io_iterator_t iter);   /* a stand-in for the box holds USB arrivals (drained, ignored) */
 static void box_adopt(io_service_t s, bool first);   /* an arriving device, before it is sorted (several models: choose one) */
 static void note_other_device(io_service_t s);       /* a box the driver doesn't drive now arrived (several models) */
-static bool box_loader_open(void);                    /* the open box runs a loader, not its firmware */
 static void box_before_open(void);                    /* under g_mutex, before connect_box opens the box */
 static void box_connected(bool routed);               /* under g_mutex, the box opened with nothing streaming */
 static void box_leaving(void);                        /* under g_mutex, before the box is closed after an unplug */
@@ -114,7 +113,7 @@ static void connect_box(int attempt, uint32_t gen) {
     bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
     /* (Not when the open box runs a loader: it has no audio, and the firmware tools are using it. A box in its
        bootloader attached alongside doesn't stop this one.) */
-    if (ok && !atomic_load(&g_io_running) && !box_loader_open()) box_connected(routed);
+    if (ok && !atomic_load(&g_io_running) && !atomic_load(&g_loader_open)) box_connected(routed);
     pthread_mutex_unlock(&g_mutex);
     /* The first open has settled, opened or out of tries: the device is listed now (hal_sync). */
     if (ok || attempt + 1 >= CONNECT_TRIES) {
@@ -250,7 +249,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     }
     /* Boot mode follows what is still attached (a box in its bootloader, or the open box running a loader); tell the
        HAL if the device left its list. */
-    atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && box_loader_open()));
+    atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && atomic_load(&g_loader_open)));
     hal_sync();
     /* No box of the model the driver drives is left, but one of another model is (several models): take that one. */
     if (!audio && !bootloader && other) {

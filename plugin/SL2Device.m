@@ -244,10 +244,11 @@ static _Atomic bool g_hw_connected = false;
 static _Atomic bool g_boot_mode = false;     /* a box needing its firmware is attached (one in its bootloader,
                                                 or the open box running Rane's bootstrap): for the status and
                                                 the device list; what the open box can do follows
-                                                g_bootstrap_open */
+                                                g_loader_open */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
 static _Atomic uint64_t g_dev_regid;         /* registry entry ID of the device g_dev opened, 0 if none */
-static _Atomic bool g_bootstrap_open = false;   /* the box the driver has open is running Rane's bootstrap */
+static _Atomic bool g_loader_open = false;   /* the box the driver has open isn't running its firmware (on the SL 2: Rane's
+                                                bootstrap, version_is_loader) */
 static uint32_t g_ref_count = 0;
 
 /* Capture ring buffer (Float32 interleaved, NCH channels), indexed by timeline position */
@@ -718,6 +719,9 @@ static void request_state(void) {
 
 /* The firmware version, and whether the box is running Rane's bootstrap. Read first at open, before
    the routing (usb_open_hid). */
+/* The open box isn't running its firmware, from its version: on the SL 2, Rane's bootstrap (1.02). The other way of
+   telling is svc_kind, from USB, before the box is opened. */
+static bool version_is_loader(uint8_t maj, uint8_t min) { return (maj << 8 | min) == SL2_BOOTSTRAP_VERSION; }
 static void hw_read_version(void) {
     /* Firmware version via HID command 0x01, as Rane's SL2Api reads it
        (SendHidRequest(dev, 0x01, ...) -> reply[5]=major, reply[6]=minor, 32-bit build stamp at
@@ -740,8 +744,8 @@ static void hw_read_version(void) {
     /* Rane's bootstrap (the RAM-loaded EEPROM writer that sl2flash and Rane's updater load into a box
        in its bootloader) enumerates exactly like the running firmware, bcdDevice 0x0100 included, and
        answers 01 02: that box has no audio. */
-    bool loader = (maj << 8 | min) == SL2_BOOTSTRAP_VERSION;
-    atomic_store(&g_bootstrap_open, loader);
+    bool loader = version_is_loader(maj, min);
+    atomic_store(&g_loader_open, loader);
     if (loader) {
         atomic_store(&g_boot_mode, true);
         LOG("Rane SL 2 is running Rane's firmware loader (1.02), not its firmware: no audio until the "
@@ -775,7 +779,7 @@ static void refresh_hw_status(void) {
         ST_LOCK(); g_st.port_a = r[5]; g_st.port_b = r[6]; ST_UNLOCK();
     }
     /* The switch and thru state (the bootstrap has no switches to report and no 0x41). */
-    if (!atomic_load(&g_bootstrap_open)) request_state();
+    if (!atomic_load(&g_loader_open)) request_state();
 }
 
 static void send_hw_samplerate(int sr) {
@@ -1989,7 +1993,7 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
        0x01 tells them apart (catalogue entry 46), so the routing waits for it and never goes to the
        bootstrap. Then the routing, then the rest of the status. */
     hw_read_version();
-    if (idle_routing && !atomic_load(&g_bootstrap_open)) {
+    if (idle_routing && !atomic_load(&g_loader_open)) {
         set_idle_routing();
         g_box_routed = mach_absolute_time();
         if (routed) *routed = true;
@@ -2141,7 +2145,7 @@ static bool usb_open_all_do(void) {
     if (!usb_ensure_hid()) return false;
     /* The open box running Rane's bootstrap has no audio to stream. (A box in its bootloader attached
        alongside doesn't stop this one.) */
-    if (atomic_load(&g_bootstrap_open)) {
+    if (atomic_load(&g_loader_open)) {
         LOG("Not streaming: the SL 2 is running Rane's firmware loader, not its firmware");
         return false;
     }
@@ -2323,12 +2327,10 @@ static void usb_stop_streaming(bool box_attached) {
 #include "engine/usb-close.inc.m"
 
 /* The box's own part of closing it, and of finding it: what the shared code above calls.
-   usb_forget_box: what is reset when the box is closed, before it is marked disconnected (no bootstrap loader can
-   still be running). usb_match_pid: the one product ID the SL 2 has. svc_kind: the box in its bootloader (bcdDevice
+   usb_match_pid: the one product ID the SL 2 has. svc_kind: the box in its bootloader (bcdDevice
    0x0000), or running its firmware (0x0100, the only one with the audio interfaces); another bcdDevice is neither, and
    is left alone. The matching already leaves out every other device. box_stand_in: the SL 2 has no
    stand-in. */
-static void usb_forget_box(void) { atomic_store(&g_bootstrap_open, false); }
 static int usb_match_pid(void) { return PID; }
 static SvcKind svc_kind(io_service_t s) {
     int bcd = svc_bcd(s);
@@ -2376,7 +2378,7 @@ static void thru_restore_later(void) { decks_back_after(STOP_WAIT_MS, "Analogue 
    an app that streams already, or of a stream that has only just stopped. */
 static void app_decks(void) {
     pthread_mutex_lock(&g_mutex);
-    if (atomic_load(&g_box_present) && usb_ensure_hid() && !atomic_load(&g_bootstrap_open)) {
+    if (atomic_load(&g_box_present) && usb_ensure_hid() && !atomic_load(&g_loader_open)) {
         if (!g_decks_set) {
             set_thru(g_app_thru);
             g_decks_set = true;
@@ -2397,12 +2399,10 @@ static void app_decks(void) {
 #include "engine/lifecycle.inc.m"
 
 /* The SL 2's own part of it. box_arrivals_held: the SL 2 has no stand-in. box_adopt, note_other_device: the SL 2 has
-   one model. box_loader_open: the open box runs
-   Rane's bootstrap. svc_name: what the start's log calls a device it sees. */
+   one model. svc_name: what the start's log calls a device it sees. */
 static bool box_arrivals_held(io_iterator_t iter) { return false; }
 static void box_adopt(io_service_t s, bool first) { }
 static void note_other_device(io_service_t s) { }
-static bool box_loader_open(void) { return atomic_load(&g_bootstrap_open); }
 static const char *svc_name(io_service_t s) { return "the Rane SL 2"; }   /* the matching takes only its product ID */
 
 /* At connect, with nothing streaming: the decks on analogue thru (the box powers up with thru on or off depending on
@@ -2451,7 +2451,7 @@ static void settle_box(const char *why, uint32_t gen) {
     uint8_t known0, known1;   /* the routing the driver last knew */
     ST_LOCK(); known0 = g_st.thru[0]; known1 = g_st.thru[1]; ST_UNLOCK();
     /* On the box open now (settle_check doesn't open one), not on one running Rane's bootstrap. */
-    if (atomic_load(&g_hw_connected) && !atomic_load(&g_bootstrap_open)) {
+    if (atomic_load(&g_hw_connected) && !atomic_load(&g_loader_open)) {
         uint8_t r[HID_REPORT_LEN];
         if (hid_cmd(SL2_CMD_GET_RATE, NULL, 0, r, NULL)) {
             int sr = (r[5] << 8) | r[6];

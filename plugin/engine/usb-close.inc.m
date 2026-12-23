@@ -2,10 +2,9 @@
    changed (usb_release_hid, usb_fault, usb_close_all, device_published, usb_matching, find_box_service, scan_attached,
    notify_device_list_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
-   globals it uses (g_boot_mode, g_box_present, g_box_settled, g_hal_safety_us, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
+   globals it uses (g_boot_mode, g_box_present, g_box_settled, g_hal_safety_us, g_loader_open, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
-   box's own part, declared below and defined by the driver just after the include: usb_forget_box (reset as the box
-   closes), usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is)
+   box's own part, declared below and defined by the driver just after the include: usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is)
    and box_stand_in (a stand-in for a box is on). It isn't
    built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
    the compiler sees fit. The driver's engine doc describes this code, and its bug catalogue has its history. */
@@ -17,7 +16,6 @@
 /* What a USB device is to the driver (svc_kind): not a box; the box, running its firmware; the box in its bootloader
    or firmware updater; or a box the driver doesn't drive now (another model, while one is attached). */
 typedef enum { SVC_NONE, SVC_AUDIO, SVC_LOADER, SVC_OTHER } SvcKind;
-static void usb_forget_box(void);
 static int usb_match_pid(void);
 static SvcKind svc_kind(io_service_t s);
 static bool box_stand_in(void);
@@ -41,7 +39,7 @@ static void usb_release_hid(void) {
     /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
        open one once this one is closing. */
     atomic_store(&g_dev_regid, 0);
-    usb_forget_box();
+    atomic_store(&g_loader_open, false);
     atomic_store(&g_hw_connected, false);
 }
 
@@ -67,7 +65,7 @@ static void usb_fault(void) {
     /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
        open one once this one is closing. */
     atomic_store(&g_dev_regid, 0);
-    usb_forget_box();
+    atomic_store(&g_loader_open, false);
     atomic_store(&g_hw_connected, false);
 }
 
