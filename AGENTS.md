@@ -16,10 +16,15 @@ another one or suggest it.
 | `plugin/SL2Device.m` | The driver: a CoreAudio HAL plug-in (runs inside `coreaudiod`) that drives the box over IOUSBHost |
 | `tools/SL2Api.m` | A replacement for Rane's `SL2Api.framework`, used by Serato DJ Pro 2.5.x and Rane's control panel |
 | `tools/sl2panel.m` | Command-line status and control |
+| `tools/controlpanel/` | The SL 2 Control Panel app (SwiftUI) |
 | `tools/SL2Passthrough.{h,m}` | Shared client for the driver's HID passthrough (`sl2h`) |
 | `tools/sl2dump.m`, `tools/firmware/` | EEPROM read-back, the firmware flasher, and the SOIC-clip recovery toolkit |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 2 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
+| `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
+| `tools/validate.sh` | A whole validation pass in one run (`make validate`): builds, installs, hwtest at each rate, one summary |
+| `tools/device.sh` | The device's facts, one name each (its CoreAudio name, log subsystem, tools, package), for the scripts that source it |
+| `tools/sl2apitest.c` | SL2Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
 | `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |
 | `Installer/` | The package builder, its scripts and pages, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
@@ -53,19 +58,21 @@ diagnostics and debug commands.
   enforces it. Keep that check passing. Hub depth isn't a known cause: test results record it, nothing
   more.
 
-## Facts about the box that were learned the hard way
+## Facts about the box
 
 Verify a behaviour on the hardware, or in the firmware or Rane's binaries, before relying on it. Much of
-the starting code was carried over from the SL 3 driver and was wrong for the SL 2.
+the starting code was carried over from the SL 3 driver and was wrong for the SL 2. Each fact below says where
+it comes from; `docs/SL2-COMMANDS.md` has the detail.
 
 - Isochronous endpoints are `0x06` OUT and `0x82` IN, 112-byte packets (7 frames × 4 channels × 4 bytes),
-  not the SL 3's geometry.
+  not the SL 3's geometry. (Descriptors.)
 - The firmware version comes from HID `0x01`; `bcdDevice` only says running firmware (`0x0100`) or
-  bootloader (`0x0000`). The serial is the USB serial-number string.
-- There is one CD/PHONO switch for both decks (named as printed on the box), reported as note `0x61` (on = phono); reports need `0x36`
-  enabled. It is a physical switch, so software can only read it.
+  bootloader (`0x0000`). The serial is the USB serial-number string. (Firmware, Rane's `SL2Api`; descriptors.)
+- There is one CD/PHONO switch for both decks (named as printed on the box), reported as note `0x61`
+  (on = phono); reports need `0x36` enabled. It is a physical switch, so software can only read it.
+  (Firmware; confirmed by flipping it.)
 - The box doesn't check the `0x37` heartbeat. `0x42` is not implemented (`0xFF` reply); `0xFF` means a
-  rejected command.
+  rejected command. (Firmware's command tables.)
 - Rane's own `SL2Api.framework` and control panel are the reference for what clients expect: match their
   function signatures and behaviour (taken from their disassembly), not what seems reasonable.
 
@@ -173,7 +180,7 @@ and 6. Which tests each kind of change needs:
   hooks (`sl2dbg stall`, `sl2dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
   and `sl2panel`.
-- Client changes: Rane's SL 2 control panel, and Serato DJ Pro 2.5.5, which loads `SL2Api`, where
-  possible.
+- Client changes: `sl2apitest` (both slices: `arch -x86_64 ./sl2apitest` is the one Serato loads), Rane's SL 2
+  control panel, and Serato DJ Pro 2.5.5, which loads `SL2Api`, where possible.
 - When testing with someone at the hardware, ask for each physical step explicitly (connect the
   loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.
