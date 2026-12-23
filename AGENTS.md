@@ -62,7 +62,7 @@ the starting code was carried over from the SL 3 driver and was wrong for the SL
   not the SL 3's geometry.
 - The firmware version comes from HID `0x01`; `bcdDevice` only says running firmware (`0x0100`) or
   bootloader (`0x0000`). The serial is the USB serial-number string.
-- There is one LINE/PHONO switch for both decks, reported as note `0x61` (on = phono); reports need `0x36`
+- There is one CD/PHONO switch for both decks (named as printed on the box), reported as note `0x61` (on = phono); reports need `0x36`
   enabled. It is a physical switch, so software can only read it.
 - The box doesn't check the `0x37` heartbeat. `0x42` is not implemented (`0xFF` reply); `0xFF` means a
   rejected command.
