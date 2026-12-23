@@ -2795,7 +2795,9 @@ static void notify_device_list_changed(void) {
     AudioObjectPropertyAddress alive = {
         kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
     };
-    g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
+    /* The device's own change only when it goes: while it is being added the HAL doesn't know it yet, and
+       logs "PropertiesChanged: the object is not valid" [measured on the Sixty-series driver: macOS 27.0.1]. */
+    if (!device_published()) g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
     g_host->PropertiesChanged(g_host, kObjPlugIn, 2, plug);
 }
 

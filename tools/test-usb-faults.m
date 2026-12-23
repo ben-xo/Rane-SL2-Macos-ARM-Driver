@@ -114,11 +114,17 @@ static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef key, CFProper
     return 0;
 }
 static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef key) { return 0; }
-// It counts the device list's changes, and notes the configuration changes asked for, performing none: the test does, as the HAL would.
-static _Atomic int list_changes, cfg_asked;
+// It counts the device list's changes, and the device's DeviceIsAlive changes, by whether the device was in the list then (the HAL
+// knows only a listed device: one it hasn't set up yet, it logs "the object is not valid"); and notes the configuration changes asked
+// for, performing none: the test does, as the HAL would.
+static _Atomic int list_changes, cfg_asked, alive_unlisted, alive_listed;
 static _Atomic UInt64 cfg_action;
 static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
-    for (UInt32 i = 0; i < n; i++) if (a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&list_changes, 1);
+    for (UInt32 i = 0; i < n; i++) {
+        if (a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&list_changes, 1);
+        if (o == kObjDevice && a[i].mSelector == kAudioDevicePropertyDeviceIsAlive)
+            atomic_fetch_add(device_published() ? &alive_listed : &alive_unlisted, 1);
+    }
     return 0;
 }
 static OSStatus host_request(AudioServerPlugInHostRef h, AudioObjectID o, UInt64 action, void *info) {
@@ -341,6 +347,10 @@ int main(void) { @autoreleasepool {
     SL2_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
     check(early && atomic_load(&g_in_safety_us) == 6000 && atomic_load(&g_hal_safety_us) == 6000,
           "the HAL read 1.5 ms before the box opened on USB 2: set up again, it reads 6 ms", "");
+    // The device taken out of the list and put back: DeviceIsAlive once, as it goes, and not as it comes back, when the HAL doesn't
+    // know it yet.
+    check(atomic_load(&alive_unlisted) >= 1 && atomic_load(&alive_listed) == 0,
+          "DeviceIsAlive sent as the device leaves the list, never while it is being added", "");
     // The same with a stream running when the box opens: the device can't be set up again then. A second after the stream stops it is.
     atomic_store(&g_late_input, false);
     in_safety_apply();
