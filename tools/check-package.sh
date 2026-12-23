@@ -446,9 +446,10 @@ check_ui_lang
 # 9. The instructions: README.txt (English, at the top) names every English command and Español/LEEME.txt, and
 # says in its first lines where the Spanish is; Español/LEEME.txt names every Spanish command beside it,
 # Diagnostic-Capture.command (English only, in the folder above) and README.txt. So a reader of either finds
-# every command.
+# every command. Both are wrapped at 72 characters, so they read whole in any text window; a line that is only a URL
+# can't be wrapped and is the one exception.
 check_instructions() {
-    local mark=$FAILS f
+    local mark=$FAILS f long
     if [ ! -s "$TOP/README.txt" ] || [ ! -s "$TOP/$ES/LEEME.txt" ]; then
         fail "the zip has no README.txt or no $ES/LEEME.txt"
         return
@@ -460,7 +461,14 @@ check_instructions() {
     for f in "$TOP/$ES"/*.command "$TOP/Diagnostic-Capture.command" "$TOP/README.txt"; do
         grep -qF "${f##*/}" "$TOP/$ES/LEEME.txt" || fail "$ES/LEEME.txt doesn't name ${f##*/}"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "README.txt and $ES/LEEME.txt each name every command in their language, and each other"; fi
+    for f in "$TOP/README.txt" "$TOP/$ES/LEEME.txt"; do
+        # Characters, not bytes (the Spanish has accents): bash's ${#line} in a UTF-8 locale.
+        long=$(LC_ALL=en_US.UTF-8; n=0; while IFS= read -r line || [ -n "$line" ]; do
+                   n=$((n + 1)); if [[ ${#line} -gt 72 && ! $line =~ ^\ *https?://[^\ ]+$ ]]; then printf '%s ' "$n"; fi
+               done < "$f")
+        [ -z "$long" ] || fail "${f##"$TOP"/} has lines over 72 characters: $long"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "README.txt and $ES/LEEME.txt each name every command in their language, and each other, wrapped at 72 characters"; fi
 }
 check_instructions
 
