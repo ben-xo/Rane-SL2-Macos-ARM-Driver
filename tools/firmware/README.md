@@ -18,23 +18,7 @@ extracted images out of the repo:
 - **Firmware 1.10**: the free Serato Scratch Live download for Mac,
   <https://serato.com/scratchlive/downloads/mac> (needs a free Serato account).
 
-## Two ways to write it
-
-- **Direct EEPROM reflash (proven).** Reflash the 24LC512 chip directly from a Raspberry Pi
-  + SOIC-8 clip. Fixes every case, including a hard brick where USB can't reach the box.
-  Guide: **`RECOVERY.md`**; tools: `extract-sl2-firmware.py`, `pi/pi-eeprom-24lc512.py`.
-- **Over USB, with `sl2flash`.** Programs the EEPROM through the box's own USB command
-  interface, the way Rane's driver did: directly on a running box (a firmware update), or, for
-  a box in its bootloader, after first loading Rane's bootstrap (a small EEPROM programmer) into
-  its RAM. The commands go through this project's HAL driver, so the driver must be installed.
-  A box that doesn't enumerate at all needs the direct reflash instead. Spec:
-  **`UPLOAD-PROTOCOL.md`**, **`BOOTSTRAP-ANALYSIS.md`**.
-
-  Tested on hardware: rewriting a running box, and recovering a box from bootloader mode both
-  by re-marking an intact EEPROM bootable and by a full rewrite. Not tested: a box with a
-  blank EEPROM (the Cypress default device, `04b4:8613`), which `sl2flash` accepts only with
-  `--blank-fx2` (any other device built on a blank FX2 shows up the same) and which can't be
-  produced over USB to test it.
+## The easy way: `Installer/Update-Firmware.command`
 
 `Installer/Update-Firmware.command` (in Spanish, `Español/Actualizar-Firmware.command`) wraps the
 over-USB flow (download → extract → install → check → flash, asking before it writes). It
@@ -43,6 +27,25 @@ in `~/Downloads` when it can't. The SL 2 Control Panel app carries it and runs i
 its "Update Firmware…" button (shown when the box's firmware is older than 2.00) and "Restore
 Firmware…" (a box in bootloader mode). It also runs from the download, with the `sl2flash` the
 driver package installs, or from a checkout, with `./sl2flash` if built.
+
+## Writing it over USB, with `sl2flash`
+
+`sl2flash` programs the EEPROM through the box's own USB command
+interface, the way Rane's driver did: directly on a running box (a firmware update), or, for
+a box in its bootloader, after first loading Rane's bootstrap (a small EEPROM programmer) into
+its RAM. The commands go through this project's HAL driver, so the driver must be installed.
+A box that doesn't enumerate at all needs the direct reflash instead. Spec:
+**`UPLOAD-PROTOCOL.md`**, **`BOOTSTRAP-ANALYSIS.md`**.
+
+Tested on hardware: rewriting a running box, and recovering a box from bootloader mode both
+by re-marking an intact EEPROM bootable and by a full rewrite. Not tested: a box with a
+blank EEPROM (the Cypress default device, `04b4:8613`), which `sl2flash` accepts only with
+`--blank-fx2` (any other device built on a blank FX2 shows up the same) and which can't be
+produced over USB to test it.
+
+**A box USB can't reach: the direct EEPROM reflash (proven).** Reflash the 24LC512 chip directly from a
+Raspberry Pi + SOIC-8 clip. Fixes every case, including a hard brick where USB can't reach the box. Guide:
+**`RECOVERY.md`**; tools: `extract-sl2-firmware.py`, `pi/pi-eeprom-24lc512.py`.
 
 ## Usage
 
