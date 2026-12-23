@@ -4,7 +4,7 @@
 // no box and no CoreAudio. test-control-panel.sh builds it with the app's own source, where the functions below take
 // the place of CoreAudio's, as a module's own do over an imported one's.
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
-//   --picture yes|no <png> the window as it looks with the supply in or out
+//   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
 
 import AppKit
 import CoreAudio
@@ -103,7 +103,8 @@ enum ControlPanelTest {
         _ = NSApplication.shared; NSApp.setActivationPolicy(.prohibited)   // the app's meters look for its windows
         setvbuf(stdout, nil, _IOLBF, 0)
         let args = CommandLine.arguments
-        if args.count == 4, args[1] == "--picture" { picture(power: args[2] == "yes", to: args[3]); return }
+        Legacy.views = args.count == 5 && args[4] == "12"
+        if args.count >= 4, args[1] == "--picture" { picture(power: args[2] == "yes", to: args[3]); return }
         var failed = 0
         func check(_ what: String, _ got: String, _ want: String) {
             print("\(got == want ? "PASS" : "FAIL")  \(what): \(got)\(got == want ? "" : ", wanted \(want)")"); if got != want { failed += 1 }
@@ -242,10 +243,25 @@ enum ControlPanelTest {
         check("  after a setting of 2 ms", menu(2000, 0), ehci)
         let older = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0, lost: 0, lostAt: nil)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
+        // The macOS 12 views (Legacy), which a newer Mac doesn't otherwise run: System Preferences' Sound pane, and the window
+        // drawn with its own layout (the sections a plain stack, each row an HStack), as tall as the macOS 13 one or taller.
+        let drawn13 = render(power: false)
+        Legacy.views = true
+        check("macOS 12: the Sound pane's link", SL2Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
+        let drawn12 = render(power: false)
+        check("macOS 12: the window drawn with its own layout",
+              drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
+        Legacy.views = false
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The window's content, drawn into a PNG without showing it.
     @MainActor static func picture(power: Bool, to path: String) {
+        guard let rep = render(power: power), let png = rep.representation(using: .png, properties: [:]),
+              (try? png.write(to: URL(fileURLWithPath: path))) != nil else { exit(1) }
+        print("wrote \(path)")
+    }
+    /// The window's content, drawn.
+    @MainActor static func render(power: Bool) -> NSBitmapImageRep? {
         Standin.power = power
         let model = PanelModel(); wait(0.3)
         let silent = MeterModel.meterFloorDb
@@ -253,9 +269,8 @@ enum ControlPanelTest {
         let view = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "SL 2 Control Panel"; window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded(); wait(1)
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
-        guard let png = rep.representation(using: .png, properties: [:]), (try? png.write(to: URL(fileURLWithPath: path))) != nil else { exit(1) }
-        print("wrote \(path)")
+        return rep
     }
 }

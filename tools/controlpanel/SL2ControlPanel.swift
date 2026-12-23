@@ -17,6 +17,9 @@ import SwiftUI
 
 // MARK: - The driver, through CoreAudio
 
+/// The macOS 12 views on any macOS: set only by controlpaneltest, which runs on a newer Mac, so that it draws them too.
+enum Legacy { static var views = false }
+
 enum SL2Driver {
     static let deviceUID = "com.rane.sl2.hal.device"
     static let pluginBundleID = "io.github.pepeleedj.sl2device"
@@ -204,7 +207,7 @@ enum SL2Driver {
     /// System Settings' Sound pane, where the SL 2 can be chosen as the input device. On macOS 12 it is System
     /// Preferences' Sound pane, which has another identifier.
     static var soundSettings: URL? {
-        if #available(macOS 13, *) { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
+        if #available(macOS 13, *), !Legacy.views { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
         return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
     }
 
@@ -696,7 +699,7 @@ struct PanelSection<Content: View, Header: View, Footer: View>: View {
         self.content = content(); self.header = header(); self.footer = footer()
     }
     var body: some View {
-        if #available(macOS 13, *) {
+        if #available(macOS 13, *), !Legacy.views {
             Section { content } header: { header } footer: { footer }
         } else {
             VStack(alignment: .leading, spacing: 6) {
@@ -739,7 +742,7 @@ struct LabeledRow<Content: View>: View {
     var body: some View {
         // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
         // the label and the value in a row.
-        if #available(macOS 13, *) {
+        if #available(macOS 13, *), !Legacy.views {
             LabeledContent { content } label: { Text(title) }
         } else {
             HStack {
@@ -792,7 +795,7 @@ struct PanelView: View {
             // The grouped form style, which puts the form in a scroll view, and turning that scrolling
             // off: macOS 13 and later. macOS 12's form has no grouped style, and lays sections out as
             // columns of labels: there the sections (PanelSection) are a plain stack.
-            if #available(macOS 13, *) {
+            if #available(macOS 13, *), !Legacy.views {
                 Form { sections() }
                     .formStyle(.grouped)
                     .scrollDisabled(true)
