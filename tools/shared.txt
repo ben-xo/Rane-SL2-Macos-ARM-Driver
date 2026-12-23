@@ -26,8 +26,8 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    8c0d723e05381041ad0b09c088f1c230 all
 docs/MAINTAINING.md                                whole    0477c125d74135c156b6307d8d516ad2 all
-docs/PHRASES.md                                    whole    614610a3573308084896842abc0d5287 all
-docs/TEST-DESIGN.md                                whole    1d3f1c1ec7d3f98e54c82da08db424f5 all
+docs/PHRASES.md                                    whole    85da33144694a873ce21640ebb0a5a76 all
+docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    bddd1053f65b659e4b54bcf60dae362c all

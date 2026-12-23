@@ -18,8 +18,8 @@ word for word, in all four drivers.
     load, stress, a HID replug, the log check), ends with `hwtest`'s physical steps, and prints one summary to
     paste for the whole run. Its helpers need no arguments.
 2. **Automatic parts first.** Nothing asks for the person until the physical part begins, and the first
-   physical step's own wait is the gate: no separate "ready?" Return, and no up-front list for them to read and
-   then act on.
+   physical step's own wait is the gate: no separate "ready?" Return beyond `validate`'s one setup prologue
+   (goal 7e), and no up-front list for them to read and then act on.
 3. **Physical steps are minimised.** Every step must test something the change needs. Never add one for a
    condition that doesn't matter: the loopback cable stays in (a loop through it is harmless), and the wiring
    and hub depth stay as they are.
@@ -112,6 +112,11 @@ word for word, in all four drivers.
 10. **Say what wasn't tested,** and why, in the summary and in the pull request.
 11. **Tools say what they assume.** A tool that doesn't follow a rate change or a replug says so, or refuses,
     rather than reporting nonsense.
+11a. **The opening says what to expect and what to do:** when the person is needed, for how long, and what to
+    have ready. Nothing about what the run doesn't do.
+11b. **Every step ends with a result line**, including steps that print something else first.
+11c. **Say what to watch before it happens**, not only ask afterwards whether it was seen.
+11d. **Instructions for after the run come last**, after the summary. A repeated skip reason is given once.
 
 ## Evidence
 

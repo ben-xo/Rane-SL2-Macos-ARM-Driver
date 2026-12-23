@@ -65,6 +65,9 @@ isn't needed.
 | The key that confirms (Apple's name for it on a Mac) | Return ("press Return") | Retorno ("pulsa Retorno") |
 | An SL box, with its article (decided 2026-12-04) | the SL 2 | la SL 2 / una SL 2 |
 | A Sixty-series mixer, with its article (as Rane's own Spanish guides: "el Seventy", "del mezclador") | the Sixty-Four | el Sixty-Four / un Sixty-Four |
+| A macOS version: its name and number, never a bare number (for one newer than you know, ask) | macOS Golden Gate (27) | macOS Golden Gate (27) |
+| Where a setting is, the same on every macOS (Ben, 2026-12-23; never a case for older macOS: "Preferences" and "Settings" mean the same) | System Settings → Sound | Ajustes del Sistema → Sonido |
+| The Control Panel's link to the Sound settings (the panel is in English) | Sound Settings | — |
 
 `<un model>` in a Spanish phrase means the model with its article from this table.
 
