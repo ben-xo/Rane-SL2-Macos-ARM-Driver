@@ -618,6 +618,41 @@ static void input_overrun_note(void) {
         (double)(now - atomic_load(&g_stream_since)) < OVERRUN_EDGE_MS * ticks_per_ms()) return;
     LOG("The box's input overran: the Mac didn't collect it for a moment (note 0x00)");
 }
+/* An unsolicited report from the box, one that no hid_cmd was waiting for: what it says goes into the status, and what
+   is for clients is queued for them. On g_q, from hid_read's completion. */
+static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
+    /* The box's MIDI-style messages: note thru and switch state, and queue them for clients. */
+    if (b[0] == SL2_REPORT_HIDI) {
+        /* Its payload is 3-byte MIDI messages (status, note, velocity), [5] bytes long. */
+        uint8_t len = b[5] > HID_MAX_ARGS - 1 ? HID_MAX_ARGS - 1 : b[5];
+        for (uint8_t i = 0; i + 2 < len; i += 3) {
+            uint8_t st = b[6 + i], note = b[6 + i + 1];   /* [6 + i + 2], the velocity, is always 0x40 */
+            int on = ((st & 0xF0) == 0x90) ? 1 : 0;
+            if (note == SL2_NOTE_THRU_DECK1 || note == SL2_NOTE_THRU_DECK2) {
+                ST_LOCK(); g_st.thru[note - SL2_NOTE_THRU_DECK1] = on; ST_UNLOCK();
+                atomic_fetch_add(&g_thru_reports, 1);
+            } else if (note == SL2_NOTE_LINE_PHONO) {
+                /* the box's one LINE/PHONO switch (firmware input PE0), shared by both decks */
+                ST_LOCK(); g_st.phono[0] = g_st.phono[1] = on; ST_UNLOCK();
+            } else if (note == SL2_NOTE_INPUT_OVERRUN) {
+                input_overrun_note();
+            } else if (note != SL2_NOTE_PC7 && first_seen(g_unknown_notes, note)) {
+                LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, passed on to clients; "
+                    "logged once a connection)", note, st, note, b[6 + i + 2]);
+            }
+        }
+        unsol_push(b);
+    }
+    /* A report of the box's own (its USB IDs where a reply has its tag) of a type not known here: not for
+       clients. */
+    else if (b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && b[4] == 0x13) {
+        if (first_seen(g_unknown_reports, b[0]))
+            LOG("The box sent a report of a type the driver doesn't know: 0x%02x (%02x %02x %02x %02x %02x %02x "
+                "%02x %02x, not passed on; logged once a connection)",
+                b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
+    }
+    /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
+}
 static void hid_read(void) {
     if (!g_hpipe_in || !g_hbuf_in) return;
     IOUSBHostPipe *pipe = g_hpipe_in;
@@ -646,37 +681,8 @@ static void hid_read(void) {
             }
             pthread_mutex_unlock(&g_reply_mtx);
 
-            /* An unsolicited report: note thru and switch state, and queue it for clients. */
-            if (!reply && b[0] == SL2_REPORT_HIDI) {
-                /* Its payload is 3-byte MIDI messages (status, note, velocity), [5] bytes long. */
-                uint8_t len = b[5] > HID_MAX_ARGS - 1 ? HID_MAX_ARGS - 1 : b[5];
-                for (uint8_t i = 0; i + 2 < len; i += 3) {
-                    uint8_t st = b[6 + i], note = b[6 + i + 1];   /* [6 + i + 2], the velocity, is always 0x40 */
-                    int on = ((st & 0xF0) == 0x90) ? 1 : 0;
-                    if (note == SL2_NOTE_THRU_DECK1 || note == SL2_NOTE_THRU_DECK2) {
-                        ST_LOCK(); g_st.thru[note - SL2_NOTE_THRU_DECK1] = on; ST_UNLOCK();
-                        atomic_fetch_add(&g_thru_reports, 1);
-                    } else if (note == SL2_NOTE_LINE_PHONO) {
-                        /* the box's one LINE/PHONO switch (firmware input PE0), shared by both decks */
-                        ST_LOCK(); g_st.phono[0] = g_st.phono[1] = on; ST_UNLOCK();
-                    } else if (note == SL2_NOTE_INPUT_OVERRUN) {
-                        input_overrun_note();
-                    } else if (note != SL2_NOTE_PC7 && first_seen(g_unknown_notes, note)) {
-                        LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, passed on to clients; "
-                            "logged once a connection)", note, st, note, b[6 + i + 2]);
-                    }
-                }
-                unsol_push(b);
-            }
-            /* A report of the box's own (its USB IDs where a reply has its tag) of a type not known here: not for
-               clients. */
-            else if (!reply && b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && b[4] == 0x13) {
-                if (first_seen(g_unknown_reports, b[0]))
-                    LOG("The box sent a report of a type the driver doesn't know: 0x%02x (%02x %02x %02x %02x %02x %02x "
-                        "%02x %02x, not passed on; logged once a connection)",
-                        b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
-            }
-            /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
+            /* An unsolicited report. */
+            if (!reply) hid_report(b);
         }
         /* Queue the next read. After an error, clear the endpoint's halt and wait a little first, so a pipe that keeps
            failing doesn't spin on g_q, which also runs the audio completions. */
