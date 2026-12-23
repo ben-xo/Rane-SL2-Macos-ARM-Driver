@@ -665,15 +665,19 @@ if ! txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
     echo "No test was run: the installed driver failed the check above, which guards against a Mac panic. Install a driver built from this tree (make install)."
     exit 1
 fi
+# The check passed: a run that stops for want of a box says so too, in a result's form, before its "not run".
+tx_passed() { printf '%-4s  %s  (%s)\n' PASS "transaction lists, the installed driver" "${txout#check-txlists: }"; }
 # A box that can't be tested (in its bootloader, say): nothing here can run until that is put right.
 # The reason comes last, as validate gives a step's last line.
 if why=$(not_testable); then
     "$PANEL" status
+    tx_passed
     echo "$why"
     exit 2
 fi
 if ! connected; then
     "$PANEL" status
+    tx_passed
     echo "not run: no $DEV connected, or the driver isn't loaded. Connect the $UNIT and run again."
     exit 2
 fi
