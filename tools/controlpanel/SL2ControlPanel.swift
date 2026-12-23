@@ -210,11 +210,6 @@ enum SL2Driver {
         if #available(macOS 13, *), !Legacy.views { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
         return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
     }
-    /// That pane's name, as the Mac shows it.
-    static var soundSettingsName: String {
-        if #available(macOS 13, *), !Legacy.views { return "Sound Settings" }
-        return "System Preferences, Sound"
-    }
 
     /// Audio MIDI Setup, where each output channel's volume is set.
     static let audioMIDISetup = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup")
@@ -949,11 +944,10 @@ struct PanelView: View {
     }
 
     /// Over the input meters while no app is using the SL 2: there is nothing to measure then (the decks are
-    /// on thru and the box sends no audio), so say how to make them move, with the Sound pane's name a link to it
-    /// ("Sound Settings"; on macOS 12, System Preferences' "Sound").
+    /// on thru and the box sends no audio), so say how to make them move, with "Sound Settings" a link to it.
     private var inputsIdleNote: AttributedString {
         var text = AttributedString("Choose the SL 2 as your input device in ")
-        var pane = AttributedString(SL2Driver.soundSettingsName)
+        var pane = AttributedString("Sound Settings")
         if let url = SL2Driver.soundSettings { pane.link = url }
         text.append(pane)
         return text

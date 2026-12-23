@@ -9,7 +9,6 @@ All notable changes to the Rane SL 2 macOS ARM Driver project are documented in 
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
-- On macOS 12 the SL 2 Control Panel's note over the input meters names "System Preferences, Sound", the pane its link opens there, not "Sound Settings".
 - On a Mac with a USB 2 controller, the SL 2 Control Panel warns when the input safety offset is under the driver's own (a setting kept from 1.4.x, say), and `sl2panel status` marks an offset that is a setting and no longer says it allows for the missing early read when it doesn't (bug catalogue entry 107).
 - On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the SL 2's output there either (bug catalogue entry 102).
 - On a Mac with a USB 2 controller, the driver no longer logs "Capture enqueue refused" as a stream stops: it was the stop's own abort, not a limit of the controller, and hwtest's restarts failed on it (bug catalogue entry 101).

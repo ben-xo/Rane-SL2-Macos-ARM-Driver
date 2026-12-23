@@ -248,7 +248,6 @@ enum ControlPanelTest {
         let drawn13 = render(power: false)
         Legacy.views = true
         check("macOS 12: the Sound pane's link", SL2Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
-        check("  and its name", SL2Driver.soundSettingsName, "System Preferences, Sound")
         let drawn12 = render(power: false)
         check("macOS 12: the window drawn with its own layout",
               drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
