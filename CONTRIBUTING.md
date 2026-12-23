@@ -200,7 +200,7 @@ Where the device has a Serato step, it comes last: Serato DJ Pro 2.5.5 opens by 
 `ARGS="--package <file>"` tests a given package instead of building one.
 
 To run a part of it, use `--only-<section>` or `--no-<section>`, as often as needed but not both kinds together:
-`ARGS="--only-audio"`, `ARGS="--no-serato"`. `--no-physical` leaves out everything that needs you at the box. `make hwtest`
+`ARGS="--only-audio"`, `ARGS="--no-sleep"`. `--no-physical` leaves out everything that needs you at the box. `make hwtest`
 takes the same options for the sections it has, and `docs/TEST-DESIGN.md`, "Sections", lists them. A plain `PASS` means
 everything ran; otherwise the last line names what didn't.
 
