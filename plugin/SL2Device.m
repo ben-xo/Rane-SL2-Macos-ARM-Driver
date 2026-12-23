@@ -2405,65 +2405,74 @@ static void app_decks(void) {
     pthread_mutex_unlock(&g_mutex);
 }
 
-/* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
-   offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
-   read them again): take the device out of the device list and put it back half a second later. Only with nothing streaming; on the hot-plug
-   queue. */
-static void relist_device(void) {
-    if (atomic_load(&g_io_running) || !device_published()) return;
-#if ENGINE_DEBUG
-    /* On trial (sl2dbg cfgsafety 1): a configuration change instead, which keeps the device listed. Apple's
-       AudioServerPlugIn.h names "changing the safety offset" among the changes that go through it, and says the
-       HAL works out what changed after PerformDeviceConfigurationChange returns; whether it reads the offset
-       again then is what the trial finds out (the debug log says when the HAL reads it). */
-    if (atomic_load(&dbg_cfg_safety) && g_host) {
-        OSStatus st = g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, CFG_SAFETY, NULL);
-        DBG_LOG("DBG input safety offset %.1f ms asked for by a configuration change: %d", in_safety_setting() / 1000.0, (int)st);
-        if (st == 0) return;
+/* Log a line that starts with the box's name (fmt continues it). */
+#define LOG_BOX(fmt, ...) LOG("Rane SL 2" fmt, ##__VA_ARGS__)
+
+/* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
+   on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
+#include "engine/lifecycle.inc.m"
+
+/* The SL 2's own part of it. open_device_removed: which device the driver has open is known from g_dev's service,
+   compared with each terminated one. box_adopt, note_other_device: the SL 2 has one model. box_loader_open: the open
+   box runs Rane's bootstrap. */
+static bool open_device_removed(io_iterator_t iter, bool *removed) {
+    pthread_mutex_lock(&g_mutex);
+    io_service_t open_svc = g_dev ? g_dev.ioService : IO_OBJECT_NULL;
+    if (open_svc) IOObjectRetain(open_svc);
+    pthread_mutex_unlock(&g_mutex);
+    io_service_t s;
+    bool ours = false;
+    while ((s = IOIteratorNext(iter))) {
+        if (open_svc && IOObjectIsEqualTo(s, open_svc)) ours = true;
+        IOObjectRelease(s);
+        *removed = true;
     }
-#endif
-    if (atomic_exchange(&g_unlisted, true)) return;   /* already being set up again */
-    notify_device_list_changed();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
-        in_safety_apply();
-        atomic_store(&g_in_dropouts, 0);
-        atomic_store(&g_unlisted, false);
-        notify_device_list_changed();
-        LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
-    });
+    if (open_svc) IOObjectRelease(open_svc);
+    return ours;
 }
-/* ... if the HAL last read another offset than the driver's choice: after every open of the box, as the HAL can set the device up
-   before the box is open (when coreaudiod starts with it attached, after an install or a boot), so before g_late_input is known. */
-static void relist_if_hal_stale(void) {
-    if (!g_hotplug_q) return;
-    dispatch_async(g_hotplug_q, ^{
-        int read = atomic_load(&g_hal_safety_us);
-        if (read < 0 || read == in_safety_setting()) return;
-        /* A stream running now keeps the offset the HAL read until it stops: say so, as that stream's input has it. */
-        if (atomic_load(&g_io_running))
-            LOG("The HAL set the device up with an input safety offset of %.1f ms, not %.1f ms: the device is set up again once "
-                "nothing has streamed for a second", read / 1000.0, in_safety_setting() / 1000.0);
-        relist_device();
-    });
+static void box_adopt(io_service_t s, bool first) { }
+static void note_other_device(io_service_t s) { }
+static bool box_loader_open(void) { return atomic_load(&g_bootstrap_open); }
+
+/* At connect, with nothing streaming: the decks on analogue thru (the box powers up with thru on or off depending on
+   a board input), as at stream stop, so turntables reach the mixer until an app streams; after a replug mid-stream,
+   routed as they were (g_resume_pending); and the current rate. */
+static void box_before_open(void) {
+    if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
+        g_resume_pending = false;   /* back long after the unplug: not the same session */
 }
-/* ... if the setting differs from the offset the device was set up with. */
-static void relist_if_safety_changed(void) {
-    if (!g_hotplug_q) return;
-    dispatch_async(g_hotplug_q, ^{
-        if (atomic_load(&g_in_safety_us) != in_safety_setting()) relist_device();
-    });
+static void box_connected(bool routed) {
+    if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }   /* thru, or as before the unplug */
+    /* Expecting a client back: if no stream starts meanwhile, thru after all. */
+    if (g_resume_pending) {
+        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
+            RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
+        decks_back_after(RESUME_WAIT_MS, "No stream restarted within 5 s of the replug: decks back on thru");
+    }
+    send_hw_samplerate((int)g_sr);   /* the box powers up at 44.1 kHz */
 }
 
-/* Thru and the rate can be lost after connect_box has set them: the box finishes starting up (it loads
-   its FPGA) after it is configured, and it is suspended and resumed when the Mac sleeps. A while after
-   connecting, and after the Mac wakes, the driver checks: with nothing streaming, that the decks' routing
-   (read from a state dump) is still what the driver last knew, which is what it set or what the box last
-   reported (a client's change, e.g. sl2panel usb, reaches it as a report, so it is left alone); and that
-   the box's rate (0x30) is the driver's. Each correction is logged. */
-#define SETTLE_CHECK_MS  2000
+/* At an unplug: with a client streaming, remember the decks' routing, to restore after a replug (g_resume_pending);
+   a deck wait under way is for a box that has gone. After the close, nothing has set the decks. */
+static void box_leaving(void) {
+    if (g_io_clients > 0 && atomic_load(&g_io_running)) {
+        ST_LOCK();
+        for (int d = 0; d < 2; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
+        ST_UNLOCK();
+        g_resume_pending = true;
+        g_resume_app = g_app_here;
+        g_resume_since = mach_absolute_time();
+    }
+    g_decks_wait++;   /* the next replug waits again */
+}
+static void box_left(void) { g_decks_set = g_app_here = false; }
+
+/* The settle check on the SL 2: thru and the rate can be lost (the box loads its FPGA after it is configured). With
+   nothing streaming, that the decks' routing (read from a state dump) is still what the driver last knew, which is what
+   it set or what the box last reported (a client's change, e.g. sl2panel usb, reaches it as a report, so it is left
+   alone); and that the box's rate (0x30) is the driver's. Each correction is logged. */
 #define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
-static void settle_check(const char *why) {
-    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
+static void settle_box(const char *why) {
     /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
@@ -2502,161 +2511,22 @@ static void settle_check(const char *why) {
     });
 }
 
-/* Open a newly attached box and, with no stream running, put its decks on analogue thru (the box
-   powers up with thru on or off depending on a board input), as at stream stop, so turntables
-   reach the mixer until an app streams; after a replug mid-stream, route them as they were
-   (g_resume_pending). The first open can be refused ("exclusive open of usb object failed") while
-   macOS is still setting the box up, about 1 connect in 30: retry for about a second. */
-#define CONNECT_TRIES    10
-#define CONNECT_RETRY_MS 100
-static void connect_box(int attempt) {
-    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* Open it; unless a stream is already running, set thru and the current rate. */
-    pthread_mutex_lock(&g_mutex);
-    bool routed = false;
-    if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
-        g_resume_pending = false;   /* back long after the unplug: not the same session */
-    /* The routing goes as soon as the box is open, before its status is read (usb_open_hid). */
-    bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
-    /* (Not when the open box runs Rane's bootstrap: it has no audio, and the firmware tools are using it.
-       A box in its bootloader attached alongside doesn't stop this one.) */
-    if (ok && !atomic_load(&g_io_running) && !atomic_load(&g_bootstrap_open)) {
-        if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }   /* thru, or as before the unplug */
-        /* Expecting a client back: if no stream starts meanwhile, thru after all. */
-        if (g_resume_pending) {
-            LOG("Decks routed as before the unplug; waiting %d s for the stream to restart (routed %.0f ms after the box appeared)",
-                RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
-            decks_back_after(RESUME_WAIT_MS, "No stream restarted within 5 s of the replug: decks back on thru");
-        }
-        send_hw_samplerate((int)g_sr);   /* the box powers up at 44.1 kHz */
+/* Setting the device up again another way. */
+static bool relist_other_way(void) {
+#if ENGINE_DEBUG
+    /* On trial (sl2dbg cfgsafety 1): a configuration change instead, which keeps the device listed. Apple's
+       AudioServerPlugIn.h names "changing the safety offset" among the changes that go through it, and says the
+       HAL works out what changed after PerformDeviceConfigurationChange returns; whether it reads the offset
+       again then is what the trial finds out (the debug log says when the HAL reads it). */
+    if (atomic_load(&dbg_cfg_safety) && g_host) {
+        OSStatus st = g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, CFG_SAFETY, NULL);
+        DBG_LOG("DBG input safety offset %.1f ms asked for by a configuration change: %d", in_safety_setting() / 1000.0, (int)st);
+        if (st == 0) return true;
     }
-    pthread_mutex_unlock(&g_mutex);
-    if (ok) {
-        if (attempt > 0) LOG("Rane SL 2 opened on attempt %d", attempt + 1);
-        relist_if_hal_stale();   /* the HAL may have set the device up before the box was open, so before g_late_input was known */
-        /* Check again once the box has surely finished starting up (see settle_check). */
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                       ^{ settle_check("After connecting"); });
-        return;
-    }
-    /* Refused: try again on the hot-plug queue shortly, up to CONNECT_TRIES times in all. */
-    if (attempt + 1 < CONNECT_TRIES)
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, CONNECT_RETRY_MS * NSEC_PER_MSEC), g_hotplug_q,
-                       ^{ connect_box(attempt + 1); });
-    else
-        LOG("Rane SL 2: could not open the box after %d attempts", CONNECT_TRIES);
+#endif
+    return false;
 }
 
-/* Hot-plug: the box's USB devices appeared (on the hot-plug queue). */
-static void on_usb_added(void *refcon, io_iterator_t iter) {
-    /* Which kinds arrived: running firmware and/or bootloader (draining also re-arms the iterator). */
-    io_service_t s;
-    bool audio = false, bootloader = false;
-    while ((s = IOIteratorNext(iter))) {
-        if (svc_bcd(s) == BCD_LOADER) bootloader = true;
-        else                          audio = true;
-        IOObjectRelease(s);
-    }
-    if (!audio && !bootloader) return;
-    bool was_published = device_published();
-
-    /* A box with firmware: open it. */
-    if (audio) {
-        /* A new connection: its early read is judged afresh. */
-        atomic_store(&g_early_state, EARLY_UNKNOWN);
-        atomic_store(&g_in_dropouts, 0);
-        atomic_store(&g_in_lost, 0);
-        atomic_store(&g_in_lost_at, 0);
-        atomic_store(&g_boot_mode, false);
-        atomic_store(&g_box_present, true);
-        g_box_arrived = mach_absolute_time();
-        LOG("Rane SL 2 USB connected");
-        connect_box(0);
-    }
-    /* A box in its bootloader: only note it, so clients can see it needs its firmware. */
-    if (bootloader) {
-        atomic_store(&g_boot_mode, true);
-        note_bootloader_device();
-    }
-    /* The device has just appeared in the HAL's list: tell the HAL, which sets it up. */
-    if (!was_published) {
-        in_safety_apply();
-        notify_device_list_changed();
-    }
-}
-
-/* Hot-plug: SL 2 USB devices went away (on the hot-plug queue). */
-static void on_usb_removed(void *refcon, io_iterator_t iter) {
-    /* Drain the iterator (which re-arms it), noting whether the device the driver has open went; stop if
-       nothing was actually removed. */
-    pthread_mutex_lock(&g_mutex);
-    io_service_t open_svc = g_dev ? g_dev.ioService : IO_OBJECT_NULL;
-    if (open_svc) IOObjectRetain(open_svc);
-    pthread_mutex_unlock(&g_mutex);
-    io_service_t s;
-    bool removed = false, ours = false;
-    while ((s = IOIteratorNext(iter))) {
-        if (open_svc && IOObjectIsEqualTo(s, open_svc)) ours = true;
-        IOObjectRelease(s);
-        removed = true;
-    }
-    if (open_svc) IOObjectRelease(open_svc);
-    if (!removed) return;
-    /* The removed service can no longer be asked what it was: see what is still attached. */
-    bool audio, bootloader, other;
-    scan_attached(&audio, &bootloader, &other);
-    bool was_published = device_published();
-
-    /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
-       new device arrived first): close everything that was open on it. */
-    if ((!audio || ours) && atomic_load(&g_box_present)) {
-        LOG("Rane SL 2 USB disconnected");
-        if (!audio) atomic_store(&g_box_present, false);
-        pthread_mutex_lock(&g_mutex);
-        /* A client streaming: remember the decks' routing, to restore after a replug (g_resume_pending). */
-        if (g_io_clients > 0 && atomic_load(&g_io_running)) {
-            ST_LOCK();
-            for (int d = 0; d < 2; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
-            ST_UNLOCK();
-            g_resume_pending = true;
-            g_resume_app = g_app_here;
-            g_resume_since = mach_absolute_time();
-        }
-        g_decks_wait++;   /* a wait under way is for a box that has gone; the next replug waits again */
-        usb_close_all();
-        g_decks_set = g_app_here = false;
-        /* The device leaves the HAL's list with the box, and a client using it again after a
-           replug sends a new StartIO: start counting clients from zero. */
-        if (g_io_clients) LOG("%u client(s) were streaming when the box was unplugged", g_io_clients);
-        g_io_clients = 0;
-        pthread_mutex_unlock(&g_mutex);
-    }
-    /* A box with firmware is still attached: open it (its arrival was handled while the old device was
-       still open). */
-    if (ours && audio) connect_box(0);
-    /* Boot mode follows what is still attached (a box in its bootloader, or the open box running Rane's
-       bootstrap); tell the HAL if the device left its list. */
-    atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && atomic_load(&g_bootstrap_open)));
-    if (was_published != device_published()) notify_device_list_changed();
-}
-
-/* System sleep and wake: the box is suspended with the Mac and resumed after it (see settle_check).
-   Sleep itself is always allowed. */
-static io_connect_t g_pm_root;
-static IONotificationPortRef g_pm_port;
-static io_object_t g_pm_notifier;
-static void on_power(void *refcon, io_service_t svc, natural_t msg, void *arg) {
-    switch (msg) {
-        case kIOMessageCanSystemSleep:
-        case kIOMessageSystemWillSleep:
-            IOAllowPowerChange(g_pm_root, (long)arg);
-            break;
-        case kIOMessageSystemHasPoweredOn:
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                           ^{ settle_check("After the Mac woke"); });
-            break;
-    }
-}
 static void start_power_monitor(void) {
     g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
     if (!g_pm_root) { LOG("System wake notifications could not be set up: thru and rate aren't checked after a wake"); return; }

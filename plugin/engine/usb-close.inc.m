@@ -9,6 +9,10 @@
    built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
    the compiler sees fit. The driver's engine doc describes this code, and its bug catalogue has its history. */
 
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
 /* What a USB device is to the driver (svc_kind): not a box; the box, running its firmware; the box in its bootloader
    or firmware updater; or a box the driver doesn't drive now (another model, while one is attached). */
 typedef enum { SVC_NONE, SVC_AUDIO, SVC_LOADER, SVC_OTHER } SvcKind;

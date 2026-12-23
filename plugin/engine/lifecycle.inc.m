@@ -1,0 +1,213 @@
+/* plugin/engine/lifecycle.inc.m: the box arriving and leaving, on the hot-plug queue (connect_box, on_usb_added,
+   on_usb_removed), the checks a while after connecting and after the Mac wakes (settle_check, on_power), and setting
+   the device up again for a new input safety offset (relist_device, relist_if_hal_stale, relist_if_safety_changed),
+   the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after
+   engine/usb-close.inc.m and the globals it uses (g_box_arrived, g_box_present, g_boot_mode, g_hal_safety_us,
+   g_hotplug_q, g_in_dropouts, g_in_lost, g_in_lost_at, g_early_state, g_in_safety_us, g_io_clients, g_io_running,
+   g_mutex, g_unlisted), with LOG_BOX defined (LOG with the box's name in front). The box's own part is declared below
+   and defined by the driver just after the include. It isn't built on its own: it is part of the driver's one
+   translation unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
+static bool open_device_removed(io_iterator_t iter, bool *removed);   /* drain the terminated iterator: did the open device go? */
+static void box_adopt(io_service_t s, bool first);   /* an arriving device, before it is sorted (several models: choose one) */
+static void note_other_device(io_service_t s);       /* a box the driver doesn't drive now arrived (several models) */
+static bool box_loader_open(void);                    /* the open box runs a loader, not its firmware */
+static void box_before_open(void);                    /* under g_mutex, before connect_box opens the box */
+static void box_connected(bool routed);               /* under g_mutex, the box opened with nothing streaming */
+static void box_leaving(void);                        /* under g_mutex, before the box is closed after an unplug */
+static void box_left(void);                           /* under g_mutex, after it is closed */
+static void settle_box(const char *why);              /* the settle check's work (see settle_check) */
+static bool relist_other_way(void);                   /* set the device up again another way: true if done */
+
+/* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
+   offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
+   read them again): take the device out of the device list and put it back half a second later. Only with nothing
+   streaming; on the hot-plug queue. */
+static void relist_device(void) {
+    if (atomic_load(&g_io_running) || !device_published()) return;
+    if (relist_other_way()) return;
+    if (atomic_exchange(&g_unlisted, true)) return;   /* already being set up again */
+    notify_device_list_changed();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
+        in_safety_apply();
+        atomic_store(&g_in_dropouts, 0);
+        atomic_store(&g_unlisted, false);
+        notify_device_list_changed();
+        LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
+    });
+}
+/* ... if the HAL last read another offset than the driver's choice: after every open of the box, as the HAL can set the
+   device up before the box is open (when coreaudiod starts with it attached, after an install or a boot), so before
+   g_late_input is known. */
+static void relist_if_hal_stale(void) {
+    if (!g_hotplug_q) return;
+    dispatch_async(g_hotplug_q, ^{
+        int read = atomic_load(&g_hal_safety_us);
+        if (read < 0 || read == in_safety_setting()) return;
+        /* A stream running now keeps the offset the HAL read until it stops: say so, as that stream's input has it. */
+        if (atomic_load(&g_io_running))
+            LOG("The HAL set the device up with an input safety offset of %.1f ms, not %.1f ms: the device is set up again once "
+                "nothing has streamed for a second", read / 1000.0, in_safety_setting() / 1000.0);
+        relist_device();
+    });
+}
+/* ... if the setting differs from the offset the device was set up with. */
+static void relist_if_safety_changed(void) {
+    if (!g_hotplug_q) return;
+    dispatch_async(g_hotplug_q, ^{
+        if (atomic_load(&g_in_safety_us) != in_safety_setting()) relist_device();
+    });
+}
+
+/* What the box was set to can be lost after connect_box has set it: the box finishes starting up after it is
+   configured, and it is suspended and resumed when the Mac sleeps. A while after connecting, and after the Mac wakes,
+   the driver checks it (settle_box says what each box checks). */
+#define SETTLE_CHECK_MS  2000
+static void settle_check(const char *why) {
+    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
+    settle_box(why);
+}
+
+/* Open a newly attached box, and set it up as the driver's own part says (box_connected). The first open can be
+   refused ("exclusive open of usb object failed") while macOS is still setting the box up, about 1 connect in 30:
+   retry for about a second. */
+#define CONNECT_TRIES    10
+#define CONNECT_RETRY_MS 100
+static void connect_box(int attempt) {
+    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
+    /* Open it; unless a stream is already running, set it up. */
+    pthread_mutex_lock(&g_mutex);
+    bool routed = false;
+    box_before_open();
+    /* The routing goes as soon as the box is open, before its status is read (usb_open_hid). */
+    bool ok = usb_open_hid(!atomic_load(&g_io_running), &routed);
+    /* (Not when the open box runs a loader: it has no audio, and the firmware tools are using it. A box in its
+       bootloader attached alongside doesn't stop this one.) */
+    if (ok && !atomic_load(&g_io_running) && !box_loader_open()) box_connected(routed);
+    pthread_mutex_unlock(&g_mutex);
+    if (ok) {
+        if (attempt > 0) LOG_BOX(" opened on attempt %d", attempt + 1);
+        relist_if_hal_stale();   /* the HAL may have set the device up before the box was open, so before g_late_input was known */
+        /* Check again once the box has surely finished starting up (see settle_check). */
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
+                       ^{ settle_check("After connecting"); });
+        return;
+    }
+    /* Refused: try again on the hot-plug queue shortly, up to CONNECT_TRIES times in all. */
+    if (attempt + 1 < CONNECT_TRIES)
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, CONNECT_RETRY_MS * NSEC_PER_MSEC), g_hotplug_q,
+                       ^{ connect_box(attempt + 1); });
+    else
+        LOG_BOX(": could not open the box after %d attempts", CONNECT_TRIES);
+}
+
+/* Hot-plug: the box's USB devices appeared (on the hot-plug queue). */
+static void on_usb_added(void *refcon, io_iterator_t iter) {
+    /* Which kinds arrived: running firmware and/or bootloader (draining also re-arms the iterator). */
+    io_service_t s;
+    bool audio = false, bootloader = false;
+    while ((s = IOIteratorNext(iter))) {
+        box_adopt(s, !audio && !bootloader);
+        SvcKind k = svc_kind(s);
+        if (k == SVC_OTHER) note_other_device(s);
+        else if (k != SVC_NONE) {
+            bool loader = k == SVC_LOADER;
+            bootloader |= loader;
+            audio |= !loader;
+        }
+        IOObjectRelease(s);
+    }
+    if (!audio && !bootloader) return;
+    bool was_published = device_published();
+
+    /* A box with firmware: open it. */
+    if (audio) {
+        /* A new connection: its early read is judged afresh. */
+        atomic_store(&g_early_state, EARLY_UNKNOWN);
+        atomic_store(&g_in_dropouts, 0);
+        atomic_store(&g_in_lost, 0);
+        atomic_store(&g_in_lost_at, 0);
+        atomic_store(&g_boot_mode, false);
+        atomic_store(&g_box_present, true);
+        g_box_arrived = mach_absolute_time();
+        LOG_BOX(" USB connected");
+        connect_box(0);
+    }
+    /* A box in its bootloader: only note it, so clients can see it needs its firmware. */
+    if (bootloader) {
+        atomic_store(&g_boot_mode, true);
+        note_bootloader_device();
+    }
+    /* The device has just appeared in the HAL's list: tell the HAL, which sets it up. */
+    if (!was_published) {
+        in_safety_apply();
+        notify_device_list_changed();
+    }
+}
+
+/* Hot-plug: the box's USB devices went away (on the hot-plug queue). */
+static void on_usb_removed(void *refcon, io_iterator_t iter) {
+    /* Drain the iterator (which re-arms it), noting whether the device the driver has open went; stop if
+       nothing was actually removed. */
+    bool removed = false;
+    bool ours = open_device_removed(iter, &removed);
+    if (!removed) return;
+    /* The removed service can no longer be asked what it was: see what is still attached. */
+    bool audio, bootloader, other;
+    scan_attached(&audio, &bootloader, &other);
+    bool was_published = device_published();
+
+    /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
+       new device arrived first): close everything that was open on it. */
+    if ((!audio || ours) && atomic_load(&g_box_present)) {
+        LOG_BOX(" USB disconnected");
+        if (!audio) atomic_store(&g_box_present, false);
+        pthread_mutex_lock(&g_mutex);
+        box_leaving();
+        usb_close_all();
+        box_left();
+        /* The device leaves the HAL's list with the box, and a client using it again after a
+           replug sends a new StartIO: start counting clients from zero. */
+        if (g_io_clients) LOG("%u client(s) were streaming when the box was unplugged", g_io_clients);
+        g_io_clients = 0;
+        pthread_mutex_unlock(&g_mutex);
+    }
+    /* A box with firmware is still attached: open it (its arrival was handled while the old device was
+       still open). */
+    if (ours && audio) connect_box(0);
+    /* Boot mode follows what is still attached (a box in its bootloader, or the open box running a loader); tell the
+       HAL if the device left its list. */
+    atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && box_loader_open()));
+    if (was_published != device_published()) notify_device_list_changed();
+    /* No box of the model the driver drives is left, but one of another model is (several models): take that one. */
+    if (!audio && !bootloader && other) {
+        io_iterator_t it = 0;
+        CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
+        if (m && IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) == KERN_SUCCESS) {
+            on_usb_added(NULL, it);
+            IOObjectRelease(it);
+        }
+    }
+}
+
+/* System sleep and wake: the box is suspended with the Mac and resumed after it (see settle_check).
+   Sleep itself is always allowed. */
+static io_connect_t g_pm_root;
+static IONotificationPortRef g_pm_port;
+static io_object_t g_pm_notifier;
+static void on_power(void *refcon, io_service_t svc, natural_t msg, void *arg) {
+    switch (msg) {
+        case kIOMessageCanSystemSleep:
+        case kIOMessageSystemWillSleep:
+            IOAllowPowerChange(g_pm_root, (long)arg);
+            break;
+        case kIOMessageSystemHasPoweredOn:
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
+                           ^{ settle_check("After the Mac woke"); });
+            break;
+    }
+}
