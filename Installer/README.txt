@@ -140,7 +140,9 @@ OPTION B (with the graphical installer, RaneSL2-macOS-Universal.pkg):
   Terminal window and press Return. Then open "Install.command" or the
   ".pkg".
 
-To uninstall, double-click "Uninstall.command", in this folder.
+To uninstall, double-click "Uninstall.command", in this folder. macOS
+keeps the driver's settings (the sample rate, the volume, the input
+safety offset and Serato's decks), so a later install starts with them.
 
 
 4. USE WITH SERATO DJ PRO 2.5.5

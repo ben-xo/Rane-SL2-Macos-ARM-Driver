@@ -154,6 +154,9 @@ OPCIÓN B (Con el asistente gráfico RaneSL2-macOS-Universal.pkg):
   de la Terminal y pulsa Retorno. Luego abre "Instalar.command" o el ".pkg".
 
 Para desinstalar, haz doble clic en "Desinstalar.command", en esta carpeta.
+macOS guarda los ajustes del driver (la frecuencia de muestreo, el volumen,
+el margen de seguridad de entrada y los decks de Serato), así que una
+instalación posterior empieza con ellos.
 
 
 4. USO CON SERATO DJ PRO 2.5.5
