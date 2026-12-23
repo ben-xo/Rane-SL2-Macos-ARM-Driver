@@ -169,7 +169,7 @@ static bool nothing_held(void) {
     return !g_dev && !g_hid && !g_play && !g_cap && !g_hpipe_in && !g_hpipe_out && !g_cpipe && !g_ppipe && !g_dp_data[0] &&
            !g_cap_xf[0].buf && !atomic_load(&g_io_running) && !atomic_load(&g_hw_connected);
 }
-// A box to open: the device and its interfaces, as find_sl2_service and usb_open_interface would leave them.
+// A box to open: the device and its interfaces, as find_box_service and usb_open_interface would leave them.
 static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
