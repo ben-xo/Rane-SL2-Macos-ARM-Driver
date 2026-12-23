@@ -38,6 +38,8 @@ typedef struct {
     uint64_t in_lost_at;            /* when it last did, in seconds since 1970; 0 = never */
     uint32_t in_safety_auto_us;     /* the input safety offset the driver chooses with no setting, for this box's USB
                                        controller, in us; 0 from a driver too old to say */
+    uint32_t ext_power;             /* the box's power supply (note 0x60, docs/OPEN-QUESTIONS.md BOX-01): 2 = plugged in,
+                                       1 = not, 0 = not known yet on this connection, or a driver too old to say */
 } SL2StatusPacket;
 
 /* The layout is fixed: clients read the packet by offset, including ones built apart from this repository, so a
@@ -65,6 +67,7 @@ _Static_assert(offsetof(SL2StatusPacket, usb_link)          == 112, "status layo
 _Static_assert(offsetof(SL2StatusPacket, in_lost)           == 116, "status layout: in_lost");
 _Static_assert(offsetof(SL2StatusPacket, in_lost_at)        == 120, "status layout: in_lost_at");
 _Static_assert(offsetof(SL2StatusPacket, in_safety_auto_us) == 128, "status layout: in_safety_auto_us");
+_Static_assert(offsetof(SL2StatusPacket, ext_power)         == 132, "status layout: ext_power");
 _Static_assert(sizeof(SL2StatusPacket)                      == 136, "status layout: size");
 
 #endif

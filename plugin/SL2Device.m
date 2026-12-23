@@ -563,9 +563,12 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
             } else if (note == SL2_NOTE_LINE_PHONO) {
                 /* the box's one LINE/PHONO switch (firmware input PE0), shared by both decks */
                 ST_LOCK(); g_st.phono[0] = g_st.phono[1] = on; ST_UNLOCK();
+            } else if (note == SL2_NOTE_PC7) {
+                /* the power supply: On = plugged in */
+                ST_LOCK(); g_st.ext_power = on ? 2 : 1; ST_UNLOCK();
             } else if (note == SL2_NOTE_INPUT_OVERRUN) {
                 input_overrun_note();
-            } else if (note != SL2_NOTE_PC7 && first_seen(g_unknown_notes, note)) {
+            } else if (first_seen(g_unknown_notes, note)) {
                 LOG("The box sent a note the driver doesn't know: 0x%02x (%02x %02x %02x, passed on to clients; "
                     "logged once a connection)", note, st, note, b[6 + i + 2]);
             }
@@ -1938,6 +1941,7 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     pthread_mutex_unlock(&g_hout_mtx);
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     memset(g_unknown_notes, 0, sizeof g_unknown_notes);
+    ST_LOCK(); g_st.ext_power = 0; ST_UNLOCK();   /* not known on this connection until the box reports it */
     hid_read();
     /* The version first: Rane's bootstrap enumerates exactly like the firmware, and only its answer to
        0x01 tells them apart (catalogue entry 46), so the routing waits for it and never goes to the

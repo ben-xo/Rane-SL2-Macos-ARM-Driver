@@ -87,7 +87,9 @@ int main(void) { @autoreleasepool {
     uint64_t queued = g_unsol_w;
     NOTES(0x91, 0x5C, 0x40, 0x81, 0x5D, 0x40, 0x91, 0x61, 0x40, 0x91, 0x60, 0x40);
     check("the four known notes: passed to clients, none logged", g_unsol_w - queued == 1 && lines == 0);
-    check("and the status has them", g_st.thru[0] == 1 && g_st.thru[1] == 0 && g_st.phono[0] == 1);
+    check("and the status has them", g_st.thru[0] == 1 && g_st.thru[1] == 0 && g_st.phono[0] == 1 && g_st.ext_power == 2);
+    NOTES(0x81, 0x60, 0x40);
+    check("the power supply out: the status says so", g_st.ext_power == 1 && lines == 0);
 
     // Note 0x00, as firmware 2.00 sends it, in bursts: logged only in mid-stream.
     #define BURST() for (int i = 0; i < 40; i++) NOTES(0x81, 0x00, 0x00)
