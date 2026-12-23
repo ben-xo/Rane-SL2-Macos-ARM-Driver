@@ -164,8 +164,9 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
     }
     /* A box with firmware: open it (connect_box lists the device once that has settled). */
     else if (audio) {
+        /* (Boot mode stays: a box in its bootloader may still be attached. Each removal works it out again from what is
+           left.) */
         uint32_t gen = connection_begin();
-        atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
         LOG_BOX(" USB connected");
         connect_box(0, gen);

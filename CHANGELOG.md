@@ -19,6 +19,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- With one SL 2 in its bootloader and another running its firmware attached, the status keeps saying boot mode after the second arrives, until the first is unplugged; it had said no (bug catalogue entry 117).
 - After a replug, the driver no longer compares the input safety offset the Mac read for the previous connection with its choice for the new one, which could set the device up again for nothing when the SL 2 moved between a USB 2 and a USB 3 port (bug catalogue entry 116).
 - An SL 2 that restarts while streaming (a power glitch, a firmware reset) no longer leaves its apps on a silent stream: the driver sets the device up again, so they start again on it; and the old device, still open as the new one arrives, is sent nothing meant for the new one (bug catalogue entry 115).
 - The SL 2's device appears in the Mac's device list once the driver has opened the box (or tried for a second and failed), not before: the Mac no longer sets it up with the last connection's input safety offset when the first open is refused, and no longer sees the device before the box answers (bug catalogue entry 114).

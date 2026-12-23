@@ -1513,6 +1513,15 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       four; lifecycle design C11).
     - Test: `make faulttest`: after an unplug the offset read is forgotten, and the relist check after it does nothing (on
       the code before, the old read was kept).
+117. **A box arriving with its firmware cleared boot mode while another, in its bootloader, was still attached.**
+    - Symptom: [read; no case seen on a box] with a box in its bootloader attached, a second box running its firmware
+      arriving set the status's `boot_mode` to 0 until the next removal, so the firmware tools couldn't see the box
+      needing its firmware.
+    - Cause: `on_usb_added` set `g_boot_mode` false for every arrival with firmware.
+    - Fix: the arrival leaves boot mode as it is; each removal works it out again from what is still attached
+      (`scan_attached`), which covers every way out of boot mode (the bootloader's device going, or Rane's bootstrap's).
+      Found by the four drivers' lifecycle comparison (the same code in all four; lifecycle design C9).
+    - Test: `make faulttest`: with boot mode on, a box with firmware arriving leaves it on (on the code before, FAIL).
 
 ## Testing
 

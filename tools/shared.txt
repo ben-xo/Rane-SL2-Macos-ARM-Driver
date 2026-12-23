@@ -84,7 +84,7 @@ tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
 plugin/engine/usb-close.inc.m                      whole    0779a3c6d4cb6ece79509484e7db32f6 all
-plugin/engine/lifecycle.inc.m                      whole    d7e59440d8076e4cf1a7e79811802f75 all
+plugin/engine/lifecycle.inc.m                      whole    aa52a048fc09336564824fb30334e3ee all
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
