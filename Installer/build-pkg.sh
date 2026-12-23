@@ -102,8 +102,10 @@ pkgbuild --root "$STAGE" --component-plist "$WORK/components.plist" --scripts "$
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@PKG_ID@/$PKG_ID/g" -e "s/@CORE_PKG@/$CORE_PKG/g" -e "s/@ORG@/io.github.${REPO%%/*}/g" \
     "$PKGSRC/Distribution.xml" > "$WORK/Distribution.xml"
 cp -R "$PKGSRC/resources" "$WORK/resources"
+# sed_text <text>: the text with the characters a sed replacement treats as its own (& / \) escaped.
+sed_text() { sed 's/[&/\]/\\&/g' <<< "$1"; }
 for f in "$WORK"/resources/*.lproj/*.html "$WORK"/resources/*.lproj/Localizable.strings; do
-    sed -i '' -e "s/@VERSION@/$VERSION/g" -e "s/@PRODUCT@/$PRODUCT/g" -e "s/@PRODUCT_ES@/$PRODUCT_ES/g" "$f"
+    sed -i '' -e "s/@VERSION@/$VERSION/g" -e "s/@PRODUCT@/$(sed_text "$PRODUCT")/g" -e "s/@PRODUCT_ES@/$(sed_text "$PRODUCT_ES")/g" "$f"
 done
 swiftc -O tools/controlpanel/make-icon.swift -o "$WORK/make-icon"
 "$WORK/make-icon" --installer-background "$WORK/resources/background.png"

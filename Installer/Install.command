@@ -110,6 +110,8 @@ if [ -n "$MIDI_DRIVER" ]; then
     msg " - So has the MIDI server (MIDIServer)." \
         " - También el servidor MIDI (MIDIServer)."
 fi
+msg " - If Rane's original driver was installed, it has been removed." \
+    " - Si estaba instalado el driver original de Rane, se ha eliminado."
 # Rane's own kext, on an Intel Mac: the installer unloads it where it can, and only a restart takes out one still
 # loaded. Checked here, so the notice is definite.
 rane_kext=""
