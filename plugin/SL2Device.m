@@ -549,6 +549,11 @@ static void input_overrun_note(void) {
 }
 /* An unsolicited report from the box, one that no hid_cmd was waiting for: what it says goes into the status, and what
    is for clients is queued for them. On g_q, from hid_read's completion. */
+/* How the driver reads what comes back on the HID IN pipe (reply_refused, reply_is_awaited, report_is_boxs), shared
+   with the other drivers; under the name it uses for the EEPROM write. */
+#define CMD_EEPROM_WRITE SL2_CMD_EEPROM_WRITE
+#include "engine/hid-rules.inc.m"
+
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     /* The box's MIDI-style messages: note thru and switch state, and queue them for clients. */
     if (b[0] == SL2_REPORT_HIDI) {
@@ -575,9 +580,8 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
         }
         unsol_push(b);
     }
-    /* A report of the box's own (its USB IDs where a reply has its tag) of a type not known here: not for
-       clients. */
-    else if (b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00 && b[4] == 0x13) {
+    /* A report of the box's own (report_is_boxs) of a type not known here: not for clients. */
+    else if (report_is_boxs(b)) {
         if (first_seen(g_unknown_reports, b[0]))
             LOG("The box sent a report of a type the driver doesn't know: 0x%02x (%02x %02x %02x %02x %02x %02x "
                 "%02x %02x, not passed on; logged once a connection)",
@@ -602,9 +606,7 @@ static void hid_read(void) {
             /* The awaited reply: its command (or a rejection) with its tag. A refused EEPROM write
                carries a stale tag, so for that one any rejection is the answer. */
             pthread_mutex_lock(&g_reply_mtx);
-            bool reply = atomic_load(&g_waiting) &&
-                         ((b[0] == g_wait_cmd && rseq == g_wait_seq) ||
-                          (b[0] == SL2_REJECTED && (rseq == g_wait_seq || g_wait_cmd == SL2_CMD_EEPROM_WRITE)));
+            bool reply = atomic_load(&g_waiting) && reply_is_awaited(b, rseq, g_wait_cmd, g_wait_seq);
             if (reply) {
                 /* Hand it to hid_cmd and wake it. */
                 memcpy(g_reply_buf, b, HID_REPORT_LEN);
@@ -694,7 +696,7 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
         }
         if (got) {
             if (reply_out) memcpy(reply_out, g_reply_buf, HID_REPORT_LEN);
-            accepted = g_reply_buf[0] != SL2_REJECTED;
+            accepted = !reply_refused(g_reply_buf);
         } else {
             accepted = false;
             if (reply_out) memset(reply_out, 0, HID_REPORT_LEN);
@@ -3266,7 +3268,7 @@ static OSStatus SL2_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
                 pthread_mutex_lock(&g_mutex);
                 answered = usb_ensure_hid() && hid_cmd(req[0], req + 5, HID_MAX_ARGS, reply, req + 1);
                 pthread_mutex_unlock(&g_mutex);
-                if (reply[0] == SL2_REJECTED) answered = true;   /* the client sees the rejection */
+                if (reply_refused(reply)) answered = true;   /* the client sees the refusal */
             }
 
             /* Keep the reply for this client's next read of 'sl2h', in its own slot or else the

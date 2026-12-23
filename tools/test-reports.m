@@ -23,6 +23,7 @@ static void keep(const char *fmt, ...) {
 
 typedef void (^Done)(IOReturn, NSUInteger);
 static bool box_answers;
+static uint8_t box_refuses;   // the box answers with this refusal (0: with the command)
 static uint8_t last_cmd[HID_REPORT_LEN];
 static Done pending;       // the read the driver keeps queued
 static NSMutableData *pending_buf;
@@ -56,6 +57,7 @@ static void box_sends(uint8_t type, uint8_t len, const uint8_t *messages) {
     if (box_answers) {
         uint8_t r[HID_REPORT_LEN] = {0};
         memcpy(r, last_cmd, 5);
+        if (box_refuses) r[0] = box_refuses;
         NSData *d = [NSData dataWithBytes:r length:sizeof r];
         dispatch_async(g_q, ^{ from_box(d.bytes); });
     }
@@ -143,6 +145,12 @@ int main(void) { @autoreleasepool {
     NOTES(0x91, 0x62, 0x40); NOTES(0x91, 0x62, 0x40); box_sends(0x44, 1, m); box_sends(0x44, 1, m);
     check("both are logged again, once each", lines == 5);
     check("and a command is still answered", hid_cmd(SL2_CMD_VERSION, NULL, 0, reply, NULL));
+    box_refuses = 0xFE;
+    check("a refusal of 0xFD to 0xFF, with the command's tag, refuses it", !hid_cmd(SL2_CMD_VERSION, NULL, 0, reply, NULL) && reply[0] == 0xFE);
+    box_refuses = 0;
+    static uint8_t zero_tag[HID_REPORT_LEN] = { 0x47 };   // a report type no box sends, its tag bytes zero (as the SL 3's are)
+    dispatch_sync(g_q, ^{ from_box(zero_tag); });
+    check("a report with a zero tag is the box's own: logged once as one", lines == 6);
 
     // Each of the driver's own properties is in the list the HAL reads: one left out can't be read or set by any client.
     AudioObjectPropertyAddress pa = { kAudioObjectPropertyCustomPropertyInfoList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
