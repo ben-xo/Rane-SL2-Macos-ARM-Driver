@@ -26,6 +26,7 @@ typedef void (^Done)(IOReturn, NSUInteger);
 static const char *throw_at = "";   // the method that throws
 static int thrown;                  // how often it did
 static bool frames_stuck;           // the frame number never changes
+static int frame_asks;              // calls of frameNumberWithTime:
 static int thru_sent;               // thru commands sent to the box
 static uint64_t seed_at_start;      // the timeline's number for the HAL as a stream's interfaces were last claimed
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
@@ -86,6 +87,7 @@ static void maybe_throw(SEL s) {
 - (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e { maybe_throw(_cmd); return [NSMutableData dataWithLength:n]; }
 - (uint64_t)frameNumberWithTime:(uint64_t *)t {
     maybe_throw(_cmd);
+    frame_asks++;
     uint64_t now = mach_absolute_time();
     if (t) *t = now;
     return 1000 + (frames_stuck ? 0 : (uint64_t)((double)(now - frame_zero) / ticks_per_ms()));
@@ -556,6 +558,20 @@ int main(void) { @autoreleasepool {
     }
     printf("      at most %.4f ms out\n", worst);
     check(g_fn_edge_at && worst < limit, "the USB clock from frame numbers is within 0.0625 ms", "");
+    // None found for over 500 ms, and the next look finds none either: the completions that follow at once don't each wait up
+    // to a frame on the USB queue again; one after FN_RETRY_MS does.
+    frames_stuck = true;
+    g_fn_edge_at = mach_absolute_time() - (uint64_t)((FN_OVERDUE_MS + 10) * ticks_per_ms());
+    g_fn_tried_at = 0;
+    dp_ref_from_frames();
+    frame_asks = 0;
+    for (int i = 0; i < 5; i++) dp_ref_from_frames();
+    int at_once = frame_asks;
+    usleep((useconds_t)(FN_RETRY_MS * 1000 + 500));
+    dp_ref_from_frames();
+    printf("      %d frame number calls at the next 5 completions, %d after %.0f ms\n", at_once, frame_asks - at_once, FN_RETRY_MS);
+    check(at_once == 0 && frame_asks > at_once, "an overdue frame start not found: looked for again only after a pause", "");
+    frames_stuck = false;
     frames_stuck = true;
     plug_in();
     check(SL2_StartIO(NULL, kObjDevice, 7) != 0 && all_unlocked() && !atomic_load(&g_io_running), "a frame number that never changes: no stream, and an error", "");

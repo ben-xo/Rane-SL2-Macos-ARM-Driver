@@ -1143,7 +1143,9 @@ static void dbg_fn_note(uint64_t uf, uint64_t t, uint64_t w) {
 #define FN_AHEAD_MS   0.15      /* look for one only this shortly before it is due: the queue is held meanwhile. Most
                                    completions run 0.05-0.1 ms before a frame starts [measured on macOS 27] */
 #define FN_WIDTH_MS   0.12      /* two calls further apart than this were interrupted: not used */
+#define FN_RETRY_MS   2.0       /* an overdue one not found, or interrupted: not looked for again before this */
 static uint64_t g_fn_edge_at;   /* when the last one was found, 0 = none on this stream (g_q, or usb_open_all) */
+static uint64_t g_fn_tried_at;  /* when an overdue one was last looked for and not used (g_q) */
 
 /* Ask for the frame number until it changes, for at most limit_ms: true with the new frame's first microframe, the
    time it started (halfway between the two calls it changed between) and how far apart those were. */
@@ -1187,8 +1189,11 @@ static void dp_ref_from_frames(void) {
     double f = dp_frame_at(now), ahead = 1.0 - (f - floor(f));   /* ms to the next frame's start */
     bool overdue = since > FN_OVERDUE_MS;
     if (ahead > FN_AHEAD_MS && !overdue) return;
-    if (!fn_edge(overdue ? 1.3 : ahead + 0.1, &uf, &t, &w)) { DBG_DO(dbg_fn_missed++); return; }
-    if ((double)w > FN_WIDTH_MS * tpm) { DBG_DO(dbg_fn_wide++); return; }
+    /* An overdue look waits up to a frame on g_q, which also runs the audio completions: after one that failed, not again
+       at every completion, but after FN_RETRY_MS. */
+    if (overdue && (double)(now - g_fn_tried_at) < FN_RETRY_MS * tpm) return;
+    if (!fn_edge(overdue ? 1.3 : ahead + 0.1, &uf, &t, &w)) { DBG_DO(dbg_fn_missed++); if (overdue) g_fn_tried_at = now; return; }
+    if ((double)w > FN_WIDTH_MS * tpm) { DBG_DO(dbg_fn_wide++); if (overdue) g_fn_tried_at = now; return; }
     DBG_DO(dbg_fn_note(uf, t, w));
     dp_ref_publish(uf, t);
     g_fn_edge_at = t;
@@ -2559,7 +2564,7 @@ static bool usb_open_all_do(void) {
     }
 
     /* Buffers: the playback schedule's and capture's, each from its own interface. */
-    g_fn_edge_at = 0;
+    g_fn_edge_at = g_fn_tried_at = 0;
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
     if (!g_has_microframes && !g_fn_edge_at) {
         LOG("Not streaming: macOS's USB frame number didn't change within 4 ms, so there is no USB clock to play by");
