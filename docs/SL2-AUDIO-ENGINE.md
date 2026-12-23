@@ -407,8 +407,10 @@ a box running its firmware the reports turned on (0x36) and the state it reports
 dump).
 
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
-`plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL2Device.m` includes it, then defines the SL 2's
-own part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
+`plugin/engine/usb-close.inc.m`, the same in the four drivers. What a USB device is to the driver comes from the box
+table, `plugin/engine/models.inc.m`: one row per model (the SL 2 has one), with its product ID and name, the bcdDevice of
+its bootloader (0x0000) and of its firmware (0x0100), and the version Rane's bootstrap answers (1.02); `svc_model`,
+`svc_kind`, `svc_name`, `usb_match_pid` and `version_is_loader` read it. The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
 for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
 `relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks and
 the rate at connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what
@@ -419,7 +421,7 @@ before it is opened (`svc_kind`: the SL 2's USB bootloader, bcdDevice 0x0000, wh
 version once it is open (`version_is_loader`: Rane's bootstrap, the RAM-loaded EEPROM writer, which enumerates exactly
 like the firmware and answers 1.02; `g_loader_open`). The hot-plug notifications, the scan of what is attached and the
 search for the box to open all use one matching dictionary (`usb_matching`: the SL 2's vendor and product IDs); as it
-starts, the driver logs each SL 2 that search finds ("USB at start: sees the Rane SL 2 (1cc5:0013), bcdDevice
+starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL 2 (1cc5:0013), bcdDevice
 0x0100"), or that it finds none.
 
 - **The device is listed only while a box is attached, once its first open has settled.** The plug-in's device

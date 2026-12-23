@@ -14,8 +14,6 @@
 #endif
 
 static bool box_arrivals_held(io_iterator_t iter);   /* a stand-in for the box holds USB arrivals (drained, ignored) */
-static void box_adopt(io_service_t s, bool first);   /* an arriving device, before it is sorted (several models: choose one) */
-static void note_other_device(io_service_t s);       /* a box the driver doesn't drive now arrived (several models) */
 /* The decks' part (engine/deck.inc.m), under g_mutex: before connect_box opens the box; the box opened with nothing
    streaming; before the box is closed after an unplug; after it is closed. */
 static void box_before_open(void);
@@ -23,18 +21,6 @@ static void box_connected(bool routed);
 static void box_leaving(void);
 static void box_left(void);
 static void settle_box(const char *why, uint32_t gen);   /* the settle check's work, for connection gen (see settle_check) */
-static bool relist_other_way(void);                   /* set the device up again another way: true if done */
-static const char *svc_name(io_service_t s);          /* what a device with the box's vendor ID is, for the log */
-
-/* A number from a USB device's registry entry (its vendor or product ID), or -1. */
-static int svc_int(io_service_t svc, CFStringRef key) {
-    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, key, kCFAllocatorDefault, 0);
-    if (!n) return -1;
-    int v = -1;
-    CFNumberGetValue(n, kCFNumberIntType, &v);
-    CFRelease(n);
-    return v;
-}
 
 /* Tell the HAL if the device's listing differs from what it was last told. A device it is about to set up gets the
    input safety offset for the controller as the open found it. */

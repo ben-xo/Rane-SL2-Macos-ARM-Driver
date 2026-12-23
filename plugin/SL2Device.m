@@ -693,21 +693,9 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
 #define CMD_PORT_SPEED  SL2_CMD_PORT_SPEED
 #define CMD_PORT_STATUS SL2_CMD_PORT_STATUS
 #define CMD_REPORTS     SL2_CMD_REPORTS
+#define CMD_HIDI        SL2_CMD_HIDI
+#define STATE_BY_DUMP   1   /* switch and thru state come as 0x40 reports; Rane's state dump asks for them all */
 #include "engine/hw-status.inc.m"
-
-/* The SL 2's own part of it. version_is_loader: Rane's bootstrap (the RAM-loaded EEPROM writer that sl2flash and
-   Rane's updater load into a box in its bootloader) enumerates exactly like the running firmware, bcdDevice 0x0100
-   included, and answers 1.02: that box has no audio. The other way of telling a box isn't running its firmware is
-   svc_kind, from USB, before it is opened. box_read_state: switch and thru state arrive as unsolicited 0x40 reports
-   (parsed in hid_read); a state dump (0x41 SysEx F0 17 04 F7) reports the LINE/PHONO switch and both decks' thru, so
-   they are known before they change. */
-static bool version_is_loader(uint8_t maj, uint8_t min) { return (maj << 8 | min) == SL2_BOOTSTRAP_VERSION; }
-static void box_read_state(void) {
-    uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
-    hid_cmd(SL2_CMD_HIDI, dump, 5, NULL, NULL);
-}
-
-
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
     const IOUSBConfigurationDescriptor *cfg = intf.configurationDescriptor;
@@ -1662,17 +1650,6 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
  * USB Open / Close Lifecycle
  * ============================================================================ */
 
-/* bcdDevice of a USB device service, or -1 if unreadable: BCD_AUDIO (running firmware) vs
-   BCD_LOADER (USB bootloader, no firmware). */
-static int svc_bcd(io_service_t svc) {
-    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, CFSTR("bcdDevice"), kCFAllocatorDefault, 0);
-    if (!n) return -1;
-    int v = -1;
-    CFNumberGetValue(n, kCFNumberIntType, &v);
-    CFRelease(n);
-    return v;
-}
-
 /* USB hubs between the box and the Mac: the USB devices among the box's ancestors (each hub is one;
    the Mac's own ports belong to its controller). Reported in the status. And whether that controller is an
    EHCI one (USB 2 only, in older Macs): see g_late_input. */
@@ -2172,6 +2149,21 @@ static void usb_stop_streaming(bool box_attached) {
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
 #include "engine/usb-close.inc.m"
 
+/* The SL 2, one model (engine/models.inc.m). Its firmware keeps in an on-board I2C EEPROM; with that blank or corrupt
+   the box enumerates in the Cypress FX2 bootloader (bcdDevice 0x0000: one vendor interface, no strings, "Unnamed
+   Device") and passes no audio until the EEPROM is written again. Running its firmware it is bcdDevice 0x0100, the
+   only one with the audio interfaces; any other is neither, and left alone. Rane's bootstrap (the RAM-loaded EEPROM
+   writer sl2flash and Rane's updater load into a box in its bootloader) enumerates exactly as the firmware does, and
+   answers 1.02 to 0x01: that box has no audio. */
+#define MODEL_ROWS { .pid = PID, .product = "Rane SL 2", .loader_bcd = BCD_LOADER, .audio_bcd = BCD_AUDIO, \
+                     .bootstrap_version = SL2_BOOTSTRAP_VERSION, \
+                     .loader_log = "is in USB bootloader mode (bcdDevice 0x0000): no firmware loaded, so no audio until the " \
+                                   "box's firmware is restored." }
+#include "engine/models.inc.m"
+/* The SL 2 has no stand-in for the box. */
+static bool box_stand_in(void) { return false; }
+static bool box_arrivals_held(io_iterator_t iter) { return false; }
+
 /* The decks' analogue thru (engine/deck.inc.m). The SL 2 has two, each set with a Hidi Note On (thru) or Note Off (USB
    audio) of its note, 0x5C or 0x5D, through 0x41; it has one USB port, and reports each deck in its own note. */
 static dispatch_queue_t g_hotplug_q;
@@ -2194,60 +2186,13 @@ static dispatch_queue_t g_hotplug_q;
 #define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")
 #include "engine/deck.inc.m"
 
-/* The box's own part of closing it, and of finding it: what the shared code above calls.
-   usb_match_pid: the one product ID the SL 2 has. svc_kind: the box in its bootloader (bcdDevice
-   0x0000), or running its firmware (0x0100, the only one with the audio interfaces); another bcdDevice, or none, is
-   neither (SVC_UNKNOWN), and is left alone. The matching already leaves out every other device, so none is SVC_NONE.
-   box_stand_in: the SL 2 has no stand-in. */
-static int usb_match_pid(void) { return PID; }
-static SvcKind svc_kind(io_service_t s) {
-    int bcd = svc_bcd(s);
-    return bcd == BCD_LOADER ? SVC_LOADER : bcd == BCD_AUDIO ? SVC_AUDIO : SVC_UNKNOWN;
-}
-static bool box_stand_in(void) { return false; }
-
-/* ----------------------------------------------------------------------------
- * Bootloader detection. The SL 2 keeps its firmware in an on-board I2C EEPROM. If that is blank
- * or corrupt the box enumerates in the Cypress FX2 USB bootloader (bcdDevice 0x0000: one vendor
- * interface, no strings, shown as "Unnamed Device") and passes no audio until the EEPROM is
- * written again. The driver reports this — in the log and via a boot_mode flag in the 'sl2s'
- * status — so a client knows the box needs its firmware restored.
- * ---------------------------------------------------------------------------- */
-static void note_bootloader_device(void) {
-    LOG("Rane SL 2 is in USB bootloader mode (bcdDevice 0x0000): no firmware loaded, so no "
-        "audio until the box's firmware is restored.");
-}
-
-
-
 /* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
 
-/* The SL 2's own part of it. box_arrivals_held: the SL 2 has no stand-in. box_adopt, note_other_device: the SL 2 has
-   one model. svc_name: what the start's log calls a device it sees. */
-static bool box_arrivals_held(io_iterator_t iter) { return false; }
-static void box_adopt(io_service_t s, bool first) { }
-static void note_other_device(io_service_t s) { }
-static const char *svc_name(io_service_t s) { return "the Rane SL 2"; }   /* the matching takes only its product ID */
 
 
 
-/* Setting the device up again another way. */
-static bool relist_other_way(void) {
-#if ENGINE_DEBUG
-    /* On trial (sl2dbg cfgsafety 1): a configuration change instead, which keeps the device listed. Apple's
-       AudioServerPlugIn.h names "changing the safety offset" among the changes that go through it, and says the
-       HAL works out what changed after PerformDeviceConfigurationChange returns; whether it reads the offset
-       again then is what the trial finds out (the debug log says when the HAL reads it). */
-    if (atomic_load(&dbg_cfg_safety) && g_host) {
-        OSStatus st = g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, CFG_SAFETY, NULL);
-        DBG_LOG("DBG input safety offset %.1f ms asked for by a configuration change: %d", in_safety_setting() / 1000.0, (int)st);
-        if (st == 0) return true;
-    }
-#endif
-    return false;
-}
 
 /* ============================================================================
  * CoreAudio AudioServerPlugIn Interface

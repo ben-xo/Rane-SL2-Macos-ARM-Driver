@@ -153,6 +153,22 @@ static OSStatus request_sample_rate(Float64 rate) {
 #endif
 }
 
+/* Setting the device up again another way than a relist (relist_device): true if done. On trial in a debug build
+   (dbg_cfg_safety, the debug command 0xF2): a configuration change instead, which keeps the device listed. Apple's
+   AudioServerPlugIn.h names "changing the safety offset" among the changes that go through it, and says the HAL works
+   out what changed after PerformDeviceConfigurationChange returns; whether it reads the offset again then is what the
+   trial finds out (the debug log says when the HAL reads it). */
+static bool relist_other_way(void) {
+#if ENGINE_DEBUG
+    if (atomic_load(&dbg_cfg_safety) && g_host) {
+        OSStatus st = g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, CFG_SAFETY, NULL);
+        DBG_LOG("DBG input safety offset %.1f ms asked for by a configuration change: %d", in_safety_setting() / 1000.0, (int)st);
+        if (st == 0) return true;
+    }
+#endif
+    return false;
+}
+
 /* The HAL's configuration change, with IO stopped (the driver's PerformDeviceConfigurationChange): a rate change (the
    action is the rate); and, on trial in a debug build, a new input safety offset (relist_device). The HAL re-reads the
    device's rate and formats once it returns, and caches the rate, so the rate changes no other way: the HAL would keep

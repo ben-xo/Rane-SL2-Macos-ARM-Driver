@@ -26,8 +26,11 @@ static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
 }
 #define IORegistryEntryGetRegistryEntryID service_regid
 static int services_bcd = 0x0100;   // the bcdDevice the iterator's services have (-1: none to read): running firmware
+static int services_vid = 0x1cc5, services_pid = 0x0013;   // their vendor and product IDs: the SL 2's
 static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
     if (CFEqual(key, CFSTR("bcdDevice")) && services_bcd >= 0) return CFNumberCreate(NULL, kCFNumberIntType, &services_bcd);
+    if (CFEqual(key, CFSTR("idVendor"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_vid);
+    if (CFEqual(key, CFSTR("idProduct"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_pid);
     return IORegistryEntryCreateCFProperty(e, key, a, o);
 }
 #define IORegistryEntryCreateCFProperty service_property
@@ -342,6 +345,14 @@ int main(void) { @autoreleasepool {
     bool left_alone = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode);
     services_bcd = 0x0100;
     check(fw && loader && odd && no_bcd && left_alone, "a device with another bcdDevice, or none, is neither firmware nor loader: left alone", "");
+
+    // The box table (engine/models.inc.m), one row: another product or vendor isn't a box; the row's names and versions.
+    services_pid = 0x0014; bool other_pid = svc_kind((io_service_t)1) == SVC_NONE;
+    services_pid = 0x0013; services_vid = 0x05ac; bool other_vid = svc_kind((io_service_t)1) == SVC_NONE;
+    services_vid = 0x1cc5;
+    check(other_pid && other_vid && usb_match_pid() == 0x0013 && !strcmp(svc_name((io_service_t)1), "Rane SL 2") &&
+          version_is_loader(1, 2) && !version_is_loader(2, 0) && !version_is_loader(1, 10),
+          "the table: only the SL 2's IDs are the box; its name; 1.02 is Rane's bootstrap, 1.10 and 2.00 its firmware", "");
     atomic_store(&g_box_present, true);
 
     // The offset the HAL read is forgotten when the device leaves its list: after a replug, nothing is compared with it.

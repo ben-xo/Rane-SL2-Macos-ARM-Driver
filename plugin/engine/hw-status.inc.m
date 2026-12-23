@@ -2,9 +2,10 @@
    refresh_hw_status) and turning its reports on (reports_on), the same in the four drivers (tools/shared.txt). The
    driver's plugin/<BOX>Device.m includes it after hid_cmd and the globals it uses (g_boot_mode, g_dev, g_loader_open,
    g_st with ST_LOCK, and the status fields version_maj, version_min, usb_link, serial, port_a, port_b), with LOG_BOX
-   and the command names CMD_VERSION, CMD_PORT_SPEED, CMD_PORT_STATUS and CMD_REPORTS defined. The box's own part is
-   declared below and defined by the driver just after the include. It isn't built on its own: it is part of the
-   driver's one translation unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+   and the command names CMD_VERSION, CMD_PORT_SPEED, CMD_PORT_STATUS and CMD_REPORTS defined, and STATE_BY_DUMP: 1 for
+   a box that answers Rane's state dump (with CMD_HIDI defined), 0 for one whose driver defines box_read_state itself.
+   version_is_loader is engine/models.inc.m's. It isn't built on its own: it is part of the driver's one translation
+   unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
 
 #ifndef ENGINE_DEBUG
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
@@ -12,6 +13,14 @@
 
 static bool version_is_loader(uint8_t maj, uint8_t min);   /* the open box runs a loader, not its firmware, by its version */
 static void box_read_state(void);   /* ask the box for the state it reports (switches, decks), with its reports on */
+#if STATE_BY_DUMP
+/* The state the box reports (its switches, its decks' thru): Rane's state dump (Hidi SysEx F0 17 04 F7), which the box
+   answers with a report of each, so they are known before they change. */
+static void box_read_state(void) {
+    uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
+    hid_cmd(CMD_HIDI, dump, 5, NULL, NULL);
+}
+#endif
 
 /* The box's unsolicited reports, which it sends only once 0x36 has enabled them, with exactly 1. The box clears the
    enable at every connect, and drops what it would have reported while it is off. */
