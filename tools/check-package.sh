@@ -50,7 +50,8 @@
 #      dividers are `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented
 #      two spaces (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps
 #      at the device. The test kit's act(), where the kit is a script (KIT_SH), the same in English and Spanish,
-#      and its waits 300 s by default. hwtest's record(), the kit's record() and validate's result() return 0,
+#      and its waits 300 s by default. A latency script (tools/latency/*.sh) that prompts does so only from an
+#      act() the same as hwtest's. hwtest's record(), the kit's record() and validate's result() return 0,
 #      with and without a progress label open, so a caller's `cond && record PASS ... || record FAIL ...` records
 #      one result, not two; and validate's summary prints a hwtest result whose detail holds a "|" (a command)
 #      whole, in "Failed:" and "Not tested:".
@@ -524,6 +525,18 @@ check_hwtest_prompts() {
         if grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null; then fail "the kit prints a '>>>' line outside act()"; fi
         grep -qE '^WAIT_S=\$\{[A-Z0-9]+KIT_WAIT_S:-300\}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
     fi
+    # The latency scripts' prompts (hwtest runs them; some ask for a step at the device): only from an act() the same as
+    # hwtest's, so they print the same two lines; no other '>>>' line.
+    local L lat=0 hw_act
+    hw_act=$(sed -n '/^act() {/,/^}/p' "$H")
+    for L in "$ROOT"/tools/latency/*.sh; do
+        grep -nE '>>>' "$L" | grep -qvE '^[0-9]+: *#' || continue
+        lat=$((lat + 1))
+        [ "$(sed -n '/^act() {/,/^}/p' "$L")" = "$hw_act" ] || fail "${L#"$ROOT"/} prints a prompt without an act() the same as hwtest's"
+        grep -nE '>>>' "$L" | grep -vE "^[0-9]+: *#|^[0-9]+: +printf '>>> %s" >/dev/null &&
+            fail "${L#"$ROOT"/} prints a '>>>' line outside act(): $(grep -nE '>>>' "$L" | grep -vE "^[0-9]+: *#|^[0-9]+: +printf '>>> %s" | head -1)"
+    done
+    [ $lat = 0 ] || kits="${kits/ and/,} and the latency scripts'"
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's$kits prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $UNIT in step $atbox, named in one header line"; fi
 }
 check_hwtest_prompts
