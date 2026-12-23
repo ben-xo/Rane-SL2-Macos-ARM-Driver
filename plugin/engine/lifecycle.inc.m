@@ -4,7 +4,7 @@
    safety offset (relist_device, relist_if_hal_stale, relist_if_safety_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after
    engine/usb-close.inc.m and the globals it uses (g_added_iter, g_box_arrived, g_box_present, g_boot_mode, g_dev_regid,
-   g_hal_safety_us, g_hotplug_q, g_notify_port, g_removed_iter, g_in_dropouts, g_in_lost, g_in_lost_at, g_early_state, g_in_safety_us, g_io_clients, g_io_running,
+   g_hal_safety_us, g_hotplug_q, g_hw_connected, g_notify_port, g_removed_iter, g_in_dropouts, g_in_lost, g_in_lost_at, g_early_state, g_in_safety_us, g_io_clients, g_io_running,
    g_mutex, g_unlisted), with LOG_BOX defined (LOG with the box's name in front). The box's own part is declared below
    and defined by the driver just after the include. It isn't built on its own: it is part of the driver's one
    translation unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
@@ -21,9 +21,14 @@ static void box_before_open(void);                    /* under g_mutex, before c
 static void box_connected(bool routed);               /* under g_mutex, the box opened with nothing streaming */
 static void box_leaving(void);                        /* under g_mutex, before the box is closed after an unplug */
 static void box_left(void);                           /* under g_mutex, after it is closed */
-static void settle_box(const char *why);              /* the settle check's work (see settle_check) */
+static void settle_box(const char *why, uint32_t gen);   /* the settle check's work, for connection gen (see settle_check) */
 static bool relist_other_way(void);                   /* set the device up again another way: true if done */
 static const char *svc_name(io_service_t s);          /* what a device with the box's vendor ID is, for the log */
+
+/* Each connection of a box has a number: a box arriving, or a restarted box opened again, starts a new one. Work queued
+   for a connection (connect_box's retries, the settle checks) does nothing once another has started. Only the hot-plug
+   queue writes it. */
+static _Atomic uint32_t g_conn_gen;
 
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
    offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
@@ -69,9 +74,10 @@ static void relist_if_safety_changed(void) {
    configured, and it is suspended and resumed when the Mac sleeps. A while after connecting, and after the Mac wakes,
    the driver checks it (settle_box says what each box checks). */
 #define SETTLE_CHECK_MS  2000
-static void settle_check(const char *why) {
-    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    settle_box(why);
+static void settle_check(const char *why, uint32_t gen) {
+    /* Not after an unplug, not for an earlier connection, and not on a box that isn't open: the check doesn't open one. */
+    if (!atomic_load(&g_box_present) || gen != atomic_load(&g_conn_gen) || !atomic_load(&g_hw_connected)) return;
+    settle_box(why, gen);
 }
 
 /* Open a newly attached box, and set it up as the driver's own part says (box_connected). The first open can be
@@ -79,8 +85,8 @@ static void settle_check(const char *why) {
    retry for about a second. */
 #define CONNECT_TRIES    10
 #define CONNECT_RETRY_MS 100
-static void connect_box(int attempt) {
-    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
+static void connect_box(int attempt, uint32_t gen) {
+    if (!atomic_load(&g_box_present) || gen != atomic_load(&g_conn_gen)) return;   /* unplugged, or replugged, meanwhile */
     /* Open it; unless a stream is already running, set it up. */
     pthread_mutex_lock(&g_mutex);
     bool routed = false;
@@ -96,13 +102,13 @@ static void connect_box(int attempt) {
         relist_if_hal_stale();   /* the HAL may have set the device up before the box was open, so before g_late_input was known */
         /* Check again once the box has surely finished starting up (see settle_check). */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                       ^{ settle_check("After connecting"); });
+                       ^{ settle_check("After connecting", gen); });
         return;
     }
     /* Refused: try again on the hot-plug queue shortly, up to CONNECT_TRIES times in all. */
     if (attempt + 1 < CONNECT_TRIES)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, CONNECT_RETRY_MS * NSEC_PER_MSEC), g_hotplug_q,
-                       ^{ connect_box(attempt + 1); });
+                       ^{ connect_box(attempt + 1, gen); });
     else
         LOG_BOX(": could not open the box after %d attempts", CONNECT_TRIES);
 }
@@ -137,8 +143,9 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
         g_box_arrived = mach_absolute_time();
+        uint32_t gen = atomic_fetch_add(&g_conn_gen, 1) + 1;
         LOG_BOX(" USB connected");
-        connect_box(0);
+        connect_box(0, gen);
     }
     /* A box in its bootloader: only note it, so clients can see it needs its firmware. */
     if (bootloader) {
@@ -196,7 +203,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     }
     /* A box with firmware is still attached: open it (its arrival was handled while the old device was
        still open). */
-    if (ours && audio) connect_box(0);
+    if (ours && audio) connect_box(0, atomic_fetch_add(&g_conn_gen, 1) + 1);
     /* Boot mode follows what is still attached (a box in its bootloader, or the open box running a loader); tell the
        HAL if the device left its list. */
     atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && box_loader_open()));
@@ -223,10 +230,12 @@ static void on_power(void *refcon, io_service_t svc, natural_t msg, void *arg) {
         case kIOMessageSystemWillSleep:
             IOAllowPowerChange(g_pm_root, (long)arg);
             break;
-        case kIOMessageSystemHasPoweredOn:
+        case kIOMessageSystemHasPoweredOn: {
+            uint32_t gen = atomic_load(&g_conn_gen);   /* the connection open at the wake */
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                           ^{ settle_check("After the Mac woke"); });
+                           ^{ settle_check("After the Mac woke", gen); });
             break;
+        }
     }
 }
 static void start_power_monitor(void) {

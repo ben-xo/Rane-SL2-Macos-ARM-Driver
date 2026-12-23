@@ -2459,14 +2459,15 @@ static void box_left(void) { g_decks_set = g_app_here = false; }
    it set or what the box last reported (a client's change, e.g. sl2panel usb, reaches it as a report, so it is left
    alone); and that the box's rate (0x30) is the driver's. Each correction is logged. */
 #define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
-static void settle_box(const char *why) {
+static void settle_box(const char *why, uint32_t gen) {
     /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
     uint32_t seen = atomic_load(&g_thru_reports), sets = atomic_load(&g_thru_sets);
     uint8_t known0, known1;   /* the routing the driver last knew */
     ST_LOCK(); known0 = g_st.thru[0]; known1 = g_st.thru[1]; ST_UNLOCK();
-    if (usb_ensure_hid() && !atomic_load(&g_bootstrap_open)) {   /* not on the open box running Rane's bootstrap */
+    /* On the box open now (settle_check doesn't open one), not on one running Rane's bootstrap. */
+    if (atomic_load(&g_hw_connected) && !atomic_load(&g_bootstrap_open)) {
         uint8_t r[HID_REPORT_LEN];
         if (hid_cmd(SL2_CMD_GET_RATE, NULL, 0, r, NULL)) {
             int sr = (r[5] << 8) | r[6];
@@ -2483,7 +2484,7 @@ static void settle_box(const char *why) {
     /* Once the dump has reported both decks, still idle: if the box has lost the routing, put it back. Not if the driver has set
        the decks itself meanwhile (Serato's put back, the thru after a stop): those are the decks now, and the copy is old. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-        if (!atomic_load(&g_box_present)) return;
+        if (!atomic_load(&g_box_present) || gen != atomic_load(&g_conn_gen)) return;
         pthread_mutex_lock(&g_mutex);
         uint8_t known[2] = { known0, known1 };
         ST_LOCK();
