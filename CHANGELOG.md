@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- The SL 2's firmware is 2.00, Rane's last: the testing docs and the test kit no longer ask whether the driver works the same on 1.10, which the SL 2 Control Panel offers to update.
 - The settle check after a connect or a wake turns the SL 2's reports on again even while streaming, as the SL 4's does, so a lost try at connect no longer leaves the driver without the box's reports until it is replugged.
 - The download's README.txt and Español/LEEME.txt are wrapped at 72 characters, so they read whole in any text window; `make package` checks it.
 - The driver reads the SL 2's replies and reports by the rules the four Rane drivers share: any refusal (0xFD to 0xFF) with the command's tag answers it at once, and a report of the box's own is told from a late reply by Rane's vendor ID or a zero tag.

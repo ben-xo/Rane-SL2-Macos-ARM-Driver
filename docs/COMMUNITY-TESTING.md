@@ -18,7 +18,7 @@ tones.
 | Does audio come out of the SL 2? | The basics, on a box other than ours | everyone |
 | What does your SL 2 report for its input PC7 (note `0x60`)? | It decides whether the decks power up on thru, and on one SL 2 it's on only with the power supply plugged in | everyone (automatic) |
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
-| Which firmware does your SL 2 run, and does the driver work the same on 1.10 as on 2.00? | The two differ (2.00 adds the input-overrun note), and the driver supports both | everyone (automatic) |
+| Which firmware does your SL 2 run? | The driver is built for 2.00, Rane's last; on an older one the SL 2 Control Panel offers the update | everyone (automatic) |
 | What do Serato DJ Pro 2.5.5's decks show when it opens: REL or THRU? | They should open as you left them (bug catalogue entry 94): this confirms it on more Macs | Serato DJ Pro 2.5.5 users |
 | Does it work on your Intel Mac, and with Rane's own control panel? | The driver supports both, and every Intel Mac and macOS version adds to `docs/TO-TEST.md`'s list | Intel Mac owners |
 

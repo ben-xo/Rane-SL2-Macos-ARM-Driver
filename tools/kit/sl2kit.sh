@@ -52,7 +52,7 @@ TONE_ES="Busca el canal de tu mezclador para la salida Left Deck de la SL 2. Bá
 SERATO_DECKS_EN="the left deck then the right"
 SERATO_DECKS_ES="el izquierdo y luego el derecho"
 # The steps skipped when no box is connected, with the questions they answer.
-NO_BOX_STEPS=("auto.usb USB-02" "auto.status FW-01 FW-02 BOX-01" "auto.stream SYS-01 FMT-01" "guided.tone SYS-01"
+NO_BOX_STEPS=("auto.usb USB-02" "auto.status FW-01 BOX-01" "auto.stream SYS-01 FMT-01" "guided.tone SYS-01"
               "guided.serato SERATO-01" "special.intel_panel SYS-02")
 # The summary's configuration fields for this box.
 device_config() { printf 'firmware %s, %s link, USB hubs %s, %s Hz' "${CFG_FW:-?}" "${CFG_LINK:-?}" "${CFG_HUBS:-?}" "${CFG_RATE:-?}"; }
@@ -65,7 +65,7 @@ device_auto() {
         n60=${n60:-not reported}
     fi
     N60=$n60
-    record DONE auto.status "FW-01 FW-02 BOX-01" "firmware ${CFG_FW:-not known}, note 0x60 (input PC7) ${N60}, rate ${CFG_RATE:-not known} Hz, USB hubs ${CFG_HUBS:-not known}"
+    record DONE auto.status "FW-01 BOX-01" "firmware ${CFG_FW:-not known}, note 0x60 (input PC7) ${N60}, rate ${CFG_RATE:-not known} Hz, USB hubs ${CFG_HUBS:-not known}"
 }
 # The box's own guided steps, before the Serato step: none.
 device_guided() { :; }
