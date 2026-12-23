@@ -28,8 +28,9 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
   `es`, `es-419`, `es-ES`, `de, es`, `fr, es`, `es, en` and `it-IT, es-ES` gave the Spanish title; `fr`,
   `pt-BR`, `de, fr`, `en, es` and `de, en-GB, es` the English one [measured: macOS 27, the Sixty-series
   package, 2026-12-03; the SL 2's package gave the same, measured by its maintainers]. CFBundle's own
-  matching (`CFBundleCopyLocalizationsForPreferences`) gives the same answer in every case. Installer.app
-  uses the same lookup [inferred]; its window wasn't opened.
+  matching (`CFBundleCopyLocalizationsForPreferences`) gives the same answer in every case. Installer.app's
+  window follows it too: Spanish on a Spanish macOS 26.5.2 [reported: SL 3 #35], English on an English macOS
+  27.0.1 [measured: an SL 3 kit run, 2026-12-09].
   - When measuring, read the setting back and wait before running `installer`. Run straight after
     `defaults write`, it can still see the previous setting, which made an earlier measurement here
     report `de, es` as English.

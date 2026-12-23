@@ -56,7 +56,6 @@ If you close the window or press Control-C, the kit stops and still writes the z
 | Automatic checks | Lines starting `DONE`: your Mac, the driver, the SL 2's firmware and USB link, its state, then 10 seconds of silence played through the driver | All `DONE`. A `FAIL` line says what went wrong |
 | The tone | The kit plays a quiet tone on the SL 2's **Left Deck output**. Turn that mixer channel all the way down, then up a little. Type **y** if you hear it, **n** if not | You hear a steady tone |
 | Serato (only if Serato DJ Pro 2.5.5 is installed) | Quit Serato if it's open; the kit then opens version 2.5.5. When its decks appear, type what each shows, left then right: **REL**, **ABS**, **INT** or **THRU**. Then play any track for about a minute, and type **y** if it played cleanly, **n** if not | The decks: either, we're collecting what happens. The track: yes |
-| The installer | Type **y** or **n**: was the installer's window in your Mac's language? | Yes |
 | Rane's control panel (Intel Macs only, optional) | If you have Rane's own SL 2 control panel, open it: does it show the SL 2, and does a deck's THRU work from it? | Yes |
 
 ## 5. Sending the results
