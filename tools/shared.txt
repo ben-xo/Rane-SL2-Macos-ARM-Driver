@@ -50,6 +50,7 @@ tools/check-kernel-buffers.sh                      whole    adbc8bd1fdb3c1d7b64a
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all
+tools/check-macos-calls.sh                         whole    c8358573dbee68c2775342db6abb2c48                                all
 
 # The end-user commands: the Spanish wrappers, and the language snippet.
 Installer/Español/Desinstalar.command             whole    7ace6db66778c613300b205be383b6cc all

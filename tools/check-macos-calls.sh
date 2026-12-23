@@ -2,7 +2,8 @@
 # check-macos-calls.sh [--names] <binary>...: nothing a built program calls is missing on macOS 12, the oldest the
 # driver is for. The compiler checks what Apple's headers mark with a version (-Werror=unguarded-availability), but not
 # every call is marked: IOUSBHost's currentMicroframeWithTime:error: isn't, and no macOS from 12 to 15 has it. Calling it
-# there throws, in the middle of starting a stream (docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 89).
+# there throws, in the middle of starting a stream (the bug catalogue in docs/*-AUDIO-ENGINE.md: on macOS 12 to 15 no
+# stream started).
 #
 # Every system function and class (nm) and every Objective-C method name (the __objc_methname section) in both slices has
 # to be in tools/macos12-calls.txt: `sym` and `sel` lines were found on a Mac with macOS 12, by tools/macos-calls.m; a
