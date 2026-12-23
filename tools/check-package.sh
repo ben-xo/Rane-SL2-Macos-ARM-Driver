@@ -100,6 +100,11 @@
 #      function or key name, or a quoted string. UPSTREAM.md (or docs/UPSTREAM.md) quotes history and is left
 #      out, as commit messages and pull request descriptions are. LINE_CITE_ALLOW lists the lines that are test
 #      data (a path and a text on the line), and a stand-in's lines marked F must be found, and none marked N.
+#  18. No evidence tag ([read], [inferred], [measured], [reported], [estimate], [untested], [unknown], [evidence])
+#      in the text owners read: README.md; under Installer/, every .txt, .html and .command file; the issue forms
+#      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*ControlPanel.swift,
+#      but comment lines). The tags belong in the developer docs; a text for owners states the advice plainly. A
+#      stand-in's lines marked F must be found, and none marked N.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -943,6 +948,47 @@ EOF
     if [ "$FAILS" = "$mark" ]; then pass "no tracked file cites a file by line number; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
 check_line_cites
+
+# 18. No evidence tag in the text owners read.
+# EVIDENCE_TAG_RE: a tag, alone or with a note after a colon or semicolon ("[read: the code]"). Case ignored.
+EVIDENCE_TAG_RE='\[(read|inferred|measured|reported|estimate|untested|unknown|evidence)[]:;,]'
+# user_text: the files owners read, as tracked paths, one a line.
+user_text() {
+    (cd "$ROOT" && git ls-files -- README.md 'Installer/*.txt' 'Installer/*.html' 'Installer/*.command' '.github/ISSUE_TEMPLATE/*')
+}
+# panel_strings <swift file>...: each string literal on a line that isn't a comment, as path:line:literal.
+panel_strings() {
+    awk '{ l = $0; sub(/^[ \t]+/, "", l); if (l ~ /^\/\//) next
+           while (match(l, /"([^"\\]|\\.)*"/)) { print FILENAME ":" FNR ":" substr(l, RSTART, RLENGTH); l = substr(l, RSTART + RLENGTH) } }' "$@"
+}
+check_evidence_tags() {
+    local tmp got want files hits mark=$FAILS
+    # The stand-in: each F line must be found, and no N line; and in a panel, only a literal outside a comment.
+    tmp=$(mktemp -d)
+    cat > "$tmp/stand-in.txt" <<'TAGS'
+F Latency about 9 ms [measured].
+F It works on 1.10 too [inferred: the firmware].
+F Few have one [reported; #12]
+N if [ -n "$x" ]; then read -r a; fi
+N [Open Anyway] and the [Read Me] file; [Measured times] as a heading
+TAGS
+    printf '%s\n' '        Text("Lost input [measured]")   // F' '        // a comment [read]' \
+        '        let x = 1   // [inferred] a trailing comment' > "$tmp/StandinControlPanel.swift"
+    got=$(LC_ALL=en_US.UTF-8 grep -nEi "$EVIDENCE_TAG_RE" "$tmp/stand-in.txt" | cut -d: -f1 | tr '\n' ' ')
+    want=$(grep -n '^F ' "$tmp/stand-in.txt" | cut -d: -f1 | tr '\n' ' ')
+    [ "$got" = "$want" ] || fail "check 18's tag search finds lines '$got' of its stand-in, not '$want'"
+    got=$(panel_strings "$tmp/StandinControlPanel.swift" | LC_ALL=en_US.UTF-8 grep -Ei "$EVIDENCE_TAG_RE" | cut -d: -f2 | tr '\n' ' ')
+    [ "$got" = "1 " ] || fail "check 18's panel strings find the tag on lines '$got' of its stand-in, not '1 '"
+    rm -rf "$tmp"
+    # The owners' files, and the Control Panel's literals (grep finding none is no error).
+    files=$(user_text) || { fail "check 18 can't list the user text with git"; return; }
+    [ -n "$files" ] || { fail "check 18 found no user text to check"; return; }
+    hits=$( (cd "$ROOT" && { printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -HInEi "$EVIDENCE_TAG_RE" -- 2>/dev/null || true
+             panel_strings tools/controlpanel/*ControlPanel.swift | LC_ALL=en_US.UTF-8 grep -Ei "$EVIDENCE_TAG_RE" || true; }) | cut -d: -f1,2)
+    [ -z "$hits" ] || fail "an evidence tag in the text owners read, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (state it plainly; tags go in the developer docs): $(printf '%s\n' "$hits" | tr '\n' ' ')"
+    if [ "$FAILS" = "$mark" ]; then pass "no evidence tag in the $(printf '%s\n' "$files" | wc -l | tr -d ' ') files owners read or the Control Panel's strings; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
+}
+check_evidence_tags
 
 # The device's own checks.
 dev_checks
