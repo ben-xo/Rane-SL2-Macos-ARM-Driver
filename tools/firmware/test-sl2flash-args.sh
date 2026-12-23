@@ -4,6 +4,7 @@
 # - No action, two actions, --force or --yes alone or with --check, and unknown arguments: a usage error
 #   (exit 2) that names the actions, before anything else.
 # - Each valid action, with its options: parsed as given (exit 0).
+# - --help (-h) and --version: printed on stdout, exit 0, whatever else is given.
 # Prints PASS or FAIL for each case, then the summary; exit status 0 = every case passed.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -40,6 +41,12 @@ case_ 2 "not --check"            --check --force
 case_ 2 "not --check"            --dry-run --yes
 case_ 2 "unknown argument"       --upgrade
 case_ 2 "--update | --check | --backup-only"    # the usage names the three actions
+# --help and --version: answered at once, before the other arguments are judged.
+case_ 0 "write the Rane SL 2's firmware"         --help
+case_ 0 "Exit status:"                           -h
+case_ 0 "--update | --check | --backup-only"     --help --update --check
+case_ 0 "sl2flash args-test"                     --version
+case_ 0 "sl2flash args-test"                     --version --upgrade
 # Valid: parsed as given.
 case_ 0 "action update; force 0; yes 0"          --update
 case_ 0 "action update; force 1; yes 1"          --update --force --yes

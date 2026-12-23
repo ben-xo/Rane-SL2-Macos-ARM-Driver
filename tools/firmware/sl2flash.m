@@ -5,7 +5,7 @@
  *   sl2flash --update | --check | --backup-only [--firmware DIR] [--force] [--yes] [--wait SECONDS] [--blank-fx2]
  *
  *   Exactly one action. With none, sl2flash prints its usage and does nothing: it never writes the box
- *   unless asked to by name.
+ *   unless asked to by name. --help (or -h) and --version print and exit at once, whatever else is given.
  *     --update        write the firmware into the box's EEPROM if it doesn't already hold it
  *     --check         check the images and the box (and compare a running box's EEPROM with
  *                     the image) and say what --update would do, without changing anything;
@@ -469,11 +469,11 @@ static bool confirm(bool yes) {
 
 /* ---- main ---- */
 
-/* The usage, on stderr: the three actions first, since one must be named. */
-static int usage(const char *argv0, const char *why) {
-    if (why) fprintf(stderr, "%s: %s\n\n", argv0, why);
-    fprintf(stderr,
+/* The usage: the three actions first, since one must be named. */
+static void usage_to(FILE *out, const char *argv0) {
+    fprintf(out,
         "usage: %s --update | --check | --backup-only [options]\n"
+        "       %s --help | --version\n"
         "actions (exactly one; with none, nothing is done):\n"
         "  --update        write Rane's firmware into the SL 2's EEPROM, if it doesn't already hold it\n"
         "                  (saves the EEPROM first, and asks before writing)\n"
@@ -483,8 +483,38 @@ static int usage(const char *argv0, const char *why) {
         "                  box is only read; a box in its bootloader first has Rane's bootstrap loaded into\n"
         "                  its RAM to read it (asks first)\n"
         "options, with any action: --firmware DIR, --wait SECONDS, --blank-fx2\n"
-        "options with --update or --backup-only (the actions that can change the box's state): --force, --yes\n", argv0);
+        "options with --update or --backup-only (the actions that can change the box's state): --force, --yes\n", argv0, argv0);
+}
+/* A usage error: why, then the usage, on stderr; exit status 2. */
+static int usage(const char *argv0, const char *why) {
+    fprintf(stderr, "%s: %s\n\n", argv0, why);
+    usage_to(stderr, argv0);
     return 2;
+}
+/* --help: what it does, the usage, each option, and the exit statuses, on stdout. */
+static void help(const char *argv0) {
+    printf("sl2flash: write the Rane SL 2's firmware into its boot EEPROM over USB, through the driver.\n"
+           "\n"
+           "It saves the EEPROM before writing, checks every image before it is sent, and verifies the whole EEPROM\n"
+           "before it marks the firmware bootable. A box left in its bootloader can be written again; a box that no\n"
+           "longer enumerates needs the EEPROM written directly (tools/firmware/RECOVERY.md).\n"
+           "\n");
+    usage_to(stdout, argv0);
+    printf("\n"
+           "  (no action)     nothing: sl2flash changes the box only when told to by name\n"
+           "  --firmware DIR  the directory holding the firmware images (*.bin, recognised by content); the default\n"
+           "                  is %s\n"
+           "  --wait SECONDS  wait up to this long for a box to be connected\n"
+           "  --blank-fx2     also take a Cypress FX2 with a blank EEPROM (04b4:8613) as the SL 2\n"
+           "  --force         rewrite the EEPROM even if it already holds the image or newer firmware, and take an\n"
+           "                  image that isn't one of Rane's known builds (it must pass every other check)\n"
+           "  --yes           don't ask before changing the box\n"
+           "  --help          this\n"
+           "  --version       the version of the driver sl2flash came with\n"
+           "\n"
+           "Images come from your own copy of Rane's driver: tools/firmware/extract-sl2-firmware.py. Exit status:\n"
+           "0 done, or nothing to do; 1 failed; 2 bad arguments (no action included); 3 (--check) the box needs\n"
+           "writing. See tools/firmware/README.md.\n", kDefaultDir);
 }
 
 int main(int argc, char **argv) {
@@ -495,7 +525,9 @@ int main(int argc, char **argv) {
     bool check = false, force = false, yes = false, blank_ok = false, backup_only = false;
     int actions = 0, waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--update")) actions++;   /* the one action that is neither --check nor --backup-only */
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { help(argv[0]); return 0; }
+        else if (!strcmp(argv[i], "--version")) { printf("sl2flash %s\n", SL2_VERSION); return 0; }
+        else if (!strcmp(argv[i], "--update")) actions++;   /* the one action that is neither --check nor --backup-only */
         else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
         else if (!strcmp(argv[i], "--backup-only")) { backup_only = true; actions++; }
         else if (!strcmp(argv[i], "--force")) force = true;

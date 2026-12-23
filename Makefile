@@ -70,7 +70,7 @@ controlpanel:
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest kittest reporttest faulttest paneltest controlpaneltest
+hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest paneltest controlpaneltest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -91,6 +91,11 @@ flash:
 flashargstest:
 	tools/firmware/test-sl2flash-args.sh
 	tools/firmware/test-rane-attached.sh
+
+# dumpargstest: sl2dump's argument rules, --help and --version, on a build that stops after parsing them: looks for no
+# device (tools/test-sl2dump-args.sh)
+dumpargstest:
+	tools/test-sl2dump-args.sh
 
 # flashstandintest: every way out of sl2flash, its last line and what it would send, on a build whose box is a
 # stand-in. It runs the writing paths, so it refuses while a Rane device is attached
@@ -174,4 +179,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest paneltest controlpaneltest kittest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest paneltest controlpaneltest kittest

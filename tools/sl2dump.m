@@ -6,6 +6,7 @@
  *
  *   sl2dump FILE.bin            dump the EEPROM to FILE.bin
  *   sl2dump --verify FILE.bin   read the EEPROM and compare it to FILE.bin (no write)
+ *   sl2dump --help | --version  say what it does, or its version, and look for no box
  *
  * Mechanism: the running firmware answers command 0x03 with 32 EEPROM bytes at a 16-bit
  * address (docs/SL2-COMMANDS.md), covering the whole 0x0000..0xFFFF range.
@@ -33,19 +34,52 @@ static int read_eeprom(AudioObjectID dev, uint8_t *buf) {
     return fails;
 }
 
+static void usage_to(FILE *out) {
+    fprintf(out, "usage: sl2dump FILE.bin            dump the SL 2 EEPROM to FILE.bin\n"
+                 "       sl2dump --verify FILE.bin   compare the EEPROM to FILE.bin\n"
+                 "       sl2dump --help | --version\n");
+}
+/* A usage error: why, then the usage, on stderr; exit status 2. */
+static int usage(const char *why) {
+    fprintf(stderr, "sl2dump: %s\n\n", why);
+    usage_to(stderr);
+    return 2;
+}
+/* --help: what it does, the usage, and the exit statuses, on stdout. */
+static void help(void) {
+    printf("sl2dump: read the Rane SL 2's 64 KiB boot EEPROM over USB, through the driver, and save it or compare it\n"
+           "with an image. It only reads: it never writes the box. The box must be running its firmware.\n"
+           "\n");
+    usage_to(stdout);
+    printf("\n"
+           "  --verify   compare instead of saving; byte 0 (the boot header) is reported apart, so an image written\n"
+           "             with either header can be checked\n"
+           "  --help     this\n"
+           "  --version  the version of the driver sl2dump came with\n"
+           "\n"
+           "Exit status: 0 saved, or the EEPROM matches; 1 no box, a read failed or it differs; 2 bad arguments.\n");
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        /* The arguments: nothing below runs until they are valid. */
         bool verify = false;
         const char *path = NULL;
         for (int i = 1; i < argc; i++) {
-            if (!strcmp(argv[i], "--verify")) verify = true;
+            if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { help(); return 0; }
+            else if (!strcmp(argv[i], "--version")) { printf("sl2dump %s\n", SL2_VERSION); return 0; }
+            else if (!strcmp(argv[i], "--verify")) verify = true;
+            else if (argv[i][0] == '-') return usage("unknown argument");
+            else if (path) return usage("more than one file given");
             else path = argv[i];
         }
-        if (!path) {
-            fprintf(stderr, "usage: sl2dump FILE.bin            dump the SL 2 EEPROM to FILE.bin\n");
-            fprintf(stderr, "       sl2dump --verify FILE.bin   compare the EEPROM to FILE.bin\n");
-            return 2;
-        }
+        if (!path) return usage("no file given");
+#ifdef SL2DUMP_ARGS_ONLY
+        /* The argument test's build (tools/test-sl2dump-args.sh): report what was parsed and stop, before any device
+           is looked for. */
+        printf("verify %d; file %s\n", verify, path);
+        return 0;
+#endif
 
         AudioObjectID dev = sl2h_find_device();
         if (dev == kAudioObjectUnknown) {
