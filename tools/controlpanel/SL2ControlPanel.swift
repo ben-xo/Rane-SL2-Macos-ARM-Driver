@@ -684,8 +684,15 @@ struct DeckMeterRow: View {
     let name: String
     let left: Int, right: Int   // indexes into meters.levels
     var body: some View {
-        LabeledRow(name) { StereoMeter(meters: meters, left: left, right: right) }
+        LabeledRow(name, labelWidth: Self.labelWidth) { StereoMeter(meters: meters, left: left, right: right) }
     }
+
+    /// The widest deck name, in the window's text: on macOS 12 each deck's name takes this width, so every meter starts at
+    /// the same x, as the form lays them out from macOS 13.
+    static let labelWidth: CGFloat = {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        return ceil(PanelView.deckNames.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
+    }()
 }
 
 // MARK: - The window
@@ -734,16 +741,23 @@ struct SwitchRow: View {
 /// A form row: a label, and its value or control at the trailing edge.
 struct LabeledRow<Content: View>: View {
     let title: String
+    let labelWidth: CGFloat?   // on macOS 12, the label this wide and the content in the rest; nil: the content at the end
     let content: Content
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, labelWidth: CGFloat? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.labelWidth = labelWidth
         self.content = content()
     }
     var body: some View {
         // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
-        // the label and the value in a row.
+        // the label and the value in a row: the value at the end, or, with a label width, after a label that wide.
         if #available(macOS 13, *), !Legacy.views {
             LabeledContent { content } label: { Text(title) }
+        } else if let labelWidth {
+            HStack {
+                Text(title).frame(width: labelWidth, alignment: .leading)
+                content
+            }
         } else {
             HStack {
                 Text(title)

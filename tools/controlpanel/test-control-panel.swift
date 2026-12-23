@@ -251,6 +251,11 @@ enum ControlPanelTest {
         let drawn12 = render(power: false)
         check("macOS 12: the window drawn with its own layout",
               drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
+        // On macOS 12 the meters line up in one column, as the form lays them out from macOS 13: every deck's meter starts at the
+        // same x, inputs and outputs. (A plain row lets each meter start where its deck's name ends.)
+        let starts = meterStarts()
+        check("macOS 12: every meter starts at the same x",
+              starts.isEmpty ? "no meters" : Set(starts).count == 1 ? "yes" : "no, at \(Array(Set(starts)).sorted().map { Int($0) })", "yes")
         Legacy.views = false
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
@@ -260,8 +265,8 @@ enum ControlPanelTest {
               (try? png.write(to: URL(fileURLWithPath: path))) != nil else { exit(1) }
         print("wrote \(path)")
     }
-    /// The window's content, drawn.
-    @MainActor static func render(power: Bool) -> NSBitmapImageRep? {
+    /// The window's content, laid out in a window that isn't shown.
+    @MainActor static func laidOut(power: Bool) -> NSView {
         Standin.power = power
         let model = PanelModel(); wait(0.3)
         let silent = MeterModel.meterFloorDb
@@ -269,6 +274,21 @@ enum ControlPanelTest {
         let view = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "SL 2 Control Panel"; window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded(); wait(1)
+        return view
+    }
+    /// Where each meter starts in the window: its bar's left edge, rounded to a point.
+    @MainActor static func meterStarts() -> [CGFloat] {
+        var starts: [CGFloat] = []
+        func walk(_ v: NSView) {
+            if v is MeterBar { starts.append(v.convert(v.bounds, to: nil).minX.rounded()) }
+            v.subviews.forEach(walk)
+        }
+        walk(laidOut(power: false))
+        return starts
+    }
+    /// The window's content, drawn.
+    @MainActor static func render(power: Bool) -> NSBitmapImageRep? {
+        let view = laidOut(power: power)
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep
