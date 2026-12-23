@@ -188,6 +188,13 @@ int main(void) { @autoreleasepool {
     check("a deck's command: Note On (thru) or Off (USB) of its note, 0x5C + the deck", on && off);
     char list[64]; const uint8_t decks[2] = { 1, 0 };
     check("the decks in the log: \"left thru, right USB\"", !strcmp(deck_list(decks, list, sizeof list), "left thru, right USB"));
+    // A client's deck command through the passthrough: the routing the driver knows follows it; another note doesn't.
+    uint8_t usb_right[HID_REPORT_LEN] = { SL2_CMD_HIDI, 1, 0, 0, 0, 0x03, 0x80, 0x5D, 0x00 };
+    uint8_t other[HID_REPORT_LEN]     = { SL2_CMD_HIDI, 1, 0, 0, 0, 0x03, 0x90, 0x61, 0x00 };
+    g_routing_known[0] = g_routing_known[1] = 1; g_st.thru[0] = g_st.thru[1] = 1;
+    deck_catch(usb_right); deck_catch(other);
+    check("a client's deck is caught (right deck to USB), another note isn't", g_routing_known[0] == 1 && g_routing_known[1] == 0 &&
+                                                                                g_st.thru[0] == 1 && g_st.thru[1] == 0);
 
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;

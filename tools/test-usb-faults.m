@@ -650,7 +650,7 @@ int main(void) { @autoreleasepool {
     int one = 1;
     CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
     #define DECKS(l, r) (g_st.thru[0] == (l) && g_st.thru[1] == (r))
-    #define BY_HAND(l, r) do { g_st.thru[0] = (l); g_st.thru[1] = (r); } while (0)   // as the box reports it
+    #define BY_HAND(l, r) do { deck_reported(0, l); deck_reported(1, r); } while (0)   // as the box reports it
     #define SERATO_ASKS() SL2_SetPropertyData(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
     #define START(app) (thru_sent = 0, box_again(), SL2_StartIO(NULL, kObjDevice, app) == 0)
     #define STOP(app) (SL2_StopIO(NULL, kObjDevice, app), box_again())
@@ -722,9 +722,17 @@ int main(void) { @autoreleasepool {
     usleep(50 * 1000);
     SERATO_ASKS();
     atomic_fetch_add(&g_thru_reports, 2);   // the dump's reports of both decks, as the box sends them
-    usleep((SETTLE_DUMP_MS + 200) * 1000);
+    usleep((SETTLE_STATE_MS + 200) * 1000);
     check(DECKS(1, 0), "Serato asks during the settle check: its decks stay as it left them", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
+
+    // The settle check puts back decks the box has lost: its dump reports them otherwise than the driver knows them.
+    bool was_thru = DECKS(1, 1);
+    settle_check("test", atomic_load(&g_conn_gen));
+    usleep(50 * 1000);
+    BY_HAND(0, 0);   // the dump: both decks on USB audio, which nothing set
+    usleep((SETTLE_STATE_MS + 200) * 1000);
+    check(was_thru && DECKS(1, 1) && g_routing_known[0] && g_routing_known[1], "the settle check puts back decks the box has lost", "");
 
     // A store that fails: logged, and tried again at the next stop, even with the decks as they were.
     stored = 0; g_app_thru[0] = g_app_thru[1] = 0;

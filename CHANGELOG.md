@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- The settle check after a connect or a wake turns the SL 2's reports on again even while streaming, as the SL 4's does, so a lost try at connect no longer leaves the driver without the box's reports until it is replugged.
 - The download's README.txt and Español/LEEME.txt are wrapped at 72 characters, so they read whole in any text window; `make package` checks it.
 - The driver reads the SL 2's replies and reports by the rules the four Rane drivers share: any refusal (0xFD to 0xFF) with the command's tag answers it at once, and a report of the box's own is told from a late reply by Rane's vendor ID or a zero tag.
 - sl2panel and the SL 2 Control Panel read the power supply from the driver's status; neither asks the SL 2 for its state any more, and the Control Panel no longer reads the box's report queue.

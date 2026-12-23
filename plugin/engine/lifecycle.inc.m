@@ -36,11 +36,6 @@ static int svc_int(io_service_t svc, CFStringRef key) {
     return v;
 }
 
-/* Each connection of a box has a number: a box arriving, or a restarted box opened again, starts a new one. Work queued
-   for a connection (connect_box's retries, the settle checks) does nothing once another has started. Only the hot-plug
-   queue writes it. */
-static _Atomic uint32_t g_conn_gen;
-
 /* Tell the HAL if the device's listing differs from what it was last told. A device it is about to set up gets the
    input safety offset for the controller as the open found it. */
 static void hal_sync(void) {

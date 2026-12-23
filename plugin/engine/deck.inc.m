@@ -6,6 +6,12 @@
    - the command that sets one deck: DECK_CMD, its payload DECK_LEN bytes long from the template DECK_TEMPLATE, with
      the deck's byte at DECK_AT (DECK_BASE + DECK_STRIDE * the deck) and its value at DECK_VALUE_AT (DECK_THRU_VALUE
      for analogue thru, DECK_USB_VALUE for USB audio);
+   - DECK_RANGE: 1 if DECK_CMD writes a range of the box's controls (the payload: the first control, how many, then
+     their values; a deck's control is its deck byte), as a client may write several decks at once; 0 if it sets one;
+   - DECK_REPORTS_KNOWN: 1 if the box reports a deck only when it is changed (a command, or the DJ), so its report is
+     the decks' routing from then on; 0 if it also reports changes of its own (a DSP starting up), which the settle check
+     undoes;
+   - SETTLE_STATE_MS: how long after box_read_state the box has reported every deck (0: in its reply);
    - TWO_PORTS: 1 for a box with a USB port for each of two computers, which share its one set of thru switches;
    - DECK_REPORT_ALL: the type of a report that gives every deck at once, which a client must not see half done (0 for
      none), its decks from byte DECK_REPORT_AT, a deck on USB audio non-zero;
@@ -57,6 +63,11 @@ static uint8_t  g_app_thru[NDECKS];         /* each deck as Serato left it: 1 = 
                                                storage as bit d: deck d on thru */
 static _Atomic uint32_t g_thru_sets;        /* times the driver has set the decks (set_thru): the settle check leaves decks set
                                                after it began */
+static _Atomic uint32_t g_thru_reports;     /* decks the box has reported (deck_reported), to see a state read arrive */
+static uint8_t g_routing_known[NDECKS];     /* each deck's routing as the driver knows it (1 = thru; ST_LOCK): what it set,
+                                               what a client set through it (deck_catch), and, where the box's report is the
+                                               routing (DECK_REPORTS_KNOWN, or a computer on the other port), what the box
+                                               reported. What the settle check puts back */
 
 /* The decks, for the log: "left thru, right USB". */
 static const char *deck_list(const uint8_t thru[NDECKS], char *buf, size_t size) {
@@ -125,7 +136,7 @@ static bool set_thru(const uint8_t thru[NDECKS]) {
 #endif
     for (int d = 0; d < NDECKS; d++) {
         deck_write(d, thru[d]);
-        ST_LOCK(); g_st.thru[d] = thru[d] ? 1 : 0; ST_UNLOCK();
+        ST_LOCK(); g_st.thru[d] = g_routing_known[d] = thru[d] ? 1 : 0; ST_UNLOCK();
     }
 #if DECK_REPORT_ALL
     atomic_store(&g_decks_target, -1);
@@ -240,6 +251,94 @@ static void decks_at_stream_start(void) {
 /* A stream stopping (g_mutex held): how Serato leaves its decks. */
 static void decks_at_stream_stop(void) {
     if (g_app_here) app_thru_note();
+}
+
+/* The box reported deck d (the driver's report parser): the status follows it, and so does the routing the driver knows
+   where the box's report is the routing. On a box with two ports, while a computer is on the other one, its DJ's changes
+   reach this Mac only as reports, so they count too. */
+static void deck_reported(int d, bool thru) {
+    ST_LOCK();
+    g_st.thru[d] = thru ? 1 : 0;
+    bool known = DECK_REPORTS_KNOWN;
+#if TWO_PORTS
+    known = known || g_st.port_b != 0;
+#endif
+    if (known) g_routing_known[d] = g_st.thru[d];
+    ST_UNLOCK();
+    atomic_fetch_add(&g_thru_reports, 1);
+}
+
+/* A client's command, sent through the driver's passthrough and taken by the box (req: [0] the command, [5..] its
+   payload): if it sets decks the way deck_write does, the status and the routing the driver knows follow it, so the
+   settle check keeps the client's choice. The inverse of deck_write, over the same facts. Under g_mutex. */
+static void deck_catch(const uint8_t *req) {
+    const uint8_t *pl = req + 5, tmpl[DECK_LEN] = DECK_TEMPLATE;
+    if (req[0] != DECK_CMD) return;
+    for (int d = 0; d < NDECKS; d++) {
+        int value = -1;
+#if DECK_RANGE
+        /* A range of controls: the first, how many, their values. */
+        int at = DECK_BASE + DECK_STRIDE * d - pl[0];
+        if (at >= 0 && at < pl[1] && 2 + at < HID_MAX_ARGS) value = pl[2 + at];
+#else
+        /* One deck's message: the template's bytes, the deck's byte, and a thru or USB value. */
+        bool same = pl[DECK_AT] == DECK_BASE + DECK_STRIDE * d;
+        for (int i = 0; i < DECK_LEN && same; i++)
+            if (i != DECK_AT && i != DECK_VALUE_AT && pl[i] != tmpl[i]) same = false;
+        if (same) value = pl[DECK_VALUE_AT];
+#endif
+        if (value != DECK_THRU_VALUE && value != DECK_USB_VALUE) continue;
+        ST_LOCK(); g_st.thru[d] = g_routing_known[d] = value == DECK_THRU_VALUE; ST_UNLOCK();
+    }
+    (void)tmpl;
+}
+
+/* The settle check (engine/lifecycle.inc.m) for connection gen: what the box was set to can be lost after it was set (it
+   finishes starting up after it is configured, and is suspended and resumed when the Mac sleeps). On the box open now,
+   not one running Rane's bootstrap:
+   - decks a two-port box didn't answer about at connect: set now;
+   - the rate (rate_reconcile);
+   - the box's reports on again, streaming or not: if the try at connect was lost, this Mac would get none until the box
+     connected again. It touches neither the decks nor the audio;
+   - with nothing streaming, the decks read back (box_read_state) and, once every deck is in, still idle, put back as the
+     driver knows them if the box has lost them. Not if the driver has set the decks itself meanwhile (Serato's put back,
+     the thru after a stop): those are the decks now, and the copy is old.
+   Each correction is logged. */
+static void settle_box(const char *why, uint32_t gen) {
+    pthread_mutex_lock(&g_mutex);
+    bool idle = false;
+    uint32_t seen = 0, sets = 0, known = 0;   /* known: the routing the driver knows, bit d = deck d on thru */
+    if (atomic_load(&g_hw_connected) && !atomic_load(&g_loader_open)) {
+#if TWO_PORTS
+        if (g_decks_owed) {
+            if (!atomic_load(&g_io_running)) set_idle_routing();
+            else if (set_thru(g_owed_thru)) LOG("%{public}s: the decks the box didn't answer about are set now", why);
+        }
+#endif
+        seen = atomic_load(&g_thru_reports); sets = atomic_load(&g_thru_sets);
+        ST_LOCK(); for (int d = 0; d < NDECKS; d++) known |= (uint32_t)(g_routing_known[d] != 0) << d; ST_UNLOCK();
+        rate_reconcile(why);
+        idle = !atomic_load(&g_io_running);
+        reports_on();
+        if (idle) box_read_state();
+    }
+    pthread_mutex_unlock(&g_mutex);
+    if (!idle) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_STATE_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        if (!atomic_load(&g_box_present) || gen != atomic_load(&g_conn_gen)) return;
+        pthread_mutex_lock(&g_mutex);
+        uint8_t k[NDECKS];
+        bool lost = false;
+        for (int d = 0; d < NDECKS; d++) k[d] = (known >> d) & 1;
+        ST_LOCK();
+        for (int d = 0; d < NDECKS; d++) if ((g_st.thru[d] != 0) != (k[d] != 0)) lost = true;
+        ST_UNLOCK();
+        char list[64];
+        if (atomic_load(&g_thru_reports) - seen >= NDECKS && !atomic_load(&g_io_running) && lost &&
+            atomic_load(&g_thru_sets) == sets && set_thru(k))
+            LOG("%{public}s: the box had lost the decks' routing: put back (%{public}s)", why, deck_list(k, list, sizeof list));
+        pthread_mutex_unlock(&g_mutex);
+    });
 }
 
 /* The lifecycle's hooks for the decks (engine/lifecycle.inc.m), under g_mutex.

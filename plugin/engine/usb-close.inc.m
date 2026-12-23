@@ -81,6 +81,10 @@ static void usb_close_all(void) {
    lists) only while a box is attached. A box in its bootloader or firmware updater keeps it published so
    clients can read boot_mode from the driver's status property. */
 static _Atomic bool g_unlisted;     /* briefly out of the list, to be set up again (relist_device) */
+/* Each connection of a box has a number: a box arriving, or a restarted box opened again, starts a new one. Work queued
+   for a connection (connect_box's retries, the settle checks) does nothing once another has started. Only the hot-plug
+   queue writes it. */
+static _Atomic uint32_t g_conn_gen;
 static _Atomic bool g_box_settled;  /* the attached box's first open has settled: it opened, or every try failed */
 static _Atomic bool g_hal_listed;   /* the device is in the list as the HAL was last told (notify_device_list_changed) */
 static bool device_published(void) {

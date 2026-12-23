@@ -410,10 +410,9 @@ Closing the box and telling the HAL the device list changed (`usb_release_hid` t
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL2Device.m` includes it, then defines the SL 2's
 own part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
 for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
-`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. The SL 2's own part of it
-follows its include: the decks and the
-rate at connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what the
-settle check checks (`settle_box`). A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is
+`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks and
+the rate at connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what
+the settle check checks (`settle_box`) is `plugin/engine/deck.inc.m`. A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is
 opened and cleared when it closes), which a terminated service still has, so it needs no lock. A box that is attached but not running its firmware is one state: the device is listed in
 boot mode, the box gets no routing, no rate and no settle check, and isn't streamed from. It is recognised from USB
 before it is opened (`svc_kind`: the SL 2's USB bootloader, bcdDevice 0x0000, which is never opened), or from its
@@ -444,9 +443,10 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees the Ran
   (`0x0a`): the status carries it, and at full speed the log, `sl2panel` and the control panel say there is
   no audio.
 - **A settle check** runs 2 s after connecting and 4 s after the Mac wakes (`IORegisterForSystemPower`): the
-  rate is sent again if `0x30` reports another, and with nothing streaming a state dump is requested and any
-  deck whose routing differs from what the driver last knew (what it set, or what the box last reported) is
-  put back. A client's change reaches the driver as a report, so it is left alone. Each correction is logged.
+  rate is sent again if `0x30` reports another; the box's reports are turned on again (`0x36`), streaming or
+  not, in case the try at connect was lost; and with nothing streaming a state dump is requested and any
+  deck whose routing differs from what the driver knows (`g_routing_known`: what it set, what a client set
+  through it, caught by `deck_catch`, or what the box last reported) is put back. Each correction is logged.
 - **Rane's bootstrap** (the RAM-loaded EEPROM writer `sl2flash` loads into a box in its bootloader)
   enumerates exactly like the firmware, bcdDevice `0x0100` included. The driver knows it by its `0x01` reply
   (`01 02`), reports it as boot mode, sends it nothing at connect beyond the status read, and refuses to

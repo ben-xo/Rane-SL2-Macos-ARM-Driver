@@ -432,7 +432,6 @@ static SL2StatusPacket g_st;
 static os_unfair_lock g_st_lock = OS_UNFAIR_LOCK_INIT;
 #define ST_LOCK()   os_unfair_lock_lock(&g_st_lock)
 #define ST_UNLOCK() os_unfair_lock_unlock(&g_st_lock)
-static _Atomic uint32_t g_thru_reports;   /* thru notes reported by the box (hid_read), to see a state dump arrive */
 
 
 /* Reports for clients (see unsol_push) */
@@ -529,6 +528,7 @@ static void input_overrun_note(void) {
 #define CMD_EEPROM_WRITE SL2_CMD_EEPROM_WRITE
 #include "engine/hid-rules.inc.m"
 
+static void deck_reported(int d, bool thru);   /* engine/deck.inc.m, below */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     /* The box's MIDI-style messages: note thru and switch state, and queue them for clients. */
     if (b[0] == SL2_REPORT_HIDI) {
@@ -538,8 +538,7 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
             uint8_t st = b[6 + i], note = b[6 + i + 1];   /* [6 + i + 2], the velocity, is always 0x40 */
             int on = ((st & 0xF0) == 0x90) ? 1 : 0;
             if (note == SL2_NOTE_THRU_DECK1 || note == SL2_NOTE_THRU_DECK2) {
-                ST_LOCK(); g_st.thru[note - SL2_NOTE_THRU_DECK1] = on; ST_UNLOCK();
-                atomic_fetch_add(&g_thru_reports, 1);
+                deck_reported(note - SL2_NOTE_THRU_DECK1, on);
             } else if (note == SL2_NOTE_LINE_PHONO) {
                 /* the box's one LINE/PHONO switch (firmware input PE0), shared by both decks */
                 ST_LOCK(); g_st.phono[0] = g_st.phono[1] = on; ST_UNLOCK();
@@ -701,15 +700,11 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
    included, and answers 1.02: that box has no audio. The other way of telling a box isn't running its firmware is
    svc_kind, from USB, before it is opened. box_read_state: switch and thru state arrive as unsolicited 0x40 reports
    (parsed in hid_read); a state dump (0x41 SysEx F0 17 04 F7) reports the LINE/PHONO switch and both decks' thru, so
-   they are known before they change. request_state: both, for the settle check. */
+   they are known before they change. */
 static bool version_is_loader(uint8_t maj, uint8_t min) { return (maj << 8 | min) == SL2_BOOTSTRAP_VERSION; }
 static void box_read_state(void) {
     uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
     hid_cmd(SL2_CMD_HIDI, dump, 5, NULL, NULL);
-}
-static void request_state(void) {
-    reports_on();
-    box_read_state();
 }
 
 
@@ -1996,29 +1991,13 @@ static void usb_release_audio(void) {
 #endif
 #include "engine/rate.inc.m"
 
-/* The decks' analogue thru (engine/deck.inc.m). The SL 2 has two, each set with a Hidi Note On (thru) or Note Off (USB
-   audio) of its note, 0x5C or 0x5D, through 0x41; it has one USB port, and reports each deck in its own note. */
-static dispatch_queue_t g_hotplug_q;
-#define NDECKS               2
-#define DECK_NAMES           "left", "right"
-#define DECK_CMD             SL2_CMD_HIDI
-#define DECK_LEN             4
-#define DECK_TEMPLATE        { 0x03, 0, 0, 0x00 }   /* the message's length, then note on/off, the note, velocity 0 */
-#define DECK_AT              2
-#define DECK_BASE            SL2_NOTE_THRU_DECK1
-#define DECK_STRIDE          1
-#define DECK_VALUE_AT        1
-#define DECK_THRU_VALUE      0x90
-#define DECK_USB_VALUE       0x80
-#define TWO_PORTS            0
-#define DECK_REPORT_ALL      0
-#define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")
-#include "engine/deck.inc.m"
-
 /* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
    USB audio and queue the capture transfers (playback starts from the capture handler). On any
    failure, everything opened so far is released again. */
+/* The decks at a stream's start and stop, and back on thru later (engine/deck.inc.m, below). */
 static void thru_restore_later(void);
+static void decks_at_stream_start(void);
+static void decks_at_stream_stop(void);
 
 static bool usb_open_all_do(void) {
     if (!usb_ensure_hid()) return false;
@@ -2193,6 +2172,28 @@ static void usb_stop_streaming(bool box_attached) {
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
 #include "engine/usb-close.inc.m"
 
+/* The decks' analogue thru (engine/deck.inc.m). The SL 2 has two, each set with a Hidi Note On (thru) or Note Off (USB
+   audio) of its note, 0x5C or 0x5D, through 0x41; it has one USB port, and reports each deck in its own note. */
+static dispatch_queue_t g_hotplug_q;
+#define NDECKS               2
+#define DECK_NAMES           "left", "right"
+#define DECK_CMD             SL2_CMD_HIDI
+#define DECK_LEN             4
+#define DECK_TEMPLATE        { 0x03, 0, 0, 0x00 }   /* the message's length, then note on/off, the note, velocity 0 */
+#define DECK_AT              2
+#define DECK_BASE            SL2_NOTE_THRU_DECK1
+#define DECK_STRIDE          1
+#define DECK_VALUE_AT        1
+#define DECK_THRU_VALUE      0x90
+#define DECK_USB_VALUE       0x80
+#define DECK_RANGE           0
+#define DECK_REPORTS_KNOWN   1    /* a deck's note comes only when it is changed */
+#define SETTLE_STATE_MS      200  /* the state dump's reports arrive within it */
+#define TWO_PORTS            0
+#define DECK_REPORT_ALL      0
+#define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")
+#include "engine/deck.inc.m"
+
 /* The box's own part of closing it, and of finding it: what the shared code above calls.
    usb_match_pid: the one product ID the SL 2 has. svc_kind: the box in its bootloader (bcdDevice
    0x0000), or running its firmware (0x0100, the only one with the audio interfaces); another bcdDevice, or none, is
@@ -2231,43 +2232,6 @@ static void note_other_device(io_service_t s) { }
 static const char *svc_name(io_service_t s) { return "the Rane SL 2"; }   /* the matching takes only its product ID */
 
 
-/* The settle check on the SL 2: thru and the rate can be lost (the box loads its FPGA after it is configured). With
-   nothing streaming, that the decks' routing (read from a state dump) is still what the driver last knew, which is what
-   it set or what the box last reported (a client's change, e.g. sl2panel usb, reaches it as a report, so it is left
-   alone); and that the box's rate (0x30) is the driver's. Each correction is logged. */
-#define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
-static void settle_box(const char *why, uint32_t gen) {
-    /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
-    pthread_mutex_lock(&g_mutex);
-    bool idle = false;
-    uint32_t seen = atomic_load(&g_thru_reports), sets = atomic_load(&g_thru_sets);
-    uint8_t known0, known1;   /* the routing the driver last knew */
-    ST_LOCK(); known0 = g_st.thru[0]; known1 = g_st.thru[1]; ST_UNLOCK();
-    /* On the box open now (settle_check doesn't open one), not on one running Rane's bootstrap. */
-    if (atomic_load(&g_hw_connected) && !atomic_load(&g_loader_open)) {
-        rate_reconcile(why);
-        idle = !atomic_load(&g_io_running);
-        if (idle) request_state();
-    }
-    pthread_mutex_unlock(&g_mutex);
-    if (!idle) return;
-    /* Once the dump has reported both decks, still idle: if the box has lost the routing, put it back. Not if the driver has set
-       the decks itself meanwhile (Serato's put back, the thru after a stop): those are the decks now, and the copy is old. */
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-        if (!atomic_load(&g_box_present) || gen != atomic_load(&g_conn_gen)) return;
-        pthread_mutex_lock(&g_mutex);
-        uint8_t known[2] = { known0, known1 };
-        ST_LOCK();
-        bool lost = (g_st.thru[0] != 0) != (known[0] != 0) || (g_st.thru[1] != 0) != (known[1] != 0);
-        ST_UNLOCK();
-        if (atomic_load(&g_thru_reports) - seen >= 2 && !atomic_load(&g_io_running) && lost && atomic_load(&g_thru_sets) == sets) {
-            LOG("%{public}s: the box had lost the decks' routing: put back (left deck %{public}s, right deck %{public}s)", why,
-                known[0] ? "thru" : "USB", known[1] ? "thru" : "USB");
-            set_thru(known);
-        }
-        pthread_mutex_unlock(&g_mutex);
-    });
-}
 
 /* Setting the device up again another way. */
 static bool relist_other_way(void) {
@@ -3053,6 +3017,7 @@ static OSStatus SL2_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
             } else {
                 pthread_mutex_lock(&g_mutex);
                 answered = usb_ensure_hid() && hid_cmd(req[0], req + 5, HID_MAX_ARGS, reply, req + 1);
+                if (answered) deck_catch(req);   /* a client's deck: the settle check keeps it */
                 pthread_mutex_unlock(&g_mutex);
                 if (reply_refused(reply)) answered = true;   /* the client sees the refusal */
             }
