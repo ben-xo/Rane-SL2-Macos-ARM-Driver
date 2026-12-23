@@ -519,6 +519,7 @@ static void ask_for_decks(void) {
     if (dev == kAudioObjectUnknown) return;
     int one = 1;
     CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &one);
+    if (!n) return;   /* this runs inside Serato: nothing to hand on, and nothing to release */
     AudioObjectPropertyAddress a = { kSL2PropAppDecks, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof n, &n);
     TRACE(" -> %d", (int)st);
