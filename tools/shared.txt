@@ -58,7 +58,7 @@ tools/latency/rtlat.c                              whole    0faa646690fc2ad76d17
 tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b sl2,sl3,sl4
 tools/latency/meters.c                             whole    dfee992aeda03f0891fa75e94d617b9c sl2,sl3
 tools/latency/setrate.c                            whole    bce0b6cd936db261407cc708c9595fbe sl2,sl3,sl4
-tools/latency/restartcheck.sh                      whole    867937873fd7ed0f42f48b31ac1e1911 sl2,sl3,sl4
+tools/latency/restartcheck.sh                      whole    867937873fd7ed0f42f48b31ac1e1911 all
 tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all
 tools/check-macos-calls.sh                         whole    c8358573dbee68c2775342db6abb2c48                                all
