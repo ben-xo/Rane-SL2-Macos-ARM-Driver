@@ -312,6 +312,19 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_box_present, true);
     check(stream_runs(), "  and with the box back, a stream starts", "");
 
+    // A box that restarts: its new device arriving while the old one is open gets nothing, nor does the old one; the old one's
+    // removal opens the new one (that half needs a box: the stand-in can't report a device still attached).
+    box_again();
+    atomic_store(&g_dev_regid, 7);
+    uint32_t gen_before = atomic_load(&g_conn_gen);
+    cmds_sent = 0;
+    services = 1; services_regid = 9;
+    on_usb_added(NULL, 0);
+    check(cmds_sent == 0 && atomic_load(&g_conn_gen) == gen_before && atomic_load(&g_box_present),
+          "a box's new device arriving while the old one is open: nothing sent, no new connection yet", "");
+    services_regid = 0;
+    unplug();
+
     // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
     bool gone[3] = { false, false, false };
     atomic_store(&g_dev_regid, 7);

@@ -1489,6 +1489,20 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next, which
       opens the box, lists it and tells the HAL once; a last try that fails lists it once too (on the code before, no
       notification: the arrival sent it).
+115. **A box that restarted while streaming left its clients on a dead stream, and its new device's arrival sent commands to the old one.**
+    - Symptom: [read; no case seen on a box] when a box restarts, its new USB device can arrive before the old one is
+      removed. The arrival then routed the decks and set the rate through the old device's pipes (each command timing
+      out), and the removal closed the old device and opened the new one without telling the HAL: the device stayed
+      listed, its clients' stream had ended with the old device, and nothing told them to start again.
+    - Cause: `on_usb_added` ran `connect_box` for any arrival, and `connect_box` found the old device still open; the
+      removal's reopen kept the device listed throughout, so no notification was sent.
+    - Fix: an arrival while a device is open (`g_dev_regid`) sends nothing and waits; the old device's removal opens the new
+      one as a new connection (`connection_begin`, which the arrival uses too) and, if clients were streaming, sets the
+      device up again (`relist_device`), so the HAL tells them and they start again. Ben's decision 4 of the lifecycle
+      design (12-23, C8).
+    - Test: `make faulttest`: with a stand-in box open, a new device's arrival sends no command and starts no connection
+      (on the code before, the routing went to the open box). The removal's half needs a device still attached, which the
+      stand-in can't report: on a box, restart it while streaming (1 January list).
 
 ## Testing
 

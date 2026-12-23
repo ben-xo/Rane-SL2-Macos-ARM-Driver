@@ -127,6 +127,17 @@ static void connect_box(int attempt, uint32_t gen) {
         LOG_BOX(": could not open the box after %d attempts", CONNECT_TRIES);
 }
 
+/* A new connection of a box (an arrival, or a restarted box opened again): its early read is judged afresh, its input
+   losses counted afresh, and work queued for the last connection stops (g_conn_gen). Returns its number. */
+static uint32_t connection_begin(void) {
+    atomic_store(&g_early_state, EARLY_UNKNOWN);
+    atomic_store(&g_in_dropouts, 0);
+    atomic_store(&g_in_lost, 0);
+    atomic_store(&g_in_lost_at, 0);
+    g_box_arrived = mach_absolute_time();
+    return atomic_fetch_add(&g_conn_gen, 1) + 1;
+}
+
 /* Hot-plug: the box's USB devices appeared (on the hot-plug queue). */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
     if (box_arrivals_held(iter)) return;
@@ -146,17 +157,16 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
     }
     if (!audio && !bootloader) return;
 
+    /* A box with firmware while one is open: a box that restarted, whose new device arrived before the old one's removal.
+       Nothing goes to either until that removal, which closes the old one and opens this one (on_usb_removed). */
+    if (audio && atomic_load(&g_dev_regid)) {
+        LOG_BOX(": a new USB device arrived while the old one is open: it is opened once the old one has gone");
+    }
     /* A box with firmware: open it (connect_box lists the device once that has settled). */
-    if (audio) {
-        /* A new connection: its early read is judged afresh. */
-        atomic_store(&g_early_state, EARLY_UNKNOWN);
-        atomic_store(&g_in_dropouts, 0);
-        atomic_store(&g_in_lost, 0);
-        atomic_store(&g_in_lost_at, 0);
+    else if (audio) {
+        uint32_t gen = connection_begin();
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
-        g_box_arrived = mach_absolute_time();
-        uint32_t gen = atomic_fetch_add(&g_conn_gen, 1) + 1;
         LOG_BOX(" USB connected");
         connect_box(0, gen);
     }
@@ -192,7 +202,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     bool ours = open_device_removed(iter, &removed);
     if (!removed) return;
     /* The removed service can no longer be asked what it was: see what is still attached. */
-    bool audio, bootloader, other;
+    bool audio, bootloader, other, streaming = false;
     scan_attached(&audio, &bootloader, &other);
 
     /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
@@ -202,6 +212,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         /* Under g_mutex: StartIO checks it there, so no stream starts on a box that is going. */
         pthread_mutex_lock(&g_mutex);
         if (!audio) { atomic_store(&g_box_present, false); atomic_store(&g_box_settled, false); }
+        streaming = g_io_clients > 0;
         box_leaving();
         usb_close_all();
         box_left();
@@ -211,9 +222,16 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         g_io_clients = 0;
         pthread_mutex_unlock(&g_mutex);
     }
-    /* A box with firmware is still attached: open it (its arrival was handled while the old device was
-       still open). */
-    if (ours && audio) connect_box(0, atomic_fetch_add(&g_conn_gen, 1) + 1);
+    /* A box with firmware is still attached: a box that restarted, whose new device arrived while the old one was open.
+       Open it as a new connection; if clients were streaming, the HAL sets the device up again, so they stop and start
+       again on it: their stream ended with the old device, and nothing else tells them. */
+    if (ours && audio) {
+        connect_box(0, connection_begin());
+        if (streaming) {
+            LOG_BOX(" restarted while %{public}s: the device is set up again for its clients", "streaming");
+            relist_device();
+        }
+    }
     /* Boot mode follows what is still attached (a box in its bootloader, or the open box running a loader); tell the
        HAL if the device left its list. */
     atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && box_loader_open()));
