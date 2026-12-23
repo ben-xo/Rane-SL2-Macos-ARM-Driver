@@ -1,5 +1,6 @@
 /* plugin/engine/usb-close.inc.m: closing the box after a disconnect or a fault, and telling the HAL the device list
-   changed (usb_release_hid, usb_fault, usb_close_all, device_published, scan_attached, notify_device_list_changed),
+   changed (usb_release_hid, usb_fault, usb_close_all, device_published, usb_matching, scan_attached,
+   notify_device_list_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
    globals it uses (g_boot_mode, g_box_present, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
@@ -87,22 +88,32 @@ static bool device_published(void) {
     return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
 }
 
-/* Which boxes are attached now: running firmware and/or bootloader; and whether a box the driver doesn't drive now is
-   (only where svc_kind can answer SVC_OTHER: several models). */
-static void scan_attached(bool *audio, bool *bootloader, bool *other) {
-    *audio = *bootloader = *other = false;
-    /* Every USB device with the driver's vendor and product IDs (VID, usb_match_pid), or every USB device when the
-       driver drives several product IDs (svc_kind picks out the boxes). */
+/* A matching dictionary for the driver's boxes (the caller owns it). The class is the modern entry's, which IOUSBHost
+   opens: on an Intel Mac a device has an older one too (IOUSBDevice), a separate object that IOUSBHost refuses; on
+   Apple silicon one entry answers to both names. With the box's vendor and product IDs (VID, usb_match_pid); a driver
+   of several product IDs gets every USB device, and svc_kind picks out its boxes: IOUSBHostDevice matches a vendor ID
+   only together with a product ID, so a vendor ID alone matches no device at all [measured: macOS 27.0.1, every USB
+   device attached], and one dictionary can't hold several product IDs. */
+static CFMutableDictionaryRef usb_matching(void) {
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
-    if (!m) return;
     int v = VID, p = usb_match_pid();
-    if (p >= 0) {
+    if (m && p >= 0) {
         CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
         CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
         CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
         CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
         CFRelease(vn); CFRelease(pn);
     }
+    return m;
+}
+
+/* Which boxes are attached now: running firmware and/or bootloader; and whether a box the driver doesn't drive now is
+   (only where svc_kind can answer SVC_OTHER: several models). */
+static void scan_attached(bool *audio, bool *bootloader, bool *other) {
+    *audio = *bootloader = *other = false;
+    /* The driver's boxes (usb_matching). */
+    CFMutableDictionaryRef m = usb_matching();
+    if (!m) return;
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return;
     /* Tell them apart (svc_kind). */

@@ -1,9 +1,10 @@
 /* plugin/engine/lifecycle.inc.m: the box arriving and leaving, on the hot-plug queue (connect_box, on_usb_added,
-   on_usb_removed), the checks a while after connecting and after the Mac wakes (settle_check, on_power), and setting
-   the device up again for a new input safety offset (relist_device, relist_if_hal_stale, relist_if_safety_changed),
+   on_usb_removed), watching for it (start_hotplug_monitor, start_power_monitor, usb_log_visible), the checks a while
+   after connecting and after the Mac wakes (settle_check, on_power), and setting the device up again for a new input
+   safety offset (relist_device, relist_if_hal_stale, relist_if_safety_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after
-   engine/usb-close.inc.m and the globals it uses (g_box_arrived, g_box_present, g_boot_mode, g_dev_regid, g_hal_safety_us,
-   g_hotplug_q, g_in_dropouts, g_in_lost, g_in_lost_at, g_early_state, g_in_safety_us, g_io_clients, g_io_running,
+   engine/usb-close.inc.m and the globals it uses (g_added_iter, g_box_arrived, g_box_present, g_boot_mode, g_dev_regid,
+   g_hal_safety_us, g_hotplug_q, g_notify_port, g_removed_iter, g_in_dropouts, g_in_lost, g_in_lost_at, g_early_state, g_in_safety_us, g_io_clients, g_io_running,
    g_mutex, g_unlisted), with LOG_BOX defined (LOG with the box's name in front). The box's own part is declared below
    and defined by the driver just after the include. It isn't built on its own: it is part of the driver's one
    translation unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
@@ -21,6 +22,7 @@ static void box_leaving(void);                        /* under g_mutex, before t
 static void box_left(void);                           /* under g_mutex, after it is closed */
 static void settle_box(const char *why);              /* the settle check's work (see settle_check) */
 static bool relist_other_way(void);                   /* set the device up again another way: true if done */
+static const char *svc_name(io_service_t s);          /* what a device with the box's vendor ID is, for the log */
 
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
    offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
@@ -200,7 +202,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* No box of the model the driver drives is left, but one of another model is (several models): take that one. */
     if (!audio && !bootloader && other) {
         io_iterator_t it = 0;
-        CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
+        CFMutableDictionaryRef m = usb_matching();
         if (m && IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) == KERN_SUCCESS) {
             on_usb_added(NULL, it);
             IOObjectRelease(it);
@@ -224,4 +226,73 @@ static void on_power(void *refcon, io_service_t svc, natural_t msg, void *arg) {
                            ^{ settle_check("After the Mac woke"); });
             break;
     }
+}
+static void start_power_monitor(void) {
+    g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
+    if (!g_pm_root) { LOG("System wake notifications could not be set up: the box isn't checked again after a wake"); return; }
+    IONotificationPortSetDispatchQueue(g_pm_port, g_hotplug_q);
+}
+
+/* A number from a USB device's registry entry (its vendor or product ID), or -1. */
+static int svc_int(io_service_t svc, CFStringRef key) {
+    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, key, kCFAllocatorDefault, 0);
+    if (!n) return -1;
+    int v = -1;
+    CFNumberGetValue(n, kCFNumberIntType, &v);
+    CFRelease(n);
+    return v;
+}
+
+/* What the driver can see on USB as it starts, logged once, one line per device with the box's vendor ID: what it is
+   (svc_name), its product ID and bcdDevice; or that there is none. A box the USB registry lists that this doesn't name
+   was invisible to the driver's own process, which tells a driver that can't see the box from one that saw it and failed
+   to open it. */
+static void usb_log_visible(void) {
+    /* The same search as the hot-plug notifications'. */
+    CFMutableDictionaryRef m = usb_matching();
+    io_iterator_t it = 0;
+    kern_return_t kr = m ? IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) : KERN_FAILURE;
+    if (kr != KERN_SUCCESS) {
+        LOG("USB at start: the USB registry couldn't be searched (0x%x)", kr);
+        return;
+    }
+    /* Each device with the box's vendor ID it finds, then the count. */
+    int n = 0;
+    io_service_t s;
+    while ((s = IOIteratorNext(it))) {
+        if (svc_int(s, CFSTR(kUSBVendorID)) == VID) {
+            LOG("USB at start: sees %{public}s (%04x:%04x), bcdDevice 0x%04x", svc_name(s), VID,
+                svc_int(s, CFSTR(kUSBProductID)) & 0xffff, svc_bcd(s) & 0xffff);
+            n++;
+        }
+        IOObjectRelease(s);
+    }
+    IOObjectRelease(it);
+    if (!n) LOG("USB at start: sees no box (vendor 0x%04x)", VID);
+}
+
+/* Watch for the box being plugged in and unplugged, and handle one already attached. */
+static void start_hotplug_monitor(void) {
+    /* A serial queue for hot-plug work, and an IOKit notification port that delivers onto it. */
+    dispatch_queue_t hq = g_hotplug_q = dispatch_queue_create(DRIVER_ID ".hotplug", DISPATCH_QUEUE_SERIAL);
+    g_notify_port = IONotificationPortCreate(kIOMainPortDefault);
+    IONotificationPortSetDispatchQueue(g_notify_port, hq);
+
+    /* Notifications for the box arriving and leaving (both delivered on the hot-plug queue). */
+    kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, usb_matching(),
+                                                        on_usb_added, NULL, &g_added_iter);
+    kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, usb_matching(),
+                                                        on_usb_removed, NULL, &g_removed_iter);
+    if (k1 != KERN_SUCCESS || k2 != KERN_SUCCESS)
+        LOG("USB hot-plug notifications could not be set up (0x%x, 0x%x): plug and unplug won't be seen", k1, k2);
+
+    /* Each iterator must be drained once to arm it. Do that on the hot-plug queue too, so a box
+       already attached is handled there like any later arrival (not inside Initialize), after logging
+       what the driver can see. */
+    dispatch_async(hq, ^{
+        usb_log_visible();
+        on_usb_added(NULL, g_added_iter);
+        io_service_t o;
+        while ((o = IOIteratorNext(g_removed_iter))) IOObjectRelease(o);
+    });
 }

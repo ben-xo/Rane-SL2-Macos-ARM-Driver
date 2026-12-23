@@ -1849,19 +1849,13 @@ static uint32_t usb_hub_depth(io_service_t svc, bool *ehci) {
     return hubs;
 }
 
+static CFMutableDictionaryRef usb_matching(void);   /* engine/usb-close.inc.m */
+
 /* The attached SL 2 running its firmware (the caller releases it), or IO_OBJECT_NULL. */
 static io_service_t find_sl2_service(void) {
-    /* Every USB device with the SL 2's vendor and product IDs. */
-    /* The modern entry, which IOUSBHost opens. On an Intel Mac the box has an older one too (IOUSBDevice), a
-       separate object that IOUSBHost refuses; on Apple silicon one entry answers to both names. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
+    /* Every USB device with the SL 2's vendor and product IDs (usb_matching). */
+    CFMutableDictionaryRef m = usb_matching();
     if (!m) return IO_OBJECT_NULL;
-    int v = VID, p = PID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
-    CFRelease(vn); CFRelease(pn);
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return IO_OBJECT_NULL;
     io_service_t s, found = IO_OBJECT_NULL;
@@ -2417,10 +2411,11 @@ static void app_decks(void) {
 #include "engine/lifecycle.inc.m"
 
 /* The SL 2's own part of it. box_adopt, note_other_device: the SL 2 has one model. box_loader_open: the open box runs
-   Rane's bootstrap. */
+   Rane's bootstrap. svc_name: what the start's log calls a device it sees. */
 static void box_adopt(io_service_t s, bool first) { }
 static void note_other_device(io_service_t s) { }
 static bool box_loader_open(void) { return atomic_load(&g_bootstrap_open); }
+static const char *svc_name(io_service_t s) { return "the Rane SL 2"; }   /* the matching takes only its product ID */
 
 /* At connect, with nothing streaming: the decks on analogue thru (the box powers up with thru on or off depending on
    a board input), as at stream stop, so turntables reach the mixer until an app streams; after a replug mid-stream,
@@ -2513,46 +2508,6 @@ static bool relist_other_way(void) {
     }
 #endif
     return false;
-}
-
-static void start_power_monitor(void) {
-    g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
-    if (!g_pm_root) { LOG("System wake notifications could not be set up: thru and rate aren't checked after a wake"); return; }
-    IONotificationPortSetDispatchQueue(g_pm_port, g_hotplug_q);
-}
-
-/* Watch for the box being plugged in and unplugged, and handle one already attached. */
-static void start_hotplug_monitor(void) {
-    /* A serial queue for hot-plug work, and an IOKit notification port that delivers onto it. */
-    dispatch_queue_t hq = g_hotplug_q = dispatch_queue_create(DRIVER_ID ".hotplug", DISPATCH_QUEUE_SERIAL);
-    g_notify_port = IONotificationPortCreate(kIOMainPortDefault);
-    IONotificationPortSetDispatchQueue(g_notify_port, hq);
-
-    /* The SL 2's vendor and product IDs, for the matching dictionaries below. */
-    int v = VID, p = PID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-
-    /* Notifications for the box arriving and leaving (both delivered on the hot-plug queue). */
-    CFMutableDictionaryRef m1 = IOServiceMatching(kIOUSBHostDeviceClassName);
-    CFDictionarySetValue(m1, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m1, CFSTR(kUSBProductID), pn);
-    kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, m1, on_usb_added, NULL, &g_added_iter);
-    CFMutableDictionaryRef m2 = IOServiceMatching(kIOUSBHostDeviceClassName);
-    CFDictionarySetValue(m2, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m2, CFSTR(kUSBProductID), pn);
-    kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, m2, on_usb_removed, NULL, &g_removed_iter);
-    CFRelease(vn); CFRelease(pn);
-    if (k1 != KERN_SUCCESS || k2 != KERN_SUCCESS)
-        LOG("USB hot-plug notifications could not be set up (0x%x, 0x%x): plug and unplug won't be seen", k1, k2);
-
-    /* Each iterator must be drained once to arm it. Do that on the hot-plug queue too, so a box
-       already attached is handled there like any later arrival (not inside Initialize). */
-    dispatch_async(hq, ^{
-        on_usb_added(NULL, g_added_iter);
-        io_service_t o;
-        while ((o = IOIteratorNext(g_removed_iter))) IOObjectRelease(o);
-    });
 }
 
 /* ============================================================================
