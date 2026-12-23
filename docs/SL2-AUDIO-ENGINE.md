@@ -381,6 +381,11 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 
 ### 5. Sample-rate changes
 
+The rate policy is `plugin/engine/rate.inc.m`, the same in the four drivers: the host owns the rate (the SL 2 and
+SL 3: `RATE_BY_BOX 0`) or the box does (the SL 4's rate input: `RATE_BY_BOX 1`). On the SL 2 the box is set to the
+device's rate at connect and at every stream start, and the settle check (`rate_reconcile`) sets it back if it is
+found at another.
+
 - Rates change through `RequestDeviceConfigurationChange` / `PerformDeviceConfigurationChange`.
 - `0x31` from a client over `sl2h` to the other supported rate is routed the same way: the box only gets it
   from Perform, so the HAL's rate and the box's change together.

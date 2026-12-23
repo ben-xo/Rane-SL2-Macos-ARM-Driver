@@ -342,23 +342,6 @@ static void in_safety_save(void) {
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
     CFRelease(n);
 }
-/* The sample rate, from and to the plug-in's storage. */
-static void rate_load(void) {
-    CFPropertyListRef v = NULL;
-    if (!g_host || g_host->CopyFromStorage(g_host, RATE_STORAGE_KEY, &v) != 0 || !v) return;
-    double r = 0;
-    if (CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberDoubleType, &r) &&
-        (r == 44100.0 || r == 48000.0))
-        g_sr = r;
-    CFRelease(v);
-}
-static void rate_save(void) {
-    if (!g_host) return;
-    CFNumberRef n = CFNumberCreate(NULL, kCFNumberDoubleType, &g_sr);
-    if (!n) return;
-    g_host->WriteToStorage(g_host, RATE_STORAGE_KEY, n);
-    CFRelease(n);
-}
 static UInt32 in_safety_frames(void) {
     return (UInt32)(atomic_load(&g_in_safety_us) * g_sr / 1e6 + 0.5);
 }
@@ -495,14 +478,6 @@ static uint64_t *unsol_cursor(pid_t pid) {
     return &g_unsol_readers[oldest].cursor;
 }
 
-static void push_sr_unsol(int sr) {
-    uint8_t pkt[HID_REPORT_LEN] = {0};
-    pkt[0] = SL2_EVT_SAMPLE_RATE;
-    pkt[5] = (uint8_t)((sr >> 16) & 0xFF);
-    pkt[6] = (uint8_t)((sr >> 8) & 0xFF);
-    pkt[7] = (uint8_t)(sr & 0xFF);
-    unsol_push(pkt);
-}
 
 /* ============================================================================
  * USB & HID Engine
@@ -737,11 +712,6 @@ static void request_state(void) {
     box_read_state();
 }
 
-static void send_hw_samplerate(int sr) {
-    uint8_t pl[2] = { (uint8_t)((sr >> 8) & 0xFF), (uint8_t)(sr & 0xFF) };
-    hid_cmd(SL2_CMD_SET_RATE, pl, 2, NULL, NULL);
-    push_sr_unsol(sr);
-}
 
 /* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C / 0x5D through
    0x41. The box confirms each change with its own 0x40 report, which reaches clients. */
@@ -2092,6 +2062,20 @@ static void usb_release_audio(void) {
     if (g_play) { [g_play selectAlternateSetting:0 error:nil]; [g_play destroy]; g_play = nil; }
 }
 
+/* The rate, made to agree between the device and the box (engine/rate.inc.m): the host owns it on the SL 2, which has
+   44.1 and 48 kHz, read with 0x30 (2 bytes) and set with 0x31; the box powers up at 44.1 kHz. */
+#define RATE_BY_BOX      0
+#define RATES            44100.0, 48000.0
+#define CMD_GET_RATE     SL2_CMD_GET_RATE
+#define RATE_GET_BYTES   2
+#define CMD_SET_RATE     SL2_CMD_SET_RATE
+#define EVT_SAMPLE_RATE  SL2_EVT_SAMPLE_RATE
+#define BOX_NAME         "the SL 2"
+#if ENGINE_DEBUG
+#define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
+#endif
+#include "engine/rate.inc.m"
+
 /* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
    USB audio and queue the capture transfers (playback starts from the capture handler). On any
    failure, everything opened so far is released again. */
@@ -2131,7 +2115,7 @@ static bool usb_open_all_do(void) {
     }
 
     /* Set the box's rate, select the streaming alternate settings and open the pipes. */
-    send_hw_samplerate((int)g_sr);
+    rate_at_stream_start();
     [g_play selectAlternateSetting:1 error:&e];
     g_ppipe = copy_isoch_pipe(g_play, kIOUSBEndpointDirectionOut, EP_PLAY, 0x02);
     [g_cap selectAlternateSetting:1 error:&e];
@@ -2275,10 +2259,6 @@ static void usb_stop_streaming(bool box_attached) {
     if (box_attached) thru_restore_later();
 }
 
-#if ENGINE_DEBUG
-#define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
-#endif
-
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
 #include "engine/usb-close.inc.m"
 
@@ -2374,7 +2354,7 @@ static void box_connected(bool routed) {
             RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
         decks_back_after(RESUME_WAIT_MS, "No stream restarted within 5 s of the replug: decks back on thru");
     }
-    send_hw_samplerate((int)g_sr);   /* the box powers up at 44.1 kHz */
+    rate_at_connect();
 }
 
 /* At an unplug: with a client streaming, remember the decks' routing, to restore after a replug (g_resume_pending);
@@ -2406,14 +2386,7 @@ static void settle_box(const char *why, uint32_t gen) {
     ST_LOCK(); known0 = g_st.thru[0]; known1 = g_st.thru[1]; ST_UNLOCK();
     /* On the box open now (settle_check doesn't open one), not on one running Rane's bootstrap. */
     if (atomic_load(&g_hw_connected) && !atomic_load(&g_loader_open)) {
-        uint8_t r[HID_REPORT_LEN];
-        if (hid_cmd(SL2_CMD_GET_RATE, NULL, 0, r, NULL)) {
-            int sr = (r[5] << 8) | r[6];
-            if (sr != (int)g_sr) {
-                LOG("%{public}s: the box was at %d Hz: set to %.0f Hz", why, sr, g_sr);
-                send_hw_samplerate((int)g_sr);
-            }
-        }
+        rate_reconcile(why);
         idle = !atomic_load(&g_io_running);
         if (idle) request_state();
     }
@@ -2494,57 +2467,11 @@ static OSStatus SL2_CreateDevice(AudioServerPlugInDriverRef d, CFDictionaryRef d
 static OSStatus SL2_DestroyDevice(AudioServerPlugInDriverRef d, AudioObjectID id) { return kAudioHardwareUnsupportedOperationError; }
 static OSStatus SL2_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
 static OSStatus SL2_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
-/* Sample-rate changes go through the HAL's configuration-change handshake (and, on trial in a debug build, a new
-   input safety offset: relist_device): the setters call RequestDeviceConfigurationChange with the new rate as the action, and the HAL calls this with
-   IO stopped, then re-reads the device's rate and formats. The HAL caches the rate, so a plug-in
-   must not change it any other way: the HAL would keep rendering at the cached rate into a box
-   clocked at the new one. */
+/* The HAL's configuration change: a new rate, or on trial a new input safety offset (config_change, engine/rate.inc.m). */
 static OSStatus SL2_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
-#if ENGINE_DEBUG
-    /* A new input safety offset (relist_device, on trial): IO is stopped; the HAL reads what changed when this returns. */
-    if (id == kObjDevice && action == CFG_SAFETY) {
-        in_safety_apply();
-        atomic_store(&g_in_dropouts, 0);
-        LOG("Device set up again: input safety offset %.1f ms (by a configuration change)", atomic_load(&g_in_safety_us) / 1000.0);
-        return kAudioHardwareNoError;
-    }
-#endif
-    if (id != kObjDevice || (action != 44100 && action != 48000)) return kAudioHardwareBadObjectError;
-    pthread_mutex_lock(&g_mutex);
-    if ((Float64)action != g_sr) {
-        /* Stop any stream still running at the old rate. */
-        bool was_streaming = atomic_load(&g_io_running);
-        if (was_streaming) usb_stop_streaming(true);
-        /* Switch the rate and start a new timeline at it. */
-        g_sr = (Float64)action;
-        rate_save();
-        clk_reset();
-        /* Restart the stream at the new rate, or, with none running, just tell the box. */
-        if (was_streaming) {
-            if (!usb_open_all()) LOG("Could not restart streaming at %.0f Hz", g_sr);   /* sends 0x31 itself */
-        } else if (usb_ensure_hid()) {
-            send_hw_samplerate((int)g_sr);
-        }
-        atomic_fetch_add(&g_zts_seed, 1);   /* a new timeline for the HAL: after the restart, which begins it once more */
-        LOG("Sample rate changed to %.0f Hz", g_sr);
-    }
-    pthread_mutex_unlock(&g_mutex);
-    return kAudioHardwareNoError;
+    return config_change(id, action);
 }
 
-/* Ask the HAL to switch the device to rate; it then stops IO and calls
-   SL2_PerformDeviceConfigurationChange. Re-selecting the current rate just re-sends it to the box. */
-static OSStatus request_sample_rate(Float64 rate) {
-    if (rate != 44100.0 && rate != 48000.0) return kAudioDeviceUnsupportedFormatError;
-    if (rate == g_sr) {
-        pthread_mutex_lock(&g_mutex);
-        if (usb_ensure_hid()) send_hw_samplerate((int)rate);
-        pthread_mutex_unlock(&g_mutex);
-        return kAudioHardwareNoError;
-    }
-    if (!g_host) return kAudioHardwareNotRunningError;
-    return g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, (UInt64)rate, NULL);
-}
 static OSStatus SL2_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
 
 /* ----------------------------------------------------------------------------

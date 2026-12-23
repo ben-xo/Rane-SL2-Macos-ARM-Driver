@@ -167,6 +167,18 @@ int main(void) { @autoreleasepool {
     }
     check("each of the driver's own properties is declared, once", size == got && there == sizeof own / sizeof *own && got == sizeof own / sizeof *own * sizeof *listed);
 
+    // The rate (engine/rate.inc.m), owned by the host on the SL 2: the box's rate corrected in the settle check, by a reply of
+    // any other rate (the stand-in's is 0 Hz); left alone when the box doesn't answer; a rate it hasn't refused by format.
+    box_answers = true; g_sr = 48000.0; memset(last_cmd, 0, sizeof last_cmd);
+    pthread_mutex_lock(&g_mutex); rate_reconcile("Test"); pthread_mutex_unlock(&g_mutex);
+    check("the box at another rate: set back to the device's", last_cmd[0] == SL2_CMD_SET_RATE && last_cmd[5] == 0xBB && last_cmd[6] == 0x80);
+    box_answers = false; memset(last_cmd, 0, sizeof last_cmd);
+    pthread_mutex_lock(&g_mutex); rate_reconcile("Test"); pthread_mutex_unlock(&g_mutex);
+    check("the box not saying: nothing set", last_cmd[0] == SL2_CMD_GET_RATE);
+    box_answers = true;
+    check("a rate the box hasn't: refused", request_sample_rate(96000.0) == kAudioDeviceUnsupportedFormatError &&
+                                            config_change(kObjDevice, 96000) == kAudioHardwareBadObjectError && g_sr == 48000.0);
+
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
 } }

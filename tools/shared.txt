@@ -87,6 +87,7 @@ plugin/engine/usb-close.inc.m                      whole    bb7e14631808681dddd3
 plugin/engine/lifecycle.inc.m                      whole    26a40c0339f9d2ad3a762234d8f377ce all
 plugin/engine/hw-status.inc.m                      whole    53fea60e655697fad16b6f13653a9fee all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
+plugin/engine/rate.inc.m                           whole    d579bf1bdbc38630defbea8e948bf7e0 all
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
