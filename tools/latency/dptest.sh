@@ -9,15 +9,17 @@
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 . "$S/../device.sh"                          # the device's facts: DEV, SUBSYS, LOG_TAG
-# The output the loop starts from: hwtest sets it; by itself, the loop's channel in hwtest's device block.
+# The loop: hwtest sets it. By itself, the output is hwtest's device block's LOOP_CH, and the input its LOOP_IN_CH
+# where the loop comes back on another channel (the block sets it only then), else the same channel.
 LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_IN_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_IN_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
 LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
-LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the same channel, unless set
+LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-${LOOP_IN_CH:-$LOOP_OUT}}}
 SECS=${1:?usage: dptest.sh <seconds> [keep]}
 KEEP=${2:-}
 LOADOUT=$(mktemp -t dptest-memload)
 trap 'rm -f "$LOADOUT"' EXIT
-. "$S/../together.sh"                       # the loaded run waits until no other box is being tested
+. "$S/../together.sh"                       # the loaded run waits until no other device is being tested
 fail=0; halves=""
 # Run twice: once idle, once under memload.
 for load in idle loaded; do

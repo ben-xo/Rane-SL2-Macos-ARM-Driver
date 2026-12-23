@@ -11,7 +11,7 @@ Most of them are the same in the SL 2, SL 3 and SL 4 drivers (`tools/shared.txt`
 CoreAudio device. The scripts read the device's name, the driver's log subsystem and its tag from `tools/device.sh`.
 `dptest.sh` and `restartcheck.sh` take the
 loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
-`SL_LOOP_CH`, one channel for both. By themselves they use the loop's channel in hwtest's device block: Left Deck L. <!-- per-device: the default channel -->
+`SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and, where the loop comes back on another channel, `LOOP_IN_CH`: Left Deck L. <!-- per-device: the default channel -->
 
 ## Setup
 

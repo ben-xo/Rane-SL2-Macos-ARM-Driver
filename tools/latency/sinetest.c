@@ -1,5 +1,6 @@
-// sinetest <device-name-substring> <out-ch> <in-ch> <seconds> [buffer-frames] [samples-file]
-// Glitch detector through a physical loopback. Plays a continuous 997 Hz sine on <out-ch>, captures
+// sinetest <device> <out-ch> <in-ch> <seconds> [buffer-frames] [samples-file]   (the device as common.h's find()
+// takes it; a channel by number or by its name on the device)
+// Glitch detector through a loopback (tools/latency/README.md). Plays a continuous 997 Hz sine on <out-ch>, captures
 // <in-ch>, and checks every captured sample against the sine recurrence
 //     x[n+1] - 2 cos(w) x[n] + x[n-1] = 0
 // which holds for any amplitude and phase (and survives the linear DAC/ADC filtering). A dropout,

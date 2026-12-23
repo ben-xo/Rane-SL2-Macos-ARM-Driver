@@ -1,8 +1,9 @@
-// startcheck <device-name-substring> <out-ch> <in-ch> [runs]
+// startcheck <device> <out-ch> <in-ch> [runs]   (the device as common.h's find() takes it; a channel by number or
+// by its name on the device)
 // Stale audio at stream start: plays a 440 Hz tone on output <out-ch> for half a second, stops, then
 // starts a new stream that plays silence and records input <in-ch> for 0.3 s, and counts the recorded
 // frames that carry signal. With a loopback from that output to that input, any signal in the second
-// stream is the first stream's audio that the box sent again when capture restarted. Repeats [runs]
+// stream is the first stream's audio that the device sent again when capture restarted. Repeats [runs]
 // times (default 10). Exit status 0 = no signal in any run; 1 = signal, or the test couldn't run (a
 // channel isn't one of the device's, IO didn't start, too little was recorded, or the tone didn't reach
 // the input: no loopback between those channels), with the reason in the RESULT line.

@@ -9,10 +9,12 @@
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 . "$S/../device.sh"                          # the device's facts: DEV, SUBSYS, LOG_TAG, DRIVER_BUNDLE, UNIT
-# The output the loop starts from: hwtest sets it; by itself, the loop's channel in hwtest's device block.
+# The loop: hwtest sets it. By itself, the output is hwtest's device block's LOOP_CH, and the input its LOOP_IN_CH
+# where the loop comes back on another channel (the block sets it only then), else the same channel.
 LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_IN_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_IN_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
 LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
-LOOP_IN=${SL_LOOP_IN:-$LOOP_OUT}             # the input it comes back on: the same channel, unless set
+LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-${LOOP_IN_CH:-$LOOP_OUT}}}
 BUNDLE=${SL_DRIVER_BUNDLE:-$DRIVER_BUNDLE}   # the driver's bundle: its host is "Core Audio Driver (<bundle>)"
 start=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
@@ -48,7 +50,7 @@ if [ -n "$host" ]; then
         || { echo "FAIL: the driver's host process restarted (pid $host -> ${host2:-gone})"; fail=1; }
 fi
 # What each stop left behind, by tools/stoplog.sh's rule (validate's driver-log check uses the same): no
-# failed abort with the box attached, and every transfer still queued after the second abort completed within
+# failed abort with the device attached, and every transfer still queued after the second abort completed within
 # 30 ms of the release. A release build logs only failed aborts here.
 stops=$(echo "$all" | "$S/../stoplog.sh") && echo "$stops" || { echo "FAIL: $stops"; fail=1; }
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
