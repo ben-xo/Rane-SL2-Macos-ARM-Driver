@@ -7,9 +7,15 @@
 # Not covered: loading the bootstrap into a box in its bootloader, which opens the device itself, and what needs
 # one of Rane's images (a box on the bootstrap with a newer build in its EEPROM).
 # It runs the flasher's writing paths, so it refuses while a Rane device is attached (rane-attached.sh).
-# Prints PASS or FAIL for each case, then the summary; exit status 0 = every case passed.
+# Prints PASS or FAIL for each case, then the summary; exit status 0 = every case passed. Everything it prints, a
+# refusal included, is also kept in build/flashstandintest-<date>-<time>.txt, so the result can be read after the
+# window is closed.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+mkdir -p "$ROOT/build"
+LOG="$ROOT/build/flashstandintest-$(date +%Y%m%d-%H%M%S).txt"
+echo "test-sl2flash-standin: its output is kept in ${LOG#"$ROOT"/}"
+exec > >(tee "$LOG") 2>&1
 . "$ROOT/tools/firmware/rane-attached.sh" && no_rane_attached "test-sl2flash-standin" || exit 1
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT

@@ -92,7 +92,8 @@ after a flash; both on = running.
 - `test-sl2flash-args.sh` — sl2flash's argument rules, on a build that stops after parsing them
   (`make flashargstest`).
 - `test-sl2flash-standin.sh`, `test-sl2flash-standin.m` — every way out of sl2flash, on a build whose box
-  is a stand-in (`make flashstandintest`); it refuses while a Rane device is attached.
+  is a stand-in (`make flashstandintest`); it refuses while a Rane device is attached, and keeps what it prints in
+  `build/flashstandintest-<date>-<time>.txt`.
 - `rane-attached.sh` — the check that no Rane USB device is attached, failing closed (it also stops when
   the USB device tree can't be read), for any script that exercises more of the flasher than its
   read-only `--check`: such a script sources it first, and refuses while a box is attached. `Update-Firmware.command` doesn't: it's the tool for
