@@ -492,10 +492,10 @@ int main(int argc, char **argv) {
     /* The arguments: exactly one action, and the options that go with it. Nothing below runs until
        they are valid, so a mistyped or missing action never reaches the box. */
     const char *dir = kDefaultDir;
-    bool update = false, check = false, force = false, yes = false, blank_ok = false, backup_only = false;
+    bool check = false, force = false, yes = false, blank_ok = false, backup_only = false;
     int actions = 0, waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--update")) { update = true; actions++; }
+        if (!strcmp(argv[i], "--update")) actions++;   /* the one action that is neither --check nor --backup-only */
         else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
         else if (!strcmp(argv[i], "--backup-only")) { backup_only = true; actions++; }
         else if (!strcmp(argv[i], "--force")) force = true;
@@ -514,7 +514,7 @@ int main(int argc, char **argv) {
     /* The argument test's build (tools/firmware/test-sl2flash-args.sh): report what was parsed and stop,
        before any image is read or any device is looked for. */
     printf("action %s; force %d; yes %d; firmware %s; wait %d; blank-fx2 %d\n",
-           update ? "update" : check ? "check" : "backup-only", force, yes, dir, waitsecs, blank_ok);
+           check ? "check" : backup_only ? "backup-only" : "update", force, yes, dir, waitsecs, blank_ok);
     return 0;
 #endif
 

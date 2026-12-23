@@ -45,7 +45,7 @@ tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce
 tools/latency/run.h                                whole    5b2b7939026bc5bac1cc6d48346f584d all
 tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
 tools/latency/startcheck.c                         whole    10c91b5914dad5b1751ded2cb39dc08c sl2,sl3,sl4
-tools/latency/sinetest.c                           whole    9ad6fd4a3340e25658efb5b62d5015c2 sl2,sl3,sl4
+tools/latency/sinetest.c                           whole    55c5de285643c4d6d48adda536410c35 sl2,sl3,sl4
 tools/latency/dptest.sh                            whole    098af9e8587bfed906ddbf5a3d6438c6 sl2,sl3,sl4
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
 tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all

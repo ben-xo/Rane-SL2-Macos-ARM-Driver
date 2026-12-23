@@ -23,7 +23,7 @@ static int g_out_ch, g_in_ch;
 static double g_sr, g_phase;
 static float *g_in;
 static size_t g_len, g_n;
-static double g_in0 = -1, g_last_in_end = -1;
+static double g_last_in_end = -1;   /* the sample time just after the last input cycle */
 static int g_in_gaps;              /* input cycles whose sample time did not follow the previous one */
 static _Atomic int g_overloads;
 static struct timespec g_t0;       /* the Mac's clock as the first input arrived: sample 0, within one IO buffer */

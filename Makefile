@@ -7,7 +7,7 @@ endif
 # -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they
 # don't mark, check-macos-calls looks for in the built binaries. OLDEST: for everything built to run on a Mac
 OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
-CFLAGS = -fobjc-arc -O2 $(OLDEST) -DSL2_VERSION=\"$(VERSION)\"
+CFLAGS = -fobjc-arc -O2 -Wall $(OLDEST) -DSL2_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl2dbg: test hooks); make install DEBUG=1 also installs it
 PLUGIN_DEFS = $(if $(DEBUG),-DSL2_DEBUG=1)
@@ -146,7 +146,7 @@ latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h
 	@mkdir -p tools/latency/bin
-	$(CC) $(ARCH) -O2 $(OLDEST) -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
+	$(CC) $(ARCH) -O2 -Wall $(OLDEST) -framework CoreAudio -framework CoreFoundation -framework AudioToolbox $< -o $@
 
 # a whole validation pass in one window (tools/validate.sh, docs/TEST-DESIGN.md goal 1a): it installs the
 # debug build and then the release package itself (it asks for administrator approval once), captures the
