@@ -26,6 +26,8 @@ arriba, en español. El instalador (.pkg) sigue el idioma del Mac.
   inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
   el Escritorio para adjuntar a un "Bug report". También funciona antes
   de instalar.
+- Ejecuta uno de esos dos, no ambos: el zip del kit de pruebas ya
+  incluye el diagnóstico.
 - Panel-de-Control.command abre la app SL 2 Control Panel.
 - Actualizar-Firmware.command actualiza el firmware de la SL2 a la
   2.00, o recupera una SL2 que ha quedado en modo bootloader

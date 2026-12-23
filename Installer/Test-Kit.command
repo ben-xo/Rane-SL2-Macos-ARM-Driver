@@ -28,6 +28,8 @@ msg "At the end, one zip of results appears on your Desktop, with the diagnostic
     "Al final aparece en tu Escritorio un zip con los resultados y el diagnóstico: adjúntalo al test report de la SL 2 en GitHub."
 msg "To report a problem only, run Diagnostic-Capture.command instead, for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report." \
     "Para solo informar de un problema, ejecuta en su lugar Diagnostic-Capture.command, en la carpeta de arriba (en inglés), para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un \"Bug report\"."
+msg "Run one of the two, not both: this kit's zip has the diagnostic in it." \
+    "Ejecuta uno de los dos, no ambos: el zip de este kit ya incluye el diagnóstico."
 echo ""
 # The kit in this download, beside this command.
 DIR=$(cd "$(dirname "$0")" && pwd)

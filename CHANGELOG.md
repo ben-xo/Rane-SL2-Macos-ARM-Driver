@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- Diagnostic-Capture.command opens a Finder window with its file selected, as the test kit does with its zip, and no longer asks you to read the file first; it, Test-Kit.command and README.txt/LEEME.txt say to run one of the two, not both, as the kit's zip has the diagnostic in it.
 - README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help.
 - `make flashstandintest` keeps what it prints, a refusal included, in `build/flashstandintest-<date>-<time>.txt`, so its result can be read after the window is closed.
 - The credits in the download, the installer's pages and the commands name both authors: "by pepelee and Ben XO" at INSTALLATION COMPLETE and on the Control Panel command, with Instagram @benxo under @pepeleedj, in English and Spanish.

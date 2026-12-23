@@ -21,6 +21,8 @@ WHICH ONE DO I RUN?
 - Diagnostic-Capture.command. For when something's wrong: no questions,
   one text file on your Desktop to attach to a Bug report. It works before
   installing too.
+- Run one of those two, not both: the test kit's zip has the diagnostic
+  in it.
 - Control-Panel.command opens the SL 2 Control Panel app.
 - Update-Firmware.command updates the SL2's firmware to 2.00, or
   restores an SL2 left in bootloader mode (section 2).
