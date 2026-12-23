@@ -85,7 +85,7 @@ section or page.
 - libASPL, a C++ library for AudioServerPlugIns, for how others read that header:
   <https://github.com/gavv/libASPL>
 
-## Facts about the box
+## Facts about the hardware
 
 <!-- per-device { -->
 Verify a behaviour on the hardware, or in the firmware or Rane's binaries, before relying on it. Much of
@@ -123,7 +123,8 @@ the design:
   `ioDataWithCapacity:` buffers before the next stream claims the interface.
 - **Respect the HAL's contracts**: clamp every property write to the caller's `inDataSize`; declare custom
   properties in `kAudioObjectPropertyCustomPropertyInfoList`; keep the zero-timestamp period at or above
-  the documented minimum; change the sample rate through the configuration-change handshake; send
+  the documented minimum; where the device has more than one rate, change it through the configuration-change
+  handshake; send
   `PropertiesChanged` when the device list or owned objects change.
 - **Report latency you have measured** with `tools/latency/rtlat`, not latency you have calculated.
 - **The HAL reads safety offsets only at device setup**, so test changes to them after restarting
@@ -156,8 +157,8 @@ the design:
 - Name protocol values: `SL2_CMD_*`, `SL2_NOTE_*`, `HID_REPORT_LEN` and friends, each with a comment <!-- per-device: the code prefix -->
   giving the request and reply layout. No bare command numbers in code.
 - Debug-only code goes behind `SL2_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must <!-- per-device: the code prefix -->
-  stay quiet: log connect, disconnect, stream start and stop, rate changes, retries, refusals and errors,
-  nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
+  stay quiet: log connect, disconnect, stream start and stop, rate changes (where the device has more than one
+  rate), retries, refusals and errors, nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
 - Code that is replaced is removed from the tip in its own commit, so it stays findable in history. Don't
   leave dead paths or switches for old behaviour in the tip.
 - Shared helpers live in one place (`SL2Passthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
@@ -298,9 +299,11 @@ and 6. Which tests each kind of change needs:
   Live relays cost tokens and attention and add nothing.
 - **The run asks for its own setup.** If it needs a cable or a switch set, its opening prompt asks for it, so
   the message to the person is the command alone.
+<!-- per-device { -->
 - **A loopback run has nothing else on the box's audio:** no mixer, speakers, listening or timecode in its steps.
   Anything that needs listening is a separate run at the DJ booth, with the loopback out. The loopback is a
-  stereo pair, named by its decks ("Left Deck Out to Left Deck In"). <!-- per-device: the loopback -->
+  stereo pair, named by its decks ("Left Deck Out to Left Deck In").
+<!-- } -->
 - **Prompts don't explain what's obvious.** Name a labelled control as printed and stop: no location, no "the
   pair of sockets marked 1", nothing about what a step doesn't need. Say where only when the label is ambiguous.
   Don't add a line to guard against a one-off slip. Testers are DJs.
