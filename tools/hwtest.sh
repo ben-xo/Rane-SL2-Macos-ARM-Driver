@@ -184,6 +184,9 @@ usb_socket() { :; }
 dev_box_tests() { :; }
 dev_loop_tests() { :; }
 dev_phys_tests() { :; }
+# dev_thru_skip: where the driver leaves the decks' thru alone for now (a box with a computer on each of its USB ports, say),
+# say why and succeed, and "thru switching" is SKIP with it; fail where the driver switches them. The SL 2 always does.
+dev_thru_skip() { return 1; }
 # ============================================================================================================
 
 # The loop: LOOP_OUT from SL_LOOP_CH, else the block's LOOP_CH, where the block didn't set it; LOOP_IN the same
@@ -842,6 +845,8 @@ if asked basics; then
     # the panel's usb command can put them on USB audio.
     if [ "$NDECKS_THRU" = 0 ]; then
         record SKIP "thru switching" "the $DEV has no analogue thru"
+    elif why=$(dev_thru_skip); then
+        record SKIP "thru switching" "$why"
     else
         WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
         if ! WAIT_S=5 wait_until "every deck with thru on thru before the test" both_thru; then
