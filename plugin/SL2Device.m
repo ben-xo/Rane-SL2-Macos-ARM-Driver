@@ -1422,40 +1422,8 @@ static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr)
     }
 }
 
-/* The completions' progress (g_q). */
-static void cap_prog_publish(uint64_t fc, uint64_t pos) {
-    uint32_t s = atomic_load_explicit(&g_cap_prog_seq, memory_order_relaxed);
-    atomic_store_explicit(&g_cap_prog_seq, s + 1, memory_order_relaxed);
-    atomic_thread_fence(memory_order_release);
-    g_cap_prog_fc = fc; g_cap_prog_pos = pos;
-    atomic_store_explicit(&g_cap_prog_seq, s + 2, memory_order_release);
-}
-/* ... read consistently (any thread). Bounded, as dp_ref_get: after 64 tries (a writer preempted
-   mid-publish) it uses the last copy any reader got, which is only a little behind. The early
-   reader carries on from there; the next completion's progress puts it right. */
-static _Atomic uint64_t g_cap_prog_last_fc, g_cap_prog_last_pos;
-static void cap_prog_get(uint64_t *fc, uint64_t *pos) {
-    for (int i = 0; i < 64; i++) {
-        uint32_t s1 = atomic_load_explicit(&g_cap_prog_seq, memory_order_acquire);
-        uint64_t a = g_cap_prog_fc, b = g_cap_prog_pos;
-        atomic_thread_fence(memory_order_acquire);
-        uint32_t s2 = atomic_load_explicit(&g_cap_prog_seq, memory_order_relaxed);
-        if (!(s1 & 1) && s1 == s2) {
-            *fc = a; *pos = b;
-            atomic_store_explicit(&g_cap_prog_last_fc, a, memory_order_relaxed);
-            atomic_store_explicit(&g_cap_prog_last_pos, b, memory_order_relaxed);
-            return;
-        }
-    }
-    *fc = atomic_load_explicit(&g_cap_prog_last_fc, memory_order_relaxed);
-    *pos = atomic_load_explicit(&g_cap_prog_last_pos, memory_order_relaxed);
-}
-
-/* The completions' progress for the early reader; false before the stream's first completion. */
-static bool pfc_get(uint64_t *fc, uint64_t *pos) {
-    cap_prog_get(fc, pos);
-    return *fc != 0;
-}
+/* The capture completions' progress (cap_prog_*, pfc_get), shared with the other Rane drivers. */
+#include "engine/capture-progress.inc.m"
 
 /* ReadInput (IO thread): place the packets that have arrived since the last completion (see "Early
    read"). No locks, no allocation, no IOKit calls. */

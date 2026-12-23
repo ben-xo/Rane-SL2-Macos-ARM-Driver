@@ -140,6 +140,9 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
 
 ### 2. Capture
 
+The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
+the same in the four Rane drivers, which `plugin/SL2Device.m` includes.
+
 - **Placement on the timeline:**
   - The first captured frame goes at the timeline position matching its bus time (`g_cap_base`). Every
     later frame follows it contiguously in the input ring.
