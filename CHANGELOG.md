@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- `sl2flash` writes firmware older than 2.00, Rane's last, only with `--force`, and `Update-Firmware.command` writes only 2.00: it no longer falls back to Scratch Live's 1.10, and says where to get Rane's 2.0.1f2 zip when it can't download it.
 - SL2Api reports firmware 2.00 as the one it carries, as the SL 3's, SL 4's and Sixty's Apis report their best, so a client comparing it with an SL 2 on 1.10 sees that box as one to update.
 - The SL 2's firmware is 2.00, Rane's last: the testing docs and the test kit no longer ask whether the driver works the same on 1.10, which the SL 2 Control Panel offers to update.
 - The settle check after a connect or a wake turns the SL 2's reports on again even while streaming, as the SL 4's does, so a lost try at connect no longer leaves the driver without the box's reports until it is replugged.

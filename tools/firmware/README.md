@@ -16,14 +16,16 @@ extracted images out of the repo:
   (SHA-256 `00e7ebe5a8d22617725ab52a8ee4922b6b88df16823cbaf12dfcd86398c328de`). Serato DJ Pro 2.5.5
   bundles the same package.
 - **Firmware 1.10**: the free Serato Scratch Live download for Mac,
-  <https://serato.com/scratchlive/downloads/mac> (needs a free Serato account).
+  <https://serato.com/scratchlive/downloads/mac> (needs a free Serato account). Older than 2.00, so
+  `sl2flash` writes it only with `--force`, and `Update-Firmware.command` never: a box should run
+  Rane's last firmware.
 
 ## The easy way: `Installer/Update-Firmware.command`
 
 `Installer/Update-Firmware.command` (in Spanish, `Español/Actualizar-Firmware.command`) wraps the
 over-USB flow (download → extract → install → check → flash, asking before it writes). It
-downloads Rane's 2.0.1f2 zip from the Internet Archive, and falls back to a Scratch Live download
-in `~/Downloads` when it can't. The SL 2 Control Panel app carries it and runs it in Terminal from
+downloads Rane's 2.0.1f2 zip from the Internet Archive, or says where to get it when it can't, and
+writes only firmware 2.00. The SL 2 Control Panel app carries it and runs it in Terminal from
 its "Update Firmware…" button (shown when the box's firmware is older than 2.00) and "Restore
 Firmware…" (a box in bootloader mode). It also runs from the download, with the `sl2flash` the
 driver package installs, or from a checkout, with `./sl2flash` if built.
@@ -63,8 +65,9 @@ writes anything it saves the whole EEPROM to `sl2-eeprom-backup-<date>.bin` in t
 directory (and stops if it can't); that file holds Rane's firmware, so keep it out of any
 repository. It doesn't write firmware older than the box is running, or, for a box in
 bootloader mode, older than the build of Rane's its EEPROM still holds (Rane's 2.0.1f2 driver
-carries 2.00, the Scratch Live driver 1.10), unless given `--force`. It writes only Rane's
-known images, and loads only Rane's bootstrap, unless given `--force`, and asks before it
+carries 2.00, the Scratch Live driver 1.10), unless given `--force`. Nor does it write an image
+older than Rane's last firmware (2.00) unless given `--force`: an update is where a box should go,
+not an older firmware. It writes only Rane's known images, and loads only Rane's bootstrap, unless given `--force`, and asks before it
 changes anything unless given `--yes`. Stop any
 audio on the SL 2 and quit sl2panel and Serato first: they talk to the box through the same
 driver channel.

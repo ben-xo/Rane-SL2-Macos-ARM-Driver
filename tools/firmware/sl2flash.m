@@ -23,8 +23,9 @@
  *   Options for the actions that can change the box's state: --update, and --backup-only, which loads
  *   the bootstrap into the RAM of a box in its bootloader (and writes nothing to its EEPROM):
  *     --force         rewrite the EEPROM even if it already holds the image, or holds newer
- *                     firmware than the image; and write a final image, or load a bootstrap, that is
- *                     not one of Rane's known builds (it must still pass every other check)
+ *                     firmware than the image; write a final image older than Rane's last (2.00); and
+ *                     write a final image, or load a bootstrap, that is not one of Rane's known builds
+ *                     (it must still pass every other check)
  *     --yes           don't ask before changing the box (without it, sl2flash asks for a typed "yes",
  *                     and changes nothing when there is no terminal to ask on)
  *
@@ -131,6 +132,13 @@ static const struct { const char *image_sha256, *eeprom_sha256; uint8_t maj, min
       "86d0ac590ec682bc14103d8f77976baa30733ba6abd74582851c4e574a1d4225", 2, 0 },
 };
 static const char *kKnownBootstrapSHA256 = "2539364a5714a50a6e91389219199d2908c8977122d7d7139b343a54a8f1aaac";
+/* The newest of them (major << 8 | minor): the firmware an SL 2 should run. */
+static uint16_t best_final(void) {
+    uint16_t v = 0;
+    for (size_t i = 0; i < sizeof kKnownFinals / sizeof kKnownFinals[0]; i++)
+        if ((kKnownFinals[i].maj << 8 | kKnownFinals[i].min) > v) v = (uint16_t)(kKnownFinals[i].maj << 8 | kKnownFinals[i].min);
+    return v;
+}
 
 /* ---- end of the SL 2's values ---- */
 
@@ -506,8 +514,9 @@ static void help(const char *argv0) {
            "                  is %s\n"
            "  --wait SECONDS  wait up to this long for a box to be connected\n"
            "  --blank-fx2     also take a Cypress FX2 with a blank EEPROM (04b4:8613) as the SL 2\n"
-           "  --force         rewrite the EEPROM even if it already holds the image or newer firmware, and take an\n"
-           "                  image that isn't one of Rane's known builds (it must pass every other check)\n"
+           "  --force         rewrite the EEPROM even if it already holds the image or newer firmware, write an image\n"
+           "                  older than Rane's last, and take one that isn't one of Rane's known builds (it must\n"
+           "                  pass every other check)\n"
            "  --yes           don't ask before changing the box\n"
            "  --help          this\n"
            "  --version       the version of the driver sl2flash came with\n"
@@ -593,6 +602,16 @@ int main(int argc, char **argv) {
     image_t final = {0}, boot = {0};
     if (!load_images(dir, &final, &boot) && !backup_only) { release_boxes(b, n); return 1; }
     const uint8_t *hdr = final.data.bytes, *pay = hdr + RANE_HDR;
+    /* Only the newest of Rane's builds is written without --force: an older one would leave the box short of the
+       firmware it should run, and an update is where it should go (AGENTS.md, "Work toward the best available
+       firmware"). Before anything is loaded into the box. */
+    uint16_t best = best_final();
+    if (final.data && !force && !backup_only && (hdr[0x27] << 8 | hdr[0x28]) < best) {
+        printf("%s firmware %u.%02u without --force: Rane's last for the SL 2 is %u.%02u\n",
+               check ? "check: --update would not write" : "not writing", hdr[0x27], hdr[0x28], best >> 8, best & 0xFF);
+        release_boxes(b, n);
+        return 1;
+    }
     if (final.data && !final.known && !force && !check && !backup_only) {
         printf("not writing a final image that isn't one of Rane's known builds without --force\n");
         release_boxes(b, n);
