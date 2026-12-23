@@ -1,7 +1,9 @@
 ========================================================================
        DRIVER DE MACOS PARA EL RANE SL 2 (APPLE SILICON E INTEL)
               Idea original y proyecto por: pepelee (PPLEE)
+                      Coautor y mantenedor: Ben XO
             Instagram: @pepeleedj (instagram.com/pepeleedj/)
+                Instagram: @benxo (instagram.com/benxo/)
 ========================================================================
 
 English: README.txt, in the folder above.
@@ -94,7 +96,7 @@ En esta carpeta (Español):
 - LEEME.txt                    -> Estas instrucciones.
 En la carpeta de arriba:
 - RaneSL2-macOS-Universal.pkg  -> Instalador gráfico de macOS con el logo
-                                  y créditos de pepelee (@pepeleedj). Instala
+                                  de pepelee (@pepeleedj) y los créditos. Instala
                                   automáticamente el driver CoreAudio, la
                                   librería SL2Api.framework para Serato DJ
                                   Pro 2.5.5, la app SL 2 Control Panel y las
@@ -207,6 +209,8 @@ Escritorio para adjuntar a un "Bug report". Ninguno de los dos guarda
 nombres, números de serie ni archivos personales.
 
 ========================================================================
-  Créditos: Idea original y proyecto por pepelee (PPLEE)
+  Créditos: Idea original y proyecto por pepelee (PPLEE); coautor y
+  mantenedor: Ben XO
   Instagram: https://www.instagram.com/pepeleedj/ (@pepeleedj)
+  Instagram: https://www.instagram.com/benxo/ (@benxo)
 ========================================================================

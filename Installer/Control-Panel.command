@@ -12,10 +12,12 @@ msg() {
 
 clear 2>/dev/null || true   # no screen to clear (TERM=dumb or none: sudo from a script, ssh) is no reason to stop
 echo "=========================================================="
-msg "   RANE SL2 CONTROL PANEL — by pepelee (@pepeleedj)       " \
-    "   PANEL DE CONTROL RANE SL2 — by pepelee (@pepeleedj)    "
+msg "   RANE SL2 CONTROL PANEL — by pepelee and Ben XO         " \
+    "   PANEL DE CONTROL RANE SL2 — by pepelee and Ben XO      "
 msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
+msg "   Instagram: https://www.instagram.com/benxo/            " \
+    "   Instagram: https://www.instagram.com/benxo/            "
 echo "=========================================================="
 echo ""
 # The SL 2 Control Panel app if it is installed; if not, the status in Terminal.

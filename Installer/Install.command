@@ -20,8 +20,12 @@ msg "   RANE SL 2 DRIVER INSTALLER (Apple Silicon and Intel)   " \
     "   INSTALADOR DEL DRIVER RANE SL 2 (Apple Silicon e Intel)"
 msg "   Original idea and project by: pepelee (PPLEE)          " \
     "   Idea original y proyecto por: pepelee (PPLEE)          "
+msg "   Co-authored and maintained with: Ben XO                " \
+    "   Coautor y mantenedor: Ben XO                           "
 msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
+msg "   Instagram: https://www.instagram.com/benxo/            " \
+    "   Instagram: https://www.instagram.com/benxo/            "
 echo "=========================================================="
 echo ""
 
@@ -45,10 +49,12 @@ sudo installer -pkg "$PKG" -target /
 
 echo ""
 echo "=========================================================="
-msg "   INSTALLATION COMPLETE — by pepelee                     " \
-    "   INSTALACIÓN COMPLETADA — by pepelee                    "
+msg "   INSTALLATION COMPLETE — by pepelee and Ben XO          " \
+    "   INSTALACIÓN COMPLETADA — by pepelee and Ben XO         "
 msg "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       " \
     "   Instagram: @pepeleedj (instagram.com/pepeleedj/)       "
+msg "   Instagram: @benxo (instagram.com/benxo/)               " \
+    "   Instagram: @benxo (instagram.com/benxo/)               "
 echo "=========================================================="
 msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SL2Device.driver" \
     " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SL2Device.driver"
