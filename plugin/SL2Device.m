@@ -7,7 +7,7 @@
  *
  * Capabilities:
  *   - 4-channel 24-bit (32-bit container) / 44.1 & 48 kHz Isochronous USB Audio
- *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
+ *   - Low-latency playback: transfers queued 256 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SL2-AUDIO-ENGINE.md)
  *   - Automatic USB audio / analogue thru switching on StartIO / StopIO (HID 0x41)
@@ -133,7 +133,7 @@ static os_log_t g_log;
 #define LOG_ERR(fmt, ...) os_log_error(g_log, "[SL2] " fmt, ##__VA_ARGS__)
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
-   "DBG" log lines) and the 'sl2h' debug commands 0xF3-0xF5 (test hooks,
+   "DBG" log lines) and the 'sl2h' debug commands (SL2_CMD_DBG_*, from 0xF0 up: test hooks,
    handled by the driver and never sent to the box; see dbg_command). A release build compiles
    none of it, and refuses every 'sl2h' command from 0xF0 up. */
 #ifndef SL2_DEBUG
@@ -3970,11 +3970,7 @@ static OSStatus SL2_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
 }
 
 #if SL2_DEBUG
-/* 'sl2h' debug commands. Each takes its argument from byte [5] onwards:
-     0xF3 <ms hi> <lo> hold the USB queue this long, once, as a completion stall would
-     0xF4 <n>          treat the next n capture packets as errored
-     0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work
-     0xF9 <ms hi> <lo> the next capture request skips this many USB frames: input lost, playback untouched */
+/* 'sl2h' debug commands: SL2_CMD_DBG_* (the enum at the top gives each one's arguments, from byte [5] onwards). */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
     if (len < 6) return kAudioHardwareBadPropertySizeError;
