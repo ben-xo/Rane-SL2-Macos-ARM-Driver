@@ -101,7 +101,8 @@ kit_asks() {
 }
 out=$(kit_asks "rel thru" y no)
 [ "$(echo "$out" | grep -c '^ASK')" = 2 ] && echo "$out" | grep -q '^ASK guided.serato.play | Play any track through the '"$DEV"' for about a minute' &&
-    echo "$out" | grep -qF 'RECORD DONE guided.serato SERATO-01 | decks at launch: rel thru; driver: Streaming started;; a track, 0 s: clean: yes; capture gaps: Capture: 12 ms not captured;'
+    echo "$out" | sed -E 's/a track, [0-9]+ s:/a track, N s:/' |   # the seconds the track took, by the clock: any number
+    grep -qF 'RECORD DONE guided.serato SERATO-01 | decks at launch: rel thru; driver: Streaming started;; a track, N s: clean: yes; capture gaps: Capture: 12 ms not captured;'
 ok $? "kit: in Serato, what the decks show, then a track, in one record with the driver's gaps"
 kit_asks "" n yes "the switch held" | grep -q '^ASK guided.serato.play | Play any track on a deck in INT' &&
     kit_asks "" n yes "the switch held" | grep -q '^RECORD DONE .*decks at launch: no answer; .*clean: no; .*; the switch held$'
