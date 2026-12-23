@@ -12,6 +12,7 @@
 
 import AppKit
 import CoreAudio
+import IOKit
 import SwiftUI
 
 // MARK: - The driver, through CoreAudio
@@ -23,6 +24,8 @@ enum SL2Driver {
     static let deviceUID = "com.rane.sl2.hal.device"
     static let pluginBundleID = "io.github.pepeleedj.sl2device"
     static let driverBundlePath = "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
+    static let vendorID = 0x1cc5
+    static let productID = 0x0013   // running firmware and bootloader alike
 
     /// The newest SL 2 firmware known: 2.00, the image in Rane's last driver (SL2Api 2.0.1f2); sl2flash
     /// installs it (tools/firmware/README.md). Rane's earlier drivers carry 1.10.
@@ -75,6 +78,18 @@ enum SL2Driver {
                                        UInt32(MemoryLayout<CFString>.size), $0, &size, &plugin)
         }
         return err == noErr && plugin != kAudioObjectUnknown
+    }
+
+    /// An SL 2 in the USB registry, with or without the driver. Only the registry is read: nothing is opened.
+    /// A variable only so that controlpaneltest can put a stand-in box in its place.
+    static var boxOnUSB: () -> Bool = {
+        guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
+        match["idVendor"] = vendorID
+        match["idProduct"] = productID
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
+        guard service != 0 else { return false }
+        IOObjectRelease(service)
+        return true
     }
 
     /// The installed driver's version, from its bundle.
@@ -291,8 +306,9 @@ struct BoxState: Equatable {
 }
 
 enum PanelState: Equatable {
-    case driverMissing      // the plug-in isn't loaded: nothing can reach the box
+    case driverMissing(onUSB: Bool)  // the plug-in isn't loaded: nothing can reach the box (which may be on USB)
     case noBox              // no SL 2 attached
+    case unlisted           // on USB, but the driver lists no device for it
     case bootloader         // attached, but in its USB bootloader: no firmware
     case connected(BoxState)
 }
@@ -379,12 +395,14 @@ final class PanelModel: ObservableObject {
 
     func refresh() {
         driverVersion = SL2Driver.driverVersion()
-        // No driver device: either no box, or no driver to list one.
+        // No driver device: no box, a box the driver doesn't list, or no driver to list one.
         guard let dev = SL2Driver.device(), let s = SL2Driver.status(dev) else {
             device = nil
             watch(nil)
             forgetPower()
-            state = SL2Driver.pluginLoaded() ? .noBox : .driverMissing
+            let usb = SL2Driver.boxOnUSB()
+            if !SL2Driver.pluginLoaded() { state = .driverMissing(onUSB: usb); return }
+            state = usb ? .unlisted : .noBox
             return
         }
         device = dev
@@ -767,12 +785,16 @@ struct PanelView: View {
     var body: some View {
         Group {
             switch model.state {
-            case .driverMissing:
+            case .driverMissing(let onUSB):
                 Message(symbol: "exclamationmark.triangle", title: "SL 2 driver not loaded",
-                        text: "Install the Rane SL 2 driver package, then open this app again.")
+                        text: (onUSB ? "The SL 2 is connected, but the driver isn't loaded. " : "") +
+                              "Install the Rane SL 2 driver package, then open this app again.")
             case .noBox:
                 Message(symbol: "cable.connector", title: "No SL 2 connected",
                         text: "Connect the SL 2 by USB.")
+            case .unlisted:
+                Message(symbol: "exclamationmark.triangle", title: "The SL 2 isn't ready",
+                        text: "The SL 2 is connected, but the driver has no device for it. Unplug it and plug it in again.")
             case .bootloader:
                 Message(symbol: "exclamationmark.triangle", title: "The SL 2's firmware isn't running",
                         text: "It passes no audio until its firmware is restored.") {
