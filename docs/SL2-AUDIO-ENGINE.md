@@ -342,6 +342,9 @@ shift it slightly. Both rates have been measured on one Mac.
 
 ### 4a. Output volume (`vol_*`)
 
+Its code is `plugin/engine/volume.inc.m`, the same in the three SL drivers, which `plugin/SL2Device.m` includes after
+the SL 2's own sizes and tables (`kVolNames`, `kVolObjs`, the level range).
+
 The SL 2 has no volume control of its own. No HID command sets a level, and the FPGA that carries the
 audio gets no level from the host: after configuring it, the firmware only ever sends it one constant
 word, when the LINE/PHONO switch moves. Rane's own driver had none either; its volume hooks were empty.
