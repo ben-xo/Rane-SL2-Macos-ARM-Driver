@@ -88,8 +88,8 @@
 #      gives. A shared file changed here is a NOTE, and passes: a contributor changes it here and says so in the pull
 #      request (CONTRIBUTING.md, section 10). In the maintainers' strict mode it fails, until the change is in all
 #      four (docs/MAINTAINING.md): `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make
-#      package STRICT=1) decides for one run. A listed file that's missing or has lost its markers, and a key not set,
-#      fail in both.
+#      package STRICT=1) decides for one run. A listed file that's missing or has lost its markers, a key not set, and
+#      a line of the list that is neither a comment, a keys line nor a whole entry, fail in both.
 #      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
 #      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
 #      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing. And
@@ -843,6 +843,11 @@ check_shared() {
     # Each file line: <path> <kind> <md5> <drivers>, BOX in a path standing for the driver's slug.
     while read -r path kind sum who; do
         case $path in '' | '#'* | keys) continue ;; esac
+        # A line that isn't an entry fails, rather than being skipped as one for another driver.
+        case $kind in whole | body | ui-lang | marked) ;; *) kind="" ;; esac
+        if [ -z "$kind" ] || ! [[ $sum =~ ^[0-9a-f]{32}$ ]] || [ -z "$who" ]; then
+            fail "tools/shared.txt: a line that is neither a comment nor an entry (<path> <kind> <md5> <drivers>): $path"; continue
+        fi
         for_us "$who" || continue
         f=$ROOT/${path//BOX/$SLUG}
         if [ ! -f "$f" ]; then fail "tools/shared.txt lists ${path//BOX/$SLUG}, which isn't here"; continue; fi
