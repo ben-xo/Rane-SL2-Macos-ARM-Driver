@@ -248,8 +248,9 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
-Its USB frame clock (`dp_ref_*`) is `plugin/engine/frame-clock.inc.m`, the same in the four Rane drivers, which
-`plugin/SL2Device.m` includes.
+Its USB frame clock (`dp_ref_*`) is `plugin/engine/frame-clock.inc.m`, and its start and steering (`dp_start`,
+`dp_track_capture`) `plugin/engine/playback-start.inc.m`, the same in the four Rane drivers, which `plugin/SL2Device.m`
+includes.
 
 **The approach.**
 - 256 transfers of 1 ms are kept queued ahead (`DP_SLOTS`), on USB 3 and EHCI controllers alike, in buffers from

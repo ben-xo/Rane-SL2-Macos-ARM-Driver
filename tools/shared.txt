@@ -83,6 +83,7 @@ Installer/build-pkg.sh                             body     480ca7e1ef14bf7cb14b
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    ba523bc11e124404da5c611519070596 all
 plugin/engine/frame-clock.inc.m                    whole    f6e8ab197eae51c4803bd0ecc6398d30 all
+plugin/engine/playback-start.inc.m                 whole    648dcaa1136197d240b6ecaf6fcade72 all
 plugin/engine/clock-track.inc.m                    whole    6786b589b6c151f9d7792843aaa5569c all
 tools/controlpanel/build-app.sh                    body     8c63f63e346927acb8d5c8f06999780f all
 
