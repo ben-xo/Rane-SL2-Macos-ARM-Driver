@@ -1,6 +1,7 @@
 /* plugin/engine/clock.inc.m: the timeline clock (clk_*), the same in every Rane driver (tools/shared.txt). The driver's
-   plugin/<BOX>Device.m includes it after the globals it uses (g_sr, g_tb, g_zts_seed). It isn't built on its own: it
-   is part of the driver's one translation unit, so its functions stay static and are inlined as the compiler sees fit.
+   plugin/<BOX>Device.m includes it after the globals it uses (g_sr, g_tb, and the line: g_clk_*, g_zts_host,
+   g_zts_sample). It isn't built on its own: it is part of the driver's one translation unit, so its functions stay
+   static and are inlined as the compiler sees fit.
    The driver's engine doc describes the clock, and its bug catalogue has this code's history. */
 
 static double nominal_tpf(void) {

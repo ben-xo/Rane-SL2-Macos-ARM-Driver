@@ -247,6 +247,9 @@ Its code is `plugin/engine/clock.inc.m`, the same in the four Rane drivers, whic
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
+Its USB frame clock (`dp_ref_*`) is `plugin/engine/frame-clock.inc.m`, the same in the four Rane drivers, which
+`plugin/SL2Device.m` includes.
+
 **The approach.**
 - 256 transfers of 1 ms are kept queued ahead (`DP_SLOTS`), on USB 3 and EHCI controllers alike, in buffers from
   `-[IOUSBHostObject ioDataWithCapacity:]`, zero-filled when submitted. A slot whose
