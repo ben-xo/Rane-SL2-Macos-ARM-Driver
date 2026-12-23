@@ -11,7 +11,7 @@
    hid_cmd, unsol_push and the globals it uses (g_sr, g_host, g_mutex, g_io_running, g_zts_seed, g_hal_listed), with
    RATE_BY_BOX, RATES (the rates, as a list of numbers), RATE_STORAGE_KEY, CMD_GET_RATE (0 for none) and
    RATE_GET_BYTES (the big-endian rate's length in its reply, from [5]), CMD_SET_RATE (host-owned), EVT_SAMPLE_RATE
-   (the clients' event, [5..7] big-endian) and BOX_NAME (the box's name, a string) defined. It isn't built on its own: it
+   (the clients' event, [5..7] big-endian; host-owned) and BOX_NAME (the box's name, a string) defined. It isn't built on its own: it
    is part of the driver's one translation unit. The driver's engine doc describes this code, and its bug catalogue has
    its history. */
 
@@ -56,6 +56,7 @@ static bool read_box_rate(uint32_t *rate) {
     return true;
 }
 
+#if !RATE_BY_BOX
 /* Tell clients the rate is now sr: an event in their report queue, as the box's own reports reach them. */
 static void rate_event(int sr) {
     uint8_t pkt[HID_REPORT_LEN] = {0};
@@ -65,8 +66,6 @@ static void rate_event(int sr) {
     pkt[7] = (uint8_t)(sr & 0xFF);
     unsol_push(pkt);
 }
-
-#if !RATE_BY_BOX
 /* Host-owned: set the box to sr (CMD_SET_RATE, big-endian), and tell clients. */
 static void send_hw_samplerate(int sr) {
     uint8_t pl[2] = { (uint8_t)((sr >> 8) & 0xFF), (uint8_t)(sr & 0xFF) };
