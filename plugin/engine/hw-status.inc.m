@@ -1,0 +1,83 @@
+/* plugin/engine/hw-status.inc.m: what the driver reads from a box it has just opened (hw_read_version,
+   refresh_hw_status) and turning its reports on (reports_on), the same in the four drivers (tools/shared.txt). The
+   driver's plugin/<BOX>Device.m includes it after hid_cmd and the globals it uses (g_boot_mode, g_dev, g_loader_open,
+   g_st with ST_LOCK, and the status fields version_maj, version_min, usb_link, serial, port_a, port_b), with LOG_BOX
+   and the command names CMD_VERSION, CMD_PORT_SPEED, CMD_PORT_STATUS and CMD_REPORTS defined. The box's own part is
+   declared below and defined by the driver just after the include. It isn't built on its own: it is part of the
+   driver's one translation unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
+static bool version_is_loader(uint8_t maj, uint8_t min);   /* the open box runs a loader, not its firmware, by its version */
+static void box_read_state(void);   /* ask the box for the state it reports (switches, decks), with its reports on */
+
+/* The box's unsolicited reports, which it sends only once 0x36 has enabled them, with exactly 1. The box clears the
+   enable at every connect, and drops what it would have reported while it is off. */
+static void reports_on(void) {
+    uint8_t enable[1] = { 1 };
+    hid_cmd(CMD_REPORTS, enable, 1, NULL, NULL);
+}
+
+/* The firmware version (0x01: [5] major, [6] minor), and whether the open box runs a loader, not its firmware
+   (version_is_loader). Read first at open, before anything else is sent. bcdDevice says only which mode the box
+   enumerated in, not the version. */
+static void hw_read_version(void) {
+    uint8_t r[64];
+    uint8_t maj = 0, min = 0;   /* 0.00, not the previous box's, if this one doesn't answer */
+    for (int attempt = 0; attempt < 2; attempt++) {   /* the box may still be starting up */
+        if (hid_cmd(CMD_VERSION, NULL, 0, r, NULL)) {
+            maj = r[5];
+            min = r[6];
+            break;
+        }
+    }
+    ST_LOCK();
+    g_st.version_maj = maj; g_st.version_min = min;
+    g_st.port_a = g_st.port_b = 0;
+    g_st.usb_link = 0;
+    ST_UNLOCK();
+    bool loader = version_is_loader(maj, min);
+    atomic_store(&g_loader_open, loader);
+    if (loader) {
+        atomic_store(&g_boot_mode, true);
+        LOG_BOX(" is running a firmware loader (%u.%02u), not its firmware: no audio until the firmware is written and "
+                "the box restarted.", maj, min);
+    }
+}
+
+/* The rest of the status, after the version: the USB link, the serial, the USB ports, and (on a box running its
+   firmware) the reports turned on and the state the box reports. */
+static void refresh_hw_status(void) {
+    uint8_t r[64];
+    /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID interface, so there
+       is no audio: say so, as the only other sign is a failed stream start. */
+    if (hid_cmd(CMD_PORT_SPEED, NULL, 0, r, NULL)) {
+        ST_LOCK(); g_st.usb_link = r[5]; ST_UNLOCK();
+        if (r[5] == 1)
+            LOG_BOX(" is on a full-speed (USB 1.1) link: no audio. Connect it to a USB 2.0 high-speed port.");
+    }
+    /* The serial, from the USB iSerialNumber string: fixed for each model, whatever the firmware. */
+    CFTypeRef ser = IORegistryEntryCreateCFProperty(g_dev.ioService, CFSTR("USB Serial Number"), kCFAllocatorDefault, 0);
+    if (ser) {
+        char sb[sizeof g_st.serial] = {0};
+        if (CFGetTypeID(ser) == CFStringGetTypeID() && CFStringGetCString((CFStringRef)ser, sb, sizeof sb, kCFStringEncodingUTF8)) {
+            ST_LOCK(); memcpy(g_st.serial, sb, sizeof sb); ST_UNLOCK();
+        }
+        CFRelease(ser);
+    }
+    /* The USB ports (0x45: [5] this computer's port, 0 = A, 1 = B; [6] 1 = a computer is on the other one): port_a is
+       this computer's port, 1 = A or 2 = B, and port_b the other computer's, or 0. A box with one port answers 00 00
+       (port A, nobody else); one that refuses 0x45 leaves both 0. */
+    uint8_t req_ports[1] = {0};
+    if (hid_cmd(CMD_PORT_STATUS, req_ports, 1, r, NULL)) {
+        uint8_t me = r[5] ? 2 : 1;
+        ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? 3 - me : 0; ST_UNLOCK();
+    }
+    /* The reports, and the state they report (a loader has neither). */
+    if (!atomic_load(&g_loader_open)) {
+        reports_on();
+        box_read_state();
+    }
+}

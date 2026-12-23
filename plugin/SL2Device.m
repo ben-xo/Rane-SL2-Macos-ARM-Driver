@@ -132,6 +132,7 @@ enum {
 
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SL2] " fmt, ##__VA_ARGS__)
+#define LOG_BOX(fmt, ...) LOG("Rane SL 2" fmt, ##__VA_ARGS__)   /* a line that starts with the box's name (fmt continues it) */
 #define LOG_ERR(fmt, ...) os_log_error(g_log, "[SL2] " fmt, ##__VA_ARGS__)
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
@@ -707,79 +708,28 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     return accepted;
 }
 
-/* Switch and thru state arrive as unsolicited 0x40 reports (parsed in hid_read), which the box sends
-   only once 0x36 has enabled them. Enable them, then ask for a state dump (0x41 SysEx F0 17 04 F7),
-   which reports the LINE/PHONO switch and both decks' thru, so they are known before they change. */
-static void request_state(void) {
-    uint8_t enable[1] = { 1 };
-    hid_cmd(SL2_CMD_REPORTS, enable, 1, NULL, NULL);
+/* What the driver reads from a box it has just opened, and turning its reports on (hw_read_version,
+   refresh_hw_status, reports_on), shared with the other drivers; under the names it uses for the commands. */
+#define CMD_VERSION     SL2_CMD_VERSION
+#define CMD_PORT_SPEED  SL2_CMD_PORT_SPEED
+#define CMD_PORT_STATUS SL2_CMD_PORT_STATUS
+#define CMD_REPORTS     SL2_CMD_REPORTS
+#include "engine/hw-status.inc.m"
+
+/* The SL 2's own part of it. version_is_loader: Rane's bootstrap (the RAM-loaded EEPROM writer that sl2flash and
+   Rane's updater load into a box in its bootloader) enumerates exactly like the running firmware, bcdDevice 0x0100
+   included, and answers 1.02: that box has no audio. The other way of telling a box isn't running its firmware is
+   svc_kind, from USB, before it is opened. box_read_state: switch and thru state arrive as unsolicited 0x40 reports
+   (parsed in hid_read); a state dump (0x41 SysEx F0 17 04 F7) reports the LINE/PHONO switch and both decks' thru, so
+   they are known before they change. request_state: both, for the settle check. */
+static bool version_is_loader(uint8_t maj, uint8_t min) { return (maj << 8 | min) == SL2_BOOTSTRAP_VERSION; }
+static void box_read_state(void) {
     uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
     hid_cmd(SL2_CMD_HIDI, dump, 5, NULL, NULL);
 }
-
-/* The firmware version, and whether the box is running Rane's bootstrap. Read first at open, before
-   the routing (usb_open_hid). */
-/* The open box isn't running its firmware, from its version: on the SL 2, Rane's bootstrap (1.02). The other way of
-   telling is svc_kind, from USB, before the box is opened. */
-static bool version_is_loader(uint8_t maj, uint8_t min) { return (maj << 8 | min) == SL2_BOOTSTRAP_VERSION; }
-static void hw_read_version(void) {
-    /* Firmware version via HID command 0x01, as Rane's SL2Api reads it
-       (SendHidRequest(dev, 0x01, ...) -> reply[5]=major, reply[6]=minor, 32-bit build stamp at
-       reply[7..10]), as on the SL 3 and SL 4. bcdDevice is only a mode marker
-       (0x0100 = running firmware, 0x0000 = bootloader), not the version. */
-    uint8_t r[64];
-    uint8_t maj = 0, min = 0;   /* 0.00, not the previous box's, if this one doesn't answer */
-    for (int attempt = 0; attempt < 2; attempt++) {   /* the box may still be loading its FPGA */
-        if (hid_cmd(SL2_CMD_VERSION, NULL, 0, r, NULL)) {
-            maj = r[5];
-            min = r[6];
-            break;
-        }
-    }
-    ST_LOCK();
-    g_st.version_maj = maj; g_st.version_min = min;
-    g_st.port_a = g_st.port_b = 0;
-    g_st.usb_link = 0;
-    ST_UNLOCK();
-    /* Rane's bootstrap (the RAM-loaded EEPROM writer that sl2flash and Rane's updater load into a box
-       in its bootloader) enumerates exactly like the running firmware, bcdDevice 0x0100 included, and
-       answers 01 02: that box has no audio. */
-    bool loader = version_is_loader(maj, min);
-    atomic_store(&g_loader_open, loader);
-    if (loader) {
-        atomic_store(&g_boot_mode, true);
-        LOG("Rane SL 2 is running Rane's firmware loader (1.02), not its firmware: no audio until the "
-            "firmware is written and the box restarted.");
-    }
-}
-
-/* The rest of the box's status, after its version (hw_read_version). */
-static void refresh_hw_status(void) {
-    uint8_t r[64];
-    /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID
-       interface, so there is no audio: say so, as the only other sign is a failed stream start. */
-    if (hid_cmd(SL2_CMD_PORT_SPEED, NULL, 0, r, NULL)) {
-        ST_LOCK(); g_st.usb_link = r[5]; ST_UNLOCK();
-        if (r[5] == 1)
-            LOG("The SL 2 is on a full-speed (USB 1.1) link: no audio. Connect it to a USB 2.0 high-speed port.");
-    }
-    /* Serial from the USB iSerialNumber string ("SL2.01.00"), a fixed device serial independent
-       of the firmware version; c.f. the SL3, which queries it over HID 0x04. */
-    CFTypeRef ser = IORegistryEntryCreateCFProperty(g_dev.ioService, CFSTR("USB Serial Number"), kCFAllocatorDefault, 0);
-    if (ser) {
-        char sb[sizeof g_st.serial] = {0};
-        if (CFGetTypeID(ser) == CFStringGetTypeID() && CFStringGetCString((CFStringRef)ser, sb, sizeof sb, kCFStringEncodingUTF8)) {
-            ST_LOCK(); memcpy(g_st.serial, sb, sizeof sb); ST_UNLOCK();
-        }
-        CFRelease(ser);
-    }
-    /* Port status (0x45), kept in the status packet for clients; always 00 00 on the SL 2. */
-    uint8_t req_ports[1] = {0};
-    if (hid_cmd(SL2_CMD_PORT_STATUS, req_ports, 1, r, NULL)) {
-        ST_LOCK(); g_st.port_a = r[5]; g_st.port_b = r[6]; ST_UNLOCK();
-    }
-    /* The switch and thru state (the bootstrap has no switches to report and no 0x41). */
-    if (!atomic_load(&g_loader_open)) request_state();
+static void request_state(void) {
+    reports_on();
+    box_read_state();
 }
 
 static void send_hw_samplerate(int sr) {
@@ -2391,8 +2341,6 @@ static void app_decks(void) {
     pthread_mutex_unlock(&g_mutex);
 }
 
-/* Log a line that starts with the box's name (fmt continues it). */
-#define LOG_BOX(fmt, ...) LOG("Rane SL 2" fmt, ##__VA_ARGS__)
 
 /* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */

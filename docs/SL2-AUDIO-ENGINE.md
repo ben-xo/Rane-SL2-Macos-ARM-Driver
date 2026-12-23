@@ -390,6 +390,12 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 
 ### 6. Connect, disconnect and status
 
+What the driver reads from a box it has just opened is `plugin/engine/hw-status.inc.m`, the same in the four drivers:
+the version first (`hw_read_version`: 0x01, and `version_is_loader` for Rane's bootstrap), then `refresh_hw_status`:
+the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` 1 = A, the SL 2's one port; `port_b` 0), and on
+a box running its firmware the reports turned on (0x36) and the state it reports (`box_read_state`, the SL 2's state
+dump).
+
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. `plugin/SL2Device.m` includes it, then defines the SL 2's
 own part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again

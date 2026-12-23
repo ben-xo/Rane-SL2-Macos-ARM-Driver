@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- What the driver reads from an SL 2 it has just opened (version, USB link, serial, USB ports, reports, state) is one shared code path with the SL 3, SL 4 and Sixty-series drivers; the status's USB port now says port A (1), as the SL 4's and Sixty's do, not 0.
 - Install.command, Uninstall.command and Control-Panel.command are one template shared by the four Rane drivers: each reads the driver's names from tools/device.sh, beside it in the download, and keeps only what is the SL 2's own in its device block.
 - The package's build (Installer/build-pkg.sh), its install scripts, Distribution.xml and title strings are one template shared by the four Rane drivers, with the names from tools/device.sh; the package installs the same files as before.
 - The installer's texts, the test kit and the hardware tests no longer remark on what is not timed or tested yet: `docs/TO-TEST.md` is the list of what is still to test on a box.
