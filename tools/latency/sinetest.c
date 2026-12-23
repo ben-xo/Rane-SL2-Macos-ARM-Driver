@@ -101,7 +101,9 @@ int main(int argc, char **argv) {
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
     stop_if_device_changes(d, "sinetest");   // a replug or a rate change stops it (run.h)
-    g_out_ch = atoi(argv[2]); g_in_ch = atoi(argv[3]);
+    g_out_ch = channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]);
+    g_in_ch = channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
+    if (!g_out_ch || !g_in_ch) { fprintf(stderr, "\"%s\" is not one of the device's outputs, or \"%s\" one of its inputs (a number from 1, or its name)\n", argv[2], argv[3]); return 2; }
     double secs = atof(argv[4]);
     // Read the sample rate, apply the IO buffer size if given, and read back the size in use.
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };

@@ -1,5 +1,5 @@
-// chtone <device-name-substring> <seconds> <ch...>  — play a 440 Hz sine on the given 1-based
-// output channels of a device via a direct IOProc (the way Audio MIDI Setup's test tone does).
+// chtone <device-name-substring> <seconds> <ch...>  — play a 440 Hz sine on the given output channels of a
+// device (each a number from 1, or its name) via a direct IOProc (the way Audio MIDI Setup's test tone does).
 #include <CoreAudio/CoreAudio.h>
 #include <math.h>
 #include <stdio.h>
@@ -8,8 +8,8 @@
 #include <unistd.h>
 #include "common.h"
 
-static int g_mask = 0;
-static double g_phase = 0, g_sr = 44100;
+static unsigned g_mask = 0;   /* the channels with the tone, bit 0 for channel 1 */
+static double g_phase = 0, g_sr;   /* the device's rate, read at the start */
 
 
 static OSStatus proc(AudioObjectID d, const AudioTimeStamp *now, const AudioBufferList *in, const AudioTimeStamp *it,
@@ -23,7 +23,7 @@ static OSStatus proc(AudioObjectID d, const AudioTimeStamp *now, const AudioBuff
         for (UInt32 f = 0; f < frames; f++) {
             float v = 0.4f * (float)sin(ph);
             ph += 2 * M_PI * 440.0 / g_sr;
-            for (UInt32 c = 0; c < nch; c++) p[f * nch + c] = (g_mask & (1 << c)) ? v : 0.0f;
+            for (UInt32 c = 0; c < nch; c++) p[f * nch + c] = (g_mask & (1u << c)) ? v : 0.0f;
         }
         if (b == out->mNumberBuffers - 1) g_phase = fmod(ph, 2 * M_PI);
     }
@@ -35,11 +35,14 @@ int main(int argc, char **argv) {
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
     stop_if_device_changes(d, "chtone");   // a replug or a rate change stops it (run.h)
-    // Turn the 1-based channel list into a bit mask.
-    for (int i = 3; i < argc; i++) g_mask |= 1 << (atoi(argv[i]) - 1);
+    // Turn the channel list (each a number from 1, or its name) into a bit mask.
+    for (int i = 3; i < argc; i++) {
+        UInt32 c = channel_arg(d, kAudioObjectPropertyScopeOutput, argv[i]);
+        if (!c || c > 32) { fprintf(stderr, "\"%s\" is not one of the device's outputs (a number from 1, or its name)\n", argv[i]); return 2; }
+        g_mask |= 1u << (c - 1);
+    }
     // Read the sample rate, so the tone is 440 Hz at any rate.
-    AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    UInt32 s = sizeof g_sr; AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr);
+    if ((g_sr = device_rate(d)) <= 0) { fprintf(stderr, "no sample rate\n"); return 1; }
     // Play the tone for the requested time.
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }

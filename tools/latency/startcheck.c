@@ -67,29 +67,18 @@ static OSStatus stream(AudioObjectID d, double seconds) {
     return err;
 }
 
-// The channels of the device's first stream in a scope (input or output), as the IO proc sees them.
-static UInt32 stream_channels(AudioObjectID d, AudioObjectPropertyScope scope) {
-    AudioObjectPropertyAddress a = { kAudioDevicePropertyStreamConfiguration, scope, kAudioObjectPropertyElementMain };
-    UInt32 sz = 0;
-    if (AudioObjectGetPropertyDataSize(d, &a, 0, NULL, &sz) || sz < sizeof(AudioBufferList)) return 0;
-    AudioBufferList *bl = malloc(sz);
-    UInt32 n = 0;
-    if (!AudioObjectGetPropertyData(d, &a, 0, NULL, &sz, bl) && bl->mNumberBuffers) n = bl->mBuffers[0].mNumberChannels;
-    free(bl);
-    return n;
-}
-
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: startcheck <device> <out-ch> <in-ch> [runs]\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { printf("RESULT: FAILED: device \"%s\" not found\n", argv[1]); return 1; }
     stop_if_device_changes(d, "startcheck");   // a replug or a rate change stops it (run.h)
     setvbuf(stdout, NULL, _IOLBF, 0);   // each run's line as it ends, even through a pipe
-    g_out = atoi(argv[2]) - 1; g_in = atoi(argv[3]) - 1;
+    g_out = (int)channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]) - 1;
+    g_in = (int)channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]) - 1;
     int runs = argc > 4 ? atoi(argv[4]) : 10, bad = 0;
     if (runs < 1) runs = 1;
     // The tone's channel must be one of the device's outputs, and the recorded one one of its inputs.
-    UInt32 nout = stream_channels(d, kAudioObjectPropertyScopeOutput), nin = stream_channels(d, kAudioObjectPropertyScopeInput);
+    UInt32 nout = device_channels(d, kAudioObjectPropertyScopeOutput), nin = device_channels(d, kAudioObjectPropertyScopeInput);
     if (g_out < 0 || (UInt32)g_out >= nout || g_in < 0 || (UInt32)g_in >= nin) {
         printf("RESULT: FAILED: \"%s\" is not one of the device's %u outputs, or \"%s\" one of its %u inputs\n",
                argv[2], nout, argv[3], nin);

@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -27,6 +28,27 @@ static inline UInt32 device_channels(AudioObjectID d, AudioObjectPropertyScope s
     if (bl && !AudioObjectGetPropertyData(d, &a, 0, NULL, &sz, bl) && bl->mNumberBuffers) n = bl->mBuffers[0].mNumberChannels;
     free(bl);
     return n;
+}
+
+// A channel given on the command line, in one direction: its number, from 1, or its name as the device gives it
+// (kAudioObjectPropertyElementName, such as "Deck 1 Out L" on the Sixty-series driver's device). 0 if it is neither.
+static inline UInt32 channel_arg(AudioObjectID d, AudioObjectPropertyScope scope, const char *arg) {
+    UInt32 n = device_channels(d, scope);
+    // A number: the channel, if the device has it.
+    char *end = NULL;
+    long v = strtol(arg, &end, 10);
+    if (end != arg && *end == 0) return v >= 1 && v <= (long)n ? (UInt32)v : 0;
+    // A name: the channel that has it.
+    for (UInt32 c = 1; c <= n; c++) {
+        AudioObjectPropertyAddress a = { kAudioObjectPropertyElementName, scope, c };
+        CFStringRef nm = NULL; UInt32 s = sizeof nm;
+        if (AudioObjectGetPropertyData(d, &a, 0, NULL, &s, &nm) || !nm) continue;
+        char buf[128] = "";
+        CFStringGetCString(nm, buf, sizeof buf, kCFStringEncodingUTF8);
+        CFRelease(nm);
+        if (!strcmp(buf, arg)) return c;
+    }
+    return 0;
 }
 
 // The tools take the device, its channels and its rate once, at the start, and don't follow a change

@@ -68,7 +68,8 @@ need the debug build's counters and hooks; run it again with a debug build to co
 
 ## Tools
 
-Each tool takes the device, its channels and its rate once, at the start. `rtlat`, `sinetest`, `startcheck`,
+Each tool takes the device, its channels and its rate once, at the start. A channel is its number, from 1, or its name as the
+device gives it (`run.h`'s `channel_arg`); a tool without the device's rate stops rather than assume one. `rtlat`, `sinetest`, `startcheck`,
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the box unplugged, the
 driver reloaded) or its rate changes while they run, rather than report what they measured after it: run the
 tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
