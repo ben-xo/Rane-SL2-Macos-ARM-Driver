@@ -33,10 +33,9 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 --------------
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
 - Pruebas.command: para ayudar a probar el driver con tu SL2. Guiado:
-  comprobaciones automáticas, un tono suave y unas preguntas cortas
-  (cuánto tarda: aún sin cronometrar en este modelo). Deja un zip en tu
-  Escritorio que ya incluye el diagnóstico: adjunta el zip al formulario
-  "SL 2 test report" en GitHub.
+  comprobaciones automáticas, un tono suave y unas preguntas cortas. Deja
+  un zip en tu Escritorio que ya incluye el diagnóstico: adjunta el zip
+  al formulario "SL 2 test report" en GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
   inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
   el Escritorio para adjuntar a un "Bug report". También funciona antes
@@ -210,8 +209,7 @@ antes de una actuación.
    la cabina y los auriculares del mezclador.
 2. Haz doble clic en "Pruebas.command". Comprueba el driver por sí solo y
    después te hace unas preguntas cortas. Pulsa Retorno sin escribir nada
-   para saltar una pregunta. Cuánto tarda: aún sin cronometrar en este
-   modelo.
+   para saltar una pregunta.
 3. Al final aparece en tu Escritorio un zip con los resultados, y se abre
    una ventana del Finder con el zip seleccionado. Abre un issue nuevo con
    el formulario "SL 2 test report", adjunta el zip y envíalo:

@@ -482,7 +482,7 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   refreshes them; taking the device out of the device list and putting it back does. Whether a configuration change
   that does change the offset has the HAL read it is not known: Apple's `AudioServerPlugIn.h` names "changing the safety
   offset" among the changes that must go through `RequestDeviceConfigurationChange`, and libASPL's `SetSafetyOffsetAsync`
-  relies on it, but nobody has measured it here. A debug build tries it (`sl2dbg cfgsafety 1`, "Still open").
+  relies on it [read]. A debug build tries it (`sl2dbg cfgsafety 1`, "Still open"); the box test is in `docs/TO-TEST.md`.
 - A HAL plug-in can keep settings across restarts in the storage the HAL keeps for it (`WriteToStorage`,
   `CopyFromStorage`).
 - An isochronous transfer scheduled 4 frames ahead was refused (`0xe00002ee`) on an M-series Mac. Start 8 ahead.
@@ -754,7 +754,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
 48. **A full-speed connection looked like a working box.**
     - Cause: the link speed (`0x0a`) was only logged.
     - Fix: `usb_link` in the status; `sl2panel` and the control panel warn; `hwtest` requires high speed.
-    - Test: `sl2panel` shows "USB Link: high speed"; a USB 1.1 hub shows the warning (not tested). `5eac987`.
+    - Test: `sl2panel` shows "USB Link: high speed"; a USB 1.1 hub shows the warning [untested; `docs/TO-TEST.md`]. `5eac987`.
 49. **The sample rate went back to 44.1 kHz whenever coreaudiod restarted.**
     - Cause: the driver started at 44.1 kHz, and the HAL doesn't store a device's rate (its settings hold
       the SL 2's volume and mute, not its rate).
@@ -1155,7 +1155,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       change: then there is no clock, and the stream doesn't start.
     - Test: `make faulttest` measures the clock against a stand-in's own frames: at most 0.003 ms out on that Mac. `sl2dbg
       oldclock 1` *(hook)* uses it on any macOS, and the log at the stream's stop says how far it was from
-      `currentMicroframeWithTime:`. With a box: not yet run.
+      `currentMicroframeWithTime:`. With a box: `docs/TO-TEST.md`.
 90. **An exception from a USB call left the driver locked.**
     - Symptom: after entry 89's exception the driver answered nothing: an unplug went unnoticed, and `sl2panel` hung, until the
       audio system was restarted.
@@ -1476,4 +1476,4 @@ Each was removed from the tip in its own commit.
   about 3.6 ms, not about 1.1 ms (the margin is the offset the HAL uses less about 0.35 ms idle; `rtlat`'s estimate
   can't tell, as it adds the offset the driver reports). If it passes, the release build changes over to it.
 - The output side (2 ms safety offset + 1.5 ms output latency) is set by the 1 ms write guard and 1 ms
-  transfers; shorter transfers or a smaller guard might save up to ~1 ms. Untested.
+  transfers; shorter transfers or a smaller guard might save up to ~1 ms [untested].

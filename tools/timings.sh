@@ -5,8 +5,8 @@
 #   timings.sh --about <minutes>    one time in that form (validate's prologue)
 #   timings.sh --compare <after> <for> <run> <run folder>
 #                                   validate's Timings block: the run's times against its device block's
-#                                   AT_BOX_AFTER_MIN, AT_BOX_FOR_MIN and RUN_MIN ("" = not yet timed), and, for
-#                                   the maintainers, a line for each one not yet timed or off by more than a quarter
+#                                   AT_BOX_AFTER_MIN, AT_BOX_FOR_MIN and RUN_MIN ("" = no measured time), and, for
+#                                   the maintainers, a line for each one with no time or off by more than a quarter
 # It reads what each tool writes: validate's timings.txt (one line per phase, the steps at the box, the Serato
 # step, the whole run), hwtest's hwtest-timings.txt (its steps, tests, progress labels and steps at the box),
 # the kit's timings.txt and steps.txt, and its diagnostic's "== Run time", or the Sixty-series kit's
@@ -124,7 +124,7 @@ hwtest_report() {
                 l = lab[i]; s = ls[i]; said = ""
                 if (match(l, /\(about [0-9]+ (s|min)\)/)) { said = substr(l, RSTART + 7, RLENGTH - 8); n = said + 0; said = (said ~ /min/) ? n * 60 : n }
                 else if (match(l, /\([0-9]+ s\)/)) said = substr(l, RSTART + 1, RLENGTH - 2) + 0
-                if (l ~ /\(not yet timed\)/) flag = "  <- not yet timed: write (" rnd(s) ")"
+                if (said == "") flag = "  <- no time stated: write (" rnd(s) ")"
                 else if (said != "" && (s - said > said / 4 || said - s > said / 4)) flag = "  <- off by more than a quarter: write (" rnd(s) ")"
                 else flag = ""
                 printf "    %s: %d s%s\n", l, s, flag
@@ -230,7 +230,7 @@ compare() {
     got=$(device_mins "$d")
     echo "Timings (this run; the expected time in brackets; tools/timings.sh $d for more):"
     printf '%s\n' "$got" | awk -v a="$want_after" -v f="$want_for" -v r="$want_run" -v d="$d" '
-        function show(x) { return x == "" ? "not yet timed" : x }
+        function show(x) { return x == "" ? "none" : x }
         { m[$1] = $2; m3[$1] = $3 }
         END {
             if ("AT_BOX_AFTER_MIN" in m) printf "  the steps at the box started %s min in [%s] and took %s min [%s]\n", m["AT_BOX_AFTER_MIN"], show(a), m["AT_BOX_FOR_MIN"], show(f)
@@ -242,7 +242,7 @@ compare() {
                 if ("RUN_WAITED_MIN" in m) printf "  the whole run took %s min%s, of which %.1f min waiting for someone: %s min without it [%s]%s\n", m["RUN_WAITED_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", waited / 60, m["RUN_MIN"], show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
                 else printf "  the whole run took %s min%s [%s]%s\n", m["RUN_MIN"], ("SERATO_MIN" in m) ? " without the Serato step" : "", show(r), ("SERATO_MIN" in m) ? "; the Serato step " m["SERATO_MIN"] " min" : ""
             }
-            # A value is pasted when it is not yet timed, or off by more than a quarter; RUN_MIN only from a run with
+            # A value is pasted when there is none, or it is off by more than a quarter; RUN_MIN only from a run with
             # the steps at the box, as the device block measures it.
             n = 0
             if ("AT_BOX_AFTER_MIN" in m) {
@@ -256,7 +256,7 @@ compare() {
             }
             if (!("AT_BOX_AFTER_MIN" in m)) print "  The expected times need a run with the steps at the box."
             else if (out == "") print "  All within a quarter of the expected times."
-            else printf "  For the maintainers: not yet timed, or off by more than a quarter (nothing for you to change):\n%s", out
+            else printf "  For the maintainers: times to write in, where none is stated or it is off by more than a quarter (nothing for you to change):\n%s", out
         }'
 }
 

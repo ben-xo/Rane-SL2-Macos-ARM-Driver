@@ -1,10 +1,9 @@
 # Testing the SL 2 driver: how you can help <!-- per-device: the driver -->
 
 <!-- per-device { -->
-Tested on one SL 2 so far, on one Mac. Much of what the driver relies on was worked out from Rane's
-old driver and the SL 2's firmware, not seen on a box. If you have an SL 2, the test kit in the download
-checks the driver on yours and asks you a few short questions (how long it takes is not yet timed on
-this model). You send back one zip file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
+If you have an SL 2, the test kit in the download checks the driver on yours and asks you a few short
+questions. You send back one zip file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`;
+`docs/TO-TEST.md` lists what is still to be tested on a box.
 <!-- } -->
 
 **Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
@@ -15,13 +14,13 @@ tones.
 <!-- per-device { -->
 | We want to know | Why it matters | Who can answer |
 |---|---|---|
-| Does it work on your Mac, your macOS and your USB ports and hubs? | Tested on one SL 2 so far, on one Mac | everyone |
+| Does it work on your Mac, your macOS and your USB ports and hubs? | Every setup adds one the driver is known to work on | everyone |
 | Does audio come out of the SL 2? | The basics, on a box other than ours | everyone |
 | What does your SL 2 report for its input PC7 (note `0x60`)? | It decides whether the decks power up on thru, and on one SL 2 it's on only with the power supply plugged in | everyone (automatic) |
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
-| Which firmware does your SL 2 run, and does the driver work the same on 1.10 as on 2.00? | Only 2.00 has been tested | everyone (automatic) |
+| Which firmware does your SL 2 run, and does the driver work the same on 1.10 as on 2.00? | The two differ (2.00 adds the input-overrun note), and the driver supports both | everyone (automatic) |
 | What do Serato DJ Pro 2.5.5's decks show when it opens: REL or THRU? | They should open as you left them (bug catalogue entry 94): this confirms it on more Macs | Serato DJ Pro 2.5.5 users |
-| Does it work on your Intel Mac, and with Rane's own control panel? | It works on one Intel Mac, with macOS 12 and Serato DJ Pro 2.5.5; not yet with Rane's control panel, nor on macOS 13 to 15 | Intel Mac owners |
+| Does it work on your Intel Mac, and with Rane's own control panel? | The driver supports both, and every Intel Mac and macOS version adds to `docs/TO-TEST.md`'s list | Intel Mac owners |
 
 What we don't ask of testers, and why:
 - **A USB 1.1 hub.** Few people have one; the driver should say the SL 2 has no audio on it.
@@ -123,7 +122,7 @@ names, or network details. Read the files before you attach them: they are plain
   Spanish names ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a
   person has seen them, so `LEEME.txt` names no dialog button but "Abrir igualmente". `README.txt` ("IF MACOS
   BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the steps.
-- Timings, from real runs only. The whole kit is not yet timed on this model. The diagnostic took 9.7 s with
+- Timings, from real runs only. The diagnostic took 9.7 s with
   an SL 2 attached and a day of test runs in the log (16 Dec 2026, `tools/kit/sl2diag.sh --stdout`). The
   kit's own fixed parts: the silent stream is 10 s, as `sl2panel stream` is told.
 - The kit's design is `docs/TEST-DESIGN.md`'s: automatic checks first, prompts that lead with the instruction,

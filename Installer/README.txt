@@ -28,10 +28,9 @@ WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
 - Test-Kit.command: to help test the driver with your SL2. Guided:
-  automatic checks, a quiet tone and a few short questions (how long it
-  takes is not yet timed on this model). It writes a zip on your Desktop
-  that already holds the diagnostic: attach the zip to the "SL 2 test
-  report" form on GitHub.
+  automatic checks, a quiet tone and a few short questions. It writes a
+  zip on your Desktop that already holds the diagnostic: attach the zip
+  to the "SL 2 test report" form on GitHub.
 - Diagnostic-Capture.command. For when something's wrong: no questions,
   one text file on your Desktop to attach to a Bug report. It works before
   installing too.
@@ -194,7 +193,7 @@ gig.
    master, booth and headphone levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
    asks a few short questions. Press Return without typing anything to
-   skip a question. How long it takes is not yet timed on this model.
+   skip a question.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 2 test
    report" form, attach the zip, and send it:

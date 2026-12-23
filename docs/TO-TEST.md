@@ -1,0 +1,40 @@
+# To test
+
+What is still to be tested on a box, as a plain list. When a run tests an item, take it off here, and put what
+it found where the item points. Questions a tester's run answers have their own IDs in `docs/OPEN-QUESTIONS.md`;
+the items here name them. This is the only place for "still to test": the READMEs, the installer, the kit, the
+panels, the tests' output and the source state what the driver does (`docs/PHRASES.md`, "What is still to be
+tested").
+
+## SL 2 <!-- per-device: the devices -->
+
+<!-- per-device { -->
+### Setups
+
+- More Macs, macOS versions, USB ports and hubs (SYS-01).
+- An Intel Mac with Rane's SL 2 control panel, and an Intel Mac on macOS 13 to 15 (SYS-02).
+- A box on firmware 1.10: the driver as on 2.00 (`docs/COMMUNITY-TESTING.md`, section 1).
+- A USB 1.1 port or hub: the driver, `sl2panel` and the Control Panel say there is no audio (USB-01; bug catalogue
+  entry 48).
+
+### The driver
+
+- The input safety offset by a configuration change, the device staying listed (`sl2dbg cfgsafety 1`;
+  `docs/SL2-AUDIO-ENGINE.md`, "Still open").
+- The clock read from frame numbers on a box (`sl2dbg oldclock 1`; bug catalogue entry 89).
+- A replug with coreaudiod's log open: no "the object is not valid" line (bug catalogue entry 109).
+- The Control Panel while a box is plugged in: "The SL 2 isn't ready" shows for no more than a moment while the
+  driver lists it.
+- Shorter playback transfers or a smaller write guard, for up to ~1 ms less output latency (LAT-02).
+
+### The flasher
+
+- A box with a blank EEPROM, with `--blank-fx2` (FW-03); it can't be produced over USB.
+- A box running the bootstrap whose EEPROM is already marked bootable: restarted with `0x16` (FW-04).
+- A box in its bootloader: stage 1's exact-size buffers, and the refusal to write 1.10 over 2.00 (FW-05).
+- A second SL 2 in its bootloader attached while the first streams (FW-07).
+
+### Timings
+
+- The whole test kit, on an SL 2 (`docs/COMMUNITY-TESTING.md`; README.txt and LEEME.txt give none until then).
+<!-- } -->

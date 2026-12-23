@@ -125,7 +125,7 @@ loop_describe() {
 # nothing in it read -84 dB or lower (the body's LOOP_GAIN_NONE). A gain above the range means a preamp is in
 # the loop: the SL 2's PHONO.
 LOOP_GAIN_RANGE="-3 3"              # the gain through the loopback on CD, in dB: lowest and highest
-# When the person is needed, with --loopback ("" = not yet timed): the minutes of automatic tests before the
+# When the person is needed, with --loopback ("" = no measured time): the minutes of automatic tests before the
 # steps at the box, in a release and a debug build, since the rate-dependent tests run at each rate; and how long
 # the steps at the box take, 1.2 min from the first change made there to the end of the last step
 # (build/validate-20261209-112025, 2026-12-09; 1.4 min in build/validate-20261210-122418). The release build's
@@ -134,7 +134,7 @@ LOOP_GAIN_RANGE="-3 3"              # the gain through the loopback on CD, in dB
 AT_BOX_AFTER_MIN_RELEASE=3.5
 AT_BOX_AFTER_MIN_DEBUG=8.4
 AT_BOX_TAKES="72 s"
-# The progress labels' times, each "<N> s" or "<N> min", "" = not yet timed; those run at each rate are one
+# The progress labels' times, each "<N> s" or "<N> min", "" = no measured time; those run at each rate are one
 # rate's. Measured in the driver's log of build/validate-20261208-182033 (8 Dec 2026, an SL 2 on 1.4.6, at
 # 44.1 kHz), the same within a second or two in its three hwtest passes; T_VOLUME and T_EARLY from
 # build/validate-20261209-112025's hwtest timings (9 Dec 2026, 22 s and 17 s in each pass, as in
@@ -281,14 +281,14 @@ clock() { date -r "$1" +%H:%M:%S; }   # <seconds since 1970>: HH:MM:SS
 T_MARK=$T_START          # the last result's time, or the step's start
 STEP_N=; STEP_NAME=; STEP_T0=
 RUN_LABEL=; RUN_T0=; RUN_END=
-UNTIMED=()               # "<seconds>|<label>": the progress labels not yet timed (UNTIMED_LABEL), as measured
-# The open progress label's seconds, from the label to its block's last result, and a label that says
-# not yet timed kept for the summary.
+UNTIMED=()               # "<seconds>|<label>": the progress labels that state no time, as measured
+# The open progress label's seconds, from the label to its block's last result, and a label that states no
+# time ("(about <time>)", or a fixed "(<N> s)") kept for the summary.
 label_end() {
     [ -n "$RUN_LABEL" ] || return 0
     local secs=$(( ${RUN_END:-$RUN_T0} - RUN_T0 ))
     tm "running $secs $RUN_LABEL"
-    case $RUN_LABEL in *"$UNTIMED_LABEL"*) UNTIMED+=("$secs|$RUN_LABEL") ;; esac
+    case $RUN_LABEL in *"(about "*")" | *" s)") ;; *) UNTIMED+=("$secs|$RUN_LABEL") ;; esac
     RUN_LABEL=
 }
 # step_mark <n> <name>: after a step's divider, the step before it ends and this one starts.
@@ -328,13 +328,12 @@ not() { ! "$@"; }
 running() {
     label_end
     pause_point
-    RUN_LABEL=$1; RUN_T0=$(date +%s); RUN_END=
-    echo "      ... $1"
+    RUN_LABEL=${1% }; RUN_T0=$(date +%s); RUN_END=
+    echo "      ... $RUN_LABEL"
 }
-# about <time>: a progress label's time, from the device block's T_* keys: "(about <time>)", or UNTIMED_LABEL for
-# "" (docs/PHRASES.md, section 2), which the summary lists with this run's time.
-UNTIMED_LABEL="(not yet timed)"
-about() { if [ -n "$1" ]; then echo "(about $1)"; else echo "$UNTIMED_LABEL"; fi; }
+# about <time>: a progress label's time, from the device block's T_* keys: "(about <time>)", or nothing for "" (no
+# measured time: docs/PHRASES.md, section 2), which the summary lists with this run's time for the maintainers.
+about() { [ -z "$1" ] || echo "(about $1)"; }
 # <id> <instruction> [seconds]: one instruction for the person at the box, in the shared prompt format: the
 # instruction first, then its wait and step id on the next line. One printf, so both lines go out whole and
 # at once.
@@ -723,7 +722,7 @@ fi
 if [ $PHYSICAL = 1 ]; then
     after=$([ $BUILD = release ] && echo "$AT_BOX_AFTER_MIN_RELEASE" || echo "$AT_BOX_AFTER_MIN_DEBUG")
     if [ -n "$(not_asked_for)" ] && [ "$(not_asked_for)" != audio ]; then when="after any automatic tests."
-    elif [ -z "$AT_BOX_TAKES" ]; then when="after the automatic tests: not yet timed on this model."
+    elif [ -z "$AT_BOX_TAKES" ]; then when="after the automatic tests."
     elif asked audio && [ -n "$after" ]; then when="after about $after min of automatic tests. They take about $AT_BOX_TAKES."
     else when="after the automatic tests. They take about $AT_BOX_TAKES."; fi
     echo "The steps at the $UNIT come last, in step 3, $when"
@@ -1800,10 +1799,10 @@ if [ $skip -gt 0 ]; then
     done
 fi
 [ -z "$(not_asked_for)" ] || echo "Not asked for: $(not_asked_for)"
-# Tests whose progress label is not yet timed: what this run measured, for the device block's T_* key
+# Tests whose progress label states no time: what this run measured, for the device block's T_* key
 # (docs/PHRASES.md, section 2).
 if [ ${#UNTIMED[@]} -gt 0 ]; then
-    echo "For the maintainers, timed in this run (their labels say \"$UNTIMED_LABEL\"):"
+    echo "For the maintainers, times measured in this run for the labels that state none:"
     for u in "${UNTIMED[@]}"; do printf '  %s: %s s\n' "${u#*|}" "${u%%|*}"; done
 fi
 echo "Configuration: $CONFIG"

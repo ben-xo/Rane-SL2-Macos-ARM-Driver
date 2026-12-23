@@ -22,6 +22,7 @@ The other documents:
   `docs/SL2-AUDIO-ENGINE.md`, before changing the driver. <!-- per-device: engine doc -->
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a box or a person at one.
 - `docs/COMMUNITY-TESTING.md` is how owners test the driver with the test kit.
+- `docs/TO-TEST.md` is what is still to be tested on a box, a plain list.
 - `docs/MAINTAINING.md` and `docs/RELEASING.md` are for the maintainers. You don't need them to contribute.
 
 **Before you run anything on a Mac with a box attached**, read `AGENTS.md`, "Safety first". In short:
@@ -48,8 +49,8 @@ it plays a loud tone, restarts the Mac's audio and asks you to sleep the Mac. <!
    you're testing. <!-- per-device: the link and the form -->
 4. The run leaves this checkout's driver installed. To go back to the release, see section 3.
 
-That's all. SKIP is normal, and a time marked "not yet timed" or different from the expected one is for the
-maintainers. Nothing in the result asks you to change a file here or anywhere else.
+That's all. SKIP is normal, and a time different from the expected one, or one the texts don't give yet, is for
+the maintainers. Nothing in the result asks you to change a file here or anywhere else.
 
 ## 1. Set up
 

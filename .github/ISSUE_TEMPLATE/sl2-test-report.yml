@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for testing. Tested on one SL 2 so far: your results help.
+        Thank you for testing: your results help.
         How to test, and what each step finds out: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
   - type: textarea
     id: zip

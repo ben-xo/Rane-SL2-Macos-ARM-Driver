@@ -38,10 +38,10 @@ A box that doesn't enumerate at all needs the direct reflash instead. Spec:
 **`UPLOAD-PROTOCOL.md`**, **`BOOTSTRAP-ANALYSIS.md`**.
 
 Tested on hardware: rewriting a running box, and recovering a box from bootloader mode both
-by re-marking an intact EEPROM bootable and by a full rewrite. Not tested: a box with a
-blank EEPROM (the Cypress default device, `04b4:8613`), which `sl2flash` accepts only with
-`--blank-fx2` (any other device built on a blank FX2 shows up the same) and which can't be
-produced over USB to test it.
+by re-marking an intact EEPROM bootable and by a full rewrite. A box with a blank EEPROM shows
+up as the Cypress default device, `04b4:8613`, which `sl2flash` accepts only with
+`--blank-fx2` (any other device built on a blank FX2 shows up the same); that case can't be
+produced over USB, so `docs/TO-TEST.md` lists it.
 
 **A box USB can't reach: the direct EEPROM reflash (proven).** Reflash the 24LC512 chip directly from a
 Raspberry Pi + SOIC-8 clip. Fixes every case, including a hard brick where USB can't reach the box. Guide:

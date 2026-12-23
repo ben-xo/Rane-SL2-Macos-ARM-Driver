@@ -2,7 +2,8 @@
 # same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`.
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
-CONTRIBUTING.md                                    marked   c4a101237fcbe09752970bcd66370cf7 all
+CONTRIBUTING.md                                    marked   c496098aa2f2754213c76d2b9a3c3507 all
+docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   68395c9ab45377d55fef0d5e05fceb15 sl2,sl3,sl4
 docs/COMMUNITY-TESTING.md                          marked   12c5c5daee49978f7d3b12323cc37ac6 sl2,sl3,sl4
 tools/latency/README.md                            marked   20545461496276d6c2fe57ddab47e907 sl2,sl3,sl4
@@ -23,8 +24,8 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    8c0d723e05381041ad0b09c088f1c230 all
-docs/MAINTAINING.md                                whole    4578057bc5e42b35b141067c9dcce68c all
-docs/PHRASES.md                                    whole    976939fb041d22c17b55e300b2f655ae all
+docs/MAINTAINING.md                                whole    3ebef89445aeaaecde044fc6f6b38168 all
+docs/PHRASES.md                                    whole    614610a3573308084896842abc0d5287 all
 docs/TEST-DESIGN.md                                whole    1d3f1c1ec7d3f98e54c82da08db424f5 all
 
 # The scripts, whole.
@@ -35,7 +36,7 @@ tools/stoplog.sh                                   whole    acc05380b992a47e5b96
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
 tools/sections.sh                                  whole    0604d3dc63df5d1f8d6398565e9653b8 all
 tools/validate-together.sh                         whole    3e5ccec485590ea5b0d78c4a00e6f171 all
-tools/timings.sh                                   whole    38cb308c2f0152e70a62c926408b06cd all
+tools/timings.sh                                   whole    45c773b92b340ac2aab02dc6356948e9 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    688d83bf39372afd088ab55aed213ab1 sl2,sl3,sl4
 tools/latency/stopstress.sh                        whole    32b3940793050e04d356624730f2ecdc all
@@ -72,8 +73,8 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          ui-lang  eec7e761a545e0a3479bb74365a9f459 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     0cb26bb18df6b48d52f991d4aec228d3 all
-tools/hwtest.sh                                    body     858f827f2a83ab8d1727393c097de4ca all
+tools/validate.sh                                  body     044c59351e208953483748f407382b08 all
+tools/hwtest.sh                                    body     5876425ae934fef2ed68cf01b976c510 all
 tools/kit/BOXkit.sh                                body     65be54c130cded5343c04aa8648da79c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     df5a92bb22b4254e663e18e303720a8d sl2,sl3,sl4
 tools/device.sh                                    body     38724ebf165e2879517d4cc2d14f2cd6 all

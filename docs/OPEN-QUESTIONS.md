@@ -1,8 +1,7 @@
 # Open questions: what an SL 2 still has to answer
 
-Tested on one SL 2 so far. Much of what the driver relies on was read from Rane's driver and the
-firmware, or inferred from them. This document lists every fact that is still open, one row per question,
-with how a run answers it. It is the specification of the community test kit (`docs/COMMUNITY-TESTING.md`):
+This document lists every fact about the SL 2 that is still open, one row per question, with how a run
+answers it; `docs/TO-TEST.md` is the list of what is still to be tested on a box. It is the specification of the community test kit (`docs/COMMUNITY-TESTING.md`):
 the kit is built from this table.
 
 - **IDs** are `AREA-NN`. An ID is stable: a new question takes the next free number in its area, and an
@@ -85,7 +84,7 @@ the kit is built from this table.
 
 | ID | Question | Current belief | Used in | How a run answers it | Kit step |
 |---|---|---|---|---|---|
-| SYS-01 | Does the driver work on other Macs, macOS versions (12 and later), USB ports and hubs than the one setup tested? | Yes [inferred]; tested on one Apple-silicon Mac with macOS 27, directly and through hubs [measured] | `README.md`, "Why does this exist?" | auto: every run records the Mac, macOS, the link and the hub depth with its results | `auto.mac`; `auto.stream`; `guided.tone`; every record has the configuration |
+| SYS-01 | Does the driver work on every Mac, macOS version (12 and later), USB port and hub? | Yes [inferred]; [measured] on an Apple-silicon Mac with macOS 27, directly and through hubs | `README.md`, "Why does this exist?" | auto: every run records the Mac, macOS, the link and the hub depth with its results | `auto.mac`; `auto.stream`; `guided.tone`; every record has the configuration |
 | SYS-02 | Does the driver, with Serato DJ Pro 2.5.5 and Rane's SL 2 control panel, work on an Intel Mac? | The driver with Serato DJ Pro 2.5.5: yes [measured: one Intel Mac, macOS 12.7.6, hwtest and Serato's decks, 2026-12-17]. With Rane's control panel: yes [inferred: every binary has an x86_64 slice for macOS 12, checked by `check-package`; SL2Api's x86_64 slice runs under Rosetta]. On macOS 13 to 15 [unknown] | `README.md`, "Why does this exist?"; `Makefile`, `ARCH`; `docs/SL2-AUDIO-ENGINE.md`, "8. SL2Api", "Tested with Rane's control panel" | special (an Intel Mac): the whole run | `special.intel_panel`; the whole run on an Intel Mac |
 | SYS-03 | Does a macOS that runs no "Core Audio Driver" host processes load the driver into coreaudiod itself? | Yes [inferred: not seen on a Mac yet] | `tools/latency/driver-host.sh`, its header comment, "a host process of its own" | auto: whether the host process exists, with the macOS version | `auto.host` |
 | SYS-05 | Is a playback transaction list fatal only when 192 bytes or more lie before a page boundary? | [inferred: every build checked]; moot, as no list crosses a page now | `docs/SL2-AUDIO-ENGINE.md`, entry 82, "a list is fatal when 192 bytes or more" | none | — |

@@ -129,8 +129,8 @@ Entries refer to the bug catalogue in `docs/SL2-AUDIO-ENGINE.md`.
 After a run:
 
 - **Times.** The summary's Timings block ends with lines for `tools/validate.sh`'s device block when a time is off by more
-  than a quarter or not yet timed. Paste them in, naming the run folder. hwtest's "Timed in this run" does the
-  same for its labels. A tester's kit results count too: `tools/timings.sh <results zip>` gives each time as
+  than a quarter or there is none. Paste them in, naming the run folder, and take the timing off `docs/TO-TEST.md`.
+  hwtest's "For the maintainers, times measured in this run" does the same for its labels. A tester's kit results count too: `tools/timings.sh <results zip>` gives each time as
   the texts write it.
 - **Facts.** Move what the run answered to "Answered" in `docs/OPEN-QUESTIONS.md`, and correct every text that
   still calls it open. Give the test configuration, never the person or the history of their box.

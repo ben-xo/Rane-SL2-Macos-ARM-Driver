@@ -32,14 +32,13 @@ code comment, or `docs/COMMUNITY-TESTING.md`'s maintainer notes), not in the tex
 | Case | English | Spanish |
 |---|---|---|
 | Timed | about `<N>` min | unos `<N>` min |
-| Timed on some models only | about `<N>` min on a `<model>`; not yet timed on the other models | unos `<N>` min en `<un model>`; aún sin cronometrar en los demás modelos |
-| Not timed | not yet timed on this model | aún sin cronometrar en este modelo |
-| One test in a tool's progress line | (not yet timed) | — |
+| Timed on some models only | about `<N>` min on a `<model>` | unos `<N>` min en `<un model>` |
 
 | A run's own summary of its time (the test kit) | Time: `<N>` min in all; `<M>` min of it with `<the model>`. | Tiempo: `<N>` min en total; `<M>` min de ellos con `<la SL n>`. |
 
-Minutes are rounded to the nearest; under 2 minutes, give seconds ("about `<N>` s" / "unos `<N>` s"). The
-maintainers replace "not yet timed" with a time in the same round as the run that measured it.
+Minutes are rounded to the nearest; under 2 minutes, give seconds ("about `<N>` s" / "unos `<N>` s"). With no
+measured time, a text says nothing about how long it takes (a progress line shows no time), and `docs/TO-TEST.md`
+lists the timing; the maintainers add the time in the same round as the run that measured it.
 
 ## 3. Prompts at the box
 
@@ -78,8 +77,8 @@ name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "d
 | What | English | Spanish |
 |---|---|---|
 | Serato | Serato DJ Pro 2.5.5 is the last official version to support the `<model>`. | Serato DJ Pro 2.5.5 es la última versión oficial compatible con `<la SL n>`. |
-| How far it's tested (the testing docs and the kit only, never a README or a main doc: Ben, 2026-12-18, as such lines go out of date fast) | Tested on `<how many>` so far. | De momento, probado con `<how many>`. |
-| A tester's thanks (forms, kit) | Thank you for testing. Tested on `<how many>` so far: your results help. | Gracias por probarlo. De momento, probado con `<how many>`: tus resultados ayudan. |
+| What is still to be tested (Ben, 2026-12-23) | an item in `docs/TO-TEST.md`, the project's list; never a remark in a README, the installer, the kit, a panel, a test's output or a source comment | — |
+| A tester's thanks (forms, kit) | Thank you for testing: your results help. | Gracias por probarlo: tus resultados ayudan. |
 | Gigs | Never test before a gig. | Nunca pruebes antes de una actuación. |
 | Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
 | Restart, in the files and commands | No restart needed, except on an Intel Mac that had Rane's original driver loaded. | No hace falta reiniciar el Mac, salvo en un Mac Intel que tuviera cargado el driver original de Rane. |
@@ -89,7 +88,7 @@ name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "d
 | The audio engine, in a command's report of what it has just done | The audio engine (coreaudiod) has been restarted. | Se ha reiniciado el motor de audio (coreaudiod). |
 | Rane's driver | If Rane's original driver is installed, the installer removes it: this driver replaces it. | Si el driver original de Rane está instalado, el instalador lo quita: este driver lo sustituye. |
 | The diagnostic | For when something's wrong: about `<N>` s, no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: unos `<N>` s, sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
-| The diagnostic, not yet timed on this model | For when something's wrong: no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
+| The diagnostic, with no measured time | For when something's wrong: no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
 | Which to run, the test kit or the diagnostic | Run one of the two, not both: the test kit's zip has the diagnostic in it. | Ejecuta uno de los dos, no ambos: el zip del kit de pruebas ya incluye el diagnóstico. |
 | Skipping a question | Press Return without typing anything to skip a question. | Pulsa Retorno sin escribir nada para saltar una pregunta. |
 | Attaching (issue forms) | I have read what I attach, and it holds nothing I don't want public. | — |
@@ -109,7 +108,8 @@ sentence. A text may add a model-specific sentence after a shared one (the Sixty
 ## Retired
 
 `make package` fails if a tracked text holds one of these (case ignored), except this file, `CHANGELOG.md` and
-`UPSTREAM.md`, which quote history.
+`UPSTREAM.md`, which quote history. Remarks on how far something is tested are retired too: that list is
+`docs/TO-TEST.md`.
 
 <!-- retired: one per line, as `- "<text>"`; check 15 reads this list -->
 - "type your Mac's password"
@@ -126,9 +126,6 @@ sentence. A text may add a model-specific sentence after a shared one (the Sixty
 - "Apruébalo cuando lo pida:"
 - "macOS will ask you to approve it"
 - "te pedirá que lo apruebes"
-- "aún no se ha cronometrado"
-- "not yet timed on an SL"
-- "aún sin cronometrar en una SL"
 - "this takes a few seconds"
 - "then type your Mac"
 - "login password"
@@ -152,7 +149,6 @@ sentence. A text may add a model-specific sentence after a shared one (the Sixty
 - "later versions dropped support"
 - "versions after 2.5.5 don't support"
 - "posteriores a la 2.5.5 no"
-- "Tested on one mixer so far"
 - "has been tested on one"
 - "has run on one"
 - "Probado con un solo"
@@ -168,3 +164,14 @@ sentence. A text may add a model-specific sentence after a shared one (the Sixty
 - "INSTALACIÓN COMPLETADA CON ÉXITO"
 - "from the first step for you to the last"
 - "what each step proves"
+- "not yet timed"
+- "sin cronometrar"
+- "aún no se ha cronometrado"
+- "Tested on one"
+- "so far: your results help"
+- "De momento, probado"
+- "only been tested"
+- "never run on a real"
+- "has never run on"
+- "not yet tested"
+- "nobody has tried"
