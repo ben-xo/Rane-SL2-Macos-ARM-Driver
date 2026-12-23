@@ -18,7 +18,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    6fe55fe4c1c27aa8529898e86a584e35 all
 docs/MAINTAINING.md                                whole    f98e156734375e53547cd3fb4126336e all
-docs/PHRASES.md                                    whole    b2437151689948c0366690a9975bb06d all
+docs/PHRASES.md                                    whole    e9944592387565e05ec240ae533f8f32 all
 docs/TEST-DESIGN.md                                whole    1d3f1c1ec7d3f98e54c82da08db424f5 all
 
 # The scripts, whole.

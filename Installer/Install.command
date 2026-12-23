@@ -66,9 +66,18 @@ msg " - Terminal tools: /usr/local/bin/sl2panel, sl2dump, sl2flash" \
     " - Utilidades de Terminal: /usr/local/bin/sl2panel, sl2dump, sl2flash"
 msg " - The audio engine (coreaudiod) has been restarted." \
     " - Se ha reiniciado el motor de audio (coreaudiod)."
-msg " - No restart needed, except on an Intel Mac that had" \
-    " - No hace falta reiniciar el Mac, salvo en un Mac Intel que"
-msg "   Rane's original driver loaded." \
-    "   tuviera cargado el driver original de Rane."
+# Rane's own kext (com.rane.driver.sl2, or .sl2.10.6 in its 1.0.x), on an Intel Mac: the installer unloads it where it can, and
+# only a restart takes out one still loaded. Checked here, so the notice is definite.
+rane_kext=""
+for id in com.rane.driver.sl2 com.rane.driver.sl2.10.6; do
+    kmutil showloaded --list-only -b "$id" 2>/dev/null | grep -q "$id" && rane_kext=$id
+done
+if [ -n "$rane_kext" ]; then
+    msg " - Restart the Mac now: Rane's original driver is still loaded." \
+        " - Reinicia el Mac ahora: el driver original de Rane sigue cargado."
+else
+    msg " - No restart needed." \
+        " - No hace falta reiniciar el Mac."
+fi
 echo ""
 read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true
