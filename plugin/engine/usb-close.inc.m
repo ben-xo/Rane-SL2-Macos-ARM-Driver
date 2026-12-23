@@ -1,12 +1,22 @@
 /* plugin/engine/usb-close.inc.m: closing the box after a disconnect or a fault, and telling the HAL the device list
    changed (usb_release_hid, usb_fault, usb_close_all, device_published, scan_attached, notify_device_list_changed),
-   the same in the three SL drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
+   the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
    globals it uses (g_boot_mode, g_box_present, g_cap, g_cpipe, g_dev, g_hbuf_in, g_hbuf_out, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
-   box's own part, which it defines before it: usb_forget_box (reset as the box closes), svc_is_loader (a USB device is
-   the box in its bootloader or updater) and device_list_changing (just before the HAL is told). It isn't
+   box's own part, declared below and defined by the driver just after the include: usb_forget_box (reset as the box
+   closes), usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is),
+   box_stand_in (a stand-in for a box is on) and device_list_changing (just before the HAL is told). It isn't
    built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
    the compiler sees fit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+
+/* What a USB device is to the driver (svc_kind): not a box; the box, running its firmware; the box in its bootloader
+   or firmware updater; or a box the driver doesn't drive now (another model, while one is attached). */
+typedef enum { SVC_NONE, SVC_AUDIO, SVC_LOADER, SVC_OTHER } SvcKind;
+static void usb_forget_box(void);
+static int usb_match_pid(void);
+static SvcKind svc_kind(io_service_t s);
+static bool box_stand_in(void);
+static void device_list_changing(void);
 
 /* Release the HID side: its pipes, its interface and the device. */
 static void usb_release_hid(void) {
@@ -65,33 +75,37 @@ static void usb_close_all(void) {
    lists) only while a box is attached. A box in its bootloader or firmware updater keeps it published so
    clients can read boot_mode from the driver's status property. */
 static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
-#if ENGINE_DEBUG
-#define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
-#endif
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
+    if (box_stand_in()) return true;
     return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
 }
 
-/* Which boxes are attached now: running firmware and/or bootloader. */
-static void scan_attached(bool *audio, bool *bootloader) {
-    *audio = *bootloader = false;
-    /* Every USB device with the driver's vendor and product IDs (VID, PID). */
+/* Which boxes are attached now: running firmware and/or bootloader; and whether a box the driver doesn't drive now is
+   (only where svc_kind can answer SVC_OTHER: several models). */
+static void scan_attached(bool *audio, bool *bootloader, bool *other) {
+    *audio = *bootloader = *other = false;
+    /* Every USB device with the driver's vendor and product IDs (VID, usb_match_pid), or every USB device when the
+       driver drives several product IDs (svc_kind picks out the boxes). */
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return;
-    int v = VID, p = PID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
-    CFRelease(vn); CFRelease(pn);
+    int v = VID, p = usb_match_pid();
+    if (p >= 0) {
+        CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
+        CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
+        CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
+        CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
+        CFRelease(vn); CFRelease(pn);
+    }
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return;
-    /* Tell them apart (svc_is_loader). */
+    /* Tell them apart (svc_kind). */
     io_service_t s;
     while ((s = IOIteratorNext(it))) {
-        if (svc_is_loader(s)) *bootloader = true;
-        else                  *audio = true;
+        SvcKind k = svc_kind(s);
+        if (k == SVC_LOADER)     *bootloader = true;
+        else if (k == SVC_AUDIO) *audio = true;
+        else if (k == SVC_OTHER) *other = true;
         IOObjectRelease(s);
     }
     IOObjectRelease(it);
