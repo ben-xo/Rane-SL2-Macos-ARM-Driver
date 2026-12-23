@@ -4,6 +4,10 @@
    is part of the driver's one translation unit, so its functions stay static and are inlined as the compiler sees
    fit. The driver's engine doc describes this code, and its bug catalogue has its history. */
 
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
 /* First capture of a stream: note when it arrived, and where on the HAL's timeline it belongs. */
 static void clk_first_capture(uint64_t hw_time) {
     /* Its bus time (now, if there is none) and the timeline position at that time. */
@@ -43,7 +47,7 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
     if (rate < nom_rate * 0.995) rate = nom_rate * 0.995;
     clk_set(ts, here, 1.0 / rate, false);
 
-#if SL2_DEBUG
+#if ENGINE_DEBUG
     static uint32_t dbg_n;
     if (++dbg_n % 40 == 0)
         DBG_LOG("DBG clk: phase error %.1f frames (%.3f ms), rate %.1f ppm vs nominal",

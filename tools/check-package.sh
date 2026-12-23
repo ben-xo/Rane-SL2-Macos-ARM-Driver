@@ -105,6 +105,10 @@
 #      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*ControlPanel.swift,
 #      but comment lines). The tags belong in the developer docs; a text for owners states the advice plainly. A
 #      stand-in's lines marked F must be found, and none marked N.
+#  19. The shared engine files (plugin/engine/*.inc.m) name no box, in code or comments: no SL2_, SL3_, SL4_ or
+#      SIXTY_ macro (one only its driver defines vanishes, or fails to build, in the others), no 'sl2h'-style
+#      selector, no "SL 2" or "the Sixty". What a box sets reaches them through a neutral name its driver defines
+#      (ENGINE_DEBUG). A stand-in's lines marked F must be found, and none marked N.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -991,6 +995,37 @@ TAGS
     if [ "$FAILS" = "$mark" ]; then pass "no evidence tag in the $(printf '%s\n' "$files" | wc -l | tr -d ' ') files owners read or the Control Panel's strings; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
 check_evidence_tags
+
+# 19. The shared engine files name no box.
+# BOX_NAME_RE: a box's name or prefix, as code or text.
+BOX_NAME_RE='(SL ?[234]|Sl3|SIXTY|[Ss]ixty|sl[234])'
+check_engine_neutral() {
+    local tmp got want files hits mark=$FAILS
+    # The stand-in: each F line must be found, and no N line.
+    tmp=$(mktemp -d)
+    cat > "$tmp/stand-in.inc.m" <<'NAMES'
+F #if SL2_DEBUG
+F     AudioObjectPropertyAddress a = { kSL4PropHIDCommand };
+F /* as the Sixty sizes it */
+F     case 'sl3h':
+F /* the SL 2 sends note 0x00 */
+F #ifdef SIXTY_DEBUG
+N #if ENGINE_DEBUG
+N /* plugin/<BOX>Device.m includes it */
+N static int g_dp_slots;   /* slot count; DP_SLOTS */
+NAMES
+    got=$(grep -nE "$BOX_NAME_RE" "$tmp/stand-in.inc.m" | cut -d: -f1 | tr '\n' ' ')
+    want=$(grep -n '^F ' "$tmp/stand-in.inc.m" | cut -d: -f1 | tr '\n' ' ')
+    [ "$got" = "$want" ] || fail "check 19's box-name search finds lines '$got' of its stand-in, not '$want'"
+    rm -rf "$tmp"
+    # Every engine file (grep finding none is no error).
+    files=$(cd "$ROOT" && git ls-files -- 'plugin/engine/*.inc.m')
+    [ -n "$files" ] || { pass "no shared engine file yet"; return; }
+    hits=$( (cd "$ROOT" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -HnE "$BOX_NAME_RE" -- 2>/dev/null || true) | cut -d: -f1,2)
+    [ -z "$hits" ] || fail "a shared engine file names a box, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (use a neutral name the driver defines): $(printf '%s\n' "$hits" | tr '\n' ' ')"
+    if [ "$FAILS" = "$mark" ]; then pass "the $(printf '%s\n' "$files" | wc -l | tr -d ' ') shared engine files name no box; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
+}
+check_engine_neutral
 
 # The device's own checks.
 dev_checks

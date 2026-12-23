@@ -4,6 +4,10 @@
    static and are inlined as the compiler sees fit.
    The driver's engine doc describes the clock, and its bug catalogue has this code's history. */
 
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
 static double nominal_tpf(void) {
     return ((1e9 / g_sr) * (double)g_tb.denom) / (double)g_tb.numer;
 }

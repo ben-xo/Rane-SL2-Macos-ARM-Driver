@@ -4,6 +4,10 @@
    inlined as the compiler sees fit. The driver's engine doc describes the deep-scheduled playback this clock serves,
    and its bug catalogue has this code's history. */
 
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
 /* The USB frame clock: microframe g_dp_ref_uframe is associated with host time g_dp_ref_time.
    Written by dp_ref_refresh (g_q, or usb_open_all before streaming), read on any thread through
    dp_ref_get (seqlock).
@@ -21,7 +25,7 @@ static double ticks_per_ms(void) {
     return 1e6 * (double)g_tb.denom / (double)g_tb.numer;
 }
 
-#if SL2_DEBUG
+#if ENGINE_DEBUG
 /* How long the transfers still queued when a stream's buffers were released take to complete: the host time
    of that release while any were (0 = none waiting). Set by usb_release_audio, cleared by the completion that
    brings dbg_xf_queued to 0 (it logs the time) or by the next stream's start (it logs what is left). */
@@ -49,7 +53,7 @@ static void dp_ref_publish(uint64_t uf, uint64_t t) {
 /* Whether this macOS has currentMicroframeWithTime:. Asked of the open device, once a connection (usb_open_hid). */
 static bool g_has_microframes;
 
-#if SL2_DEBUG
+#if ENGINE_DEBUG
 /* A frame start used as the reference: how tight it is, and, where the newer call exists (the older one forced by 0xF6),
    how far it is from what that says. */
 static void dbg_fn_note(uint64_t uf, uint64_t t, uint64_t w) {

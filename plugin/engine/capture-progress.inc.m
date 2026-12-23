@@ -5,6 +5,10 @@
    inlined as the compiler sees fit. The driver's engine doc describes this code, and its bug catalogue has its
    history. */
 
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
 /* The completions' progress (g_q). */
 static void cap_prog_publish(uint64_t fc, uint64_t pos) {
     uint32_t s = atomic_load_explicit(&g_cap_prog_seq, memory_order_relaxed);

@@ -81,11 +81,11 @@ Installer/package/resources/en.lproj/Localizable.strings whole    d8becede2b5c5c
 Installer/package/resources/es.lproj/Localizable.strings whole    f2a42c982fc89e0b74a974100649edf5 sl2,sl3,sl4
 Installer/build-pkg.sh                             body     b05601a05e1af7ee7afea7712617eaa1 sl2,sl3,sl4
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
-plugin/engine/clock.inc.m                          whole    ba523bc11e124404da5c611519070596 all
-plugin/engine/frame-clock.inc.m                    whole    f6e8ab197eae51c4803bd0ecc6398d30 all
-plugin/engine/capture-progress.inc.m               whole    ebef178c3e4c1c19dbc9f9ef5672e0a1 all
-plugin/engine/playback-start.inc.m                 whole    648dcaa1136197d240b6ecaf6fcade72 all
-plugin/engine/clock-track.inc.m                    whole    6786b589b6c151f9d7792843aaa5569c all
+plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
+plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
+plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
+plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
+plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 tools/controlpanel/build-app.sh                    body     8c63f63e346927acb8d5c8f06999780f all
 
 # The shared bodies, and the names each one's device block sets.
@@ -94,7 +94,7 @@ tools/hwtest.sh                                    body     5876425ae934fef2ed68
 tools/kit/BOXkit.sh                                body     65be54c130cded5343c04aa8648da79c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     df5a92bb22b4254e663e18e303720a8d sl2,sl3,sl4
 tools/device.sh                                    body     1560d44a1b5d83af7cf73d31c27b6245 all
-tools/check-package.sh                             body     10f8f761a5a285a8876910607304acbc all
+tools/check-package.sh                             body     6d6fcbf29a6e4a10c7540bcbd8bc326e all
 tools/kit/kittest.sh                               whole    e74f7be68f2fb6f16d96056a5ec424da sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

@@ -141,6 +141,8 @@ static os_log_t g_log;
 #ifndef SL2_DEBUG
 #define SL2_DEBUG 0
 #endif
+/* The engine files (plugin/engine/) test ENGINE_DEBUG: the same switch, under a name every Rane driver defines. */
+#define ENGINE_DEBUG SL2_DEBUG
 #if SL2_DEBUG
 #define DBG_LOG(fmt, ...) LOG(fmt, ##__VA_ARGS__)
 #define DBG_DO(stmt)      do { stmt; } while (0)

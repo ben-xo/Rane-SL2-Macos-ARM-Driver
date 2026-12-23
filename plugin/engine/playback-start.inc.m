@@ -5,12 +5,16 @@
    driver's one translation unit, so its functions stay static and are inlined as the compiler sees fit. The driver's
    engine doc describes this code, and its bug catalogue has its history. */
 
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
 /* Start playback (from the capture handler, once capture has run a few ms): fill the schedule. */
 static void dp_start(uint32_t gen) {
     if (!stream_live(gen)) return;
     /* A fresh USB frame clock reference. */
     dp_ref_refresh();
-#if SL2_DEBUG   /* check frameNumberWithTime: and the microframe reference agree */
+#if ENGINE_DEBUG   /* check frameNumberWithTime: and the microframe reference agree */
     IOUSBHostTime t = 0;
     uint64_t fn = [g_dev frameNumberWithTime:&t];
     DBG_LOG("DBG frameNumber %llu vs microframe estimate %.2f", fn, dp_frame_at(t));
@@ -39,7 +43,7 @@ static void dp_track_capture(uint64_t fc, int frames, uint64_t missed, uint64_t 
     DPEntry *e = &g_dp_sched[fc & (DP_SCHED_N - 1)];
     if (atomic_load_explicit(&e->frame, memory_order_acquire) != fc) return;   /* not sent */
     g_dp_err = (double)e->sent_cum - (double)g_dp_in_cum;
-#if SL2_DEBUG   /* the deep schedule's health, every ~2 s */
+#if ENGINE_DEBUG   /* the deep schedule's health, every ~2 s */
     if (fabs(g_dp_err) > dbg_dp_err_max) dbg_dp_err_max = fabs(g_dp_err);
     if (++dbg_dp_n % 2000 == 0)
         DBG_LOG("DBG dp: sent-captured %.1f frames (max %.1f) | written %u, late %u, unscheduled %u | "
