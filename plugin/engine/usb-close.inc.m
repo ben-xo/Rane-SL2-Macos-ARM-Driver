@@ -24,8 +24,10 @@ static void usb_release_hid(void) {
     /* Then the HID interface and the device itself; the next box is opened from scratch. */
     if (g_hid)  { [g_hid destroy]; g_hid = nil; }
     if (g_dev)  { [g_dev destroy]; g_dev = nil; }
-    atomic_store(&g_hw_connected, false);
+    /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
+       open one once this one is closing. */
     usb_forget_box();
+    atomic_store(&g_hw_connected, false);
 }
 
 /* After an exception (usb_guard): end the stream, if any, and close the box, each step whatever the one before it
@@ -47,8 +49,10 @@ static void usb_fault(void) {
         pthread_mutex_unlock(&g_hout_mtx);
     });
     g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
-    atomic_store(&g_hw_connected, false);
+    /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
+       open one once this one is closing. */
     usb_forget_box();
+    atomic_store(&g_hw_connected, false);
 }
 
 /* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
