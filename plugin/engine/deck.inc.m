@@ -179,15 +179,10 @@ static void app_thru_note(void) {
     uint8_t now[NDECKS];
     ST_LOCK();
     for (int d = 0; d < NDECKS; d++) now[d] = g_st.thru[d] ? 1 : 0;
-#if TWO_PORTS
-    bool shared = g_st.port_b != 0;
-#endif
     ST_UNLOCK();
-#if TWO_PORTS
     /* With a computer on the other port the switches are the other DJ's too (the box reports every change to both): what
        they show isn't how this Serato left its decks, so the last value noted alone stays kept. */
-    if (shared) return;
-#endif
+    if (TWO_PORTS && other_computer_here()) return;
     if (!memcmp(now, g_app_thru, sizeof now) && !g_app_thru_unsaved) return;
     memcpy(g_app_thru, now, sizeof now);
     /* Stored too, for the next session: a write that fails is logged once and tried again at the next stop. */
@@ -257,12 +252,9 @@ static void decks_at_stream_stop(void) {
    where the box's report is the routing. On a box with two ports, while a computer is on the other one, its DJ's changes
    reach this Mac only as reports, so they count too. */
 static void deck_reported(int d, bool thru) {
+    bool known = DECK_REPORTS_KNOWN || (TWO_PORTS && other_computer_here());
     ST_LOCK();
     g_st.thru[d] = thru ? 1 : 0;
-    bool known = DECK_REPORTS_KNOWN;
-#if TWO_PORTS
-    known = known || g_st.port_b != 0;
-#endif
     if (known) g_routing_known[d] = g_st.thru[d];
     ST_UNLOCK();
     atomic_fetch_add(&g_thru_reports, 1);
@@ -339,6 +331,21 @@ static void settle_box(const char *why, uint32_t gen) {
             LOG("%{public}s: the box had lost the decks' routing: put back (%{public}s)", why, deck_list(k, list, sizeof list));
         pthread_mutex_unlock(&g_mutex);
     });
+}
+
+/* The computer on the box's other port has gone (port_report). On a two-port box, if nothing streams here, it was the
+   last one off, and it can't put the decks on thru any more: this one does, after the wait a replug gets (its cable may
+   have been knocked), and then the wait after a stop. set_thru asks the box once more, so if it has come back nothing is
+   sent. A one-port box never hears it. */
+static void other_computer_left(void) {
+#if TWO_PORTS
+    if (!g_hotplug_q) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        if (!atomic_load(&g_io_running) && atomic_load(&g_box_present) && !g_resume_pending) thru_restore_later();
+        pthread_mutex_unlock(&g_mutex);
+    });
+#endif
 }
 
 /* The lifecycle's hooks for the decks (engine/lifecycle.inc.m), under g_mutex.

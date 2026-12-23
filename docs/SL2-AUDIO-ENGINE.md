@@ -395,6 +395,11 @@ found at another.
 
 ### 6. Connect, disconnect and status
 
+A box with two USB ports reports a computer on its other port coming (0x49) and going (0x46), and passes on packets
+from it (0x43); `port_report` (`plugin/engine/hw-status.inc.m`) takes them into the status (`port_b`) and to clients, and
+when that computer goes, `other_computer_left` puts the decks back on thru on a two-port box with nothing streaming. The
+SL 2 has one port, so it never sees them; the code is the four drivers' one form.
+
 How the driver reads the HID IN pipe is `plugin/engine/hid-rules.inc.m`, the same in the four drivers: a refusal is
 0xFD to 0xFF (`reply_refused`); the awaited reply is its command or a refusal with its tag, or a rejection while an
 EEPROM write (0x02) is awaited, which the box answers with a stale tag (`reply_is_awaited`); and a report that isn't

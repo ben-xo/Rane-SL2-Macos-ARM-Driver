@@ -58,6 +58,30 @@ static void hw_read_version(void) {
 
 /* The rest of the status, after the version: the USB link, the serial, the USB ports, and (on a box running its
    firmware) the reports turned on and the state the box reports. */
+/* The box's other USB port, on a box with two (a computer on each: port A and port B). The same command family on every
+   such box: 0x45 says which port this Mac is on and whether a computer is on the other (refresh_hw_status); the box
+   reports a computer there going (0x46) or coming (0x49), with that port's index in [5] (0 = A, 1 = B); and it passes on
+   packets from that computer (0x43, the other's 0x42). A box with one port sends none of them. */
+enum { REPORT_BRIDGE = 0x43, REPORT_OTHER_GONE = 0x46, REPORT_OTHER_CAME = 0x49 };
+static void other_computer_left(void);   /* what the driver does when the computer on the other port goes (engine/deck.inc.m) */
+/* A computer is on the box's other port. */
+static bool other_computer_here(void) {
+    ST_LOCK(); bool here = g_st.port_b != 0; ST_UNLOCK();
+    return here;
+}
+/* A report about the other port, or a packet from the computer there: the status follows it, clients get it, and when
+   that computer goes, other_computer_left. True if b was one. */
+static bool port_report(const uint8_t *b) {
+    if (b[0] == REPORT_OTHER_GONE || b[0] == REPORT_OTHER_CAME) {
+        ST_LOCK(); g_st.port_b = b[0] == REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
+        unsol_push(b);
+        if (b[0] == REPORT_OTHER_GONE) other_computer_left();
+        return true;
+    }
+    if (b[0] == REPORT_BRIDGE) { unsol_push(b); return true; }
+    return false;
+}
+
 static void refresh_hw_status(void) {
     uint8_t r[64];
     /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID interface, so there

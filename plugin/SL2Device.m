@@ -529,6 +529,7 @@ static void input_overrun_note(void) {
 #include "engine/hid-rules.inc.m"
 
 static void deck_reported(int d, bool thru);   /* engine/deck.inc.m, below */
+static bool port_report(const uint8_t *b);    /* engine/hw-status.inc.m, below */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     /* The box's MIDI-style messages: note thru and switch state, and queue them for clients. */
     if (b[0] == SL2_REPORT_HIDI) {
@@ -553,6 +554,9 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
             }
         }
         unsol_push(b);
+    }
+    /* The other USB port's reports (port_report): the SL 2 has one port, so none come. */
+    else if (port_report(b)) {
     }
     /* A report of the box's own (report_is_boxs) of a type not known here: not for clients. */
     else if (report_is_boxs(b)) {
