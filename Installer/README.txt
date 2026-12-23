@@ -167,7 +167,7 @@ safety offset and Serato's decks), so a later install starts with them.
     * Channels 3 and 4: Right Deck (right turntable / CDJ)
 - The SL 2 Control Panel app (in Applications):
     * Shows the SL2's status, its firmware, the driver and the latency;
-      shows the Phono / Line selector (a physical switch on the SL2, the
+      shows the CD / Phono selector (a physical switch on the SL2, the
       same one for both decks: the app shows it but can't change it);
       turns Thru on or off for each deck and changes the sample rate
       (44100 Hz / 48000 Hz), with input and output level meters and the

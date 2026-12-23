@@ -13,6 +13,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- The installer's pages, README.txt, LEEME.txt and the README call the input switch "CD / Phono", as it is printed on the SL 2 and as the Control Panel says, not "Phono / Line".
 - The SL 2 Control Panel on macOS 12: the input and output meters line up in one column, as on macOS 13 and later; each started where its deck's name ended.
 - On a Mac with a USB 2 controller, the SL 2 Control Panel warns when the input safety offset is under the driver's own (a setting kept from 1.4.x, say), and `sl2panel status` marks an offset that is a setting and no longer says it allows for the missing early read when it doesn't (bug catalogue entry 107).
 - On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the SL 2's output there either (bug catalogue entry 102).
