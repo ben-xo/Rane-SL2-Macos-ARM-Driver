@@ -4,6 +4,7 @@
 # Maintainers: docs/MAINTAINING.md, section 3.
 docs/RELEASING.md                                  marked   68395c9ab45377d55fef0d5e05fceb15 sl2,sl3,sl4
 docs/COMMUNITY-TESTING.md                          marked   12c5c5daee49978f7d3b12323cc37ac6 sl2,sl3,sl4
+tools/latency/README.md                            marked   4470242ca842fcade0eee58fe8aae9ef sl2,sl3,sl4
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)

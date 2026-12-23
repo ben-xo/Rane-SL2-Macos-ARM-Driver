@@ -1,39 +1,42 @@
 # Latency and glitch test tools
 
+<!-- per-device { -->
 These tools measure what a DJ feels: the round trip from a deck input, through the computer, back out to
 the deck output, and whether that audio ever breaks up. They were used to take the SL 2 driver's estimated
 DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO buffer and 9.3 ms at a 64-frame one,
 with no glitches under load. See `docs/SL2-AUDIO-ENGINE.md`.
+<!-- } -->
 
 Most of them are the same in the SL 2, SL 3 and SL 4 drivers (`tools/shared.txt`), and the measurement tools work with any
 CoreAudio device. The scripts read the device's name and the driver's log subsystem from `tools/device.sh`, but for
 `restartcheck.sh`, which hwtest gives them; its log lines are this driver's. `dptest.sh` and `restartcheck.sh` take the
 loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
-`SL_LOOP_CH`, one channel for both. By themselves they use Left Deck L.
+`SL_LOOP_CH`, one channel for both. By themselves they use Left Deck L. <!-- per-device: the default channel -->
 
 ## Setup
 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Connect a **stereo loopback cable** (a red and white pair) from Left Deck Out to Left Deck In, L to L and R to R. Use
-   nothing else on that output: the tools send clicks and loud tones into it. One channel is enough for every tool
-   but `chancheck`, which hwtest runs once to check both.
-3. Set the box's CD/PHONO switch to **CD**. A line-level signal into the phono preamp clips, and the
-   glitch test then reports a glitch at its first analysed sample.
+2. Connect a **stereo loopback cable** (a red and white pair) from Left Deck Out to Left Deck In, L to L and R to R. Use <!-- per-device: the loopback, switch and install script -->
+   nothing else on that output: the tools send clicks and loud tones into it. One channel is enough for every tool <!-- per-device: the loopback, switch and install script -->
+   but `chancheck`, which hwtest runs once to check both. <!-- per-device: the loopback, switch and install script -->
+3. Set the box's CD/PHONO switch to **CD**. A line-level signal into the phono preamp clips, and the <!-- per-device: the loopback, switch and install script -->
+   glitch test then reports a glitch at its first analysed sample. <!-- per-device: the loopback, switch and install script -->
 
-   The cable can stay in after the tests. With nothing streaming the deck is on analogue thru, which
-   makes a loop through the cable; that is harmless.
-4. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and
-   `sl2dbg`), which builds it and runs `sudo tools/install-sl2.sh`. The script replaces the binary inside
-   the installed driver, so the release package (`Installer/RaneSL2-macOS-Universal.pkg`) must be
-   installed first. Run the script directly for its other options: `--api` also installs a built SL2Api
+   The cable can stay in after the tests. With nothing streaming the deck is on analogue thru, which <!-- per-device: the loopback, switch and install script -->
+   makes a loop through the cable; that is harmless. <!-- per-device: the loopback, switch and install script -->
+4. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and <!-- per-device: the loopback, switch and install script -->
+   `sl2dbg`), which builds it and runs `sudo tools/install-sl2.sh`. The script replaces the binary inside <!-- per-device: the loopback, switch and install script -->
+   the installed driver, so the release package (`Installer/RaneSL2-macOS-Universal.pkg`) must be <!-- per-device: the loopback, switch and install script -->
+   installed first. Run the script directly for its other options: `--api` also installs a built SL2Api <!-- per-device: the loopback, switch and install script -->
    (`make api`), saving the previous one; `--restore-api` puts that back.
 
 ## Running everything
 
-`make hwtest` runs the SL 2's hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL /
+`make hwtest` runs the SL 2's hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL / <!-- per-device: the box -->
 SKIP summary; the full output goes to a log file it names. It runs them in the order that needs the
 fewest physical steps:
 
+<!-- per-device { -->
 1. with only the box attached: the driver's status, SL2Api as Serato DJ Pro 2.5.5 calls it (`sl2apitest`,
    both slices), and sample-rate switching;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
@@ -58,6 +61,7 @@ fewest physical steps:
    watcher can grep for `>>>`. Instructions name the box's switch and socket by the text printed on it
    (CD/PHONO, USB). The summary at the end gives the counts, each failure with its reason, what wasn't
    tested and why, and the test configuration (box, firmware, rate, link, hubs, build, macOS).
+<!-- } -->
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
 need the debug build's counters and hooks; run it again with a debug build to cover those.
@@ -83,25 +87,28 @@ second Ctrl-C quits at once.
 | `dptest.sh <seconds> [keep]` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied. Its last line says what each half found, and when; with `[keep]`, the samples around each glitch go to `<keep>-idle-samples.txt` and `<keep>-loaded-samples.txt` | prints PASS |
 | `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
 | `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
-| `ratechange-thru.sh` | The decks' routing across a sample-rate change mid-stream: a 6 s stream, the rate changed 2 s in, the routing read back throughout must never show thru, and the stream must record to its end; then the rate put back, and thru within 5 s. The driver's log must show the stream restarted, both rate changes and one thru restore. It reads the rate once and puts it back. hwtest runs it as "thru held across a rate change" | prints PASS |
-| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL2Device.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
-| `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL2Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
+| `ratechange-thru.sh` | The decks' routing across a sample-rate change mid-stream: a 6 s stream, the rate changed 2 s in, the routing read back throughout must never show thru, and the stream must record to its end; then the rate put back, and thru within 5 s. The driver's log must show the stream restarted, both rate changes and one thru restore. It reads the rate once and puts it back. hwtest runs it as "thru held across a rate change" | prints PASS | <!-- per-device: a row the SL 2 and SL 3 have -->
+| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL2Device.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS | <!-- per-device: the driver bundle -->
+| `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL2Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid | <!-- per-device: the driver bundle -->
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
-| `bin/sl2dbg stall <ms> \| errpkts <n> \| lose <ms> \| capdepth <n> \| caplead <n> \| playdepth <n> \| noearly 1\|0 \| oldclock 1\|0 \| hold <n> \| reserve <n>` | Debug build only: test hooks that stall the driver's USB queue, error capture packets, lose input, or switch the early capture read off. (The input safety offset is a setting in every build: `sl2panel safety <ms>`.) | — |
+| `bin/sl2dbg stall <ms> \| errpkts <n> \| lose <ms> \| capdepth <n> \| caplead <n> \| playdepth <n> \| noearly 1\|0 \| oldclock 1\|0 \| hold <n> \| reserve <n>` | Debug build only: test hooks that stall the driver's USB queue, error capture packets, lose input, or switch the early capture read off. (The input safety offset is a setting in every build: `sl2panel safety <ms>`.) | — | <!-- per-device: the debug hooks -->
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording in 100 ms windows | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check | — |
-| `bin/setrate <device> [rate]` | Prints or sets a device's sample rate | — |
+| `bin/setrate <device> [rate]` | Prints or sets a device's sample rate | — | <!-- per-device: the box's rates -->
 | `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — |
-| `bin/meters <device> [seconds] [every]` | Reads the SL 2 driver's level meters (`sl2m`, what the control panel shows) for a while and prints each input and output channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. They move only while an app is streaming | — |
-| `ratetest.sh <device> <rate> <back>` | Speaks a sentence on the device and switches its rate mid-sentence | speech continues at the right pitch |
+| `bin/meters <device> [seconds] [every]` | Reads the SL 2 driver's level meters (`sl2m`, what the control panel shows) for a while and prints each input and output channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. They move only while an app is streaming | — | <!-- per-device: the meters property -->
+| `ratetest.sh <device> <rate> <back>` | Speaks a sentence on the device and switches its rate mid-sentence | speech continues at the right pitch | <!-- per-device: the box's rates -->
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 
-Also in `tools/`: `install-sl2.sh` installs a driver build and restarts coreaudiod and the processes that
+Also in `tools/`: `install-sl2.sh` installs a driver build and restarts coreaudiod and the processes that <!-- per-device: the install script -->
 go stale when it restarts; `restart-audio.sh` does the restart alone.
 
-## Expected results (SL 2, 44.1 kHz, 128-frame buffer)
+## Expected results
+
+<!-- per-device { -->
+On the SL 2, at 44.1 kHz with a 128-frame IO buffer:
 
 - `restartcheck.sh`: three streams, each "DVS round trip est. 12.2 ms (4/4 clicks)", then PASS.
 - `rtlat "SL 2" 1 1 20 64` (a 64-frame buffer): "DVS round trip est. 9.3 ms".
@@ -114,3 +121,4 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
   driver logs "Capture: N ms not captured", and the stream carries on. `sl2dbg stall 150`: no gap (on USB 2, with no early
   read, the input reaches the HAL late, as silence). `sl2dbg stall 20`: no gap (the
   early capture read covers it). `sl2dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2 of the reserve.
+<!-- } -->
