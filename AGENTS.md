@@ -165,6 +165,10 @@ the design:
 - Shared helpers live in one place (`SL2Passthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
 - **When you see multiple variations on one idea:** assess whether the differences are essential or just drift, present
   the findings, ask for the common code path for the idea to be implemented, and hook in the essential differences.
+- **Work toward the best available firmware:** "Build the drivers and control panels to work toward the best
+  available firmware. The desired action is not to accommodate firmware bugs in older firmware, but rather to push
+  the user to update the firmware to the best available. That's why the control panels highlight when you are not
+  using the best available firmware, and present you with the upgrade option." (Ben)
 
 **Comments**
 - Describe what the code does now and why. No code archaeology: not "the original code used…", "used to",
