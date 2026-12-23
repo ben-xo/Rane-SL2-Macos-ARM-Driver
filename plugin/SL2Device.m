@@ -1956,6 +1956,7 @@ static void usb_release_audio(void) {
 
 /* The rate, made to agree between the device and the box (engine/rate.inc.m): the host owns it on the SL 2, which has
    44.1 and 48 kHz, read with 0x30 (2 bytes) and set with 0x31; the box powers up at 44.1 kHz. */
+#define RATE_FIXED       0
 #define RATE_BY_BOX      0
 #define RATES            44100.0, 48000.0
 #define CMD_GET_RATE     SL2_CMD_GET_RATE

@@ -7,6 +7,8 @@
      and sent to the box (CMD_SET_RATE), which is corrected whenever it is found at another rate.
    - RATE_BY_BOX 1: the box owns the rate (its rate input). The driver follows it (rate_follow): directly while the
      device isn't in the HAL's list, else by asking the HAL for a configuration change.
+   - RATE_FIXED 1: the box has one rate and no command for it. Nothing here writes g_sr (the driver may make it const):
+     there is nothing to send, follow or reconcile, and a client asking for another rate is refused.
    A box with one rate has nothing to reconcile under either owner. The driver's plugin/<BOX>Device.m includes it after
    hid_cmd, unsol_push and the globals it uses (g_sr, g_host, g_mutex, g_io_running, g_zts_seed, g_hal_listed), with
    RATE_BY_BOX, RATES (the rates, as a list of numbers), RATE_STORAGE_KEY, CMD_GET_RATE (0 for none) and
@@ -30,6 +32,18 @@ static bool rate_valid(double r) {
     return false;
 }
 
+#if RATE_FIXED
+/* One rate: nothing to do at connect, at a stream start or in the settle check. */
+static void rate_at_connect(void) {}
+static void rate_at_stream_start(void) {}
+static void rate_reconcile(const char *why) { (void)why; }
+/* A client sets the device's rate: its one rate is taken, any other refused. */
+static OSStatus request_sample_rate(Float64 rate) {
+    if (rate_valid(rate)) return kAudioHardwareNoError;
+    LOG("A client asked for %.0f Hz: " BOX_NAME " runs at %.0f Hz only", rate, g_sr);
+    return kAudioDeviceUnsupportedFormatError;
+}
+#else
 /* The rate, from and to the plug-in's storage. */
 static void rate_load(void) {
     CFPropertyListRef v = NULL;
@@ -151,6 +165,7 @@ static OSStatus request_sample_rate(Float64 rate) {
     return kAudioDeviceUnsupportedFormatError;
 #endif
 }
+#endif   /* RATE_FIXED */
 
 /* Setting the device up again another way than a relist (relist_device): true if done. On trial in a debug build
    (dbg_cfg_safety, the debug command 0xF2): a configuration change instead, which keeps the device listed. Apple's
@@ -181,6 +196,10 @@ static OSStatus config_change(AudioObjectID id, UInt64 action) {
         return kAudioHardwareNoError;
     }
 #endif
+#if RATE_FIXED
+    (void)action;
+    return kAudioHardwareBadObjectError;   /* one rate: no rate change comes */
+#else
     if (id != kObjDevice || !rate_valid((double)action)) return kAudioHardwareBadObjectError;
     pthread_mutex_lock(&g_mutex);
     if ((Float64)action != g_sr) {
@@ -210,4 +229,5 @@ static OSStatus config_change(AudioObjectID id, UInt64 action) {
     }
     pthread_mutex_unlock(&g_mutex);
     return kAudioHardwareNoError;
+#endif
 }
