@@ -1436,7 +1436,7 @@ release package must be installed first) and restarts coreaudiod and the process
 `--api` also installs a built SL2Api into `SL2Api.framework`, saving the previous one, which
 `--restore-api` puts back.
 
-**Debug build.** `make plugin DEBUG=1` defines `SL2_DEBUG`, which compiles in the streaming diagnostics
+**Debug build.** `make plugin DEBUG=1` defines `SL2_DEBUG`, which the driver passes on as `ENGINE_DEBUG`, the switch its code tests, and which compiles in the streaming diagnostics
 (counters, the capture timing histogram, the WriteMix calling-pattern check) and the debug commands
 (`sl2dbg`). A plain `make plugin` builds none of it, refuses every debug command, and logs only: driver
 start, connect and disconnect, bootloader mode, opens that needed a retry, stream start and stop, sample-rate
