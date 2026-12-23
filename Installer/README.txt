@@ -10,6 +10,20 @@ En español: la carpeta Español tiene estas instrucciones (LEEME.txt) y
 los comandos en español.
 
 
+IF MACOS BLOCKS IT
+------------------
+macOS 15 (Sequoia) and later, the first time you open a command (or
+the .pkg):
+1. macOS says the command was not opened. Click "Done".
+2. Open System Settings -> Privacy & Security, and scroll down to
+   Security. Beside the message that "Install.command" was blocked,
+   click "Open Anyway". If macOS asks for your password or Touch ID,
+   give it.
+3. macOS asks once more whether to open it, with three buttons: click
+   "Open Anyway". The command opens in Terminal.
+macOS 12 to 14: right-click the command -> Open, then Open.
+
+
 WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
@@ -27,20 +41,6 @@ WHICH ONE DO I RUN?
 - Update-Firmware.command updates the SL2's firmware to 2.00, or
   restores an SL2 left in bootloader mode (section 2).
 GitHub issues: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues
-
-
-IF MACOS BLOCKS IT
-------------------
-macOS 15 (Sequoia) and later, the first time you open a command (or
-the .pkg):
-1. macOS says the command was not opened. Click "Done".
-2. Open System Settings -> Privacy & Security, and scroll down to
-   Security. Beside the message that "Install.command" was blocked,
-   click "Open Anyway". If macOS asks for your password or Touch ID,
-   give it.
-3. macOS asks once more whether to open it, with three buttons: click
-   "Open Anyway". The command opens in Terminal.
-macOS 12 to 14: right-click the command -> Open, then Open.
 
 
 1. COMPATIBILITY

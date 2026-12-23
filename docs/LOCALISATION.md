@@ -99,7 +99,8 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
 - `README.txt` says in one line at the top that the Spanish instructions and commands are in `Español`.
   `LEEME.txt` opens, under its title, with "English: README.txt, in the folder above.", and lists its own
   folder's commands. Each names the other.
-- Near the top of each, **"Which one do I run?"** (`¿Cuál ejecuto?`) says what each command is for, how long
+- Near the top of each, **"If macOS blocks it"** (`Si macOS lo bloquea`) comes first, as every command is blocked the
+  first time it's opened. Then **"Which one do I run?"** (`¿Cuál ejecuto?`) says what each command is for, how long
   it takes and what to attach where; each command's own first lines say the same.
 - The installer's English pages name `Uninstall.command` and the Spanish ones `Desinstalar.command`, in
   `Español`, and say where each is.
