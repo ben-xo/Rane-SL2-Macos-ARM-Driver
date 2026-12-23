@@ -620,6 +620,9 @@ static void hid_read(void) {
     IOUSBHostPipe *pipe = g_hpipe_in;
     NSError *e = nil;
     BOOL queued = [pipe enqueueIORequestWithData:g_hbuf_in completionTimeout:0 error:&e completionHandler:^(IOReturn s, NSUInteger n) {
+        /* Nothing more for a pipe that was aborted or released (the box is closing): g_hbuf_in is then gone, or the next
+           connection's. Checked before anything is read, as a pipe whose abort threw (usb_fault) can still complete a read. */
+        if (s == kIOReturnAborted || g_hpipe_in != pipe) return;
         if (s == kIOReturnSuccess && n > 0) {
             /* The report's command byte [0] and its tag [1..4]. */
             const uint8_t *b = g_hbuf_in.bytes;
@@ -672,10 +675,8 @@ static void hid_read(void) {
             }
             /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
         }
-        /* Queue the next read, unless the pipe was aborted or released (the box is closing). After
-           an error, clear the endpoint's halt and wait a little first, so a pipe that keeps failing
-           doesn't spin on g_q, which also runs the audio completions. */
-        if (s == kIOReturnAborted || g_hpipe_in != pipe) return;
+        /* Queue the next read. After an error, clear the endpoint's halt and wait a little first, so a pipe that keeps
+           failing doesn't spin on g_q, which also runs the audio completions. */
         if (s == kIOReturnSuccess) { g_hid_read_err = kIOReturnSuccess; hid_read(); return; }
         if (s != g_hid_read_err) LOG("HID read failed (0x%x): clearing the endpoint and reading again", s);
         g_hid_read_err = s;

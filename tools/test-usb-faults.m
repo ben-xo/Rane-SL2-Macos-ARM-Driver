@@ -29,6 +29,7 @@ static bool frames_stuck;           // the frame number never changes
 static int thru_sent;               // thru commands sent to the box
 static uint64_t seed_at_start;      // the timeline's number for the HAL as a stream's interfaces were last claimed
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
+static Done hid_read_done;          // the HID read last queued: its completion, for the test to run
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
@@ -44,7 +45,11 @@ static void maybe_throw(SEL s) {
 @interface Standin : NSObject
 @end
 @implementation Standin
-- (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h { maybe_throw(_cmd); return YES; }
+- (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h {
+    maybe_throw(_cmd);
+    if ((id)self == (id)g_hpipe_in) hid_read_done = h;
+    return YES;
+}
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
                          options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h {
     maybe_throw(_cmd);
@@ -199,6 +204,11 @@ int main(void) { @autoreleasepool {
         usb_close_all();
         pthread_mutex_unlock(&g_mutex);
         check(open && thrown && all_unlocked() && nothing_held(), "an unplug with nothing streaming lets go of everything", idle[i]);
+        // The HID read queued before it completes after (with a report, as the box can send one): nothing of the closed
+        // connection is read (its buffer is gone).
+        Done done = hid_read_done; hid_read_done = nil;
+        if (done) dispatch_sync(g_q, ^{ done(kIOReturnSuccess, HID_REPORT_LEN); });
+        check(done && all_unlocked() && nothing_held(), "  and the HID read it had queued completes after it, harmlessly", idle[i]);
         check(stream_runs(), "  and the next stream starts", "");
     }
 
