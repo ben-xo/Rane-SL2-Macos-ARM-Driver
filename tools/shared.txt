@@ -21,7 +21,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    bdea6947dbaeadecdfaa642d0ab20f80 all
-docs/MAINTAINING.md                                whole    7c23de97ccee1b9164a90cf213ed5312 all
+docs/MAINTAINING.md                                whole    4578057bc5e42b35b141067c9dcce68c all
 docs/PHRASES.md                                    whole    e9944592387565e05ec240ae533f8f32 all
 docs/TEST-DESIGN.md                                whole    1d3f1c1ec7d3f98e54c82da08db424f5 all
 
