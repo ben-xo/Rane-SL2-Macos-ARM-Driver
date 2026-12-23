@@ -220,6 +220,14 @@ At a 64-frame IO buffer, the round trip breaks down as:
     at 6 ms, busy for 5 of them: at 48 kHz no glitch; at 44.1 kHz none but for one minute in the busy part, with stalls of up
     to 197 ms, which no such offset covers. In that minute macOS's Notification Centre widgets logged more than in any other of
     the two runs; whether they caused it isn't known.
+  - What load it takes, at 6 ms [measured: the same Air, the debug build, a 128-frame buffer, a glitch test on a loop while each
+    load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18; SL-ALIGNMENT/i11-ehci-refusal.md]: idle, one or both
+    cores busy, and `log show` run over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5
+    GB/s) gave about 2 brief glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the
+    glitches come from rare long stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in
+    REL hears such a glitch as a dropout and a small lasting slip (the DVS test on the same Air). The user docs therefore say:
+    memory-heavy work on an older Mac causes brief input dropouts; close it while playing. Not measured: Serato itself under these
+    loads.
   - Why no early read: at 48 kHz about 70% of the frames it placed were wrong, and waiting longer after a packet's microframe (2 to
     8) placed fewer without getting them right. The cause isn't known. At 44.1 kHz none was wrong, but it placed
     under 1%.

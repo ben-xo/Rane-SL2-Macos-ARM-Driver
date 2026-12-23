@@ -191,6 +191,14 @@ instalación posterior empieza con ellos.
   aporta el driver (barra de menús, teclas de volumen y Configuración de
   Audio MIDI). Afecta a todo lo que suena por la SL2, incluidos los platos
   de Serato: si suenan bajos, revisa el volumen de la SL2.
+- En un Mac antiguo cuyo USB es solo USB 2 (sin puertos USB 3, como un
+  MacBook Air de 2010), el driver da por sí solo más tiempo a la entrada (un
+  margen de seguridad de entrada de 6 ms). Ahí, el trabajo de fondo que
+  mueve mucha memoria (exportar un vídeo, copiar un archivo grande, muchas
+  pestañas del navegador con vídeo) puede causar cortes breves en la
+  entrada, que Serato en REL oye como un corte y un pequeño desfase que se
+  queda. Cierra ese trabajo mientras pinchas. Un margen más largo no ayuda;
+  otras apps que ocupan el procesador no molestan.
 
 6. AYUDAR A PROBAR EL DRIVER
 ----------------------------

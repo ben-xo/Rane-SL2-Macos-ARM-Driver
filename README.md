@@ -52,6 +52,8 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 * **Channels 1–2:** Left Deck (turntable / CDJ 1)
 * **Channels 3–4:** Right Deck (turntable / CDJ 2)
 
+On an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), memory-heavy work in the background (a video export, a large copy, many browser tabs playing video) can cause brief input dropouts, which Serato in REL hears as a dropout and a small slip: close it while you play. The driver already gives the input more time there (6 ms); a longer offset doesn't help.
+
 > ℹ️ **To help test it:** if you have an SL 2, run the test kit in the download (`Test-Kit.command`): see `docs/COMMUNITY-TESTING.md`.
 > If something's wrong, run `Diagnostic-Capture.command`: no questions, one text file on your Desktop to attach to a Bug report.
 
@@ -84,6 +86,8 @@ Con la llegada de los procesadores **Apple Silicon (M1 / M2 / M3 / M4)** y los n
 #### Canales de Audio (4 Entradas / 4 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Left Deck (Plato / CDJ 1)
 * **Canales 3–4:** Right Deck (Plato / CDJ 2)
+
+En un Mac antiguo con USB 2 solamente (sin puertos USB 3, como un MacBook Air de 2010), el trabajo de fondo que mueve mucha memoria (exportar un vídeo, copiar un archivo grande, muchas pestañas del navegador con vídeo) puede causar cortes breves en la entrada, que Serato en REL oye como un corte y un pequeño desfase: ciérralo mientras pinchas. El driver ya da más tiempo a la entrada ahí (6 ms); un margen más largo no ayuda.
 
 > ℹ️ **Para ayudar a probarlo:** si tienes una SL 2, ejecuta el kit de pruebas de la descarga (`Español/Pruebas.command`): mira
 > `docs/COMMUNITY-TESTING.md`.

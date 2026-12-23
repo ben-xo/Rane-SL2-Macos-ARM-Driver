@@ -176,6 +176,13 @@ safety offset and Serato's decks), so a later install starts with them.
   provides one (menu bar, volume keys and Audio MIDI Setup). It affects
   everything that plays through the SL2, Serato's decks included: if they
   sound quiet, check the SL2's volume.
+- On an older Mac whose USB is USB 2 only (no USB 3 ports, such as a 2010
+  MacBook Air), the driver gives the input more time by itself (an input
+  safety offset of 6 ms). There, memory-heavy work in the background (a
+  video export, a large file copy, many browser tabs playing video) can
+  cause brief input dropouts, which Serato in REL hears as a dropout and a
+  small slip that stays. Close such work while you play. A longer offset
+  doesn't help; other apps keeping the processor busy are fine.
 
 6. HELPING TO TEST THE DRIVER
 -----------------------------
