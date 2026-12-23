@@ -1,15 +1,16 @@
-# Rules and lessons for the Rane SL 2 macOS driver
+# Rules and lessons for the Rane SL 2 macOS driver <!-- per-device: driver name -->
 
 Guidance for anyone changing this repository, human or AI agent. It records the coding standards the
 code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
 How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
-history are in `docs/SL2-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL2-COMMANDS.md`. Read
+history are in `docs/SL2-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL2-COMMANDS.md`. Read <!-- per-device: engine and commands docs -->
 both before changing the driver. `docs/MAINTAINING.md` applies only when the person you're working for says
 they're a maintainer of these drivers. Otherwise work in this repository alone, and don't copy changes to
 another one or suggest it.
 
 ## What is here
 
+<!-- per-device { -->
 | Path | What it is |
 |---|---|
 | `CONTRIBUTING.md` | How to set up, build, install, test and send a pull request; shared with the other Rane drivers but for its per-device lines |
@@ -27,13 +28,16 @@ another one or suggest it.
 | `tools/sl2apitest.c` | SL2Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
 | `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |
+| `docs/TO-TEST.md` | What is still to be tested on a box: the one place for it |
 | `Installer/` | The package builder, its scripts and pages, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make` builds everything; `make plugin` is the release driver and `make plugin DEBUG=1` adds the
 diagnostics and debug commands.
+<!-- } -->
 
 ## Safety first
 
+<!-- per-device { -->
 - **Some HID commands write the box's EEPROM or change how it enumerates** (marked ⚠ in
   `docs/SL2-COMMANDS.md`): `0x17` marks the firmware non-bootable, `0x02` writes EEPROM blocks, `0x16`
   marks it bootable and restarts the box, `0x1a` reconnects it under another product ID. Never send them
@@ -49,17 +53,41 @@ diagnostics and debug commands.
   its bootloader, runs only as a step in an approved run plan, and never as a test on a working box. Scripts
   that exercise the flasher's other paths still source `tools/firmware/rane-attached.sh` and refuse while a box
   is attached.
+<!-- } -->
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
   Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
-- **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL2Api` binaries. They
+- **Never commit Rane's firmware or binaries**: extracted images, disassembly, `SL2Api` binaries. They <!-- per-device: the Api framework -->
   stay in git-ignored or local directories.
 - **A transaction list that crossed a memory page crashed macOS** inside Apple's XHCI driver (bug
-  catalogue entry 82). The driver aligns its lists so none can cross one, and `make check-txlists`
+  catalogue entry 82). The driver aligns its lists so none can cross one, and `make check-txlists` <!-- per-device: the catalogue entry -->
   enforces it. Keep that check passing. Hub depth isn't a known cause: test results record it, nothing
   more.
+- **Identify a build without running it.** Use `strings`, `shasum`, `otool` or `git log`. A tool that talks to the
+  box runs only as an intended step, with the arguments you mean, never to see its usage or which build it is.
+  A flasher run that way once reached a box during a hardware freeze.
+- **On a test Mac, start nothing that loads the Mac or streams audio unless the run plan says so,** and never run
+  a tool with no arguments to see what it does. A load tool started like that kept running, unnoticed, through a
+  test.
+
+## Sources
+
+What the docs rely on, besides Rane's binaries and firmware. A fact taken from one of these names it, with the
+section or page.
+
+<!-- per-device { -->
+- Rane's last SL 2 driver, 2.0.1f2 (its `SL2Api.framework` and firmware 2.00):
+  <https://web.archive.org/web/20170722091911/http://dj.rane.com/files/product-downloads/SL2-2.0.1f2.zip>
+- Serato's Scratch Live downloads, which carry firmware 1.10: <https://serato.com/scratchlive/downloads/mac>
+<!-- } -->
+- Apple's IOUSBHost documentation: <https://developer.apple.com/documentation/iousbhost>, and the framework's
+  headers in the macOS SDK.
+- Apple's `CoreAudio/AudioServerPlugIn.h`, in the macOS SDK: the HAL plug-in interface and its rules.
+- libASPL, a C++ library for AudioServerPlugIns, for how others read that header:
+  <https://github.com/gavv/libASPL>
 
 ## Facts about the box
 
+<!-- per-device { -->
 Verify a behaviour on the hardware, or in the firmware or Rane's binaries, before relying on it. Much of
 the starting code was carried over from the SL 3 driver and was wrong for the SL 2. Each fact below says where
 it comes from; `docs/SL2-COMMANDS.md` has the detail.
@@ -75,10 +103,16 @@ it comes from; `docs/SL2-COMMANDS.md` has the detail.
   rejected command. (Firmware's command tables.)
 - Rane's own `SL2Api.framework` and control panel are the reference for what clients expect: match their
   function signatures and behaviour (taken from their disassembly), not what seems reasonable.
+- **Thru is set automatically at two moments only:** the first stream to start takes the decks off thru, and
+  1 s after the last stream stops they go back. Everything in between is the DJ's, and it's kept across brief
+  interruptions. Don't add other automatic changes, and don't ask about it again (`docs/SL2-AUDIO-ENGINE.md`,
+  "The decks' thru is set at two moments only"). A deck switched by itself mid-set cuts the sound or plays
+  timecode to the room.
+<!-- } -->
 
 ## Platform lessons (CoreAudio HAL and IOUSBHost)
 
-The full list is under "Platform facts worth knowing" in `docs/SL2-AUDIO-ENGINE.md`. The ones that shape
+The full list is under "Platform facts worth knowing" in `docs/SL2-AUDIO-ENGINE.md`. The ones that shape <!-- per-device: engine doc -->
 the design:
 
 - **Real-time completion handling is not available from user space**, and USB completion delivery stalls
@@ -95,11 +129,11 @@ the design:
 - **The HAL reads safety offsets only at device setup**, so test changes to them after restarting
   `coreaudiod`.
 - After `killall coreaudiod`, Control Center, QuickLookUIService and AirPlayXPCHelper keep stale state;
-  `tools/install-sl2.sh` restarts them. Judge a change only after that.
+  `tools/install-sl2.sh` restarts them. Judge a change only after that. <!-- per-device: the install script -->
 - **Memory handed to the kernel must not cross a page boundary.** That covers isochronous transaction
   lists, and anything the kernel wires or maps for a user client.
   - A transaction list that crossed a page crashed macOS in Apple's XHCI driver: three kernel panics in
-    `AppleUSBXHCIIsochronousRequest::update`, bug catalogue entry 82.
+    `AppleUSBXHCIIsochronousRequest::update`, bug catalogue entry 82. <!-- per-device: the catalogue entry -->
   - Where a static array or a heap block lands changes with every build, so this can't be left to luck.
     The driver puts each list in a 256-byte block aligned to 256 (`TxList`), with `_Static_assert`s.
   - `make check-txlists` (run by `make plugin`, through `make check-kernel-buffers`, and by `make
@@ -119,14 +153,14 @@ the design:
 **Structure**
 - Group code by subsystem with a prefix: `clk_` (timeline clock), `cap_` (capture), `dp_` (playback deep
   schedule), `usb_`, `hid_`, `dbg_`. Globals start with `g_`.
-- Name protocol values: `SL2_CMD_*`, `SL2_NOTE_*`, `HID_REPORT_LEN` and friends, each with a comment
+- Name protocol values: `SL2_CMD_*`, `SL2_NOTE_*`, `HID_REPORT_LEN` and friends, each with a comment <!-- per-device: the code prefix -->
   giving the request and reply layout. No bare command numbers in code.
-- Debug-only code goes behind `SL2_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must
+- Debug-only code goes behind `SL2_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must <!-- per-device: the code prefix -->
   stay quiet: log connect, disconnect, stream start and stop, rate changes, retries, refusals and errors,
   nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
 - Code that is replaced is removed from the tip in its own commit, so it stays findable in history. Don't
   leave dead paths or switches for old behaviour in the tip.
-- Shared helpers live in one place (`SL2Passthrough`, `tools/latency/common.h`); don't copy them.
+- Shared helpers live in one place (`SL2Passthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
 
 **Comments**
 - Describe what the code does now and why. No code archaeology: not "the original code used…", "used to",
@@ -137,9 +171,15 @@ the design:
 - In any function that reads as a procedure, put a one-line comment before each step saying what the next
   lines do. Lookup tables (the property switch statements) get one separator per section, not per case.
 - Keep comments and docs true when the code changes; a stale comment is a bug.
+- **Everything has a reason you can explain**: every setting, idiom, constant and configuration line. If you
+  don't know why something is there, find out (Apple's headers and docs, a measurement, the bug catalogue, the
+  git log) before adding, copying or keeping it, and write the reason down. "Another driver has it" explains a
+  copy, not the thing.
+- **Before you remove or change a guard, a delay or a correction, find out why it's there**: its bug catalogue
+  entry and the commit that added it. It may be the fix for an older bug.
 
 **Docs**
-- `docs/SL2-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or
+- `docs/SL2-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or <!-- per-device: engine doc -->
   the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
 - When moving content between documents, move it verbatim and check nothing was lost.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
@@ -147,15 +187,78 @@ the design:
   stale. Commit messages and pull request descriptions keep theirs. `make package` checks it (check 17).
 - Each CHANGELOG entry is one line, never hard-wrapped, including one ported from another driver;
   sub-bullets are one line each too. `grep -n '^  [^ -]' CHANGELOG.md` must print nothing.
+- **No testing status outside the to-test list.** Don't write how far something has been tested, or that it
+  hasn't been, in READMEs, main docs, this file, source comments, installer texts, the test kit, test
+  instructions, tools' output or the Control Panels. What still needs a test on hardware is one line in
+  `docs/TO-TEST.md`, under its device. Such lines go stale fast, and read as low confidence in work we're
+  confident in. `docs/PHRASES.md` retires the usual phrasings, and `make package` checks them (check 15).
+- **Evidence tags are for developers.** `[read]`, `[measured]` and `[inferred]` stay in technical docs where no
+  test has confirmed a fact. They never go in end-user text: README.md, README.txt and LEEME.txt, installer
+  pages, kit prompts, the Control Panels (check 18). State the advice plainly there.
+- **Apps show the device, not the project.** The Control Panels and tools show the box's state and settings;
+  what has been tested where belongs in the docs.
+- **Change wording only where it matters to a reader:** it's wrong, misleading, missing, or tells owners
+  different things. Not case, spacing or a synonym ("CD/PHONO" against "CD / Phono"). Immaterial edits cost
+  review time and bring nothing.
+- **Wording follows the box.** "Both decks" on the SL 2, "every deck" on the others; aligned texts may differ
+  there.
+- **Name a macOS version by name and number:** "macOS Golden Gate (27)", never a bare "macOS 27". For one newer
+  than you know, ask.
+- **Settings locations read the same on every macOS:** "System Settings → Sound" ("Ajustes del Sistema →
+  Sonido"); the Control Panel's link is "Sound Settings". Never special-case older macOS: "Preferences" and
+  "Settings" mean the same, and nobody is confused.
+- **Delete a doc once its job is done**, such as a past release's notes or a finished plan, rather than keep it
+  beside the CHANGELOG and `docs/RELEASING.md`. A stale doc misleads by being there.
+- **Every code block names its type, and the right one** (`bash` for commands, `text` for output).
+- **A fact a maintainer gives with its source goes in with that source.** Don't drop it as unverified.
 
 **Tools**
 - Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter
   line.
 - Tools that only read the box go through the driver's passthrough, so they work while the driver runs.
 
+## Rules shared by the four drivers
+
+1. **No past values in docs either, not only in comments.** Don't write "was 8 ms" or "before X" in docs.
+   State the current value and why. History belongs only where a document's purpose is history: the engine
+   doc's results table and bug catalogue, commit messages, PR bodies.
+2. **Mark every fact as read, measured or inferred.** Read means taken from code, firmware or Rane's
+   binaries. Measured means tested on a box; name which box configuration and build.
+3. **Results name the test configuration, not the box.** Give firmware, USB port, rate, Mac and build. Leave
+   out the condition or history of a particular unit (damage, teardown, why a port wasn't used).
+4. **Serato after 2.5.5 is not supported for DVS:** that's the official stance. Don't claim or list Serato 4.x/5.x
+   support or testing. Client testing is "Serato DJ Pro 2.5.5, which loads `SL2Api`". <!-- per-device: the Api framework -->
+5. **Don't cite related projects the repo doesn't link to,** such as another platform's driver, in docs,
+   comments, commits or PRs. Never name a private project, or say what it does. A change one asked for is
+   "reported by a client".
+6. **Draft PRs, which the maintainer marks ready.** Stacked PRs are numbered higher than the PRs they depend on.
+   Before every push to a PR, check it's still a draft (`gh pr view <n> --json isDraft`): the maintainer may
+   have marked it ready or be about to merge it, so say so before pushing to one that isn't.
+7. **Before editing a PR description, fetch the live body and edit that.** Maintainers add screenshots on
+   GitHub. Bodies edited on the web come back with CRLF line endings, so keep them, and diff to check that
+   only your lines changed.
+8. **A branch starts from an up-to-date main.**
+9. **Prose spells the model with a space: "SL 2", "SL 3", "SL 4".** Identifiers keep `SL2`, `SL3`, `SL4`.
+10. **Static analysis comes before asking for physical tests:** code, firmware, Rane's binaries. Ask for a
+    tester's time only for what can't be settled that way.
+11. **A driver behaviour change needs the analysis first:** recoverability, which stage causes the problem,
+    what the official driver does, platform guidance, what the firmware intends.
+12. **Tests with physical steps run in the person's own Terminal,** from one message with every command in
+    order. The run asks for its own setup and for administrator approval once.
+13. **Know what a command does to other audio devices before running it.**
+    - `tools/install-sl2.sh`, `make install`, `restart-audio.sh` and the package restart `coreaudiod`, which <!-- per-device: the install script -->
+      stops every audio device on the Mac.
+    - `dptest.sh` (and so `make hwtest ARGS="--loopback"`) loads every CPU core for about 30 s.
+    - hwtest's physical steps include sleeping the Mac.
+
 ## Commits and pull requests
 
-`CONTRIBUTING.md`, sections 8 and 9.
+`CONTRIBUTING.md`, sections 8 and 9. Also:
+
+- **A change does what it's for, and nothing else.** A performance fix doesn't change how something looks or
+  behaves; a request to move a section doesn't restyle it. Ask before any visible change nobody asked for.
+- **A change to a process updates `CONTRIBUTING.md` or `docs/RELEASING.md` in the same commit.** This file and
+  private notes don't count: contributors read the human docs.
 
 ## Testing
 
@@ -167,6 +270,7 @@ and 6. Which tests each kind of change needs:
   physical steps last with no separate gate, prompts that lead with the instruction, SKIP for a step nobody
   does, and one summary to paste.
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
+<!-- per-device { -->
 - Flasher changes: `make flashargstest` checks `sl2flash`'s argument rules on a build that stops after
   parsing them, so it reads no image and touches no device, and is safe with a box attached.
 - The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
@@ -182,5 +286,56 @@ and 6. Which tests each kind of change needs:
   and `sl2panel`.
 - Client changes: `sl2apitest` (both slices: `arch -x86_64 ./sl2apitest` is the one Serato loads), Rane's SL 2
   control panel, and Serato DJ Pro 2.5.5, which loads `SL2Api`, where possible.
-- When testing with someone at the hardware, ask for each physical step explicitly (connect the
-  loopback, flip a switch, replug), and order the tests so they need the fewest of those steps.
+<!-- } -->
+- **Ask for a box run only when it proves something, and say what:** what changed since the last passing run,
+  and what this run shows. Don't test again what a change can't affect, and don't test a build nobody is
+  shipping. Go as far as you can without a box first; the maintainer runs one sitting across the devices.
+- **Fit the check to the change.** Docs and comments only: `make package STRICT=1`, whose text checks guard
+  them, and no box run. Code, scripts, the Makefile, installer texts: the builds and `make package` too, and a box
+  run once per batch. Before a batch is marked ready, and at a release: everything.
+- **Don't watch a run.** Once the person has the command, don't follow its output or logs or relay what
+  happens; read the results once, when they say it's finished. Only where watching is what's being tested.
+  Live relays cost tokens and attention and add nothing.
+- **The run asks for its own setup.** If it needs a cable or a switch set, its opening prompt asks for it, so
+  the message to the person is the command alone.
+- **A loopback run has nothing else on the box's audio:** no mixer, speakers, listening or timecode in its steps.
+  Anything that needs listening is a separate run at the DJ booth, with the loopback out. The loopback is a
+  stereo pair, named by its decks ("Left Deck Out to Left Deck In"). <!-- per-device: the loopback -->
+- **Prompts don't explain what's obvious.** Name a labelled control as printed and stop: no location, no "the
+  pair of sockets marked 1", nothing about what a step doesn't need. Say where only when the label is ambiguous.
+  Don't add a line to guard against a one-off slip. Testers are DJs.
+- **Detect a step rather than ask for Return** wherever the tool can see it happen: a switch report, a USB
+  change, a MIDI message.
+- **Testers never get Terminal commands.** What a report lacks is built into the kit, the diagnostic or the
+  driver's log and released, and the tester runs the same steps again. Every path through the kit leaves one file
+  to attach, and says so.
+- **Checks of the box go in hwtest.** validate owns the builds, installs, Serato, the log check and the summary.
+- **An unrecognised message from the box is a FAIL.** That's how we learn what we've missed.
+- **Don't loosen a test to make it pass.** A known failure stays a FAIL, with its reason, until it's fixed.
+- **Every automatic test has a time limit.** A hang is a FAIL with its reason, never a stalled run.
+- **A stand-in run fakes every tool that reaches the system**, so nothing touches the real `coreaudiod` or a box:
+  grep the scripts under test for absolute tool paths and point each at a stand-in.
+- **Keep what's needed later out of temporary folders.** Run folders, test builds, restore packages and research
+  (scripts, notes, listings, dead ends, how to reproduce) go in a lasting, git-ignored place, never `/tmp` or a
+  session scratchpad: a kernel panic wipes them.
+- **Report only what ran.** "Passes", "merges cleanly" and "tested" come from a check that completed and whose
+  output you read. A refused, timed-out or unread check gives no result. A run whose output shows a FAIL hasn't
+  passed.
+
+## Working with the person you work for (AI agents)
+
+- **Look before you ask.** Search the docs, the bug catalogues and the git log for an earlier answer; what
+  another of the four drivers already does is an answer. Settled questions stay settled.
+- **Ask questions that stand alone.** Say what it's about in plain words, the options, what each changes, what's
+  lost without it, and what you recommend; never a bare label ("D5", "the plan's questions"). Keep one list of
+  open questions, add to it, and don't ask again what's been answered.
+- **Answer the question asked, first.** If you don't know, say so and find out. Reason it through before
+  recommending, and don't press for a change you can't explain.
+- **A yes covers the next steps to the same goal.** Ask again only when the next step is different in kind.
+- **Bring only what the person must decide or do.** Otherwise one line; no running commentary, no re-summary.
+- **Give links for review:** a draft PR, a comment or a file on GitHub, which reads on a phone.
+- **Keep commands simple:** one plain command per call. Put multi-step work in a script file, so nobody is asked
+  to approve a command they can't read.
+- **Work in your own git worktree**, under `.claude/worktrees/`, never in the person's checkout. Remove it once
+  its branch is merged and its results are kept.
+- **Copying the SL 2's shared text into `AGENTS.md` or `CONTRIBUTING.md` needs no new yes; new wording does.**

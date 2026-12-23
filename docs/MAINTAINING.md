@@ -125,13 +125,15 @@ Entries refer to the bug catalogue in `docs/SL2-AUDIO-ENGINE.md`.
 - **Keep the run folder.** `build/` goes with the worktree and with `make clean`, so copy
   `build/validate-<date>-<time>/` somewhere lasting first.
 - **Nothing writes to a box's firmware** unless it's a step in a run plan the maintainers have approved.
+- **On another test Mac, test the package as distributed.** Install the package built here, copy the tools built
+  here, and compare the installed files with the package by hash. Never rebuild there.
 
 After a run:
 
 - **Times.** The summary's Timings block ends with lines for `tools/validate.sh`'s device block when a time is off by more
   than a quarter or there is none. Paste them in, naming the run folder, and take the timing off `docs/TO-TEST.md`.
-  hwtest's "For the maintainers, times measured in this run" does the same for its labels. A tester's kit results count too: `tools/timings.sh <results zip>` gives each time as
-  the texts write it.
+  hwtest's "For the maintainers, times measured in this run" does the same for its labels. A tester's kit results
+  count too: `tools/timings.sh <results zip>` gives each time as the texts write it.
 - **Facts.** Move what the run answered to "Answered" in `docs/OPEN-QUESTIONS.md`, and correct every text that
   still calls it open. Give the test configuration, never the person or the history of their box.
 
@@ -141,3 +143,19 @@ After a run:
 - `VERSION` and the committed installers are unchanged: only a release changes them.
 - If the contributor had no box, a maintainer runs the tests and adds the summary.
 - A report or a test result from outside gets a reply, and its evidence goes into the docs.
+
+## 8. AI agents working for a maintainer
+
+- **Changes that copy another driver go ahead.** Bringing one driver into line with what another of the four
+  already ships needs no yes: list it in the CHANGELOG and the release notes.
+- **New behaviour needs a yes first:** driver behaviour none of the four has, and structural decisions (new shared
+  files, new tools, a new layout). Put it before it's built: the problem, who has seen it, the evidence, what's
+  lost without it, and how sure you are. A mention in an update isn't a question.
+- **A yes covers the next steps to the same goal.** Ask again only when the next step is different in kind.
+- **Copying the SL 2's shared text into `AGENTS.md` or `CONTRIBUTING.md` needs no new yes; new wording does.**
+- **Copy, don't re-solve.** For anything meant for all four, one driver builds it (the SL 2 for shared files) and
+  the others copy it, changing only device values; then compare the four. Device blocks hold only what really
+  differs. PR descriptions and release notes take the same shape in all four.
+- **The maintainer decides everything here, READMEs included.** Don't frame a change as someone else's to decide.
+- **For now, one batch branch per driver** and one draft pull request to `main` per release. No pull request per
+  change, and no split by topic.
