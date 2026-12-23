@@ -51,7 +51,7 @@ tools/latency/devprobe.c                           whole    83e588b85a56744407a9
 tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
 tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb548991795939ef92 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
-tools/check-kernel-buffers.sh                      whole    adbc8bd1fdb3c1d7b64abea69b93d4e4 sl2,sl3,sl4
+tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 tools/latency/rtlat.c                              whole    0faa646690fc2ad76d172450522a8e08 sl2,sl3,sl4
 tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b sl2,sl3,sl4
