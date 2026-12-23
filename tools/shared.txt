@@ -74,6 +74,12 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          body     7dea13ec3ce63abec949215980872fac all
 Installer/Uninstall.command                        body     d9debb97e1a6a5bd00692d04f9081754 all
 Installer/Control-Panel.command                    body     f9e980191ebefc6ffef0b4e4a94a563c all
+Installer/package/scripts/preinstall               body     743464a133efdce9939a84bd3cb37304 all
+Installer/package/scripts/postinstall              whole    4f214bf73db23936d8a7eaaddd6fb34f all
+Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
+Installer/package/resources/en.lproj/Localizable.strings whole    d8becede2b5c5ca3f88110fcc922cd2f all
+Installer/package/resources/es.lproj/Localizable.strings whole    f2a42c982fc89e0b74a974100649edf5 all
+Installer/build-pkg.sh                             body     480ca7e1ef14bf7cb14b9796d7f4f968 all
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     044c59351e208953483748f407382b08 all
@@ -90,6 +96,8 @@ keys tools/kit/BOXdiag.sh sl2,sl3,sl4 OURS RANES
 keys Installer/Install.command all banner() closing() notice()
 keys Installer/Uninstall.command all leftovers()
 keys Installer/Control-Panel.command all banner()
+keys Installer/package/scripts/preinstall all rane_daemon() rane_files()
+keys Installer/build-pkg.sh all MAKE_TARGETS stage_more()
 keys tools/device.sh all API_FRAMEWORKS APP_NAME BIN_TOOLS DEV DRIVER FLASHER LOG_TAG MIDI_DRIVER PANEL_NAME PKG_FILE PKG_ID PRODUCT PRODUCT_ES RANE_KEXTS REPO SERIAL_ALL SLUG STUB_KEXTS SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP
 keys tools/device.sh sixty ZIP_FILE_SIM
 keys tools/check-package.sh all dev_checks() dev_option() ES_COMMANDS FIRMWARE_WORDS KIT_SH VERSION_BINS VERSION_BUNDLES ZIP_FILES ZIP_SCRIPTS ZIP_TREES

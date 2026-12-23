@@ -1,19 +1,20 @@
 #!/bin/bash
-# Post-install script for Rane SL 2 macOS Driver
+# postinstall: sets the installed files' owner and permissions, clears quarantine, and restarts the audio (and MIDI)
+# servers so the driver loads without a restart. The same in every Rane driver; the names come from tools/device.sh,
+# which Installer/build-pkg.sh puts beside this script.
+. "$(dirname "$0")/device.sh"
 
-chown -R root:wheel "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
-chmod -R 755 "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
+# Owned by root, readable by all: the driver, the frameworks, the app, the kexts and the MIDI driver.
+BUNDLES=("$DRIVER_PATH" "$APP_PATH")
+for fw in $API_FRAMEWORKS; do BUNDLES+=("/Library/Frameworks/$fw.framework"); done
+for k in $STUB_KEXTS; do BUNDLES+=("/Library/Extensions/$k.10.9.kext"); done
+[ -z "$MIDI_DRIVER" ] || BUNDLES+=("/Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin")
+for b in "${BUNDLES[@]}"; do
+    chown -R root:wheel "$b"
+    chmod -R 755 "$b"
+done
 
-chown -R root:wheel "/Library/Frameworks/SL2Api.framework"
-chmod -R 755 "/Library/Frameworks/SL2Api.framework"
-
-chown -R root:wheel "/Applications/SL 2 Control Panel.app"
-chmod -R 755 "/Applications/SL 2 Control Panel.app"
-
-chown -R root:wheel "/Library/Extensions/SL2.10.9.kext"
-chmod -R 755 "/Library/Extensions/SL2.10.9.kext"
-
-for tool in sl2panel sl2dump sl2flash; do
+for tool in $BIN_TOOLS; do
     if [ -f "/usr/local/bin/$tool" ]; then
         chown root:wheel "/usr/local/bin/$tool"
         chmod 755 "/usr/local/bin/$tool"
@@ -21,15 +22,16 @@ for tool in sl2panel sl2dump sl2flash; do
 done
 
 # Remove quarantine attributes if present
-xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/HAL/SL2Device.driver" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Library/Frameworks/SL2Api.framework" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Applications/SL 2 Control Panel.app" 2>/dev/null || true
+for b in "${BUNDLES[@]}"; do xattr -dr com.apple.quarantine "$b" 2>/dev/null || true; done
 
-# Restart CoreAudio daemon so the SL 2 HAL driver loads immediately without rebooting
+# Restart CoreAudio daemon so the HAL driver loads immediately without rebooting
 killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || true
 # Restart AirPlayXPCHelper with it: one that was running before can loop re-registering with the new coreaudiod,
 # keeping coreaudiod busy and every app that uses audio slow, the keyboard and mouse with them, until both are
 # restarted (tools/restart-audio.sh). launchd starts it again; it ignores SIGTERM.
 killall -9 AirPlayXPCHelper 2>/dev/null || true
+# MIDIServer runs once for each logged-in user; as root, this stops every user's, so none keeps an older MIDI
+# driver loaded. launchd starts it again when an app next uses MIDI.
+[ -z "$MIDI_DRIVER" ] || killall MIDIServer 2>/dev/null || true
 
 exit 0

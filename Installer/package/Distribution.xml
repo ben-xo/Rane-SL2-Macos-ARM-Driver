@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
-<!-- The installer's distribution file; Installer/build-pkg.sh replaces @VERSION@. -->
+<!-- The installer's distribution file, the same in every Rane driver; Installer/build-pkg.sh replaces @VERSION@,
+     @PKG_ID@, @CORE_PKG@ and @ORG@ (io.github.<the repository's owner>) from tools/device.sh. -->
 <installer-gui-script minSpecVersion="2">
     <!-- The title is a key: Installer shows its value from Localizable.strings in the resources' en.lproj or
          es.lproj, the folder it picks for the user's language, as it does for the pages. -->
     <title>DISTRIBUTION_TITLE</title>
-    <organization>io.github.pepeleedj</organization>
+    <organization>@ORG@</organization>
     <domains enable_Anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
-    <!-- The driver, SL2Api and the Terminal tools are built for macOS 12 or later (the Makefile's
+    <!-- The driver, the frameworks and the Terminal tools are built for macOS 12 or later (the Makefile's
          -mmacosx-version-min=12.0): on an older macOS the installer refuses, rather than removing Rane's
          driver and installing one that can't load. -->
     <allowed-os-versions>
@@ -19,12 +20,12 @@
     <conclusion file="Conclusion.html" mime-type="text/html"/>
     <choices-outline>
         <line choice="default">
-            <line choice="com.pepelee.ranesl2.driver"/>
+            <line choice="@PKG_ID@"/>
         </line>
     </choices-outline>
     <choice id="default"/>
-    <choice id="com.pepelee.ranesl2.driver" visible="false">
-        <pkg-ref id="com.pepelee.ranesl2.driver"/>
+    <choice id="@PKG_ID@" visible="false">
+        <pkg-ref id="@PKG_ID@"/>
     </choice>
-    <pkg-ref id="com.pepelee.ranesl2.driver" version="@VERSION@" onConclusion="none">RaneSL2-Core.pkg</pkg-ref>
+    <pkg-ref id="@PKG_ID@" version="@VERSION@" onConclusion="none">@CORE_PKG@</pkg-ref>
 </installer-gui-script>
