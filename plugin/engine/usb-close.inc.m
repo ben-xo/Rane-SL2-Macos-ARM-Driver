@@ -4,7 +4,7 @@
    globals it uses (g_boot_mode, g_box_present, g_cap, g_cpipe, g_dev, g_hbuf_in, g_hbuf_out, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
    box's own part, which it defines before it: usb_forget_box (reset as the box closes), svc_is_loader (a USB device is
-   the box in its bootloader or updater) and device_list_told (after the HAL is told). It isn't
+   the box in its bootloader or updater) and device_list_changing (just before the HAL is told). It isn't
    built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
    the compiler sees fit. The driver's engine doc describes this code, and its bug catalogue has its history. */
 
@@ -108,9 +108,9 @@ static void notify_device_list_changed(void) {
     AudioObjectPropertyAddress alive = {
         kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
     };
+    device_list_changing();
     /* The device's own change only when it goes: while it is being added the HAL doesn't know it yet, and
        logs "PropertiesChanged: the object is not valid" [measured on one of the Rane drivers: macOS 27.0.1]. */
     if (!device_published()) g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
     g_host->PropertiesChanged(g_host, kObjPlugIn, 2, plug);
-    device_list_told();
 }

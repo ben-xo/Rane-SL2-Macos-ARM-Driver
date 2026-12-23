@@ -392,7 +392,7 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
 `plugin/engine/usb-close.inc.m`, the same in the three SL drivers, which `plugin/SL2Device.m` includes after the SL 2's
-own part of it (`usb_forget_box`, `svc_is_loader`, `device_list_told`).
+own part of it (`usb_forget_box`, `svc_is_loader`, `device_list_changing`).
 
 - **The device is listed only while a box is attached.** The plug-in's device list, owned objects and UID
   lookup include the device only then, and `PropertiesChanged` tells the HAL when that changes. A box in its
