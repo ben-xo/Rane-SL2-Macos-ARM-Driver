@@ -67,6 +67,9 @@ struct BoxModel {
     /// box answers. PanelModel reads them once a connection, again every 2 s while the box hasn't answered and the window
     /// can be seen, and again after the box's file sets one (readOwnAgain); nil: none.
     var readOwn: ((AudioObjectID) -> [Int]?)? = nil
+    /// How the box's file switches a deck's thru (device, deck, on: true if the box took it), for a box whose thru isn't a
+    /// note in a Hidi message (the SL 3's, a control byte); nil: the deck's thruNote.
+    var setThru: ((AudioObjectID, Int, Bool) -> Bool)? = nil
     /// Its stereo pairs: the decks, then the others.
     var pairNames: [String] { decks.map(\.name) + otherPairs }
     /// The channels the driver meters: each pair's input, left and right, then each pair's output.
@@ -80,7 +83,8 @@ extension BoxModel {
     /// IDs, the loader's text, and what a sentence calls each deck (`called`, in order).
     init(_ m: RaneModel, deviceUID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String,
          vendorID: Int, loaderTitle: String, loaderText: String, called: [String],
-         reportNotice: (([UInt8]) -> String?)?, decksAsTable: Bool = false, readOwn: ((AudioObjectID) -> [Int]?)? = nil) {
+         reportNotice: (([UInt8]) -> String?)?, decksAsTable: Bool = false, readOwn: ((AudioObjectID) -> [Int]?)? = nil,
+         setThru: ((AudioObjectID, Int, Bool) -> Bool)? = nil) {
         // Each stereo pair's name, marked with its channels as on the box ("Left deck (1/2)").
         let pairs = (0..<Int(m.nch_out) / 2).map { p in "\(String(cString: m.pair_names[p]!)) (\(2 * p + 1)/\(2 * p + 2))" }
         let thru = Int(m.thru_pairs)
@@ -96,7 +100,7 @@ extension BoxModel {
                   rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateSetOnBox: m.rate_owner == RANE_RATE_BOX,
                   usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, flasherProven: m.flasher_proven,
                   reportNotice: reportNotice, overloadFlags: Int(m.overload_flags), decksAsTable: decksAsTable,
-                  readOwn: readOwn)
+                  readOwn: readOwn, setThru: setThru)
     }
 }
 
@@ -230,10 +234,11 @@ enum Driver {
         return bytes[0] == cmd && Array(bytes[1...4]) == Array(request[1...4]) ? bytes : nil
     }
 
-    /// Switch a deck's thru: its note's Note On for thru, Note Off for USB audio, in a Hidi message ([5] its length).
-    /// True if the box took it.
+    /// Switch a deck's thru: the box's file's way where it has one (BoxModel.setThru), else its note's Note On for thru,
+    /// Note Off for USB audio, in a Hidi message ([5] its length). True if the box took it.
     static func setThru(_ dev: AudioObjectID, deck: Int, on: Bool) -> Bool {
-        command(dev, cmdHidi, [3, on ? midiNoteOn : midiNoteOff, thisBox.decks[deck].thruNote, 0]) != nil
+        if let own = thisBox.setThru { return own(dev, deck, on) }
+        return command(dev, cmdHidi, [3, on ? midiNoteOn : midiNoteOff, thisBox.decks[deck].thruNote, 0]) != nil
     }
 
     static let propMeters = fourCC(thisBox.propertyPrefix + "m")
