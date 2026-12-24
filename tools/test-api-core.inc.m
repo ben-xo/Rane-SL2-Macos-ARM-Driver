@@ -6,10 +6,14 @@
 // report from its box, as bytes) and box_cases() (its own cases, run with no handle open), then includes this. A framework
 // with its own names for Rane's calls maps the RH_ names used here to them, with PORT_THIS and PORT_OTHER (the port
 // status callback's two values) and SET_REPORT_CALLBACK (the callback TEST_REPORT reaches). What runs follows the
-// framework's own settings: CMD_BOOT_DEVICE (it asks the box 0x13 at connect) and CMD_PORT_STATUS (0x45).
+// framework's own settings: CMD_BOOT_DEVICE (it asks the box 0x13 at connect) and CMD_PORT_STATUS (0x45). A framework
+// whose EXTRA_LISTEN adds listeners of its own to the device says how many in EXTRA_LISTENERS.
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>
 #include <stdio.h>
+#ifndef EXTRA_LISTENERS
+#define EXTRA_LISTENERS 0   /* the framework's own listeners on the device (EXTRA_LISTEN) */
+#endif
 #include <stdatomic.h>
 
 // ---- The stand-in driver and box ----
@@ -238,7 +242,7 @@ int main(void) { @autoreleasepool {
     queue_report();
     fire_prop(kAudioHardwarePropertyDevices); settle();
     check("a device-list change: the listeners moved, and what was queued meanwhile read",
-          listens_added == added + 2 && listening_on(DEV) == 2 && hidi_calls[0] == 2 && hidi_calls[1] == 2);
+          listens_added == added + 2 + EXTRA_LISTENERS && listening_on(DEV) == 2 + EXTRA_LISTENERS && hidi_calls[0] == 2 && hidi_calls[1] == 2);
     // Another device going (a second box, a box in its loader): nothing. The told one going: {0, 0} once, to each; a report
     // after it isn't passed on.
     fire_io(1, 99); settle();
