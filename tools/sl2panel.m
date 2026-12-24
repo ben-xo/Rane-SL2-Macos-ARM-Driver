@@ -22,21 +22,15 @@
 #ifndef SL2_VERSION
 #error "SL2_VERSION is set by the Makefile, from VERSION"
 #endif
-#define kSL2PropHIDCommand  'sl2h'
-#define kSL2PropStatus      'sl2s'
-#define kSL2PropInSafety    'sl2i'
-#define kSL2PropUnsolQueue  'sl2q'    /* this process's queued reports from the box, 64 bytes each */
 #define SL2_CMD_HIDI        0x41      /* [5] length, [6..] MIDI-style messages; a SysEx F0 17 04 F7 asks for a state dump */
 #define SL2_REPORT_HIDI     0x40      /* the box's report: [5] length, [6..] messages (notes below) */
 #define SL2_EVT_RATE        0x4F      /* the driver's own event: the sample rate changed, [5..7] big-endian */
 #define SL2_NOTE_INPUT_OVERRUN 0x00   /* firmware 2.00: the Mac didn't collect the box's input for a moment (expected as a stream starts and stops) */
-#define SL2_NOTE_THRU_DECK1 0x5C      /* Left Deck analogue thru (0x5D the Right Deck): On = thru */
-#define SL2_FW_LATEST_MAJ   2         /* Rane's last firmware for the SL 2, 2.00 (tools/firmware/README.md) */
-#define SL2_FW_LATEST_MIN   0
 #define SL2_NOTE_PC7        0x60      /* board input PC7: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
 #define SL2_NOTE_LINE_PHONO 0x61      /* the one CD/PHONO switch: On = PHONO */
 
 #include "RaneStatus.h"
+#include "SL2Models.h"   /* the box's IDs, its device's UID, the driver's properties, the thru notes, Rane's last firmware */
 
 static const char HELP[] =
     "sl2panel: the Rane SL 2's status and controls. It works while Serato or any other app is using the box.\n"
@@ -76,7 +70,7 @@ static AudioObjectID find_hal_device(void) {
         kAudioObjectPropertyScopeGlobal,
         kAudioObjectPropertyElementMain
     };
-    CFStringRef uid = CFSTR("com.rane.sl2.hal.device");
+    CFStringRef uid = CFSTR(SL2_DEVICE_UID);
     AudioObjectID devID = kAudioObjectUnknown;
     UInt32 sz = sizeof(devID);
     OSStatus st = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &devID);
@@ -89,7 +83,7 @@ static bool sl2_on_usb(void) {
     /* Match USB devices with the SL 2's vendor and product IDs. */
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
     if (!m) return false;
-    int v = 0x1cc5, p = 0x0013;
+    int v = SL2_VID, p = SL2_PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
     CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
     CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
@@ -264,8 +258,8 @@ static void print_report(const uint8_t *b) {
             for (uint8_t i = 0; i + 2 < len; i += 3) {
                 uint8_t st = b[6 + i], note = b[7 + i], vel = b[8 + i];
                 const char *onoff = (st & 0xF0) == 0x90 ? "on" : (st & 0xF0) == 0x80 ? "off" : "?";
-                if (note == SL2_NOTE_THRU_DECK1 || note == SL2_NOTE_THRU_DECK1 + 1)
-                    printf("note %02X %s (%s %s)  ", note, onoff, note == SL2_NOTE_THRU_DECK1 ? "Left Deck" : "Right Deck",
+                if (note == SL2_THRU_BASE || note == SL2_THRU_BASE + SL2_THRU_STRIDE)
+                    printf("note %02X %s (%s %s)  ", note, onoff, note == SL2_THRU_BASE ? "Left Deck" : "Right Deck",
                            (st & 0xF0) == 0x90 ? "thru" : "USB audio");
                 else if (note == SL2_NOTE_PC7)
                     printf("note 60 %s (power supply %s)  ", onoff, (st & 0xF0) == 0x90 ? "in" : "out");
@@ -490,7 +484,7 @@ static int set_thru(AudioObjectID dev, bool thru, int deck) {
     static const char *names[] = { "the Left Deck", "the Right Deck" };
     for (int d = 0; d < 2; d++) {
         if (deck >= 0 && d != deck) continue;
-        if (!send_hidi(dev, thru ? 0x90 : 0x80, (uint8_t)(SL2_NOTE_THRU_DECK1 + d), 0)) {
+        if (!send_hidi(dev, thru ? 0x90 : 0x80, (uint8_t)(SL2_THRU_BASE + d * SL2_THRU_STRIDE), 0)) {
             printf("The SL 2 didn't answer: %s may not have changed.\n", names[d]);
             return 1;
         }

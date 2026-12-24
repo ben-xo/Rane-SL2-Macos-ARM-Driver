@@ -4,7 +4,7 @@
 #import <Foundation/Foundation.h>
 #include <string.h>
 
-#define kSL2PropHIDCommand  'sl2h'
+#include "../plugin/SL2Models.h"   /* the device's UID and the driver's HID property */
 #define OP_VERSION  0x01
 #define OP_WRITE    0x02
 #define OP_READ     0x03
@@ -15,7 +15,7 @@ AudioObjectID sl2h_find_device(void) {
         kAudioObjectPropertyScopeGlobal,
         kAudioObjectPropertyElementMain
     };
-    CFStringRef uid = CFSTR("com.rane.sl2.hal.device");
+    CFStringRef uid = CFSTR(SL2_DEVICE_UID);
     AudioObjectID dev = kAudioObjectUnknown;
     UInt32 sz = sizeof(dev);
     OSStatus st = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev);

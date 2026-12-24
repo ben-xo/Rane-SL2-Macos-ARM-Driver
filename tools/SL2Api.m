@@ -16,14 +16,10 @@
  */
 
 #include <stdint.h>
+#include "SL2Models.h"   /* the box's IDs, its device's UID and the driver's properties (plugin/) */
 
-#define VID 0x1cc5
-#define PID 0x0013
-
-#define kSL2PropHIDCommand  'sl2h'
-#define kSL2PropStatus      'sl2s'
-#define kSL2PropUnsolQueue  'sl2q'
-#define kSL2PropAppDecks    'sl2d'
+#define VID SL2_VID
+#define PID SL2_PID
 
 enum {
     RH_OK                = 0,
@@ -76,7 +72,7 @@ typedef void (*port_cb_t)(RH_usb_port_status_t *);
    sequence. Rane's SL2Api asks its kernel extension, not the box, whether the box is a boot device, so no CMD_BOOT_DEVICE. */
 #define API_SUBSYSTEM    "com.rane.sl2api"
 #define API_EVENT_QUEUE  "com.rane.sl2api.events"
-#define DEVICE_UID       "com.rane.sl2.hal.device"
+#define DEVICE_UID       SL2_DEVICE_UID
 #define PLUGIN_BUNDLE    "io.github.pepeleedj.sl2device"
 #define PROP_HID_COMMAND kSL2PropHIDCommand
 #define PROP_STATUS      kSL2PropStatus
