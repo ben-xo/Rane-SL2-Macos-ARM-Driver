@@ -2,7 +2,7 @@
 # lifecycle.sh [<checkout>...] [--only <step>...] | --list | --help — the box's life on USB that only someone at the
 # box can test, for this checkout's box and every other checkout's given, all attached to this Mac at once: one
 # window, one set of steps at the boxes, each prompt naming every box it is for. `make lifecycle WITH="<checkout>..."`.
-# For the maintainers; it installs nothing and needs no administrator approval.
+# For the maintainers; it installs nothing, and only the listen step's coreaudiod restart asks for administrator approval.
 #
 # The steps, in this order (--only takes their names):
 #   cold      every box unplugged, Audio MIDI Setup opened, then each box plugged in, one at a time: it connects
@@ -13,6 +13,13 @@
 #   startio   unplugged and plugged back in while a client starts a stream over and over: streams started up to the
 #             unplug, and nothing crashed (the driver's host process and coreaudiod the same)
 #   stream    as restart, while a stream runs: the stream ends with the old device, and a new one starts on the box
+#   listen    whether a client that listens to the driver, instead of polling it, hears every change (the Api frameworks'
+#             events, SL-ALIGNMENT's design): a listener for each box (tools/latency/listencheck) runs through the whole
+#             run, and after each step it checks that a report the driver queues is heard (the driver queues one at a
+#             sample-rate change: setrate to another rate the device lists and back; none where it lists one). Then,
+#             with nobody needed: the box closed as after a USB exception (the debug build's `<slug>dbg fault`) and
+#             opened again, the status heard; the device set up again (`<slug>dbg relist`), the listener moved to it;
+#             and coreaudiod restarted (tools/restart-audio.sh, administrator approval), a report heard after it
 # Every step also checks that the driver's host process and coreaudiod are the ones from before it: a crash in the
 # driver restarts its host. The checks marked "debug build" read lines only the debug build logs (make install
 # DEBUG=1); with a release build they are SKIP.
@@ -29,7 +36,7 @@ FIRST_WAIT=${HWTEST_GATE_WAIT:-900}
 NEXT_WAIT=${HWTEST_WAIT:-300}
 BACK_S=30                 # how long a box has to connect again once it is back on USB
 SETTLE_S=6                # after it connects: the settle check runs 2 s after a connection (SETTLE_CHECK_MS), with room
-ALL_STEPS="cold restart double startio stream"
+ALL_STEPS="cold restart double startio stream listen"
 B="$ROOT/tools/latency/bin"
 
 usage() { echo "usage: tools/lifecycle.sh [<checkout>...] [--only <step>...] | --list | --help"; }
@@ -49,7 +56,7 @@ for a in "$@"; do
     esac
 done
 [ $only = 0 ] || [ -n "$ONLY" ] || { usage; exit 2; }
-STEPS=${ONLY:-$ALL_STEPS}
+STEPS=${ONLY:-$ALL_STEPS}; STEPS=${STEPS# }
 asked() { case " $STEPS " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # ---------------------------------------------------------------------------------------------------- the boxes
@@ -143,6 +150,39 @@ done
 echo "      testing $(names "${BOXES[@]}")"
 echo "      the steps at the boxes come one after another: unplugging and plugging in each box's USB cable"
 
+# The listeners, for the listen step: one for each box from here to the end, each to its own file. A driver's status
+# and report queue properties are its slug's first three letters and s, q ('sl2s', 'sl2q'; the Sixty's 'sixs', 'sixq').
+LISTEN=0; LPIDS=()
+if asked listen; then
+    LISTEN=1
+    for i in "${BOXES[@]}"; do
+        "$B/listencheck" "${DEVS[i]}" "${SLUGS[i]:0:3}s" "${SLUGS[i]:0:3}q" > "$T/${SLUGS[i]}-listen.txt" 2>&1 &
+        LPIDS+=($!)
+    done
+fi
+# heard_since <box> <seconds since 1970> <what>: the listener's lines of that kind since then.
+heard_since() { awk -v t="$2" -v w="$3" '$1 >= t && $2 == w { n++ } END { print n + 0 }' "$T/${SLUGS[$1]}-listen.txt"; }
+# report_now <box>: have the driver queue a report: a sample-rate change to another rate the device lists, and back.
+# 1 where it lists one rate (the box sets it).
+report_now() {
+    local out now other r
+    out=$("$B/setrate" "${DEVS[$1]}" 2>/dev/null) || return 1
+    now=$(echo "$out" | sed -nE 's/.*: ([0-9]+) Hz.*/\1/p')
+    other=""; for r in $(echo "$out" | sed -nE 's/.*available: ([0-9 ]+)\).*/\1/p'); do [ "$r" = "$now" ] || other=$r; done
+    [ -n "$other" ] || return 1
+    "$B/setrate" "${DEVS[$1]}" "$other" >/dev/null 2>&1; sleep 1
+    "$B/setrate" "${DEVS[$1]}" "$now" >/dev/null 2>&1; sleep 1
+}
+# heard <box> <after what>: a report the driver queues now is heard by the listener (listen step).
+heard() {
+    [ "$LISTEN" = 1 ] || return 0
+    local t; sleep 1; t=$(date +%s)
+    if ! report_now "$1"; then record SKIP "$1" "a report heard after $2" "the device lists one rate: no report without someone at the box"; return; fi
+    sleep 1
+    if [ "$(heard_since "$1" "$t" queue)" -gt 0 ]; then record PASS "$1" "a report heard after $2"
+    else record FAIL "$1" "a report heard after $2" "the driver queued one (a rate change); the listener heard nothing"; fi
+}
+
 caud=$(pgrep -x coreaudiod)
 HOSTS=(); for i in "${BOXES[@]}"; do HOSTS[i]=$(host_pid "$i"); done
 # kept <box>: the driver's host process and coreaudiod are the ones from the start; else what changed.
@@ -166,6 +206,8 @@ back() {
     fi
     if [ -z "$why" ]; then record PASS "$i" "$test" "listed once$([ "${DEBUG[i]}" = 1 ] && echo ", $settles settle check")"
     else record FAIL "$i" "$test" "${why#; }"; fi
+    # (Not while the stream step's streams may still run: a rate change waits for them. That step asks after them.)
+    [ "${NO_HEARD:-0}" = 1 ] || heard "$i" "$test"
 }
 # replugged <since> <box>...: the driver saw each box go since then, each box's count in GONE: its "USB disconnected",
 # once for each unplug (a restarted box whose new device arrives first logs that arrival too, and the old device's
@@ -263,7 +305,7 @@ if asked stream; then
     since=$(now); pids=()
     for i in "${BOXES[@]}"; do "$B/chrec" "${DEVS[i]}" $((WAIT + 60)) - >/dev/null 2>&1 & pids+=($!); done
     sleep 2
-    quick stream "restart while streaming" "Unplug $(cables "${BOXES[@]}") and plug $(them "${BOXES[@]}") straight back in, within a second, while a stream runs." 1 1
+    NO_HEARD=1 quick stream "restart while streaming" "Unplug $(cables "${BOXES[@]}") and plug $(them "${BOXES[@]}") straight back in, within a second, while a stream runs." 1 1
     for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait "${pids[@]}" 2>/dev/null
     for i in "${BOXES[@]}"; do
         if [ "${GONE[i]:-0}" = 0 ] || ! connected "$i"; then continue; fi
@@ -275,11 +317,56 @@ if asked stream; then
         else
             record FAIL "$i" "a new stream after the restart" "old stream's end logged: $ended; a new stream $([ "$(log_count "$i" "$t" 'Streaming started')" -gt 0 ] && echo started || echo "didn't start")"
         fi
+        heard "$i" "restart while streaming"
     done
 fi
 
-# ---------------------------------------------------------------------------------------------------- after
+# ---------------------------------------------------------------------------------------------------- listen
 echo ">>> That's all the steps at the boxes."
+if [ "$LISTEN" = 1 ]; then
+    echo "--- the listeners, with nobody needed"
+    for i in "${BOXES[@]}"; do
+        dbg="${ROOTS[i]}/tools/latency/bin/${SLUGS[i]}dbg"
+        # The box closed as after a USB exception, then opened again by a command through the driver (the status tool's
+        # rate read asks the box): the status heard twice, closed and open.
+        t=$(date +%s)
+        if [ "${DEBUG[i]}" != 1 ] || ! "$dbg" fault >/dev/null 2>&1; then record SKIP "$i" "the status heard at a fault and the reopen" "needs the debug build's ${SLUGS[i]}dbg fault"
+        else
+            sleep 1; "${PANELS[i]}" rate >/dev/null 2>&1
+            wait_for $BACK_S "the ${DEVS[i]} to connect" connected "$i"; sleep 1
+            n=$(heard_since "$i" "$t" status)
+            if [ "$n" -ge 2 ]; then record PASS "$i" "the status heard at a fault and the reopen" "$n changes"
+            else record FAIL "$i" "the status heard at a fault and the reopen" "$n status changes heard, not 2 or more"; fi
+            heard "$i" "a fault"
+        fi
+        # The device set up again: out of the HAL's list and back, the listener moved to it.
+        t=$(date +%s)
+        if [ "${DEBUG[i]}" != 1 ] || ! "$dbg" relist >/dev/null 2>&1; then record SKIP "$i" "the listener follows a relist" "needs the debug build's ${SLUGS[i]}dbg relist"
+        else
+            sleep 2
+            n=$(heard_since "$i" "$t" listening)
+            if [ "$n" -ge 1 ]; then record PASS "$i" "the listener follows a relist"; else record FAIL "$i" "the listener follows a relist" "no list change heard, or the device not found again"; fi
+            heard "$i" "a relist"
+        fi
+    done
+    # coreaudiod restarted, once for every box: whether the listeners still hear the drivers after it.
+    t=$(date +%s)
+    echo "      a coreaudiod restart next: it asks for administrator approval"
+    if ! sudo "$ROOT/tools/restart-audio.sh" >/dev/null 2>&1; then
+        for i in "${BOXES[@]}"; do record SKIP "$i" "a report heard after a coreaudiod restart" "coreaudiod not restarted (no administrator approval)"; done
+    else
+        for i in "${BOXES[@]}"; do
+            if ! wait_for $BACK_S "the ${DEVS[i]} back" connected "$i"; then record FAIL "$i" "a report heard after a coreaudiod restart" "the driver didn't have the box again within $BACK_S s"; continue; fi
+            sleep 2
+            echo "      the ${DEVS[i]}'s listener after the restart: $(heard_since "$i" "$t" devices) list changes, $(heard_since "$i" "$t" listening) times listening again"
+            heard "$i" "a coreaudiod restart"
+        done
+        # The driver hosts are new after the restart: kept would say so for every box; nothing after this checks them.
+    fi
+    for p in "${LPIDS[@]}"; do kill "$p" 2>/dev/null; done; wait "${LPIDS[@]}" 2>/dev/null
+fi
+
+# ---------------------------------------------------------------------------------------------------- after
 for i in "${BOXES[@]}"; do
     /usr/bin/log show --start "$T0" --style compact --predicate "subsystem == \"${SUBS[i]}\"" > "$T/${SLUGS[i]}-log.txt" 2>&1
 done

@@ -9,7 +9,7 @@ docs/RELEASING.md                                  marked   548919be650d66bec741
 docs/TESTING-STATUS.md                             marked   177dc98566c7f550a56edee3fa84859a sl2,sl3,sl4
 docs/COMMUNITY-TESTING.md                          marked   12c5c5daee49978f7d3b12323cc37ac6 sl2,sl3,sl4
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
-tools/latency/README.md                            marked   20545461496276d6c2fe57ddab47e907 sl2,sl3,sl4
+tools/latency/README.md                            marked   c7f76899e583a2197bdd90fa79bc86e3 sl2,sl3,sl4
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
@@ -38,7 +38,7 @@ tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
 tools/sections.sh                                  whole    0604d3dc63df5d1f8d6398565e9653b8 all
-tools/lifecycle.sh                                 whole    2098466b7c0b5333393ce0a0d6739ecb all
+tools/lifecycle.sh                                 whole    ad65866863f5c62bc689ce77c631e5f1 all
 tools/validate-together.sh                         whole    3e5ccec485590ea5b0d78c4a00e6f171 all
 tools/timings.sh                                   whole    45c773b92b340ac2aab02dc6356948e9 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
@@ -48,6 +48,7 @@ tools/latency/ratechange-thru.sh                   whole    3d49148c66b300c27a0b
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
+tools/latency/listencheck.c                        whole    f8e4988c56728ba42e7bf5812250b221 all
 tools/latency/run.h                                whole    5b2b7939026bc5bac1cc6d48346f584d all
 tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
 tools/latency/startcheck.c                         whole    5545541093d6374d77af54f58a6627bc all
