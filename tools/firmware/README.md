@@ -6,6 +6,9 @@ EEPROM is blank or corrupt the box comes up in the FX2 USB bootloader ("Unnamed 
 `bcdDevice 0x0000`) and passes no audio until firmware is written again; a healthy box runs
 as "Rane SL 2", `bcdDevice 0x0100`.
 
+Every firmware Rane released for the SL 2, where each came from, and how owners were offered it:
+[`docs/FIRMWARE-HISTORY.md`](../../docs/FIRMWARE-HISTORY.md).
+
 The firmware is Rane's and is **not** included here. You extract it with
 `extract-sl2-firmware.py` from **your own** copy of one of Rane's drivers; `.gitignore` keeps the
 extracted images out of the repo:
