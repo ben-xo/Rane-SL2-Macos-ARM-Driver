@@ -36,13 +36,14 @@ struct BoxModel {
     let latestFirmware: (major: Int, minor: Int)
     /// What the window says while the box is in its loader, with no firmware running.
     let loaderTitle: String, loaderText: String
-    /// Its decks, in the firmware's order: each one's name in the window, marked with its channels as on the box ("Left
-    /// deck (1/2)", inputs and outputs alike); what a sentence calls it ("the left deck"); and the note that switches its
-    /// thru, sent in a Hidi message (HID command 0x41: Note On thru, Note Off USB audio).
+    /// Its decks, in the firmware's order: each one's name in the window, its input pair's ("Left Deck (1/2)"); what a
+    /// sentence calls it ("the left deck"); and the note that switches its thru, sent in a Hidi message (HID command 0x41:
+    /// Note On thru, Note Off USB audio).
     let decks: [Deck]
     struct Deck { let name: String, called: String, thruNote: UInt8 }
-    /// Its other stereo pairs, after the decks, metered but with no thru ("Aux (9/10)"), named as the decks are.
-    let otherPairs: [String]
+    /// Its stereo pairs from the computer's side, inputs and outputs apart, the decks' first: each named as the driver
+    /// names its channels, less the side and " In" or " Out", and marked with its channels as on the box ("Left Deck (1/2)").
+    let inPairs: [String], outPairs: [String]
     /// How many PHONO/CD switches it reports, in the status's phono[0...].
     let phonoSwitches: Int
     /// Its sample rates, the first until the driver reports one; and whether the rate is set on the box (the computer
@@ -70,10 +71,8 @@ struct BoxModel {
     /// How the box's file switches a deck's thru (device, deck, on: true if the box took it), for a box whose thru isn't a
     /// note in a Hidi message (the SL 3's, a control byte); nil: the deck's thruNote.
     var setThru: ((AudioObjectID, Int, Bool) -> Bool)? = nil
-    /// Its stereo pairs: the decks, then the others.
-    var pairNames: [String] { decks.map(\.name) + otherPairs }
-    /// The channels the driver meters: each pair's input, left and right, then each pair's output.
-    var meterChannels: Int { 4 * pairNames.count }
+    /// The channels the driver meters: each input, then each output.
+    var meterChannels: Int { 2 * (inPairs.count + outPairs.count) }
     /// The app's name, and its window's title.
     var appName: String { "\(name) Control Panel" }
 }
@@ -85,8 +84,16 @@ extension BoxModel {
          vendorID: Int, loaderTitle: String, loaderText: String, called: [String],
          reportNotice: (([UInt8]) -> String?)?, decksAsTable: Bool = false, readOwn: ((AudioObjectID) -> [Int]?)? = nil,
          setThru: ((AudioObjectID, Int, Bool) -> Bool)? = nil) {
-        // Each stereo pair's name, marked with its channels as on the box ("Left deck (1/2)").
-        let pairs = (0..<Int(m.nch_out) / 2).map { p in "\(String(cString: m.pair_names[p]!)) (\(2 * p + 1)/\(2 * p + 2))" }
+        // Each stereo pair's name: its left channel's, less " L" and then " In" or " Out", marked with its channels as on
+        // the box ("Left Deck In L" -> "Left Deck (1/2)").
+        func pairs(_ names: UnsafePointer<UnsafePointer<CChar>?>, _ count: UInt8) -> [String] {
+            (0..<Int(count) / 2).map { p in
+                var name = String(cString: names[2 * p]!)
+                for suffix in [" L", " In", " Out"] where name.hasSuffix(suffix) { name.removeLast(suffix.count) }
+                return "\(name) (\(2 * p + 1)/\(2 * p + 2))"
+            }
+        }
+        let inPairs = pairs(m.in_names, m.nch_in), outPairs = pairs(m.out_names, m.nch_out)
         let thru = Int(m.thru_pairs)
         self.init(name: String(cString: m.title), fullName: String(cString: m.product),
                   deviceUID: deviceUID, pluginBundleID: pluginBundleID, driverBundlePath: driverBundlePath,
@@ -95,8 +102,8 @@ extension BoxModel {
                   latestFirmware: (major: Int(m.fw_maj), minor: Int(m.fw_min)),
                   loaderTitle: loaderTitle, loaderText: loaderText,
                   decks: (0..<thru).map { d in
-                      Deck(name: pairs[d], called: called[d], thruNote: UInt8(Int(m.thru_base) + d * Int(m.thru_stride))) },
-                  otherPairs: Array(pairs[thru...]), phonoSwitches: Int(m.phono_switches),
+                      Deck(name: inPairs[d], called: called[d], thruNote: UInt8(Int(m.thru_base) + d * Int(m.thru_stride))) },
+                  inPairs: inPairs, outPairs: outPairs, phonoSwitches: Int(m.phono_switches),
                   rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateSetOnBox: m.rate_owner == RANE_RATE_BOX,
                   usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, flasherProven: m.flasher_proven,
                   reportNotice: reportNotice, overloadFlags: Int(m.overload_flags), decksAsTable: decksAsTable,
@@ -833,11 +840,11 @@ struct DeckMeterRow: View {
         LabeledRow(name, labelWidth: Self.labelWidth) { StereoMeter(meters: meters, left: left, right: right) }
     }
 
-    /// The widest deck name, in the window's text: on macOS 12 each deck's name takes this width, so every meter starts at
+    /// The widest pair name, in the window's text: on macOS 12 each pair's name takes this width, so every meter starts at
     /// the same x, as the form lays them out from macOS 13.
     static let labelWidth: CGFloat = {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        return ceil(thisBox.pairNames.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
+        return ceil((thisBox.inPairs + thisBox.outPairs).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
     }()
 }
 
@@ -1225,8 +1232,8 @@ struct PanelView: View {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
-                ForEach(thisBox.pairNames.indices, id: \.self) { pair in
-                    DeckMeterRow(meters: model.meters, name: thisBox.pairNames[pair], left: 2 * pair, right: 2 * pair + 1)
+                ForEach(thisBox.inPairs.indices, id: \.self) { pair in
+                    DeckMeterRow(meters: model.meters, name: thisBox.inPairs[pair], left: 2 * pair, right: 2 * pair + 1)
                 }
             }
             .padding(.vertical, 4)
@@ -1245,7 +1252,7 @@ struct PanelView: View {
         } header: {
             Text("Inputs")
         } footer: {
-            Text((thisBox.otherPairs.isEmpty ? "The level of each deck's input, left and right," : "The level of each input channel") + " while an app is using the \(thisBox.name) (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio." + Self.overloadNote)
+            Text((thisBox.inPairs.count == thisBox.decks.count ? "The level of each deck's input, left and right," : "The level of each input channel") + " while an app is using the \(thisBox.name) (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio." + Self.overloadNote)
                 .foregroundStyle(.secondary)
         }
         PanelSection {
@@ -1264,9 +1271,9 @@ struct PanelView: View {
                 SwitchRow("Mute", isOn: Binding(get: { muted }, set: { model.setMuted($0) }))
             }
             // The outputs' meters after the inputs'.
-            let outputs = 2 * thisBox.pairNames.count
-            ForEach(thisBox.pairNames.indices, id: \.self) { pair in
-                DeckMeterRow(meters: model.meters, name: thisBox.pairNames[pair], left: outputs + 2 * pair, right: outputs + 2 * pair + 1)
+            let outputs = 2 * thisBox.inPairs.count
+            ForEach(thisBox.outPairs.indices, id: \.self) { pair in
+                DeckMeterRow(meters: model.meters, name: thisBox.outPairs[pair], left: outputs + 2 * pair, right: outputs + 2 * pair + 1)
             }
         } header: {
             Text("Outputs")

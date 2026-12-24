@@ -319,7 +319,7 @@ enum ControlPanelTest {
         let silent = MeterModel.meterFloorDb
         // The meters, as with a track playing on the first deck: its input and its output, the rest silent.
         var levels = Array(repeating: silent, count: thisBox.meterChannels)
-        let outputs = thisBox.meterChannels / 2
+        let outputs = 2 * thisBox.inPairs.count
         (levels[0], levels[1], levels[outputs], levels[outputs + 1]) = (-6, -9, -2, -14)
         model.meters.levels = levels
         let view = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))

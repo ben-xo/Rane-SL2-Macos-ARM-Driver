@@ -52,7 +52,6 @@ typedef struct {
                                        its output); 0: none */
     uint8_t thru_base, thru_stride; /* the Hidi note that sets the first such pair's thru, and the step to the next
                                        pair's; 0, 0 where thru is set otherwise (the driver's own deck code) */
-    const char *const *pair_names;  /* each stereo pair, as the panels name it; NULL: from the channel names */
     uint8_t phono_switches;         /* the LINE / PHONO switches the box reports (RaneStatusPacket.phono) */
     bool reports_power;             /* whether the box reports its power supply (RaneStatusPacket.ext_power) */
     uint8_t overload_flags;         /* the overload flags the box reports (RaneStatusPacket.overload); 0: none */

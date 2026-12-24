@@ -59,11 +59,9 @@
 
 static const char *const kSL2InNames[] = { SL2_IN_NAMES(RANE_STR) };
 static const char *const kSL2OutNames[] = { SL2_OUT_NAMES(RANE_STR) };
-static const char *const kSL2PairNames[] = { "Left deck", "Right deck" };
 static const double kSL2Rates[] = { SL2_RATE_1, SL2_RATE_2 };
 _Static_assert(sizeof kSL2InNames / sizeof *kSL2InNames == SL2_NCH && sizeof kSL2OutNames / sizeof *kSL2OutNames == SL2_NCH,
                "a name for each channel");
-_Static_assert(sizeof kSL2PairNames / sizeof *kSL2PairNames == SL2_NCH / 2, "a name for each pair");
 
 static const RaneModel kRaneModels[] = {
     { .pid = SL2_PID, .alt_pid = SL2_ALT_PID,
@@ -72,7 +70,7 @@ static const RaneModel kRaneModels[] = {
       .name = SL2_NAME, .product = SL2_PRODUCT, .uid = NULL, .out_names = kSL2OutNames, .in_names = kSL2InNames,
       .usb_ports = SL2_USB_PORTS, .fw_maj = SL2_FW_LATEST_MAJ, .fw_min = SL2_FW_LATEST_MIN,
       .title = SL2_NAME, .rates = kSL2Rates, .nrates = sizeof kSL2Rates / sizeof *kSL2Rates, .rate_owner = SL2_RATE_OWNER,
-      .thru_pairs = SL2_THRU_PAIRS, .thru_base = SL2_THRU_BASE, .thru_stride = SL2_THRU_STRIDE, .pair_names = kSL2PairNames,
+      .thru_pairs = SL2_THRU_PAIRS, .thru_base = SL2_THRU_BASE, .thru_stride = SL2_THRU_STRIDE,
       .phono_switches = SL2_PHONO_SWITCHES, .reports_power = SL2_REPORTS_POWER, .overload_flags = SL2_OVERLOAD_FLAGS,
       .flasher_proven = SL2_FLASHER_PROVEN },
 };
