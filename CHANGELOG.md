@@ -35,6 +35,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- `sl2flash --backup-only` on an SL 2 in its bootloader, with only Rane's bootstrap in the firmware folder, refused the bootstrap as unknown without `--force`: its hash was checked only when a final image was there too.
 - SL2Api tells a client the box's port (`0x45`) when the box connects, at open too, as Rane's does, and gives each client in a process its own handle and callbacks.
 - A device with the SL 2's USB IDs that is neither its firmware nor its bootloader (another bcdDevice, or none readable) is now logged and left alone; it had been listed as an SL 2 that then failed to open ten times (bug catalogue entry 118).
 - With one SL 2 in its bootloader and another running its firmware attached, the status keeps saying boot mode after the second arrives, until the first is unplugged; it had said no (bug catalogue entry 117).

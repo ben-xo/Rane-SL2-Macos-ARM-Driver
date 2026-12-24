@@ -97,6 +97,17 @@ run_ 1 "EEPROM read failed at 0x2000" "" FAIL=read -- --check $F
 # --backup-only: read, saved, nothing written.
 run_ 0 "saved the EEPROM as it was to sl2-eeprom-backup-.*" "" X= -- --backup-only --firmware "$T/missing"
 run_ 0 "saved the EEPROM as it was to sl2-eeprom-backup-.*" "" VERSION=1.02 -- --backup-only $F
+# --backup-only on a box in its bootloader, with only Rane's bootstrap beside it (no final image): the bootstrap is
+# taken as Rane's, and it gets as far as asking (no answer: nothing changed). Rane's bootstrap is copied from the
+# installed driver's firmware, here only, when it is there; it is never part of this repository.
+RANE_BOOT=/Library/Audio/Plug-Ins/HAL/SL2Device.firmware/sl2_bootstrap_firmware.deobfuscated.bin
+if [ -f "$RANE_BOOT" ]; then
+    mkdir "$T/bootonly" && cp "$RANE_BOOT" "$T/bootonly/"
+    run_ 1 "nothing changed" "" BOX=loader -- --backup-only --firmware "$T/bootonly"
+    rm -rf "$T/bootonly"
+else
+    echo "SKIP  --backup-only with only Rane's bootstrap: it isn't installed ($RANE_BOOT; Update-Firmware.command installs it)"
+fi
 # --update: without a yes, done, and each way it can fail.
 run_ 1 "nothing changed" "" "EEPROM=$T/other" -- --update $F --force
 run_ 0 "done: the box is running firmware 2.00" "0x17 0x02 0x16" "EEPROM=$T/other" -- --update $F --force --yes

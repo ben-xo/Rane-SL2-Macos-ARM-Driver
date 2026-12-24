@@ -179,8 +179,19 @@ static bool take(image_t *slot, NSData *x, NSString *f, const char *kind) {
     return true;
 }
 
+/* Whether the bootstrap, if there is one, is Rane's known build (kKnownBootstrapSHA256), and say so. */
+static void check_bootstrap(image_t *boot) {
+    if (!boot->data) return;
+    char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
+    sha256_hex(boot->data.bytes, boot->data.length, hex);
+    boot->known = !strcmp(hex, kKnownBootstrapSHA256);
+    printf("bootstrap   %s: %lu bytes, %s\n", boot->name.UTF8String, (unsigned long)boot->data.length,
+           boot->known ? "Rane's known build" : "NOT Rane's known build");
+}
+
 /* Pick the final image and the bootstrap out of DIR. Other .bin files (EEPROM dumps, the image
-   for the direct reflash) are ignored. */
+   for the direct reflash) are ignored. The bootstrap is checked whether or not there is a final image:
+   --backup-only needs only the bootstrap. */
 static bool load_images(const char *dir, image_t *final, image_t *boot) {
     NSString *d = [NSString stringWithUTF8String:dir];
     NSArray *files = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:d error:nil] sortedArrayUsingSelector:@selector(compare:)];
@@ -191,7 +202,11 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
         if (is_final_image(x)     && !take(final, x, f, "final"))     return false;
         if (is_bootstrap_image(x) && !take(boot,  x, f, "bootstrap")) return false;
     }
-    if (!final->data) { printf("no final firmware image (\"Copyright 20.. Rane Corporation\" header) in %s\n", dir); return false; }
+    if (!final->data) {
+        printf("no final firmware image (\"Copyright 20.. Rane Corporation\" header) in %s\n", dir);
+        check_bootstrap(boot);
+        return false;
+    }
 
     const char *name = final->name.UTF8String;
     const uint8_t *img = final->data.bytes;
@@ -215,12 +230,7 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
         if (!strcmp(hex, kKnownFinals[i].image_sha256)) final->known = true;
     printf("final image %s: firmware %u.%02u, CRC %08x, %s\n", name, img[0x27], img[0x28], pcrc,
            final->known ? "a known Rane build" : "NOT a known Rane build (it passes the checks above)");
-    if (boot->data) {
-        sha256_hex(boot->data.bytes, boot->data.length, hex);
-        boot->known = !strcmp(hex, kKnownBootstrapSHA256);
-        printf("bootstrap   %s: %lu bytes, %s\n", boot->name.UTF8String, (unsigned long)boot->data.length,
-               boot->known ? "Rane's known build" : "NOT Rane's known build");
-    }
+    check_bootstrap(boot);
     return true;
 }
 
