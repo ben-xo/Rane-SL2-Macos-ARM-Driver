@@ -8,6 +8,7 @@
 ./Applications/SL 2 Control Panel.app/Contents/Resources
 ./Applications/SL 2 Control Panel.app/Contents/Resources/AppIcon.icns
 ./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware
+./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware/device.sh
 ./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware/Update-Firmware.command
 ./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware/extract-sl2-firmware.py
 ./Applications/SL 2 Control Panel.app/Contents/Resources/Firmware/sl2-firmware-install.sh

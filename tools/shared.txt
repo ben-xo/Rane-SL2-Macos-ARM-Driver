@@ -75,6 +75,7 @@ Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efdd
 Installer/Install.command                          body     d6475e6f493cb233540f86584a328954 all
 Installer/Uninstall.command                        body     d9debb97e1a6a5bd00692d04f9081754 all
 Installer/Control-Panel.command                    body     f9e980191ebefc6ffef0b4e4a94a563c all
+Installer/Update-Firmware.command                  body     7920d49471ed7b5024f664ac8822edbd sl2,sl3
 Installer/package/scripts/preinstall               body     743464a133efdce9939a84bd3cb37304 all
 Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b71a4cc1d2361f all
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
@@ -119,6 +120,7 @@ keys tools/kit/BOXdiag.sh sl2,sl3,sl4 OURS RANES
 keys Installer/Install.command all banner() closing() notice()
 keys Installer/Uninstall.command all leftovers()
 keys Installer/Control-Panel.command all banner()
+keys Installer/Update-Firmware.command sl2,sl3 FW_BOOT FW_FINAL FW_PKG FW_SHA FW_URLS FW_VERSION FW_ZIP
 keys Installer/package/scripts/preinstall all rane_daemon() rane_files()
 keys Installer/build-pkg.sh all dev_option() make_parts() resources_more() stage_more() stage_tools() TITLE TITLE_ES zip_more()
 keys tools/controlpanel/build-app.sh all EXEC FIRMWARE_FILES SOURCES STATUS_HEADER

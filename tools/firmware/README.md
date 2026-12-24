@@ -13,11 +13,12 @@ The firmware is Rane's and is **not** included here. You extract it with
 `extract-sl2-firmware.py` from **your own** copy of one of Rane's drivers; `.gitignore` keeps the
 extracted images out of the repo:
 
-- **Firmware 2.00** (the newest): Rane's last SL 2 driver for Mac, `SL2-2.0.1f2.zip`. Rane no
-  longer hosts it; the Internet Archive keeps a copy,
-  <https://web.archive.org/web/20170722091911/http://dj.rane.com/files/product-downloads/SL2-2.0.1f2.zip>
-  (SHA-256 `00e7ebe5a8d22617725ab52a8ee4922b6b88df16823cbaf12dfcd86398c328de`). Serato DJ Pro 2.5.5
-  bundles the same package.
+- **Firmware 2.00** (the newest): Rane's last SL 2 driver for Mac, `SL2-2.0.1f2.zip`
+  (SHA-256 `00e7ebe5a8d22617725ab52a8ee4922b6b88df16823cbaf12dfcd86398c328de`). inMusic, Rane's owner,
+  serves it at <https://cdn.inmusicbrands.com/rane/legacy-product-downloads/SL2-2.0.1f2.zip>, and the
+  Internet Archive keeps a copy of Rane's own,
+  <https://web.archive.org/web/20170722091911/http://dj.rane.com/files/product-downloads/SL2-2.0.1f2.zip>:
+  the same bytes. Serato DJ Pro 2.5.5 bundles the same package.
 - **Firmware 1.10**: the free Serato Scratch Live download for Mac,
   <https://serato.com/scratchlive/downloads/mac> (needs a free Serato account). Older than 2.00, so
   `sl2flash` writes it only with `--force`, and `Update-Firmware.command` never: a box should run
@@ -27,7 +28,8 @@ extracted images out of the repo:
 
 `Installer/Update-Firmware.command` (in Spanish, `Español/Actualizar-Firmware.command`) wraps the
 over-USB flow (download → extract → install → check → flash, asking before it writes). It
-downloads Rane's 2.0.1f2 zip from the Internet Archive, or says where to get it when it can't, and
+downloads Rane's 2.0.1f2 zip from inMusic's servers, or failing that from the Internet Archive, checks
+its SHA-256 whichever it came from, or says where to get it when it can't, and
 writes only firmware 2.00. The SL 2 Control Panel app carries it and runs it in Terminal from
 its "Update Firmware…" button and "Restore Firmware…" (a box in bootloader mode). A box on firmware
 older than 2.00 opens the panel on the update, in a view the size of its notices; audio keeps

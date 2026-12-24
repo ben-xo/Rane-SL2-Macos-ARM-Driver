@@ -14,7 +14,7 @@ ROOT=$(cd "$HERE/../.." && pwd)
 STATUS_HEADER=plugin/SL2Status.h
 SOURCES=tools/controlpanel/SL2ControlPanel.swift
 EXEC=SL2ControlPanel
-FIRMWARE_FILES="Installer/Update-Firmware.command tools/firmware/extract-sl2-firmware.py tools/firmware/sl2-firmware-install.sh"
+FIRMWARE_FILES="Installer/Update-Firmware.command tools/firmware/extract-sl2-firmware.py tools/firmware/sl2-firmware-install.sh tools/device.sh"
 # ============================================================================================================
 
 OUT=${1:-$ROOT}
