@@ -27,12 +27,12 @@ trap 'rm -rf "$TMP"' EXIT
 
 # Compile each architecture, then join them.
 for arch in arm64 x86_64; do
-    (cd "$ROOT" && swiftc -O -parse-as-library -target "$arch-apple-macos12.0" \
+    (cd "$ROOT" && swiftc -O -warnings-as-errors -parse-as-library -target "$arch-apple-macos12.0" \
         -import-objc-header "$STATUS_HEADER" $SOURCES -o "$TMP/$EXEC-$arch")
 done
 
 # Draw the icon (make-icon.swift) and pack it into an .icns.
-swiftc -O "$HERE/make-icon.swift" -o "$TMP/make-icon"
+swiftc -O -warnings-as-errors "$HERE/make-icon.swift" -o "$TMP/make-icon"
 "$TMP/make-icon" "$TMP/AppIcon.iconset"
 iconutil -c icns "$TMP/AppIcon.iconset" -o "$TMP/AppIcon.icns"
 

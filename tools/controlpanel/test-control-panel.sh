@@ -6,6 +6,6 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # The test has the program's entry point, so the app's goes.
 sed 's/^@main$//' "$HERE/SL2ControlPanel.swift" > "$TMP/SL2ControlPanel.swift"
-swiftc -O -parse-as-library -target "$(uname -m)-apple-macos12.0" -import-objc-header "$HERE/../../plugin/SL2Status.h" \
+swiftc -O -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos12.0" -import-objc-header "$HERE/../../plugin/SL2Status.h" \
     "$TMP/SL2ControlPanel.swift" "$HERE/test-control-panel.swift" -o "$TMP/test"
 "$TMP/test" "$@"

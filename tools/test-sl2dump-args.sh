@@ -9,7 +9,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-clang -fobjc-arc -O0 -DSL2DUMP_ARGS_ONLY -DSL2_VERSION=\"args-test\" -framework Foundation -framework CoreAudio \
+clang -fobjc-arc -O0 -Wall -Werror -DSL2DUMP_ARGS_ONLY -DSL2_VERSION=\"args-test\" -framework Foundation -framework CoreAudio \
     "$ROOT/tools/sl2dump.m" "$ROOT/tools/SL2Passthrough.m" -o "$T/sl2dump" || { echo "FAIL: build"; exit 1; }
 
 fails=0
