@@ -1728,6 +1728,17 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       check stays as a backstop.
     - Test: `make faulttest`: Serato's owed decks are set as its stream starts, and a stream's owed decks within a second
       (fails before). The SL 4's case for an unanswered `0x45` as Serato asks now expects its stream's start to set them.
+131. **A box with two ports: a computer that left the other port unannounced was never noticed.**
+    - Symptom: none seen; the SL 4 only. If the box's `0x46` (the other computer gone) reached this Mac while its reports
+      were off (asleep, or before the settle check turned them on again), `port_b` kept saying a computer was there: the
+      decks stayed on USB with no DJ, the status showed a phantom second computer, and Serato's decks weren't noted.
+    - Cause: only the `0x46` report led to `other_computer_left`, and nothing asked `0x45` again. Found by the decks review
+      (12-24, finding 4).
+    - Fix: the settle check asks who is on the ports (`ports_ask`, which `set_thru` uses too); a computer gone from the
+      other port is handled as if the `0x46` had come. Asked after the check has counted the reports, so a report it
+      triggers counts for the decks' read-back.
+    - Test: `make faulttest` (the SL 4's build): a computer gone from the other port unannounced is noticed by the settle
+      check, and the decks go back on thru (fails before). The SL 2's code is unchanged (no second port).
 
 ## Testing
 

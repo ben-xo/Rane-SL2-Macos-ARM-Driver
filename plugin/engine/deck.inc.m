@@ -111,6 +111,26 @@ static bool    g_owed_retrying;           /* set_thru is called by the retry its
 #define OWED_RETRIES  4
 static void owed_retry_later(uint32_t call, int left);
 
+#if TWO_PORTS
+/* Ask the box who is on its ports (0x45), up to tries times (it may still be starting up), and note it in the status. True
+   if it answered; *other: a computer is on the other port. A computer gone from the other port that this Mac wasn't told
+   of (a 0x46 missed while its reports were off) is noticed here, and handled as if it had been (other_computer_left). */
+static bool ports_ask(int tries, bool *other) {
+    uint8_t r[HID_REPORT_LEN];
+    bool said = false;
+    for (int i = 0; i < tries && !said; i++) said = hid_cmd(CMD_PORT_STATUS, NULL, 0, r, NULL);
+    if (!said) return false;
+    uint8_t me = r[5] ? 2 : 1;
+    ST_LOCK();
+    bool was = g_st.port_b != 0;
+    g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0;
+    ST_UNLOCK();
+    *other = r[6] != 0;
+    if (was && !*other) other_computer_left();
+    return true;
+}
+#endif
+
 /* Set every deck (1 = analogue thru), and the status with it. True if every deck was set. A deck the box didn't take keeps
    the routing the driver knew, and the decks are owed. On a box with two ports, with a computer on each the driver sets
    nothing: the box has one set of thru switches for both, and the DJs set them. A client's own commands don't come
@@ -118,19 +138,13 @@ static void owed_retry_later(uint32_t call, int left);
 static bool set_thru(const uint8_t thru[NDECKS]) {
     g_thru_calls++;
 #if TWO_PORTS
-    uint8_t r[HID_REPORT_LEN];
-    bool said = false;
-    for (int i = 0; i < 3 && !said; i++) said = hid_cmd(CMD_PORT_STATUS, NULL, 0, r, NULL);   /* it may still be starting up */
-    if (said) {
-        uint8_t me = r[5] ? 2 : 1;
-        ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
-    }
+    bool other = false, said = ports_ask(3, &other);
     g_decks_owed = !said;
     if (!said) {
         memcpy(g_owed_thru, thru, sizeof g_owed_thru);
         if (!g_owed_retrying) owed_retry_later(g_thru_calls, OWED_RETRIES);
     }
-    if (!said || r[6]) {
+    if (!said || other) {
         LOG("The decks are left as they are: %{public}s", said ? "a computer is on the box's other USB port"
             : "the box didn't say whether a computer is on its other USB port");
         return false;
@@ -334,6 +348,8 @@ static void deck_catch(const uint8_t *req) {
    finishes starting up after it is configured, and is suspended and resumed when the Mac sleeps). On the box open now,
    not one running Rane's bootstrap:
    - decks the box didn't answer about, or didn't take, when they were set (g_decks_owed): set now;
+   - on a box with two ports, who is on them (ports_ask): a computer gone from the other one while this Mac's reports were
+     off is noticed;
    - the rate (rate_reconcile);
    - the box's reports on again, streaming or not: if the try at connect was lost, this Mac would get none until the box
      connected again. It touches neither the decks nor the audio;
@@ -351,6 +367,10 @@ static void settle_box(const char *why, uint32_t gen) {
         if (g_decks_owed && set_thru(g_owed_thru)) LOG("%{public}s: the decks the box didn't take are set now", why);
         seen = atomic_load(&g_thru_reports); sets = atomic_load(&g_thru_sets);
         ST_LOCK(); for (int d = 0; d < NDECKS; d++) known |= (uint32_t)(g_routing_known[d] != 0) << d; ST_UNLOCK();
+#if TWO_PORTS
+        bool other;
+        ports_ask(1, &other);
+#endif
         rate_reconcile(why);
         idle = !atomic_load(&g_io_running);
         reports_on();

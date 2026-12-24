@@ -1215,6 +1215,20 @@ int main(void) { @autoreleasepool {
           "the box silent as Serato asks: its decks owed, and set as its stream starts", "");
     STOP(SERATO);
     REST();
+
+    // A computer on the other port that goes without this Mac being told (its 0x46 missed while this Mac's reports were
+    // off): the settle check asks who is on the ports, and the decks go back on thru as if it had been told.
+    box_again();
+    set_usb_switches(true);
+    other_port = true;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    bool seen_there = g_st.port_b != 0;
+    other_port = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    bool seen_gone = g_st.port_b == 0;
+    usleep((RESUME_WAIT_MS + STOP_WAIT_MS + 500) * 1000);
+    check(seen_there && seen_gone && DECKS(ALL),
+          "a computer gone from the other port unannounced: noticed by the settle check, the decks back on thru", "");
 #endif
 #if RATE_BY_BOX
     // A connect reads the box's rate once, in the open (rate_at_connect), streaming or not: the decks' part adds no read.
