@@ -213,6 +213,44 @@ unknown_of() {   # <the log's lines>: what hwtest makes of them
       echo "$out" | paste -sd, - )
 }
 N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
+# hwtest's volume test (volume_check), on a stand-in volctl that keeps the volumes and refuses a channel that isn't a number,
+# as the real one does, and a stand-in rtlat whose clicks come back at the level they give: with the loop's output a number,
+# PASS, the deck's other channel set by its number; given by name, the main volume never set to -20 dB but by the
+# volume keys' step (volctl with no channel), and the other channel said to be not checked.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
+volume_of() {   # <LOOP_OUT> <OTHER>: the volctl calls, then the record
+    ( VD=$D/vol; rm -rf "$VD"; mkdir -p "$VD/bin"; B=$VD/bin LOOP_OUT=$1 LOOP_IN=$1 OTHER=$2 NCH_OUT=4 T_VOLUME=
+      printf '0\n' > "$VD/main"; printf '0 0 0 0\n' > "$VD/ch"; printf '0\n' > "$VD/mute"
+      cat > "$VD/bin/volctl" <<'VOL'
+#!/bin/bash
+V=$(dirname "$0")/..; echo "volctl ${*:2}" >> "$V/calls"
+case $2 in
+    mute) echo 1 > "$V/mute" ;; unmute) echo 0 > "$V/mute" ;;
+    main) echo -20 > "$V/main"; echo "volume -20 dB, channels 0 0 0 0 dB, mute 0"; exit 0 ;;
+    *) if [ $# -gt 2 ]; then
+           case $3 in *[!0-9]* | '') echo "no volume control on output channel $3" >&2; exit 2 ;; esac
+           awk -v c="$3" -v v="$2" '{ $c = v; print }' "$V/ch" > "$V/ch2" && mv "$V/ch2" "$V/ch"
+       else echo "$2" > "$V/main"; fi ;;
+esac
+VOL
+      cat > "$VD/bin/rtlat" <<'RT'
+#!/bin/bash
+V=$(dirname "$0")/..; c=$3; case $c in *[!0-9]*) c=1 ;; esac
+if [ "$(cat "$V/mute")" = 1 ]; then for _ in 1 2 3; do echo "click not found"; done; exit 0; fi
+awk -v m="$(cat "$V/main")" -v c="$c" '{ printf "(3/3 clicks) peak %.6f\n", 0.5 * 10 ^ ((m + $c) / 20) }' "$V/ch"
+RT
+      chmod +x "$VD/bin/volctl" "$VD/bin/rtlat"
+      running() { :; }; about() { :; }; neutral_volume() { echo 0 > "$VD/main"; echo '0 0 0 0' > "$VD/ch"; echo 0 > "$VD/mute"; }
+      record() { echo "RECORD $1 | $3"; }
+      eval "$(sed -n '/^volume_check() {/,/^}/p' "$H")"
+      volume_check > "$VD/out"; cat "$VD/calls" "$VD/out" )
+}
+out=$(volume_of 1 2)
+echo "$out" | grep -qx 'volctl -20 2' && echo "$out" | grep -q '^RECORD PASS | channel 1 at -20 dB: -20.0 dB; channel 2 at -20 dB: channel 1 0.0 dB'
+ok $? "hwtest: the volume test, the loop's output a number: PASS, the deck's other channel set by its number"
+out=$(volume_of "Left Deck L" "")
+! echo "$out" | grep -qx 'volctl -20' && echo "$out" | grep -q "^RECORD [A-Z]* | .*the deck's other channel not checked (the loop's output is given by name: Left Deck L)"
+ok $? "hwtest: the volume test, the loop's output by name: the main volume not set to -20 dB, the other channel not checked"
 # hwtest's wait for the thru restore: one failed read of the system log earlier in the run doesn't fail it, when this read
 # worked (the streamed log file); a read that fails now does.
 restore_of() {   # <the streamed log's line, or nothing>

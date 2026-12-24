@@ -406,6 +406,48 @@ neutral_volume() {   # the main volume and every channel at 0 dB, unmuted; fails
     for ch in $(seq "$NCH_OUT"); do "$B/volctl" "$DEV" 0 "$ch" >/dev/null || ok=1; done
     return $ok
 }
+# Output volume. With everything at 0 dB every click is found at full level; the looped-back channel at
+# -20 dB brings them down 20 dB; the other channel of its deck at -20 dB leaves it alone; the virtual main volume (the
+# volume keys) at the slider position for -20 dB (0.6875 squared, by CoreAudio's standard volume
+# curve) sets the main volume to -20 dB, leaving the channels' own levels, and brings the clicks
+# down 20 dB; mute silences them. (rtlat reads quieter clicks a
+# frame or two later: it finds a click at a fixed threshold, which the converters' pre-ringing
+# crosses sooner on a loud click. So only levels are checked here; the restart test above covers
+# the round trip.)
+# (rate_tests runs it, where the user's volume was saved.)
+volume_check() {
+    local full ref ch1 ch2 other keys main muted detail
+    running "output volume and mute $(about "$T_VOLUME")"
+    peak() { grep -oE 'peak [0-9.]+' | tail -1 | grep -oE '[0-9.]+$'; }
+    db() { awk -v r="$1" -v a="$2" 'BEGIN { if (r > 0 && a > 0) printf "%.1f", 20 * log(a / r) / log(10); else print "none" }'; }
+    full=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128); ref=$(echo "$full" | peak)
+    "$B/volctl" "$DEV" -20 "$LOOP_OUT" >/dev/null
+    ch1=$(db "$ref" "$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | peak)")
+    "$B/volctl" "$DEV" 0 "$LOOP_OUT" >/dev/null
+    # The deck's other channel at -20 dB, where the loop's output is a channel number: from a channel's name the other
+    # can't be told, and volctl given no channel sets the main volume.
+    if [ -n "$OTHER" ]; then
+        "$B/volctl" "$DEV" -20 "$OTHER" >/dev/null
+        ch2=$(db "$ref" "$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | peak)")
+        "$B/volctl" "$DEV" 0 "$OTHER" >/dev/null
+        other="channel $OTHER at -20 dB: channel $LOOP_OUT $ch2 dB"
+    else
+        ch2=skip; other="the deck's other channel not checked (the loop's output is given by name: $LOOP_OUT)"
+    fi
+    keys=$("$B/volctl" "$DEV" main 0.47265625)
+    main=$(db "$ref" "$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | peak)")
+    "$B/volctl" "$DEV" 0 >/dev/null; "$B/volctl" "$DEV" mute >/dev/null
+    muted=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | grep -c 'not found')
+    neutral_volume
+    detail="channel $LOOP_OUT at -20 dB: $ch1 dB; $other; volume keys: $main dB ($keys); muted: $muted/3 clicks gone"
+    if echo "$full" | grep -q '(3/3 clicks)' && [ "$muted" = 3 ] &&
+       awk -v a="$ch1" -v b="$ch2" -v c="$main" 'BEGIN { exit !(a > -21 && a < -19 && (b == "skip" || (b > -0.5 && b < 0.5)) && c > -21 && c < -19) }' &&
+       echo "$keys" | grep -qE "^volume -20(\\.[0-9]*)? dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB"; then
+        record PASS "output volume and mute" "$detail"
+    else
+        record FAIL "output volume and mute" "$detail"
+    fi
+}
 restore_volume() {
     trap - EXIT INT TERM
     [ -n "${SAVED_DB:-}" ] || return 0   # nothing was saved
@@ -1255,41 +1297,10 @@ if asked audio; then
         done
     fi
 
-    # Output volume. With everything at 0 dB every click is found at full level; the looped-back channel at
-    # -20 dB brings them down 20 dB; the other channel of its deck at -20 dB leaves it alone; the virtual main volume (the
-    # volume keys) at the slider position for -20 dB (0.6875 squared, by CoreAudio's standard volume
-    # curve) sets the main volume to -20 dB, leaving the channels' own levels, and brings the clicks
-    # down 20 dB; mute silences them. (rtlat reads quieter clicks a
-    # frame or two later: it finds a click at a fixed threshold, which the converters' pre-ringing
-    # crosses sooner on a loud click. So only levels are checked here; the restart test above covers
-    # the round trip.)
     if [ $VOLUME = no ]; then
         :
     elif [ $have_volume = 1 ]; then
-        running "output volume and mute $(about "$T_VOLUME")"
-        peak() { grep -oE 'peak [0-9.]+' | tail -1 | grep -oE '[0-9.]+$'; }
-        db() { awk -v r="$1" -v a="$2" 'BEGIN { if (r > 0 && a > 0) printf "%.1f", 20 * log(a / r) / log(10); else print "none" }'; }
-        full=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128); ref=$(echo "$full" | peak)
-        "$B/volctl" "$DEV" -20 "$LOOP_OUT" >/dev/null
-        ch1=$(db "$ref" "$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | peak)")
-        "$B/volctl" "$DEV" 0 "$LOOP_OUT" >/dev/null
-        # shellcheck disable=SC2086  # OTHER: the pair's other channel, or nothing where LOOP_OUT is a name (then no argument)
-        "$B/volctl" "$DEV" -20 $OTHER >/dev/null
-        ch2=$(db "$ref" "$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | peak)")
-        "$B/volctl" "$DEV" 0 $OTHER >/dev/null
-        keys=$("$B/volctl" "$DEV" main 0.47265625)
-        main=$(db "$ref" "$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | peak)")
-        "$B/volctl" "$DEV" 0 >/dev/null; "$B/volctl" "$DEV" mute >/dev/null
-        muted=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 | grep -c 'not found')
-        neutral_volume
-        detail="channel $LOOP_OUT at -20 dB: $ch1 dB; channel $OTHER at -20 dB: channel $LOOP_OUT $ch2 dB; volume keys: $main dB ($keys); muted: $muted/3 clicks gone"
-        if echo "$full" | grep -q '(3/3 clicks)' && [ "$muted" = 3 ] &&
-           awk -v a="$ch1" -v b="$ch2" -v c="$main" 'BEGIN { exit !(a > -21 && a < -19 && b > -0.5 && b < 0.5 && c > -21 && c < -19) }' &&
-           echo "$keys" | grep -qE "^volume -20(\\.[0-9]*)? dB, channels$(printf ' 0%.0s' $(seq "$NCH_OUT")) dB"; then
-            record PASS "output volume and mute" "$detail"
-        else
-            record FAIL "output volume and mute" "$detail"
-        fi
+        volume_check
     else
         record FAIL "output volume and mute" "the driver has no output volume controls (volctl)"
     fi
