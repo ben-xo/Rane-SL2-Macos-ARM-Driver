@@ -165,6 +165,21 @@ tools/mark-old-releases.sh vX.Y.Z --dry-run    # which it would mark
 tools/mark-old-releases.sh vX.Y.Z              # ends in mark-old-releases: PASS
 ```
 
+Then the testing status issue that testers subscribe to (`docs/TESTING-STATUS.md`). The first release to ship that
+file opens it from the file's post, pins and locks it, and writes its number into the file in a commit of its own;
+every later release adds one comment to it, from the template at the file's end:
+
+<!-- per-device { -->
+```bash
+awk '/^---$/ { n++; next } n == 1 && !/^\*\*Title:\*\*/' docs/TESTING-STATUS.md | sed -E 's/ *<!-- .* -->$//' \
+    | grep -v '^<!-- ' > $D/post.md                      # the post: the text between the rules
+gh issue create -R pepeleedj/Rane-SL2-Macos-ARM-Driver --title "SL 2 testing: status" --body-file $D/post.md
+gh issue pin N -R pepeleedj/Rane-SL2-Macos-ARM-Driver
+gh issue lock N -R pepeleedj/Rane-SL2-Macos-ARM-Driver
+gh issue comment N -R pepeleedj/Rane-SL2-Macos-ARM-Driver --body-file $D/comment.md   # each later release
+```
+<!-- } -->
+
 ## 6. Install it
 
 <!-- per-device { -->
