@@ -126,10 +126,11 @@ narrowed() {
 # What keeps the Mac awake even when somebody puts it to sleep (a PreventSystemSleep assertion: pmset -g assertions), by
 # the program that holds it and its own name for it. An app that only holds off idle sleep doesn't count.
 keeps_awake() {
-    local all; all=$(pmset -g assertions 2>/dev/null)
+    local all who; all=$(pmset -g assertions 2>/dev/null)
     grep -qE '^ *PreventSystemSleep +1' <<< "$all" || return 1
-    sed -nE 's/^ *pid [0-9]+\((.*)\): \[[^]]*\] [0-9:]+ PreventSystemSleep named: "(.*)" *$/\1 ("\2")/p' <<< "$all" | sort -u | paste -sd, - |
-        sed 's/,/, /g; s/^$/something that pmset -g assertions doesn'"'"'t name/'
+    who=$(sed -nE 's/^ *pid [0-9]+\((.*)\): \[[^]]*\] [0-9:]+ PreventSystemSleep named: "(.*)" *$/\1 ("\2")/p' <<< "$all" | sort -u | paste -sd, - | sed 's/,/, /g')
+    [ -n "$who" ] || who="something that pmset -g assertions doesn't name"
+    echo "$who"
 }
 say_awake() {
     local a; asked sleep && a=$(keeps_awake) || return 0
