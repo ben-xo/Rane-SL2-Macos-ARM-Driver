@@ -1,11 +1,12 @@
-// SL2ControlPanel.swift — "SL 2 Control Panel", a small app to see and set the Rane SL 2's state:
-// connection, firmware and driver versions, sample rate, latency, each deck's analogue thru and the
-// CD/PHONO (line/phono) switch, the decks' input and output levels, and the output volume. It talks to the
-// SL2Device HAL plug-in through CoreAudio, as sl2panel does:
-//   'sl2s'  the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
-//   'sl2h'  a 64-byte HID command to the box; reading it back returns the box's reply
-//   'sl2m'  the peak level of each input and output channel since the last read
-//   'sl2i'  the input safety offset setting, in microseconds (set with nothing streaming)
+// RanePanel.swift — a Rane box's Control Panel, the same in every Rane driver (tools/shared.txt): a small app to see and set
+// the box's state: connection, firmware and driver versions, sample rate, latency, each deck's analogue thru, the decks'
+// input and output levels, and the output volume. The box's own file, tools/controlpanel/<Box>Panel.swift, says what the
+// box is (thisBox, a BoxModel) and adds its own rows. It talks to the driver's HAL plug-in through CoreAudio, as the
+// box's command-line panel does, by its custom properties, each named by the box's prefix:
+//   '<prefix>s'  the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
+//   '<prefix>h'  a 64-byte HID command to the box; reading it back returns the box's reply
+//   '<prefix>m'  the peak level of each input and output channel since the last read
+//   '<prefix>i'  the input safety offset setting, in microseconds (set with nothing streaming)
 // and the device's standard output volume.
 // Built by tools/controlpanel/build-app.sh (make controlpanel).
 
@@ -14,43 +15,65 @@ import CoreAudio
 import IOKit
 import SwiftUI
 
+// MARK: - The box, as its own file describes it
+
+/// What the panel needs to know of a box. Its file (<Box>Panel.swift) sets `let thisBox = BoxModel(...)`, and gives the
+/// Decks section its own rows (PanelView.boxDeckRows) and the end of its footer (PanelView.decksFooterNote).
+struct BoxModel {
+    /// Its name as printed on it ("SL 2"), in the window's text; with the maker's ("Rane SL 2"), the first section's title.
+    let name: String, fullName: String
+    /// The driver: its device's UID, its plug-in's bundle ID, where its bundle is installed, and the prefix of its custom
+    /// properties ("sl2").
+    let deviceUID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String
+    /// Its USB IDs: the vendor's, and every product ID it has, running its firmware or in its loader.
+    let vendorID: Int, productIDs: [Int]
+    /// The newest firmware known for it: the one its firmware update installs.
+    let latestFirmware: (major: Int, minor: Int)
+    /// What the window says while the box is in its loader, with no firmware running.
+    let loaderTitle: String, loaderText: String
+    /// Its decks, in the firmware's order: each one's name in the window, marked with its channels as on the box ("Left
+    /// deck (1/2)", inputs and outputs alike); what a sentence calls it ("the left deck"); and the note that switches its
+    /// thru, sent in a Hidi message (HID command 0x41: Note On thru, Note Off USB audio).
+    let decks: [Deck]
+    struct Deck { let name: String, called: String, thruNote: UInt8 }
+    /// How many PHONO/CD switches it reports, in the status's phono[0...].
+    let phonoSwitches: Int
+    /// The sample rates CoreAudio can set on it; the first until the driver reports one.
+    let rates: [Int]
+    /// The channels the driver meters: each deck's input, left and right, then each deck's output.
+    var meterChannels: Int { 4 * decks.count }
+    /// The app's name, and its window's title.
+    var appName: String { "\(name) Control Panel" }
+}
+
 // MARK: - The driver, through CoreAudio
 
 /// The macOS 12 views on any macOS: set only by controlpaneltest, which runs on a newer Mac, so that it draws them too.
 enum Legacy { static var views = false }
 
-enum SL2Driver {
-    static let deviceUID = "com.rane.sl2.hal.device"
-    static let pluginBundleID = "io.github.pepeleedj.sl2device"
-    static let driverBundlePath = "/Library/Audio/Plug-Ins/HAL/SL2Device.driver"
-    static let vendorID = 0x1cc5
-    static let productID = 0x0013   // running firmware and bootloader alike
-
-    /// The newest SL 2 firmware known: 2.00, the image in Rane's last driver (SL2Api 2.0.1f2); sl2flash
-    /// installs it (tools/firmware/README.md). Rane's earlier drivers carry 1.10.
-    static let latestFirmware = (major: 2, minor: 0)
-
-    // HID: command 0x41 carries MIDI-style messages; Note On / Note Off of these notes switch a
-    // deck's thru on / off (docs/SL2-COMMANDS.md).
+enum Driver {
+    // HID: a report of 64 bytes; command 0x41 carries a MIDI-style message (Hidi), whose Note On and Note Off of a deck's
+    // thru note switch it to thru and to USB audio.
+    static let reportLength = 64
     static let cmdHidi: UInt8 = 0x41
-    static let noteThru: [UInt8] = [0x5C, 0x5D]
+    static let midiNoteOn: UInt8 = 0x90, midiNoteOff: UInt8 = 0x80
 
     static func fourCC(_ s: String) -> AudioObjectPropertySelector {
         s.utf8.reduce(0) { $0 << 8 | AudioObjectPropertySelector($1) }
     }
-    static let propStatus = fourCC("sl2s")
-    static let propHID = fourCC("sl2h")
-    static let propInSafety = fourCC("sl2i")
+    static let propStatus = fourCC(thisBox.propertyPrefix + "s")
+    static let propHID = fourCC(thisBox.propertyPrefix + "h")
+    static let propInSafety = fourCC(thisBox.propertyPrefix + "i")
 
     static func address(_ selector: AudioObjectPropertySelector,
                         _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    /// The SL 2's CoreAudio device, listed by the driver while a box is attached.
+    /// The box's CoreAudio device, listed by the driver while a box is attached.
     static func device() -> AudioObjectID? {
         var addr = address(kAudioHardwarePropertyTranslateUIDToDevice)
-        var uid = deviceUID as CFString
+        var uid = thisBox.deviceUID as CFString
         var dev = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         let err = withUnsafePointer(to: &uid) {
@@ -60,10 +83,10 @@ enum SL2Driver {
         return err == noErr && dev != kAudioObjectUnknown ? dev : nil
     }
 
-    /// The SL2Device plug-in is loaded in coreaudiod.
+    /// The driver's plug-in is loaded in coreaudiod.
     static func pluginLoaded() -> Bool {
         var addr = address(kAudioHardwarePropertyTranslateBundleIDToPlugIn)
-        var bundle = pluginBundleID as CFString
+        var bundle = thisBox.pluginBundleID as CFString
         var plugin = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         let err = withUnsafePointer(to: &bundle) {
@@ -73,21 +96,23 @@ enum SL2Driver {
         return err == noErr && plugin != kAudioObjectUnknown
     }
 
-    /// An SL 2 in the USB registry, with or without the driver. Only the registry is read: nothing is opened.
-    /// A variable only so that controlpaneltest can put a stand-in box in its place.
+    /// A box in the USB registry, by any of its product IDs, with or without the driver. Only the registry is read: nothing
+    /// is opened. A variable only so that controlpaneltest can put a stand-in box in its place.
     static var boxOnUSB: () -> Bool = {
-        guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
-        match["idVendor"] = vendorID
-        match["idProduct"] = productID
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
-        guard service != 0 else { return false }
-        IOObjectRelease(service)
-        return true
+        thisBox.productIDs.contains { pid in
+            guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
+            match["idVendor"] = thisBox.vendorID
+            match["idProduct"] = pid
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, match)
+            guard service != 0 else { return false }
+            IOObjectRelease(service)
+            return true
+        }
     }
 
     /// The installed driver's version, from its bundle.
     static func driverVersion() -> String? {
-        Bundle(path: driverBundlePath)?.infoDictionary?["CFBundleShortVersionString"] as? String
+        Bundle(path: thisBox.driverBundlePath)?.infoDictionary?["CFBundleShortVersionString"] as? String
     }
 
     /// The driver's status packet; a shorter packet (an older driver) is zero-filled.
@@ -105,35 +130,45 @@ enum SL2Driver {
         return packet
     }
 
-    /// Send one MIDI-style message to the box (HID 0x41) and wait for its reply.
-    @discardableResult
-    static func sendHidi(_ dev: AudioObjectID, _ message: [UInt8]) -> Bool {
-        // Build the command: [0] 0x41, [1..4] tag, [5] message length, [6...] the message.
-        var request = [UInt8](repeating: 0, count: 64)
-        request[0] = cmdHidi
-        request[1] = 1
-        request[5] = UInt8(message.count)
-        request.replaceSubrange(6..<6 + message.count, with: message)
-        // Writing 'sl2h' sends it.
+    /// The tag of the last command: each command gets a new one, so its reply is told from any other.
+    private static var lastTag: UInt32 = 0
+
+    /// Send one command to the box and wait for its reply: the reply, or nil if it wasn't sent or the box didn't take it.
+    static func command(_ dev: AudioObjectID, _ cmd: UInt8, _ args: [UInt8] = []) -> [UInt8]? {
+        // Build the report: [0] the command, [1..4] a new tag, [5...] the arguments.
+        lastTag = lastTag == UInt32.max ? 1 : lastTag + 1
+        var request = [UInt8](repeating: 0, count: reportLength)
+        request[0] = cmd
+        withUnsafeBytes(of: lastTag) { request.replaceSubrange(1...4, with: $0) }
+        request.replaceSubrange(5..<(5 + args.count), with: args)
+        // Writing '<prefix>h' sends it.
         var addr = address(propHID)
         let cfIn = Data(request) as CFData
         var ref = Unmanaged.passUnretained(cfIn)   // the property's value is the CFDataRef itself
         let sent = withExtendedLifetime(cfIn) {
             AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<Unmanaged<CFData>>.size), &ref)
         }
-        guard sent == noErr else { return false }
-        // Reading 'sl2h' returns the box's reply: 0x41 if it took the command.
+        guard sent == noErr else { return nil }
+        // Reading '<prefix>h' returns the box's reply: the same command and tag if it took the command (a refusal is 0xFD to
+        // 0xFF in its place).
         var reply: Unmanaged<CFData>?
         var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &reply) == noErr,
-              let out = reply?.takeRetainedValue() as Data? else { return false }
-        return out.first == cmdHidi
+              let out = reply?.takeRetainedValue() as Data?, out.count >= 5 else { return nil }
+        let bytes = [UInt8](out)
+        return bytes[0] == cmd && Array(bytes[1...4]) == Array(request[1...4]) ? bytes : nil
     }
 
-    static let propMeters = fourCC("sl2m")
+    /// Switch a deck's thru: its note's Note On for thru, Note Off for USB audio, in a Hidi message ([5] its length).
+    /// True if the box took it.
+    static func setThru(_ dev: AudioObjectID, deck: Int, on: Bool) -> Bool {
+        command(dev, cmdHidi, [3, on ? midiNoteOn : midiNoteOff, thisBox.decks[deck].thruNote, 0]) != nil
+    }
 
-    /// The peak level (0...1) of inputs 1-4 then outputs 1-4 since the last read. Reading keeps the
-    /// driver measuring for another second; nil if the driver has no meters.
+    static let propMeters = fourCC(thisBox.propertyPrefix + "m")
+
+    /// The peak level (0...1) of each deck's inputs, left then right, then each deck's outputs, since the last read. Reading
+    /// keeps the driver measuring for another second; nil if the driver has no meters.
     static func meters(_ dev: AudioObjectID) -> [Float]? {
         var addr = address(propMeters)
         var data: Unmanaged<CFData>?
@@ -141,8 +176,8 @@ enum SL2Driver {
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
               let cf = data?.takeRetainedValue() else { return nil }
         let bytes = cf as Data
-        guard bytes.count == 8 * MemoryLayout<Float32>.size else { return nil }
-        var peaks = [Float32](repeating: 0, count: 8)
+        guard bytes.count == thisBox.meterChannels * MemoryLayout<Float32>.size else { return nil }
+        var peaks = [Float32](repeating: 0, count: thisBox.meterChannels)
         _ = peaks.withUnsafeMutableBytes { bytes.copyBytes(to: $0) }
         return peaks
     }
@@ -178,7 +213,7 @@ enum SL2Driver {
         AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
     }
 
-    /// System Settings' Sound pane, where the SL 2 can be chosen as the input device. On macOS 12 it is System
+    /// System Settings' Sound pane, where the box can be chosen as the input device. On macOS 12 it is System
     /// Preferences' Sound pane, which has another identifier.
     static var soundSettings: URL? {
         if #available(macOS 13, *), !Legacy.views { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
@@ -189,7 +224,7 @@ enum SL2Driver {
     static let audioMIDISetup = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup")
 
     /// Update-Firmware.command, in the app's resources with the tools it runs: it gets Rane's newest
-    /// firmware, installs it for sl2flash and writes it to the box, asking before it writes.
+    /// firmware, installs it for the box's flasher and writes it to the box, asking before it writes.
     static var firmwareScript = Bundle.main.url(forResource: "Update-Firmware", withExtension: "command",
                                                 subdirectory: "Firmware")   // var: the panel's test stands one in
 
@@ -246,10 +281,10 @@ struct BoxState: Equatable {
     var streaming: Bool
     var sampleRate: Int
     var firmware: String
-    var firmwareOutdated: Bool   // older than SL2Driver.latestFirmware
+    var firmwareOutdated: Bool   // older than thisBox.latestFirmware
     var serial: String
-    var phono: Bool
-    var thru: [Bool]
+    var phono: [Bool]        // each PHONO/CD switch: on PHONO
+    var thru: [Bool]         // each deck: on thru
     var fullSpeed: Bool      // connected at USB full speed, which carries no audio
     var externalPower: Bool? // its power supply is plugged in; nil until the box has said
     var outputLatencyMs: Double
@@ -280,7 +315,7 @@ struct BoxState: Equatable {
 
 enum PanelState: Equatable {
     case driverMissing(onUSB: Bool)  // the plug-in isn't loaded: nothing can reach the box (which may be on USB)
-    case noBox              // no SL 2 attached
+    case noBox              // no box attached
     case unlisted           // on USB, but the driver lists no device for it
     case bootloader         // attached, but in its USB bootloader: no firmware
     case connected(BoxState)
@@ -323,7 +358,7 @@ final class PanelModel: ObservableObject {
         Task { @MainActor in self?.refresh() }
     }
     private static let watchedProperties = [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute].map {
-        SL2Driver.address($0, kAudioObjectPropertyScopeOutput)
+        Driver.address($0, kAudioObjectPropertyScopeOutput)
     }
 
     init() {
@@ -352,13 +387,13 @@ final class PanelModel: ObservableObject {
     }
 
     func refresh() {
-        driverVersion = SL2Driver.driverVersion()
+        driverVersion = Driver.driverVersion()
         // No driver device: no box, a box the driver doesn't list, or no driver to list one.
-        guard let dev = SL2Driver.device(), let s = SL2Driver.status(dev) else {
+        guard let dev = Driver.device(), let s = Driver.status(dev) else {
             device = nil
             watch(nil)
-            let usb = SL2Driver.boxOnUSB()
-            if !SL2Driver.pluginLoaded() { state = .driverMissing(onUSB: usb); return }
+            let usb = Driver.boxOnUSB()
+            if !Driver.pluginLoaded() { state = .driverMissing(onUSB: usb); return }
             state = usb ? .unlisted : .noBox
             return
         }
@@ -370,8 +405,8 @@ final class PanelModel: ObservableObject {
         if s.boot_mode != 0 { state = .bootloader; return }
         if s.connected == 0 { state = .noBox; return }
         // Connected: collect what the panel shows.
-        let rate = Double(s.sample_rate > 0 ? s.sample_rate : 44100)
-        let volume = SL2Driver.volume(dev)
+        let rate = Double(s.sample_rate > 0 ? Int(s.sample_rate) : thisBox.rates[0])
+        let volume = Driver.volume(dev)
         let serial = withUnsafeBytes(of: s.serial) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
@@ -380,17 +415,17 @@ final class PanelModel: ObservableObject {
             sampleRate: Int(s.sample_rate),
             firmware: s.version_maj == 0 && s.version_min == 0 ? "—" : String(format: "%u.%02u", s.version_maj, s.version_min),
             firmwareOutdated: (s.version_maj != 0 || s.version_min != 0) &&
-                (Int(s.version_maj), Int(s.version_min)) < SL2Driver.latestFirmware,
+                (Int(s.version_maj), Int(s.version_min)) < thisBox.latestFirmware,
             serial: serial.isEmpty ? "—" : serial,
-            phono: s.phono.0 != 0,
-            thru: [s.thru.0 != 0, s.thru.1 != 0],
+            phono: withUnsafeBytes(of: s.phono) { $0.prefix(thisBox.phonoSwitches).map { $0 != 0 } },
+            thru: withUnsafeBytes(of: s.thru) { $0.prefix(thisBox.decks.count).map { $0 != 0 } },
             fullSpeed: s.usb_link == 1,
             // The power supply as the box last reported it (the status's ext_power: 2 in, 1 out, 0 not known).
             externalPower: s.ext_power == 0 ? nil : s.ext_power == 2,
-            outputLatencyMs: Double(SL2Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
-            inputLatencyMs: Double(SL2Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
+            outputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
+            inputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
             volume: volume.map { BoxState.Volume(scalar: $0.scalar, db: $0.db) },
-            muted: SL2Driver.muted(dev),
+            muted: Driver.muted(dev),
             input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
                 safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
@@ -421,13 +456,13 @@ final class PanelModel: ObservableObject {
     /// the volume and mute listener (watch), so a slider drag costs one set per step, not a refresh.
     func setVolume(_ scalar: Float, unmuting muted: Bool) {
         guard let dev = device else { return }
-        SL2Driver.setVolume(dev, scalar)
-        if scalar > 0, muted { SL2Driver.setMuted(dev, false) }
+        Driver.setVolume(dev, scalar)
+        if scalar > 0, muted { Driver.setMuted(dev, false) }
     }
 
     func setMuted(_ muted: Bool) {
         guard let dev = device else { return }
-        SL2Driver.setMuted(dev, muted)
+        Driver.setMuted(dev, muted)
     }
 
     /// Show a notice for 5 s, or until the next one.
@@ -440,24 +475,25 @@ final class PanelModel: ObservableObject {
         }
     }
 
-    /// Switch a deck's analogue thru (deck 0 or 1), then show what the box reports. Say so if it didn't take it, as the
-    /// switch then only goes back.
+    /// Switch a deck's analogue thru, then show what the box reports. Say so if it didn't take it, as the switch then only
+    /// goes back.
     func setThru(deck: Int, on: Bool) {
         guard let dev = device else { return }
-        if !SL2Driver.sendHidi(dev, [on ? 0x90 : 0x80, SL2Driver.noteThru[deck], 0]) {
-            show("The \(deck == 0 ? "left" : "right") deck wasn't switched: the SL 2 didn't take the command.")
+        if !Driver.setThru(dev, deck: deck, on: on) {
+            let called = thisBox.decks[deck].called
+            show("\(called.prefix(1).uppercased() + called.dropFirst()) wasn't switched: the \(thisBox.name) didn't take the command.")
         }
         // The box reports the change within a few milliseconds; the driver keeps it in its status.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
     }
 
     /// Change the input safety offset. CoreAudio sets the device up again with it (the window shows the
-    /// SL 2 as gone for a moment).
+    /// box as gone for a moment).
     func setInputSafety(_ us: Int) {
         guard let dev = device else { return }
-        // Refused if an app started using the SL 2 since the window last looked: say so, for a while.
-        if !SL2Driver.setInputSafety(dev, us) {
-            show("The input safety offset wasn't changed: an app is using the SL 2.")
+        // Refused if an app started using the box since the window last looked: say so, for a while.
+        if !Driver.setInputSafety(dev, us) {
+            show("The input safety offset wasn't changed: an app is using the \(thisBox.name).")
             refresh()
             return
         }
@@ -467,7 +503,7 @@ final class PanelModel: ObservableObject {
     /// Change the rate through CoreAudio: the driver changes the box's rate with the HAL's.
     func setSampleRate(_ rate: Int) {
         guard let dev = device else { return }
-        SL2Driver.setSampleRate(dev, Double(rate))
+        Driver.setSampleRate(dev, Double(rate))
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() }
     }
 }
@@ -482,9 +518,9 @@ final class PanelModel: ObservableObject {
 /// [measured, 2026-12-17], CPU the box's input needs.
 @MainActor
 final class MeterModel {
-    /// Peak level in dB (meterFloorDb...0) of each channel: inputs 1-4 (left deck L, R, right deck L, R),
-    /// then outputs 1-4. Setting it shows it.
-    var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: 8) {
+    /// Peak level in dB (meterFloorDb...0) of each channel: the decks' inputs (the first deck's L, R, the next's L, R, ...),
+    /// then their outputs. Setting it shows it.
+    var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: thisBox.meterChannels) {
         didSet { for b in bars { b.bar.value?.show(levels[b.channel]) } }
     }
     /// The bottom of the meters: the bottom of the output volume's range (the driver's VOL_MIN_DB), so a meter and the volume slider
@@ -514,7 +550,7 @@ final class MeterModel {
         // Read the driver only while the window can be seen: once nothing reads them, the driver stops
         // measuring (after a second), so a hidden or minimised panel costs nothing.
         guard windowVisible() else { return }
-        let peaks = device().flatMap { SL2Driver.meters($0) } ?? Array(repeating: 0, count: 8)
+        let peaks = device().flatMap { Driver.meters($0) } ?? Array(repeating: 0, count: thisBox.meterChannels)
         // A meter jumps up to a new peak and falls back fast, but not so fast that a short peak is gone
         // before it is drawn.
         let next = zip(levels, peaks).map { shown, peak in
@@ -651,7 +687,7 @@ struct DeckMeterRow: View {
     /// the same x, as the form lays them out from macOS 13.
     static let labelWidth: CGFloat = {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        return ceil(PanelView.deckNames.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
+        return ceil(thisBox.decks.map(\.name).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
     }()
 }
 
@@ -742,20 +778,19 @@ struct PanelView: View {
         Group {
             switch model.state {
             case .driverMissing(let onUSB):
-                Message(symbol: "exclamationmark.triangle", title: "SL 2 driver not loaded",
-                        text: (onUSB ? "The SL 2 is connected, but the driver isn't loaded. " : "") +
-                              "Install the Rane SL 2 driver package, then open this app again.")
+                Message(symbol: "exclamationmark.triangle", title: "\(thisBox.name) driver not loaded",
+                        text: (onUSB ? "The \(thisBox.name) is connected, but the driver isn't loaded. " : "") +
+                              "Install the \(thisBox.fullName) driver package, then open this app again.")
             case .noBox:
-                Message(symbol: "cable.connector", title: "No SL 2 connected",
-                        text: "Connect the SL 2 by USB.")
+                Message(symbol: "cable.connector", title: "No \(thisBox.name) connected",
+                        text: "Connect the \(thisBox.name) by USB.")
             case .unlisted:
-                Message(symbol: "exclamationmark.triangle", title: "The SL 2 isn't ready",
-                        text: "The SL 2 is connected, but the driver has no device for it. Unplug it and plug it in again.")
+                Message(symbol: "exclamationmark.triangle", title: "The \(thisBox.name) isn't ready",
+                        text: "The \(thisBox.name) is connected, but the driver has no device for it. Unplug it and plug it in again.")
             case .bootloader:
-                Message(symbol: "exclamationmark.triangle", title: "The SL 2's firmware isn't running",
-                        text: "It passes no audio until its firmware is restored.") {
-                    if SL2Driver.firmwareScript != nil {
-                        Button("Restore Firmware…") { SL2Driver.updateFirmware() }
+                Message(symbol: "exclamationmark.triangle", title: thisBox.loaderTitle, text: thisBox.loaderText) {
+                    if Driver.firmwareScript != nil {
+                        Button("Restore Firmware…") { Driver.updateFirmware() }
                     }
                 }
             case .connected(let box):
@@ -793,9 +828,6 @@ struct PanelView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
     static let columnWidth: CGFloat = 440
-    /// The decks as the box marks them: the left deck is channels 1/2 (the firmware's deck 1, thru note
-    /// 0x5C), the right deck channels 3/4 (deck 2, 0x5D), for inputs and outputs alike.
-    static let deckNames = ["Left deck (1/2)", "Right deck (3/4)"]
 
     /// The update view takes the window while the box's firmware is older than the newest known, until "Not Now".
     static func showsFirmwareUpdate(_ box: BoxState, later: Bool) -> Bool { box.firmwareOutdated && !later }
@@ -804,14 +836,14 @@ struct PanelView: View {
     /// small link in the corner, shows the panel. The text is narrower than the column, so its three lines come out
     /// even, with no word or two left on the last (the versions are always four characters).
     private func firmwareUpdate(_ box: BoxState) -> some View {
-        let latest = String(format: "%d.%02d", SL2Driver.latestFirmware.major, SL2Driver.latestFirmware.minor)
-        return Message(symbol: "arrow.down.circle", title: "Update the SL 2's firmware",
+        let latest = String(format: "%d.%02d", thisBox.latestFirmware.major, thisBox.latestFirmware.minor)
+        return Message(symbol: "arrow.down.circle", title: "Update the \(thisBox.name)'s firmware",
                        text: "This device runs firmware \(box.firmware) but \(latest) is recommended for this driver. " +
                              "Firmware updates are extracted from the official Rane drivers.",
                        textWidth: 330) {
-            Button("Update Firmware…") { SL2Driver.updateFirmware() }
+            Button("Update Firmware…") { Driver.updateFirmware() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(SL2Driver.firmwareScript == nil)
+                .disabled(Driver.firmwareScript == nil)
                 .padding(.top, 4)
         }
         .overlay(alignment: .bottomTrailing) {
@@ -833,7 +865,7 @@ struct PanelView: View {
     /// The left column: the box, its audio settings and the decks.
     @ViewBuilder
     private func boxSections(_ box: BoxState) -> some View {
-        PanelSection("Rane SL 2") {
+        PanelSection(thisBox.fullName) {
             LabeledRow("Status", value: box.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest known, with a button that runs the
             // update (or, without the bundled script, the newest version beside it).
@@ -841,10 +873,10 @@ struct PanelView: View {
                 if box.firmwareOutdated {
                     HStack {
                         Text(box.firmware).foregroundColor(.red)
-                        if SL2Driver.firmwareScript != nil {
-                            Button("Update Firmware…") { SL2Driver.updateFirmware() }
+                        if Driver.firmwareScript != nil {
+                            Button("Update Firmware…") { Driver.updateFirmware() }
                         } else {
-                            Text(String(format: "(latest known: %d.%02d)", SL2Driver.latestFirmware.major, SL2Driver.latestFirmware.minor))
+                            Text(String(format: "(latest known: %d.%02d)", thisBox.latestFirmware.major, thisBox.latestFirmware.minor))
                         }
                     }
                 } else {
@@ -862,8 +894,9 @@ struct PanelView: View {
         PanelSection {
             Picker("Sample rate", selection: Binding(get: { box.sampleRate },
                                                      set: { model.setSampleRate($0) })) {
-                Text("44.1 kHz").tag(44100)
-                Text("48 kHz").tag(48000)
+                ForEach(thisBox.rates, id: \.self) { rate in
+                    Text(rate % 1000 == 0 ? "\(rate / 1000) kHz" : String(format: "%.1f kHz", Double(rate) / 1000)).tag(rate)
+                }
             }
             LabeledRow("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
             LabeledRow("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
@@ -883,15 +916,15 @@ struct PanelView: View {
                 .foregroundStyle(.secondary)
         }
         PanelSection {
-            ForEach(0..<2, id: \.self) { deck in
-                SwitchRow("\(Self.deckNames[deck]) analogue thru", isOn: Binding(get: { box.thru[deck] },
-                                                                         set: { model.setThru(deck: deck, on: $0) }))
+            ForEach(thisBox.decks.indices, id: \.self) { deck in
+                SwitchRow("\(thisBox.decks[deck].name) analogue thru", isOn: Binding(get: { box.thru[deck] },
+                                                                             set: { model.setThru(deck: deck, on: $0) }))
             }
-            LabeledRow("Input", value: box.phono ? "Phono" : "CD (line)")
+            Self.boxDeckRows(box)
         } header: {
             Text("Decks")
         } footer: {
-            Text("Thru sends a deck's input straight to its outputs. The first app to play through the SL 2 switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. CD / Phono is the switch on the box, for both decks.")
+            Text("Thru sends a deck's input straight to its outputs. The first app to play through the \(thisBox.name) switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. " + Self.decksFooterNote)
                 .foregroundStyle(.secondary)
         }
     }
@@ -917,7 +950,7 @@ struct PanelView: View {
         var w: [String] = []
         // At full speed the box enumerates without its audio interfaces.
         if box.fullSpeed {
-            w.append("The SL 2 is connected at USB full speed, which carries no audio. Connect it to a USB 2.0 (high-speed) port.")
+            w.append("The \(thisBox.name) is connected at USB full speed, which carries no audio. Connect it to a USB 2.0 (high-speed) port.")
         }
         guard let input = box.input else { return w }
         // Where the early read doesn't work, input can drop out below 8 ms (completion delivery).
@@ -934,30 +967,30 @@ struct PanelView: View {
         if input.lost > 0 {
             let times = input.lost == 1 ? "once" : "\(input.lost) times"
             let at = input.lostAt.map { ", last at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
-            w.append("The Mac missed input from the SL 2 \(times) since it was connected\(at). Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+            w.append("The Mac missed input from the \(thisBox.name) \(times) since it was connected\(at). Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
         } else if input.dropouts > 0 {
             let times = input.dropouts == 1 ? "once" : "\(input.dropouts) times"
-            w.append("Input dropped out \(times) since the SL 2 was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
+            w.append("Input dropped out \(times) since the \(thisBox.name) was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
         }
         return w
     }
 
     /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found).
     private var outputsFooter: AttributedString {
-        var text = AttributedString("The volume applies to everything the SL 2 plays, Serato's decks included, like the volume keys. Set each output channel's own volume in ")
+        var text = AttributedString("The volume applies to everything the \(thisBox.name) plays, Serato's decks included, like the volume keys. Set each output channel's own volume in ")
         var app = AttributedString("Audio MIDI Setup")
-        if let url = SL2Driver.audioMIDISetup { app.link = url }
+        if let url = Driver.audioMIDISetup { app.link = url }
         text.append(app)
         text.append(AttributedString("."))
         return text
     }
 
-    /// Over the input meters while no app is using the SL 2: there is nothing to measure then (the decks are
+    /// Over the input meters while no app is using the box: there is nothing to measure then (the decks are
     /// on thru and the box sends no audio), so say how to make them move, with "Sound Settings" a link to it.
     private var inputsIdleNote: AttributedString {
-        var text = AttributedString("Choose the SL 2 as your input device in ")
+        var text = AttributedString("Choose the \(thisBox.name) as your input device in ")
         var pane = AttributedString("Sound Settings")
-        if let url = SL2Driver.soundSettings { pane.link = url }
+        if let url = Driver.soundSettings { pane.link = url }
         text.append(pane)
         return text
     }
@@ -979,8 +1012,9 @@ struct PanelView: View {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
-                DeckMeterRow(meters: model.meters, name: Self.deckNames[0], left: 0, right: 1)
-                DeckMeterRow(meters: model.meters, name: Self.deckNames[1], left: 2, right: 3)
+                ForEach(thisBox.decks.indices, id: \.self) { deck in
+                    DeckMeterRow(meters: model.meters, name: thisBox.decks[deck].name, left: 2 * deck, right: 2 * deck + 1)
+                }
             }
             .padding(.vertical, 4)
             .opacity(box.streaming ? 1 : 0.3)
@@ -997,7 +1031,7 @@ struct PanelView: View {
         } header: {
             Text("Inputs")
         } footer: {
-            Text("The level of each deck's input, left and right, while an app is using the SL 2 (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio.")
+            Text("The level of each deck's input, left and right, while an app is using the \(thisBox.name) (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio.")
                 .foregroundStyle(.secondary)
         }
         PanelSection {
@@ -1015,8 +1049,11 @@ struct PanelView: View {
             if let muted = box.muted {
                 SwitchRow("Mute", isOn: Binding(get: { muted }, set: { model.setMuted($0) }))
             }
-            DeckMeterRow(meters: model.meters, name: Self.deckNames[0], left: 4, right: 5)
-            DeckMeterRow(meters: model.meters, name: Self.deckNames[1], left: 6, right: 7)
+            // The outputs' meters after the inputs'.
+            let outputs = 2 * thisBox.decks.count
+            ForEach(thisBox.decks.indices, id: \.self) { deck in
+                DeckMeterRow(meters: model.meters, name: thisBox.decks[deck].name, left: outputs + 2 * deck, right: outputs + 2 * deck + 1)
+            }
         } header: {
             Text("Outputs")
         } footer: {
@@ -1065,24 +1102,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// Starts the app for the macOS it runs on. A scene can't be chosen by `#available` inside an app's body
 /// on macOS 12, so there is one app for each.
 @main
-enum SL2ControlPanelMain {
+enum ControlPanelMain {
     static func main() {
         // Window, a single window, sized to its content (windowResizability): macOS 13 and later.
         if #available(macOS 13, *) {
-            SL2ControlPanelApp.main()
+            ControlPanelApp.main()
         } else {
-            SL2ControlPanelApp12.main()
+            ControlPanelApp12.main()
         }
     }
 }
 
 @available(macOS 13, *)
-struct SL2ControlPanelApp: App {
+struct ControlPanelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = PanelModel()
 
     var body: some Scene {
-        Window("SL 2 Control Panel", id: "main") {
+        Window(thisBox.appName, id: "main") {
             PanelView(model: model)
         }
         .windowResizability(.contentSize)
@@ -1091,12 +1128,12 @@ struct SL2ControlPanelApp: App {
 
 /// On macOS 12: a window group with no New Window command, so the panel stays one window. Its window can
 /// be made larger than the panel.
-struct SL2ControlPanelApp12: App {
+struct ControlPanelApp12: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = PanelModel()
 
     var body: some Scene {
-        WindowGroup("SL 2 Control Panel") {
+        WindowGroup(thisBox.appName) {
             PanelView(model: model)
         }
         .commands { CommandGroup(replacing: .newItem) {} }

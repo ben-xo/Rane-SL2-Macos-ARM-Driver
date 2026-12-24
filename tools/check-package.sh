@@ -102,7 +102,7 @@
 #      data (a path and a text on the line), and a stand-in's lines marked F must be found, and none marked N.
 #  18. No evidence tag ([read], [inferred], [measured], [reported], [estimate], [untested], [unknown], [evidence])
 #      in the text owners read: README.md; under Installer/, every .txt, .html and .command file; the issue forms
-#      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*ControlPanel.swift,
+#      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*Panel.swift,
 #      but comment lines). The tags belong in the developer docs; a text for owners states the advice plainly. A
 #      stand-in's lines marked F must be found, and none marked N.
 #  19. The shared engine files (plugin/engine/*.inc.m and *.h) name no box, in code or comments: no SL2_, SL3_, SL4_ or
@@ -1020,7 +1020,7 @@ TAGS
     files=$(user_text) || { fail "check 18 can't list the user text with git"; return; }
     [ -n "$files" ] || { fail "check 18 found no user text to check"; return; }
     hits=$( (cd "$ROOT" && { printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -HInEi "$EVIDENCE_TAG_RE" -- 2>/dev/null || true
-             panel_strings tools/controlpanel/*ControlPanel.swift | LC_ALL=en_US.UTF-8 grep -Ei "$EVIDENCE_TAG_RE" || true; }) | cut -d: -f1,2)
+             panel_strings tools/controlpanel/*Panel.swift | LC_ALL=en_US.UTF-8 grep -Ei "$EVIDENCE_TAG_RE" || true; }) | cut -d: -f1,2)
     [ -z "$hits" ] || fail "an evidence tag in the text owners read, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (state it plainly; tags go in the developer docs): $(printf '%s\n' "$hits" | tr '\n' ' ')"
     if [ "$FAILS" = "$mark" ]; then pass "no evidence tag in the $(printf '%s\n' "$files" | wc -l | tr -d ' ') files owners read or the Control Panel's strings; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }

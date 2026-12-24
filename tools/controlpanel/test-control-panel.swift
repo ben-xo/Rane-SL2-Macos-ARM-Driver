@@ -44,7 +44,7 @@ enum Standin {
         case kAudioDevicePropertyLatency: return give(UInt32(60), size, out)
         case kAudioDevicePropertySafetyOffset: return give(UInt32(72), size, out)
         case kAudioDevicePropertyStreams: return give(AudioObjectID(6), size, out)
-        case SL2Driver.propStatus:
+        case Driver.propStatus:
             var p = RaneStatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.version_maj = firmware.0; p.version_min = firmware.1; p.usb_link = 2; p.thru = (1, 1, 0, 0)
             p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
@@ -52,14 +52,14 @@ enum Standin {
             p.ext_power = attached && answers ? (power ? 2 : 1) : 0   // as the box's note 0x60 left it, if it reports
             withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("SL2.01.00".utf8)) }
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
-        case SL2Driver.propHID:
+        case Driver.propHID:
             guard let r = reply else { return kAudioHardwareUnspecifiedError }
             reply = nil; return give(data(r), size, out)
         default: return kAudioHardwareUnknownPropertyError
         }
     }
     static func set(_ s: AudioObjectPropertySelector, _ value: UnsafeRawPointer) -> OSStatus {
-        guard s == SL2Driver.propHID else { return noErr }
+        guard s == Driver.propHID else { return noErr }
         let command = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
         // The app may ask for the state and switch thru, nothing else: this box's other commands can write to it.
         guard command[0] == 0x41 else { fatalError("sent the box command \(command[0])") }
@@ -95,11 +95,11 @@ enum ControlPanelTest {
         setvbuf(stdout, nil, _IOLBF, 0)
         let args = CommandLine.arguments
         Legacy.views = args.count == 5 && args[4] == "12"
-        SL2Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
+        Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
         if args.count >= 4, args[1] == "--picture", args[2] == "update" || args[2] == "nobox" {
             if args[2] == "update" {
                 Standin.firmware = (1, 10)
-                SL2Driver.firmwareScript = URL(fileURLWithPath: "/dev/null")   // as in the app, which has the script
+                Driver.firmwareScript = URL(fileURLWithPath: "/dev/null")   // as in the app, which has the script
             } else {
                 Standin.attached = false
             }
@@ -258,7 +258,7 @@ enum ControlPanelTest {
         // drawn with its own layout (the sections a plain stack, each row an HStack), as tall as the macOS 13 one or taller.
         let drawn13 = render(power: false)
         Legacy.views = true
-        check("macOS 12: the Sound pane's link", SL2Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
+        check("macOS 12: the Sound pane's link", Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
         let drawn12 = render(power: false)
         check("macOS 12: the window drawn with its own layout",
               drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
