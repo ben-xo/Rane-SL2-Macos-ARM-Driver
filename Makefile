@@ -161,7 +161,7 @@ paneltest:
 	build/test-panel-commands
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin
-LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload listencheck
+LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sl2dbg volctl meters startcheck memload listencheck devlist
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 	tools/check-macos-calls.sh $^
 

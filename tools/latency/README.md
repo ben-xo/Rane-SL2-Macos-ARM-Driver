@@ -96,6 +96,7 @@ second Ctrl-C quits at once.
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording in 100 ms windows | — |
+| `bin/devlist [uid-prefix]` | Every CoreAudio device, or those whose UID starts with the prefix: "<UID>, tab, <name>", one a line. `tools/lifecycle.sh` counts a driver's devices with it | — |
 | `bin/listencheck <device> <status-fourcc> <queue-fourcc> [seconds]` | A client that listens to the driver's status and report queue instead of polling them, and follows the device through changes of the device list: one line per notification, timed. `tools/lifecycle.sh`'s listen step runs it | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check | — |
 | `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it; one it doesn't list, it refuses, as where the box chooses its rate; `try` asks anyway, and passes if the rate stays | — |

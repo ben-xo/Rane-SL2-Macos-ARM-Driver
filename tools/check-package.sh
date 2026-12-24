@@ -472,6 +472,27 @@ check_instructions() {
 }
 check_instructions
 
+# 11, continued: tools/lifecycle.sh's prompts, in the same format: from its one act(), with its wait given each time; no
+# other '>>>' line but the one that ends the steps at the boxes; no wait for a person under 300 s; stable step ids.
+check_lifecycle_prompts() {
+    local L="$ROOT/tools/lifecycle.sh" out body calls w other
+    [ -f "$L" ] || { fail "there is no tools/lifecycle.sh"; return; }
+    out=$(eval "$(sed -n '/^act() {/,/}$/p' "$L" | head -1)"; act phys.check "Do a step." 900)
+    [ "$out" = ">>> Do a step.
+    (waits up to 900 s for the change; phys.check)" ] || fail "lifecycle.sh's act() doesn't print the shared two lines: $(printf '%s' "$out" | head -1)"
+    body=$(sed -n '/^act() {/p' "$L")
+    [ "$(printf '%s\n' "$body" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 1 ] || fail "lifecycle.sh's act() isn't one printf"
+    other="^[0-9]+: *#|^[0-9]+:act\(\) \{ printf '>>> %s|^[0-9]+:echo \">>> That's all the steps at the \\\$UNITN\.\"$"
+    grep -nE '>>>' "$L" | grep -vE "$other" >/dev/null && fail "lifecycle.sh prints a '>>>' line outside act(): $(grep -nE '>>>' "$L" | grep -vE "$other" | head -1)"
+    calls=$(grep -oE '^ *act "?[^ "]+' "$L" | awk '{ print $2 }' | tr -d '"' || true)
+    [ -n "$calls" ] || fail "lifecycle.sh calls act() nowhere"
+    printf '%s\n' "$calls" | sed 's/\${SLUGS\[i\]}/slug/; s/\$step/step/' | grep -vqE '^[a-z0-9._-]+$' && fail "lifecycle.sh has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | head -1)"
+    grep -E '^ *act ' "$L" | grep -vq '"\$WAIT"$' && fail "lifecycle.sh has a prompt whose wait isn't \$WAIT: $(grep -E '^ *act ' "$L" | grep -v '"\$WAIT"$' | head -1)"
+    for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$L"); do
+        [ "$w" -ge 300 ] || fail "lifecycle.sh waits $w s for a person: under 300 s"
+    done
+}
+
 # 11. hwtest's prompts: the shared format (docs/TEST-DESIGN.md, goals 2, 5 to 7), from its one helper, and no wait
 # for a person shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
 check_hwtest_prompts() {
@@ -554,6 +575,7 @@ check_hwtest_prompts() {
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's$kits prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $UNIT in step $atbox, named in one header line"; fi
 }
 check_hwtest_prompts
+check_lifecycle_prompts
 
 # 11, continued. The record names: every name hwtest records under is in tools/hwtest-tests.txt, the list the four
 # drivers share. hwtest_record_names <hwtest> prints each name it records under, one a line: the literal ones, and

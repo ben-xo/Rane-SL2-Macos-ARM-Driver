@@ -64,19 +64,19 @@ asked() { case " $STEPS " in *" $1 "*) return 0 ;; esac; return 1; }
 # ---------------------------------------------------------------------------------------------------- the boxes
 # By box number, from each checkout's tools/device.sh: its name, slug, log subsystem and tag, status tool, USB
 # identity, and driver bundle.
-DEVS=(); SLUGS=(); SUBS=(); PANELS=(); IDS=(); FWS=(); BOOTS=(); BUNDLES=()
+DEVS=(); SLUGS=(); SUBS=(); PANELS=(); IDS=(); FWS=(); BOOTS=(); BUNDLES=(); UNITS=()
 RCTLS=(); RSWS=(); RSWWS=(); RATESS=()   # from each checkout's hwtest.sh device block: who sets the rate, its switch, where, the rates
 for r in "${ROOTS[@]}"; do
     [ -r "$r/tools/device.sh" ] || { echo "not run: $r has no tools/device.sh"; exit 2; }
     # shellcheck source=/dev/null disable=SC2153
-    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$DEV" "$SLUG" "$SUBSYS" "$PANEL_NAME" "$USB_ID" \
-        "$USB_FIRMWARE" "$USB_BOOT_BCD" "$DRIVER_BUNDLE")
-    IFS='|' read -r dev slug sub panel ids fw boot bundle <<< "$f"
+    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$DEV" "$SLUG" "$SUBSYS" "$PANEL_NAME" "$USB_ID" \
+        "$USB_FIRMWARE" "$USB_BOOT_BCD" "$DRIVER_BUNDLE" "$UNIT")
+    IFS='|' read -r dev slug sub panel ids fw boot bundle unit <<< "$f"
     for s in ${SLUGS[@]+"${SLUGS[@]}"}; do [ "$s" != "$slug" ] || { echo "not run: two checkouts for the $dev"; exit 2; }; done
-    DEVS+=("$dev"); SLUGS+=("$slug"); SUBS+=("$sub"); PANELS+=("/usr/local/bin/$panel"); IDS+=("$ids"); FWS+=("$fw")
+    UNITS+=("$unit"); DEVS+=("$dev"); SLUGS+=("$slug"); SUBS+=("$sub"); PANELS+=("/usr/local/bin/$panel"); IDS+=("$ids"); FWS+=("$fw")
     BOOTS+=("$boot"); BUNDLES+=("$bundle")
     # The rate keys of hwtest's device block (between its "# ====" lines: plain assignments, check 16's keys).
-    f=$(eval "$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/hwtest.sh" | grep -E '^(RATES|RATE_CONTROL|RATE_SWITCH|RATE_SWITCH_WHERE)=')"
+    f=$(eval "$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/hwtest.sh" 2>/dev/null | grep -E '^(RATES|RATE_CONTROL|RATE_SWITCH|RATE_SWITCH_WHERE)=')"
         printf '%s|%s|%s|%s\n' "${RATE_CONTROL:-host}" "${RATE_SWITCH:-}" "${RATE_SWITCH_WHERE:-}" "${RATES:-}")
     IFS='|' read -r rctl rsw rsww rates <<< "$f"
     RCTLS+=("$rctl"); RSWS+=("$rsw"); RSWWS+=("$rsww"); RATESS+=("$rates")
@@ -116,7 +116,10 @@ connected() { status "$1" | grep -q 'USB Connected : YES'; }
 debug_build() { status "$1" | grep -E '^ *Driver Build *:' | grep -q DEBUG; }
 host_pid() { "$ROOT/tools/latency/driver-host.sh" "${BUNDLES[$1]}" 2>/dev/null; }
 # How many audio devices of the box's name the Mac lists: one, after every step.
-listed() { system_profiler SPAudioDataType 2>/dev/null | awk -v d="${DEVS[$1]}:" '{ sub(/^ +/, "") } $0 == d { n++ } END { print n + 0 }'; }
+# A driver's devices, by UID: each Rane driver's device UID starts with com.rane.<slug>.hal.device (a device's name can be
+# its model's, as the Sixty-series driver's are, not DEV, the latency tools' name for it).
+devices() { "$B/devlist" "com.rane.${SLUGS[$1]}.hal.device"; }
+listed() { devices "$1" | wc -l | tr -d ' '; }
 # The box's driver log since <time>, its lines matching <pattern>, counted.
 log_count() {   # <box> <time> <pattern>
     /usr/bin/log show --start "$2" --style compact --predicate "subsystem == \"${SUBS[$1]}\"" 2>/dev/null | grep -cE "$3"
@@ -155,8 +158,18 @@ for i in "${!DEVS[@]}"; do
     fi
 done
 [ ${#BOXES[@]} -gt 0 ] || { echo "lifecycle: not run: no box to test"; exit 2; }
+# Each box by its device's own name, without "Rane" (the model, where the driver drives several), in the prompts and
+# results; the latency tools find it by that too.
+for i in "${BOXES[@]}"; do
+    n=$(devices "$i" | head -1 | cut -f2 | sed 's/^Rane //')
+    [ -z "$n" ] || DEVS[i]=$n
+done
+# What the texts call them: the units' word ("box", "mixer"), "boxes" for several kinds.
+kinds=$(for i in "${BOXES[@]}"; do echo "${UNITS[i]}"; done | sort -u)
+if [ "$(echo "$kinds" | wc -l | tr -d ' ')" = 1 ]; then UNIT1=$kinds; UNITN=${kinds}s; else UNIT1=box; UNITN=boxes; fi
+[ "$UNITN" != boxs ] || UNITN=boxes
 echo "      testing $(names "${BOXES[@]}")"
-echo "      the steps at the boxes come one after another: unplugging and plugging in each box's USB cable"
+echo "      the steps at the $UNITN come one after another: unplugging and plugging in each $UNIT1's USB cable"
 
 # The listeners, for the listen step: one for each box from here to the end, each to its own file. A driver's status
 # and report queue properties are its slug's first three letters and s, q ('sl2s', 'sl2q'; the Sixty's 'sixs', 'sixq').
@@ -259,7 +272,7 @@ quick() {
     since=$(now)
     act "phys.$step" "$how" "$WAIT"
     t0=$SECONDS
-    if ! wait_for "$WAIT" "each box to be unplugged" replugged "$since" "${BOXES[@]}"; then :; fi
+    if ! wait_for "$WAIT" "each $UNIT1 to be unplugged" replugged "$since" "${BOXES[@]}"; then :; fi
     next_wait
     # A second unplug, where one is wanted, comes within 2 s of the first: 4 s more lets it reach the log.
     [ "$times" = 1 ] || { sleep 4; replugged "$since" "${BOXES[@]}"; }
@@ -396,7 +409,7 @@ fi
 if [ "$LISTEN" = 1 ]; then
     for p in "${LPIDS[@]}"; do kill "$p" 2>/dev/null; done; wait "${LPIDS[@]}" 2>/dev/null
 fi
-echo ">>> That's all the steps at the boxes."
+echo ">>> That's all the steps at the $UNITN."
 
 # ---------------------------------------------------------------------------------------------------- after
 for i in "${BOXES[@]}"; do
