@@ -141,7 +141,7 @@ for i in "${!DEVS[@]}"; do
 done
 [ ${#BOXES[@]} -gt 0 ] || { echo "lifecycle: not run: no box to test"; exit 2; }
 echo "      testing $(names "${BOXES[@]}")"
-echo ">>> The steps at the box come one after another: unplugging and plugging in each box's USB cable. (not yet timed)"
+echo "      the steps at the boxes come one after another: unplugging and plugging in each box's USB cable"
 
 caud=$(pgrep -x coreaudiod)
 HOSTS=(); for i in "${BOXES[@]}"; do HOSTS[i]=$(host_pid "$i"); done
@@ -209,7 +209,7 @@ quick() {
     t0=$SECONDS
     if ! wait_for "$WAIT" "each box to be unplugged" replugged "$since" "${BOXES[@]}"; then :; fi
     next_wait
-    # A second unplug, where one is wanted, comes within a few seconds of the first.
+    # A second unplug, where one is wanted, comes within 2 s of the first: 4 s more lets it reach the log.
     [ "$times" = 1 ] || { sleep 4; replugged "$since" "${BOXES[@]}"; }
     for i in "${BOXES[@]}"; do
         if [ "${GONE[i]:-0}" = 0 ]; then record SKIP "$i" "$test" "not unplugged within $WAIT s"
