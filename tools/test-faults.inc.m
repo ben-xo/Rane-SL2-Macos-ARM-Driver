@@ -59,11 +59,13 @@ static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllo
 static void at_store(const volatile void *obj, bool zero);
 #undef atomic_store
 #define atomic_store(obj, v) (at_store((const volatile void *)(obj), (v) == 0), atomic_store_explicit((obj), (v), memory_order_seq_cst))
-// The log: lines the driver logs by their reason alone (LOG("%{public}s", why)) that say thru was restored, counted.
+// The log, counted: lines the driver logs by their reason alone (LOG("%{public}s", why)) that say thru was restored, and
+// the lines for a device with the box's IDs that is neither its firmware nor its loader.
 #include <os/log.h>
 #include <stdarg.h>
-static int restored_lines;
+static int restored_lines, unknown_lines;
 static void keep(const char *fmt, ...) {
+    if (strstr(fmt, "neither its firmware nor its loader")) unknown_lines++;
     const char *rest = strstr(fmt, "] ");   /* after the driver's "[SLn] " */
     if (!rest || strcmp(rest, "] %{public}s")) return;
     va_list a;
@@ -316,13 +318,15 @@ static unsigned app_thru_mask(void) {
 }
 #endif
 
-// Another rate the box runs at (RATES), for a rate change; the rate it runs at if it has one only.
+#if !RATE_FIXED
+// Another rate the box runs at (RATES), for a rate change.
 static Float64 other_rate(void) {
     const Float64 rates[] = { RATES };
     for (size_t i = 0; i < sizeof rates / sizeof *rates; i++)
         if (rates[i] != g_sr) return rates[i];
     return g_sr;
 }
+#endif
 
 int main(void) { @autoreleasepool {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -487,10 +491,11 @@ int main(void) { @autoreleasepool {
         unplug();
         atomic_store(&g_box_present, false);
         services_bcd = 0x1234; services = 1;
+        int unknown_before = unknown_lines;
         on_usb_added(NULL, 0);
-        bool left_alone = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode);
+        bool left_alone = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode) && unknown_lines == unknown_before + 1;
         services_bcd = kModels[0].audio_bcd;
-        check(fw && loader && odd && no_bcd && left_alone, "a device with another bcdDevice, or none, is neither firmware nor loader: left alone", "");
+        check(fw && loader && odd && no_bcd && left_alone, "a device with another bcdDevice, or none, is neither firmware nor loader: left alone, with a line in the log", "");
     }
     if (kModels[0].loader_if_no_strings) {
         bool fw = svc_kind((io_service_t)1) == SVC_AUDIO;
@@ -504,7 +509,7 @@ int main(void) { @autoreleasepool {
     services_pid = kModels[0].pid + 1; bool other_pid = svc_kind((io_service_t)1) == SVC_NONE;
     services_pid = kModels[0].pid; services_vid = 0x05ac; bool other_vid = svc_kind((io_service_t)1) == SVC_NONE;   // Apple's
     services_vid = VID;
-    check(other_pid && other_vid && usb_match_pid() == kModels[0].pid, "the table: only the box's IDs are the box", "");
+    check(other_pid && other_vid && usb_match_pid() == (NMODELS == 1 ? kModels[0].pid : -1), "the table: only the box's IDs are the box", "");
     atomic_store(&g_box_present, true);
 
     // The offset the HAL read is forgotten when the device leaves its list: after a replug, nothing is compared with it.
@@ -711,6 +716,9 @@ int main(void) { @autoreleasepool {
         AudioObjectPropertyAddress ia = { PROP_IN_SAFETY, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
         #define SET_SAFETY(us) ({ int v_ = (us); CFNumberRef n_ = CFNumberCreate(NULL, kCFNumberIntType, &v_); \
                                   OSStatus s_ = DRIVER(SetPropertyData)(NULL, kObjDevice, 1, &ia, 0, NULL, sizeof n_, &n_); CFRelease(n_); s_; })
+#ifdef IDLE_RELIST_MS
+        usleep((IDLE_RELIST_MS + 100) * 1000);   // the relist a stop queues once nothing has streamed is over
+#endif
         atomic_store(&dbg_cfg_safety, true);
         atomic_store(&list_changes, 0); atomic_store(&cfg_asked, 0);
         bool set = SET_SAFETY(4000) == 0;
