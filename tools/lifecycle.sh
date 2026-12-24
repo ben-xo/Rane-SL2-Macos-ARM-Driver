@@ -16,7 +16,9 @@
 #   listen    whether a client that listens to the driver, instead of polling it, hears every change (the Api frameworks'
 #             events, SL-ALIGNMENT's design): a listener for each box (tools/latency/listencheck) runs through the whole
 #             run, and after each step it checks that a report the driver queues is heard (the driver queues one at a
-#             sample-rate change: setrate to another rate the device lists and back; none where it lists one). Then,
+#             sample-rate change: setrate to another rate the device lists and back). A box that sets its own rate
+#             (hwtest's RATE_CONTROL=box) has its rate switch (RATE_SWITCH, as printed) set to its other rate and back
+#             by the person at it, the last step at the boxes, and its report heard then; its other checks are SKIP. Then,
 #             with nobody needed: the box closed as after a USB exception (the debug build's `<slug>dbg fault`) and
 #             opened again, the status heard; the device set up again (`<slug>dbg relist`), the listener moved to it;
 #             and coreaudiod restarted (tools/restart-audio.sh, administrator approval), a report heard after it
@@ -63,6 +65,7 @@ asked() { case " $STEPS " in *" $1 "*) return 0 ;; esac; return 1; }
 # By box number, from each checkout's tools/device.sh: its name, slug, log subsystem and tag, status tool, USB
 # identity, and driver bundle.
 DEVS=(); SLUGS=(); SUBS=(); PANELS=(); IDS=(); FWS=(); BOOTS=(); BUNDLES=()
+RCTLS=(); RSWS=(); RSWWS=(); RATESS=()   # from each checkout's hwtest.sh device block: who sets the rate, its switch, where, the rates
 for r in "${ROOTS[@]}"; do
     [ -r "$r/tools/device.sh" ] || { echo "not run: $r has no tools/device.sh"; exit 2; }
     # shellcheck source=/dev/null disable=SC2153
@@ -72,6 +75,11 @@ for r in "${ROOTS[@]}"; do
     for s in ${SLUGS[@]+"${SLUGS[@]}"}; do [ "$s" != "$slug" ] || { echo "not run: two checkouts for the $dev"; exit 2; }; done
     DEVS+=("$dev"); SLUGS+=("$slug"); SUBS+=("$sub"); PANELS+=("/usr/local/bin/$panel"); IDS+=("$ids"); FWS+=("$fw")
     BOOTS+=("$boot"); BUNDLES+=("$bundle")
+    # The rate keys of hwtest's device block (between its "# ====" lines: plain assignments, check 16's keys).
+    f=$(eval "$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/hwtest.sh" | grep -E '^(RATES|RATE_CONTROL|RATE_SWITCH|RATE_SWITCH_WHERE)=')"
+        printf '%s|%s|%s|%s\n' "${RATE_CONTROL:-host}" "${RATE_SWITCH:-}" "${RATE_SWITCH_WHERE:-}" "${RATES:-}")
+    IFS='|' read -r rctl rsw rsww rates <<< "$f"
+    RCTLS+=("$rctl"); RSWS+=("$rsw"); RSWWS+=("$rsww"); RATESS+=("$rates")
 done
 
 T="$ROOT/build/lifecycle-$(date +%Y%m%d-%H%M%S)"
@@ -162,6 +170,8 @@ if asked listen; then
 fi
 # heard_since <box> <seconds since 1970> <what>: the listener's lines of that kind since then.
 heard_since() { awk -v t="$2" -v w="$3" '$1 >= t && $2 == w { n++ } END { print n + 0 }' "$T/${SLUGS[$1]}-listen.txt"; }
+# shellcheck disable=SC2329   # (wait_for runs it)
+queue_heard() { [ "$(heard_since "$1" "$2" queue)" -gt 0 ]; }   # <box> <since>: a report heard since then
 # report_now <box>: have the driver queue a report: a sample-rate change to another rate the device lists, and back.
 # 1 where it lists one rate (the box sets it).
 report_now() {
@@ -322,7 +332,6 @@ if asked stream; then
 fi
 
 # ---------------------------------------------------------------------------------------------------- listen
-echo ">>> That's all the steps at the boxes."
 if [ "$LISTEN" = 1 ]; then
     echo "--- the listeners, with nobody needed"
     for i in "${BOXES[@]}"; do
@@ -363,8 +372,31 @@ if [ "$LISTEN" = 1 ]; then
         done
         # The driver hosts are new after the restart: kept would say so for every box; nothing after this checks them.
     fi
+fi
+# A box that sets its own rate: its rate switch set to its other rate and back, by the person at it, last, after the
+# coreaudiod restart: the report it sends heard (the listen step's queue check for it, after the restart too).
+if [ "$LISTEN" = 1 ]; then
+    for i in "${BOXES[@]}"; do
+        [ "${RCTLS[i]}" = box ] && [ -n "${RSWS[i]}" ] || continue
+        now=$("$B/setrate" "${DEVS[i]}" 2>/dev/null | sed -nE 's/.*: ([0-9]+) Hz.*/\1/p')
+        other=""; for r in ${RATESS[i]}; do [ "$r" = "$now" ] || other=$r; done
+        [ -n "$now" ] && [ -n "$other" ] || { record SKIP "$i" "a report heard at the ${RSWS[i]}, after the coreaudiod restart" "its rate isn't known"; continue; }
+        t=$(date +%s)
+        act "phys.listen.rate.${SLUGS[i]}" "Set the ${RSWS[i]}${RSWWS[i]:+ (${RSWWS[i]})} to $((other / 1000)), then back to $((now / 1000))." "$WAIT"
+        if ! wait_for "$WAIT" "a report from the ${DEVS[i]}" queue_heard "$i" "$t"; then
+            record SKIP "$i" "a report heard at the ${RSWS[i]}, after the coreaudiod restart" "no report within $WAIT s: the switch not set, or the report not heard"
+        else
+            # Back at its first rate, connected.
+            wait_for 60 "the ${DEVS[i]} back at $now Hz" sh -c "\"$B/setrate\" \"${DEVS[i]}\" | grep -q ': $now Hz'"
+            record PASS "$i" "a report heard at the ${RSWS[i]}, after the coreaudiod restart" "reports heard: $(heard_since "$i" "$t" queue)"
+        fi
+        next_wait
+    done
+fi
+if [ "$LISTEN" = 1 ]; then
     for p in "${LPIDS[@]}"; do kill "$p" 2>/dev/null; done; wait "${LPIDS[@]}" 2>/dev/null
 fi
+echo ">>> That's all the steps at the boxes."
 
 # ---------------------------------------------------------------------------------------------------- after
 for i in "${BOXES[@]}"; do
