@@ -3,6 +3,11 @@
 
 import SwiftUI
 
+/// Written by hand, until it is built from the driver's model rows: it must match the driver (plugin/SL2Device.m: its model
+/// row, MODEL_ROWS, for the product IDs and the full name; VID; the device's name and UID; the 'sl2' properties; NDECKS,
+/// DECK_BASE and DECK_STRIDE for the thru notes; NCH; RATES), tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's
+/// Info.plist (its bundle ID). controlpaneltest compares them (driver-facts.m). The newest firmware, the PHONO/CD switches
+/// and the loader's text are the panel's own.
 let thisBox = BoxModel(
     name: "SL 2", fullName: "Rane SL 2",
     deviceUID: "com.rane.sl2.hal.device", pluginBundleID: "io.github.pepeleedj.sl2device",

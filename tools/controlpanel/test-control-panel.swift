@@ -7,6 +7,8 @@
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
 //   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
 //   --picture update|nobox <png> the firmware update view (a box on 1.10), or the notice with no box
+//   --facts                the box's BoxModel, one fact a line, as driver-facts.m prints the driver's and device.sh has
+//                          the rest (test-control-panel.sh compares them)
 
 import AppKit
 import CoreAudio
@@ -94,6 +96,7 @@ enum ControlPanelTest {
         _ = NSApplication.shared; NSApp.setActivationPolicy(.prohibited)   // the app's meters look for its windows
         setvbuf(stdout, nil, _IOLBF, 0)
         let args = CommandLine.arguments
+        if args.count == 2, args[1] == "--facts" { facts(); return }
         Legacy.views = args.count == 5 && args[4] == "12"
         Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
         if args.count >= 4, args[1] == "--picture", args[2] == "update" || args[2] == "nobox" {
@@ -283,6 +286,24 @@ enum ControlPanelTest {
         }
         Standin.loaded = true; Standin.onUSB = nil; Standin.attached = true
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
+    }
+    /// The BoxModel's facts that the driver and tools/device.sh also hold, in driver-facts.m's form, then device.sh's and the
+    /// plug-in's.
+    static func facts() {
+        let b = thisBox
+        print("name \(b.name)")
+        print("full name \(b.fullName)")
+        print("device uid \(b.deviceUID)")
+        print("property prefix \(b.propertyPrefix)")
+        print(String(format: "vendor 0x%04x", b.vendorID))
+        print("products" + b.productIDs.map { String(format: " 0x%04x", $0) }.joined())
+        print("decks \(b.decks.count)")
+        print("thru notes" + b.decks.map { String(format: " 0x%02x", $0.thruNote) }.joined())
+        print("meter channels \(b.meterChannels)")
+        print("rates" + b.rates.map { " \($0)" }.joined())
+        print("app name \(b.appName)")
+        print("driver path \(b.driverBundlePath)")
+        print("plugin bundle \(b.pluginBundleID)")
     }
     /// The window's content, drawn into a PNG without showing it.
     @MainActor static func picture(power: Bool, to path: String) {
