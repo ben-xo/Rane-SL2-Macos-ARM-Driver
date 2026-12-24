@@ -272,7 +272,12 @@ the design:
 ## Testing
 
 How to install a build, read the driver's log and run a validation pass: `CONTRIBUTING.md`, sections 3, 4
-and 6. Which tests each kind of change needs:
+and 6.
+
+Write test results as N PASS, M FAIL (and SKIP if any), per build where there are two; never x/y unless it means x of
+y passed.
+
+Which tests each kind of change needs:
 
 - Every hardware test (`hwtest`, the latency tools, a validation run) follows the design goals in
   `docs/TEST-DESIGN.md`, the same in all four drivers: one command in one window, automatic parts first,
