@@ -233,7 +233,7 @@ fixed when the driver is built, so the IO thread makes no call or branch for it.
     to 197 ms, which no such offset covers. In that minute macOS's Notification Centre widgets logged more than in any other of
     the two runs; whether they caused it isn't known.
   - What load it takes, at 6 ms [measured: the same Air, the debug build, a 128-frame buffer, a glitch test on a loop while each
-    load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18; SL-ALIGNMENT/i11-ehci-refusal.md]: idle, one or both
+    load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18]: idle, one or both
     cores busy, and `log show` run over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5
     GB/s) gave about 2 brief glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the
     glitches come from rare long stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in
@@ -1391,7 +1391,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
       EHCI; it fails on the code before. On a box: `sl2dbg stall 100` and `150` during a stream, a gap before, none after.
 100. **On a USB 3 controller, a stall over about 110 ms still broke the output, and left Serato's REL playing late for good.**
-    - Symptom: #59's Serato DVS test (SL-ALIGNMENT/issue59-dvs-test-design.md, run B), with capture already 256 deep (entry 99):
+    - Symptom: #59's Serato DVS test (run B), with capture already 256 deep (entry 99):
       stalls of 130, 150 and 165 ms gave output dropouts of 30, 49 and 65 ms, and Serato's track in REL then played 20, 40 and 57 ms
       late for the rest of the run [measured, 2026-12-18, recorded on a second box].
     - Cause: the playback schedule held 128 ms, so a longer stall emptied it and it restarted (`dp_anchor`), passing over the
@@ -1413,8 +1413,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Cause: the stop turns the stream off (`g_io_running`), then aborts the pipes; a capture completion already running re-queued
       its request into that window, and the abort refused it. Every refusal came in the last 0.06 to 0.11 s of its stream; "63
       ahead" was just a steady-state request's distance [measured]. Not a limit of the controller: with debug hooks it took capture
-      96 and 256 deep and playback 256 deep, refusing nothing, and refused frames fell evenly over the frame counter's cycles
-      (SL-ALIGNMENT/i11-ehci-refusal.md).
+      96 and 256 deep and playback 256 deep, refusing nothing, and refused frames fell evenly over the frame counter's cycles.
     - Fix: a request refused once the stream has stopped is the stop's own: capture and playback return without a word.
     - Test: on the Air, hwtest's restarts with no such line. The debug hooks 0xF0, 0xF1 and 0xFC (d84bb04) set the next stream's depths and
       lead for experiments like this.
@@ -1821,7 +1820,6 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       moving its listeners to the device as the list changes and reading the queue as it does. Every event is handled
       on the core's queue (`EVENT_Q_BLOCK`). The connect sequence runs once for each device the driver opens, asked
       again for a command without a reply, up to 10 times; a different device open first says "gone" for the old one.
-      Design and its fresh-eyes probe: `SL-ALIGNMENT/api-events-design.md`.
     - Test: `make apicoretest` (both builds): a failed status read and a reopen of the same device tell nothing; only the
       told device's removal is "gone"; a restart's new device first gives `{0, 0}` then its port; the listeners follow a
       list change and read what was queued meanwhile; `0x45` asked again, and `{0, 0}` after 10; a handle closed in the
