@@ -64,7 +64,7 @@ asked() { case " $STEPS " in *" $1 "*) return 0 ;; esac; return 1; }
 # ---------------------------------------------------------------------------------------------------- the boxes
 # By box number, from each checkout's tools/device.sh: its name, slug, log subsystem and tag, status tool, USB
 # identity, and driver bundle.
-DEVS=(); SLUGS=(); SUBS=(); PANELS=(); IDS=(); FWS=(); BOOTS=(); BUNDLES=(); UNITS=()
+SOCKS=(); DEVS=(); SLUGS=(); SUBS=(); PANELS=(); IDS=(); FWS=(); BOOTS=(); BUNDLES=(); UNITS=()
 RCTLS=(); RSWS=(); RSWWS=(); RATESS=()   # from each checkout's hwtest.sh device block: who sets the rate, its switch, where, the rates
 for r in "${ROOTS[@]}"; do
     [ -r "$r/tools/device.sh" ] || { echo "not run: $r has no tools/device.sh"; exit 2; }
@@ -102,7 +102,24 @@ cables() {
     for i in "$@"; do w+=("${DEVS[i]}'s"); done
     if [ $# = 1 ]; then echo "the ${w[0]} USB cable"; else echo "the $(list "${w[@]}") USB cables"; fi
 }
-them() { if [ $# = 1 ]; then echo it; else echo them; fi; }   # <box>...: what a prompt calls the cables after naming them
+them() { if [ $# = 1 ]; then echo it; else echo them; fi; }
+# The USB socket each box's cable is in, as printed on the box, where it has two: its panel's status gives an "Other Port"
+# line only for a box with two, and "USB Port" says which this Mac is on (A or B). read_sockets reads them before an
+# unplug; into <box>... is what a plug prompt adds: ", to the SL 4's USB A socket", or nothing.
+read_sockets() {
+    local i p
+    for i in "${BOXES[@]}"; do
+        SOCKS[i]=""
+        status "$i" | grep -q '^  Other Port *:' || continue
+        p=$(status "$i" | sed -nE 's/^  USB Port *: *([AB])([^A-Za-z].*)?$/\1/p' | head -1)
+        [ -z "$p" ] || SOCKS[i]="the ${DEVS[i]}'s USB $p socket"
+    done
+}
+into() {
+    local w=() i
+    for i in "$@"; do [ -z "${SOCKS[i]:-}" ] || w+=("${SOCKS[i]}"); done
+    [ ${#w[@]} = 0 ] || echo ", to $(list "${w[@]}")"
+}   # <box>...: what a prompt calls the cables after naming them
 # The box on USB with its firmware running, from the USB registry, without the driver: as hwtest's on_usb.
 on_usb() {   # <box>
     ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="${IDS[$1]}" -v fw="${FWS[$1]}" -v boot="${BOOTS[$1]}" '
@@ -245,6 +262,7 @@ replugged() {
 # ---------------------------------------------------------------------------------------------------- cold
 if asked cold; then
     echo "--- the cold plug, with Audio MIDI Setup open"
+    read_sockets
     act phys.cold.unplug "Unplug $(cables "${BOXES[@]}")." "$WAIT"
     gone=()
     for i in "${BOXES[@]}"; do
@@ -256,7 +274,7 @@ if asked cold; then
         open -g -a "Audio MIDI Setup"; sleep 3
         for i in "${gone[@]}"; do
             since=$(now)
-            act "phys.cold.plug.${SLUGS[i]}" "Plug the ${DEVS[i]}'s USB cable back in." "$WAIT"
+            act "phys.cold.plug.${SLUGS[i]}" "Plug the ${DEVS[i]}'s USB cable back in$(into "$i")." "$WAIT"
             if ! wait_for "$WAIT" "the ${DEVS[i]} on USB" on_usb "$i"; then record SKIP "$i" "cold plug" "not plugged in within $WAIT s"; continue; fi
             back "$i" "$since" "cold plug, Audio MIDI Setup open"
             n=$(log_count "$i" "$since" 'USB connected$'); [ "$n" = 1 ] || record FAIL "$i" "cold plug: one connection" "$n"
@@ -285,11 +303,13 @@ quick() {
 }
 if asked restart; then
     echo "--- a restart, idle"
-    quick restart "restart, idle" "Unplug $(cables "${BOXES[@]}") and plug $(them "${BOXES[@]}") straight back in, within a second." 1 1
+    read_sockets
+    quick restart "restart, idle" "Unplug $(cables "${BOXES[@]}") and plug $(them "${BOXES[@]}") straight back in$(into "${BOXES[@]}"), within a second." 1 1
 fi
 if asked double; then
     echo "--- unplugged twice within 2 s, idle"
-    quick double "replugged twice within 2 s" "Unplug $(cables "${BOXES[@]}"), plug $(them "${BOXES[@]}") in, unplug $(them "${BOXES[@]}") and plug $(them "${BOXES[@]}") in again, all within 2 seconds." 1 2
+    read_sockets
+    quick double "replugged twice within 2 s" "Unplug $(cables "${BOXES[@]}"), plug $(them "${BOXES[@]}") in, unplug $(them "${BOXES[@]}") and plug $(them "${BOXES[@]}") in again$(into "${BOXES[@]}"), all within 2 seconds." 1 2
 fi
 
 # ---------------------------------------------------------------------------------------------------- startio
@@ -302,6 +322,7 @@ if asked startio; then
         pids+=($!)
     done
     sleep 2
+    read_sockets
     act phys.startio.unplug "Unplug $(cables "${BOXES[@]}") now, while streams start." "$WAIT"
     gone=()
     for i in "${BOXES[@]}"; do
@@ -310,7 +331,7 @@ if asked startio; then
     done
     sleep 3
     if [ ${#gone[@]} -gt 0 ]; then
-        act phys.startio.plug "Plug $(cables "${gone[@]}") back in." "$WAIT"
+        act phys.startio.plug "Plug $(cables "${gone[@]}") back in$(into "${gone[@]}")." "$WAIT"
         for i in "${gone[@]}"; do
             if ! wait_for "$WAIT" "the ${DEVS[i]} on USB" on_usb "$i"; then record SKIP "$i" "StartIO during an unplug" "not plugged back in within $WAIT s"; continue; fi
             started=$(log_count "$i" "$since" 'Streaming started')
@@ -328,7 +349,8 @@ if asked stream; then
     since=$(now); pids=()
     for i in "${BOXES[@]}"; do "$B/chrec" "${DEVS[i]}" $((WAIT + 60)) - >/dev/null 2>&1 & pids+=($!); done
     sleep 2
-    NO_HEARD=1 quick stream "restart while streaming" "Unplug $(cables "${BOXES[@]}") and plug $(them "${BOXES[@]}") straight back in, within a second, while a stream runs." 1 1
+    read_sockets
+    NO_HEARD=1 quick stream "restart while streaming" "Unplug $(cables "${BOXES[@]}") and plug $(them "${BOXES[@]}") straight back in$(into "${BOXES[@]}"), within a second, while a stream runs." 1 1
     for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; wait "${pids[@]}" 2>/dev/null
     for i in "${BOXES[@]}"; do
         if [ "${GONE[i]:-0}" = 0 ] || ! connected "$i"; then continue; fi
