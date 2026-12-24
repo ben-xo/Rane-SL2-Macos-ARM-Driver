@@ -64,7 +64,9 @@ static SvcKind svc_kind(io_service_t s) {
     int bcd = svc_bcd(s);
     if (m->loader_bcd >= 0 && bcd == m->loader_bcd) return SVC_LOADER;
     if (m->loader_if_no_strings) {
-        CFTypeRef name = IORegistryEntryCreateCFProperty(s, CFSTR(kUSBProductString), kCFAllocatorDefault, 0);
+        /* "USB Product Name", by name: the SDK's kUSBProductString is that only for a deployment target of 10.14 or older,
+           and "kUSBProductString" for the driver's. */
+        CFTypeRef name = IORegistryEntryCreateCFProperty(s, CFSTR("USB Product Name"), kCFAllocatorDefault, 0);
         if (!name) return SVC_LOADER;
         CFRelease(name);
     }
