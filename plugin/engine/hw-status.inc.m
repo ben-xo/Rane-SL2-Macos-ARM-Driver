@@ -77,7 +77,7 @@ static void hw_read_version(void) {
 enum { REPORT_BRIDGE = 0x43, REPORT_OTHER_GONE = 0x46, REPORT_OTHER_CAME = 0x49 };
 static void other_computer_left(void);   /* what the driver does when the computer on the other port goes (engine/deck.inc.m) */
 /* A computer is on the box's other port. */
-static bool other_computer_here(void) {
+static inline bool other_computer_here(void) {   /* inline: a driver without decks calls it nowhere */
     ST_LOCK(); bool here = g_st.port_b != 0; ST_UNLOCK();
     return here;
 }

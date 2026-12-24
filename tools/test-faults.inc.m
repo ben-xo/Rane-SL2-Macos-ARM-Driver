@@ -139,7 +139,13 @@ static bool is_deck_cmd(const uint8_t *c) {
 }
 - (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); if (pending_pipe == self) pending = nil; return YES; }
-- (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); if (a) seed_at_start = atomic_load(&g_zts_seed); return YES; }
+- (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e {
+    maybe_throw(_cmd);
+#if !RATE_FIXED
+    if (a) seed_at_start = atomic_load(&g_zts_seed);   // for the rate change's new timeline
+#endif
+    return YES;
+}
 - (void)destroy { maybe_throw(_cmd); }
 - (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return [Standin new]; }
 - (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e {
@@ -165,14 +171,20 @@ static bool is_deck_cmd(const uint8_t *c) {
 static int stored = -1;
 static bool store_fails;   // the next writes to storage fail
 static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef key, CFPropertyListRef *v) {
-    *v = !CFEqual(key, APP_THRU_STORAGE_KEY) || stored == -1 ? NULL : stored == -2 ? (CFPropertyListRef)CFRetain(CFSTR("?")) : (CFPropertyListRef)CFNumberCreate(NULL, kCFNumberIntType, &stored);
+    *v = NULL;
+#ifdef DECK_CMD
+    if (CFEqual(key, APP_THRU_STORAGE_KEY) && stored != -1)
+        *v = stored == -2 ? (CFPropertyListRef)CFRetain(CFSTR("?")) : (CFPropertyListRef)CFNumberCreate(NULL, kCFNumberIntType, &stored);
+#endif
     return 0;
 }
 static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef key, CFPropertyListRef v) {
     if (store_fails) return kAudioHardwareUnspecifiedError;
-    if (CFEqual(key, APP_THRU_STORAGE_KEY)) CFNumberGetValue(v, kCFNumberIntType, &stored);
+#ifdef DECK_CMD
+    if (CFEqual(key, APP_THRU_STORAGE_KEY)) { CFNumberGetValue(v, kCFNumberIntType, &stored); return 0; }
+#endif
     // A rate change keeps the rate between the stream's stop and its restart: the interfaces are there to claim again.
-    else if (!g_play && !g_cap) { g_play = (id)[Standin new]; g_cap = (id)[Standin new]; }
+    if (!g_play && !g_cap) { g_play = (id)[Standin new]; g_cap = (id)[Standin new]; }
     return 0;
 }
 static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef key) { return 0; }
@@ -545,7 +557,7 @@ int main(void) { @autoreleasepool {
     bool reading = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
     atomic_store(&g_in_dropouts, 0);
     atomic_store(&g_cap_head, 1000);
-    float in[128 * NCH];
+    static float in[128 * 64];   // room for any box's input channels
     AudioServerPlugInIOCycleInfo cycle = {0};
     #define READ_AT(p) (cycle.mInputTime.mSampleTime = (p), \
         DRIVER(DoIOOperation)(NULL, kObjDevice, kObjStreamIn, 7, kAudioServerPlugInIOOperationReadInput, 128, &cycle, in, NULL))
@@ -577,7 +589,9 @@ int main(void) { @autoreleasepool {
     // know it yet.
     check(atomic_load(&alive_unlisted) >= 1 && atomic_load(&alive_listed) == 0,
           "DeviceIsAlive sent as the device leaves the list, never while it is being added", "");
-    // The same with a stream running when the box opens: the device can't be set up again then. A second after the stream stops it is.
+#ifdef STOP_WAIT_MS
+    // The same with a stream running when the box opens: the device can't be set up again then. A second after the stream stops it
+    // is (the wait after a stop, a box with decks: decks_back_after).
     atomic_store(&g_late_input, false);
     in_safety_apply();
     DRIVER(GetPropertyData)(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
@@ -591,6 +605,7 @@ int main(void) { @autoreleasepool {
     usleep((STOP_WAIT_MS + 900) * 1000);
     DRIVER(GetPropertyData)(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
     check(through && held && atomic_load(&g_hal_safety_us) == 6000, "  and with a stream running then: set up again a second after it stops", "");
+#endif
 #if ENGINE_DEBUG
     // On trial in a debug build (the debug tool's cfgsafety 1): a new input safety offset by a configuration change, the device staying listed.
     // The driver asks the HAL for one and applies the offset only when the HAL performs it; the HAL then reads 4 ms. Switched off,
@@ -697,16 +712,21 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_late_input, false);
 
     // The box's playback reserve: at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each, the
-    // steering then holds sent - captured at the reserve, and the latency reported has it.
+    // steering then holds sent - captured at the reserve, and the latency reported has it. At 48 kHz: set where the rate can
+    // be, and a box with one rate only if it is 48 kHz.
+#if !RATE_FIXED
     g_sr = 48000;
-    clk_reset();
-    dp_anchor(1000);
-    int first[6], sum = 0;
-    for (int i = 0; i < 6; i++) sum += first[i] = dp_packet_frames();
-    printf("      the first packets: %d %d %d %d %d %d samples\n", first[0], first[1], first[2], first[3], first[4], first[5]);
-    check(DP_RESERVE == 2 && first[0] == 7 && first[1] == 7 && sum == 6 * 6 + DP_RESERVE && g_dp_reserve_left == 0,
-          "a stream's first packets carry the reserve, two samples, one each", "");
-    check(out_latency_frames() == 72 + DP_RESERVE, "and the output latency reported has it", "");
+#endif
+    if (g_sr == 48000) {
+        clk_reset();
+        dp_anchor(1000);
+        int first[6], sum = 0;
+        for (int i = 0; i < 6; i++) sum += first[i] = dp_packet_frames();
+        printf("      the first packets: %d %d %d %d %d %d samples\n", first[0], first[1], first[2], first[3], first[4], first[5]);
+        check(DP_RESERVE == 2 && first[0] == 7 && first[1] == 7 && sum == 6 * 6 + DP_RESERVE && g_dp_reserve_left == 0,
+              "a stream's first packets carry the reserve, two samples, one each", "");
+        check(out_latency_frames() == 72 + DP_RESERVE, "and the output latency reported has it", "");
+    }
 
     // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
     // comes first, and nothing is read early. Set as an app sets it.
