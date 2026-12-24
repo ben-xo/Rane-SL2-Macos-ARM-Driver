@@ -62,41 +62,41 @@ run_() {
         fails=$((fails + 1))
     fi
 }
-F="--firmware $T/fw"
+F=(--firmware "$T/fw")
 # No box, with images and without: the box first, for every action.
 for a in --check --update --backup-only; do
-    run_ 1 "no SL 2 found" "" BOX=none -- $a $F
+    run_ 1 "no SL 2 found" "" BOX=none -- "$a" "${F[@]}"
     run_ 1 "no SL 2 found" "" BOX=none -- $a --firmware "$T/missing"
 done
-run_ 1 "no SL 2 found" "" BOX=none -- --check $F --wait 1
+run_ 1 "no SL 2 found" "" BOX=none -- --check "${F[@]}" --wait 1
 # A box that can't be used.
-run_ 1 "2 SL 2s .* connect only the one to flash" "" BOX=two -- --check $F
-run_ 1 "not touching it: .* --blank-fx2" "" BOX=blank -- --check $F
-run_ 1 "an SL 2 in its bootloader is connected, .*: nothing loaded into the box" "" BOX=loader DRIVER=no -- --update $F --yes
-run_ 1 "the SL 2 reports bcdDevice 0x0200, .*: not touching it" "" BOX=odd -- --update $F --yes
-run_ 1 "the SL 2 is connected, but the SL 2 audio driver has no device for it .*" "" DRIVER=no -- --check $F
-run_ 1 "the SL 2 doesn't answer through the driver .* --wait 10\)" "" VERSION= -- --check $F
-run_ 1 "the SL 2 is in use for audio; .*" "" STREAMING=yes -- --update $F --force --yes
+run_ 1 "2 SL 2s .* connect only the one to flash" "" BOX=two -- --check "${F[@]}"
+run_ 1 "not touching it: .* --blank-fx2" "" BOX=blank -- --check "${F[@]}"
+run_ 1 "an SL 2 in its bootloader is connected, .*: nothing loaded into the box" "" BOX=loader DRIVER=no -- --update "${F[@]}" --yes
+run_ 1 "the SL 2 reports bcdDevice 0x0200, .*: not touching it" "" BOX=odd -- --update "${F[@]}" --yes
+run_ 1 "the SL 2 is connected, but the SL 2 audio driver has no device for it .*" "" DRIVER=no -- --check "${F[@]}"
+run_ 1 "the SL 2 doesn't answer through the driver .* --wait 10\)" "" VERSION= -- --check "${F[@]}"
+run_ 1 "the SL 2 is in use for audio; .*" "" STREAMING=yes -- --update "${F[@]}" --force --yes
 # The images, once there is a box: missing, damaged, not one of Rane's; nothing is written.
 run_ 1 "cannot read the firmware directory .*" "" X= -- --update --firmware "$T/missing" --yes
 run_ 1 "no final firmware image .*" "" X= -- --check --firmware "$T/none"
 run_ 1 "final.bin: CRC .* does not match its header .*" "" X= -- --update --firmware "$T/bad" --force --yes
-run_ 1 "not writing a final image that isn't one of Rane's known builds without --force" "" "EEPROM=$T/other" -- --update $F --yes
-run_ 1 "no bootstrap image in .*" "" BOX=loader -- --check $F
+run_ 1 "not writing a final image that isn't one of Rane's known builds without --force" "" "EEPROM=$T/other" -- --update "${F[@]}" --yes
+run_ 1 "no bootstrap image in .*" "" BOX=loader -- --check "${F[@]}"
 run_ 1 "not writing firmware 1.10 without --force: Rane's last for the SL 2 is 2.00" "" "EEPROM=$T/other" -- --update --firmware "$T/old" --yes
 run_ 1 "check: --update would not write firmware 1.10 without --force: .*" "" "EEPROM=$T/other" -- --check --firmware "$T/old"
 run_ 1 "not writing firmware 1.10 without --force: .*" "" BOX=loader -- --update --firmware "$T/old" --yes
 run_ 1 "nothing changed" "" "EEPROM=$T/other" -- --update --firmware "$T/old" --force
 # --check's answers.
-run_ 0 "nothing to do .*" "" X= -- --check $F
-run_ 3 "check: would program the EEPROM" "" "EEPROM=$T/other" -- --check $F
-run_ 3 "check: would mark the EEPROM bootable" "" "EEPROM=$T/noboot" -- --check $F
-run_ 3 "check: would mark the EEPROM bootable" "" VERSION=1.02 -- --check $F
-run_ 0 "the box runs firmware 2.10, newer than the image's 2.00: not writing it .*" "" VERSION=2.10 "EEPROM=$T/other" -- --check $F
-run_ 1 "EEPROM read failed at 0x2000" "" FAIL=read -- --check $F
+run_ 0 "nothing to do .*" "" X= -- --check "${F[@]}"
+run_ 3 "check: would program the EEPROM" "" "EEPROM=$T/other" -- --check "${F[@]}"
+run_ 3 "check: would mark the EEPROM bootable" "" "EEPROM=$T/noboot" -- --check "${F[@]}"
+run_ 3 "check: would mark the EEPROM bootable" "" VERSION=1.02 -- --check "${F[@]}"
+run_ 0 "the box runs firmware 2.10, newer than the image's 2.00: not writing it .*" "" VERSION=2.10 "EEPROM=$T/other" -- --check "${F[@]}"
+run_ 1 "EEPROM read failed at 0x2000" "" FAIL=read -- --check "${F[@]}"
 # --backup-only: read, saved, nothing written.
 run_ 0 "saved the EEPROM as it was to sl2-eeprom-backup-.*" "" X= -- --backup-only --firmware "$T/missing"
-run_ 0 "saved the EEPROM as it was to sl2-eeprom-backup-.*" "" VERSION=1.02 -- --backup-only $F
+run_ 0 "saved the EEPROM as it was to sl2-eeprom-backup-.*" "" VERSION=1.02 -- --backup-only "${F[@]}"
 # --backup-only on a box in its bootloader, with only Rane's bootstrap beside it (no final image): the bootstrap is
 # taken as Rane's, and it gets as far as asking (no answer: nothing changed). Rane's bootstrap is copied from the
 # installed driver's firmware, here only, when it is there; it is never part of this repository.
@@ -109,11 +109,11 @@ else
     echo "SKIP  --backup-only with only Rane's bootstrap: it isn't installed ($RANE_BOOT; Update-Firmware.command installs it)"
 fi
 # --update: without a yes, done, and each way it can fail.
-run_ 1 "nothing changed" "" "EEPROM=$T/other" -- --update $F --force
-run_ 0 "done: the box is running firmware 2.00" "0x17 0x02 0x16" "EEPROM=$T/other" -- --update $F --force --yes
-run_ 1 "FAILED before the EEPROM was marked bootable.*run sl2flash --update again." "0x17 0x02" "EEPROM=$T/other" FAIL=write -- --update $F --force --yes
-run_ 1 "FAILED before the EEPROM was marked bootable.*run sl2flash --update again." "0x17 0x02" "EEPROM=$T/other" FAIL=verify -- --update $F --force --yes
-run_ 1 "the box is running firmware 1.10, not the image's 2.00" "0x17 0x02 0x16" "EEPROM=$T/other" AFTER=1.10 -- --update $F --force --yes
-run_ 1 "the box did not come back within 30 s" "0x17 0x02 0x16" "EEPROM=$T/other" FAIL=restart -- --update $F --force --yes
+run_ 1 "nothing changed" "" "EEPROM=$T/other" -- --update "${F[@]}" --force
+run_ 0 "done: the box is running firmware 2.00" "0x17 0x02 0x16" "EEPROM=$T/other" -- --update "${F[@]}" --force --yes
+run_ 1 "FAILED before the EEPROM was marked bootable.*run sl2flash --update again." "0x17 0x02" "EEPROM=$T/other" FAIL=write -- --update "${F[@]}" --force --yes
+run_ 1 "FAILED before the EEPROM was marked bootable.*run sl2flash --update again." "0x17 0x02" "EEPROM=$T/other" FAIL=verify -- --update "${F[@]}" --force --yes
+run_ 1 "the box is running firmware 1.10, not the image's 2.00" "0x17 0x02 0x16" "EEPROM=$T/other" AFTER=1.10 -- --update "${F[@]}" --force --yes
+run_ 1 "the box did not come back within 30 s" "0x17 0x02 0x16" "EEPROM=$T/other" FAIL=restart -- --update "${F[@]}" --force --yes
 
-[ $fails = 0 ] && echo "test-sl2flash-standin: PASS" || { echo "test-sl2flash-standin: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-sl2flash-standin: PASS"; else echo "test-sl2flash-standin: FAIL ($fails)"; exit 1; fi

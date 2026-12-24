@@ -48,10 +48,11 @@ C=$D/co/${SLUGS[0]}
 # lifecycle.sh, its two absolute paths pointed at the stand-ins, and nothing else changed.
 sed -e "s#/usr/bin/log #$BIN/log #g" -e "s#\"/usr/local/bin/\$panel\"#\"$D/panels/\$panel\"#" "$ROOT/tools/lifecycle.sh" > "$C/tools/lifecycle.sh"
 n=$(diff "$ROOT/tools/lifecycle.sh" "$C/tools/lifecycle.sh" | grep -c '^>')
-ok $([ "$n" = 3 ] && echo 0 || echo 1) "lifecycle.sh run as it is, but for its log and status tool paths" "$n lines changed, not 3"
+ok "$([ "$n" = 3 ] && echo 0 || echo 1)" "lifecycle.sh run as it is, but for its log and status tool paths" "$n lines changed, not 3"
 printf 'latency:\n\t@true\n' > "$C/Makefile"
 
 # ---------------------------------------------------------------------------------------------------- the stand-ins
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in() { printf '#!/bin/bash\n. "$LCT/bin/common"\n%s\n' "$2" > "$1"; chmod +x "$1"; }
 cat > "$BIN/common" <<'EOF'
 # The stand-ins' helpers: a box's facts and state, its driver's log, its listener's reports.
@@ -62,6 +63,7 @@ slug_of() { local s; for s in $(slugs); do ( facts "$s"; [ "$DEV" = "$1" ] ) && 
 emit() { ( facts "$1"; echo "$(date '+%Y-%m-%d %H:%M:%S').000 Df x[1:1] [$SUBSYS:x] $2" >> "$LCT/log.txt" ); }
 note() { echo "$(date +%s).000 $2${3:+ $3}" >> "$(st "$1")/notes"; }
 EOF
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$BIN/box" 'case $2 in   # box <slug> out|in: its cable out or in
   out) [ -e "$(st "$1")/present" ] || exit 0
        rm -f "$(st "$1")/present" "$(st "$1")/connected"; facts "$1"; emit "$1" "Rane $DEV USB disconnected"
@@ -72,24 +74,30 @@ stand_in "$BIN/box" 'case $2 in   # box <slug> out|in: its cable out or in
        facts "$1"; emit "$1" "Rane $DEV USB connected"; touch "$(st "$1")/connected"; note "$1" devices; note "$1" listening 77
        ( sleep 2; [ "$(cat "$(st "$1")/gen")" = $n ] && [ -e "$(st "$1")/connected" ] && emit "$1" "After connecting: settle check, connection $n" ) & ;;
 esac'
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$BIN/log" '# log show --start <time> --predicate "subsystem == \"<s>\"" ...: that subsystem'"'"'s lines from then
 while [ $# -gt 0 ]; do case $1 in --start) t=$2; shift ;; --predicate) s=$(echo "$2" | sed -E "s/.*\"([^\"]+)\".*/\\1/"); shift ;; esac; shift; done
 awk -v t="$t" -v s="[$s:" '"'"'substr($0, 1, 19) >= t && index($0, s)'"'"' "$LCT/log.txt"'
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$BIN/ioreg" 'for s in $(slugs); do [ -e "$(st "$s")/present" ] || continue; facts "$s"
   printf "+-o %s@1\n  \"idVendor\" = %s\n  \"idProduct\" = %s\n  \"bcdDevice\" = 256\n  \"USB Product Name\" = \"Rane %s\"\n" "$s" "$VID" "$PID" "$DEV"; done; exit 0'
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$BIN/devlist" 'for s in $(slugs); do [ -e "$(st "$s")/connected" ] || continue; facts "$s"; u=com.rane.$s.hal.device
   case $u in "${1:-}"*) printf "%s\tRane %s\n" "$u" "$DEV" ;; esac; done; exit 0'
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$BIN/chrec" 's=$(slug_of "$1") || exit 1; facts "$s"   # chrec <device> <seconds> -: a stream; its start opens the box
 [ -e "$(st "$s")/present" ] && [ ! -e "$(st "$s")/connected" ] && { touch "$(st "$s")/connected"; note "$s" status; }
 [ -e "$(st "$s")/connected" ] || exit 1
 emit "$s" "Streaming started on Rane $DEV ($(cat "$(st "$s")/rate") Hz)"
 w=${2%.*}; [ "$w" = 0 ] && sleep 0.3 || sleep "$w"
 [ -e "$(st "$s")/connected" ] && emit "$s" "Streaming stopped" || emit "$s" "Streaming stopped (box disconnected)"'
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$BIN/setrate" 's=$(slug_of "$1") || exit 1; facts "$s"   # setrate <device> [rate]: a box that sets its own lists only it
 [ -e "$(st "$s")/connected" ] || exit 1; r=$(cat "$(st "$s")/rate")
 if [ $# = 1 ]; then [ "$RATE_CONTROL" = box ] && l=$r || l=$RATES; echo "$DEV: $r Hz (available: $l)"; exit 0; fi
 [ "$RATE_CONTROL" = box ] && [ "$2" != "$r" ] && exit 1
 echo "$2" > "$(st "$s")/rate"; note "$s" queue'
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$BIN/listencheck" 's=$(slug_of "$1") || exit 1   # listencheck <device> <status> <queue>: what it hears, a line each
 echo "$(date +%s).000 start 77"; echo "$(date +%s).000 listening 77"; exec tail -n0 -F "$(st "$s")/notes" 2>/dev/null'
 for s in "${SLUGS[@]}"; do
@@ -97,6 +105,7 @@ for s in "${SLUGS[@]}"; do
   fault) rm -f \"\$(st $s)/connected\"; note $s status ;;
   relist) note $s devices; note $s listening 77 ;;
 esac"
+    # shellcheck source=/dev/null disable=SC2153  # a stand-in box's facts, written above: PANEL among them
     p=$(. "$D/state/$s/facts"; echo "$PANEL")
     stand_in "$D/panels/$p" "facts $s   # <panel> status: what lifecycle.sh reads
 [ -e \"\$(st $s)/connected\" ] && echo '  USB Connected : YES' || echo '  USB Connected : NO'
@@ -105,6 +114,7 @@ echo '  Driver Build  : DEBUG'
 done
 mkdir -p "$C/tools/latency"
 stand_in "$C/tools/latency/driver-host.sh" 'echo 4242'
+# shellcheck disable=SC2016  # the stand-in's own script, not expanded here
 stand_in "$C/tools/restart-audio.sh" 'for s in $(slugs); do note "$s" devices; note "$s" listening 78; done'
 for t in chrec devlist listencheck setrate; do cp "$BIN/$t" "$C/tools/latency/bin/$t"; done
 stand_in "$BIN/sudo" '"$@"'
@@ -130,6 +140,7 @@ sleep 2.5
                 phys.double) all out; sleep 0.3; all in; sleep 0.5; all out; sleep 0.3; all in ;;
                 phys.listen.rate.*)
                     s=${id#phys.listen.rate.}; r=$(cat "$D/state/$s/rate")
+                    # shellcheck source=/dev/null  # a stand-in box's facts, written above
                     o=$(. "$D/state/$s/facts"; for x in $RATES; do [ "$x" = "$r" ] || echo "$x"; done | head -1)
                     echo "$o" > "$D/state/$s/rate"; echo "$(date +%s).000 queue" >> "$D/state/$s/notes"; sleep 1
                     echo "$r" > "$D/state/$s/rate"; echo "$(date +%s).000 queue" >> "$D/state/$s/notes" ;;
@@ -144,7 +155,7 @@ sleep 2.5
 others=(); for r in "${ROOTS[@]:1}"; do others+=("$D/co/$(. "$r/tools/device.sh"; echo "$SLUG")"); done
 PATH="$BIN:$PATH" HWTEST_GATE_WAIT=60 HWTEST_WAIT=60 /bin/bash "$C/tools/lifecycle.sh" ${others[@]+"${others[@]}"} > "$D/out.txt" 2>&1
 rc=$?
-ok $([ $rc = 0 ] && echo 0 || echo 1) "lifecycle.sh ends PASS" "exit $rc: $(grep '^lifecycle: ' "$D/out.txt" | tail -1)"
+ok "$([ $rc = 0 ] && echo 0 || echo 1)" "lifecycle.sh ends PASS" "exit $rc: $(grep '^lifecycle: ' "$D/out.txt" | tail -1)"
 # Each step's results, from its own lines: a SKIP is a FAIL here, but a box that sets its own rate's report SKIPs.
 awk '/^--- /{ step = $0; sub(/^--- /, "", step) } /^=== lifecycle summary/{ exit }
      /^(PASS|FAIL|SKIP)  /{ n[step, $1]++; if (!(step in seen)) { seen[step] = 1; order[++k] = step }
@@ -153,10 +164,10 @@ awk '/^--- /{ step = $0; sub(/^--- /, "", step) } /^=== lifecycle summary/{ exit
      END { for (i = 1; i <= k; i++) { s = order[i]
                printf "%s  %s: %d PASS, %d FAIL, %d SKIP%s\n", (s in bad) ? "FAIL" : "PASS", s, n[s, "PASS"], n[s, "FAIL"], n[s, "SKIP"], bad[s] } }' "$D/out.txt" > "$D/steps"
 cat "$D/steps"; fails=$((fails + $(grep -c '^FAIL' "$D/steps")))
-ok $([ "$(wc -l < "$D/steps" | tr -d ' ')" -ge 5 ] && echo 0 || echo 1) "every step ran" "$(wc -l < "$D/steps" | tr -d ' ') steps with results"
+ok "$([ "$(wc -l < "$D/steps" | tr -d ' ')" -ge 5 ] && echo 0 || echo 1)" "every step ran" "$(wc -l < "$D/steps" | tr -d ' ') steps with results"
 # Every prompt at the boxes that asks for an unplug names each box.
 miss=$(grep -E '^>>> Unplug' "$D/out.txt" | while read -r l; do for d in "${DEVS[@]}"; do case $l in (*"$d"*) ;; (*) echo "$l (no $d)" ;; esac; done; done)
-ok $([ -z "$miss" ] && echo 0 || echo 1) "each unplug prompt names every box (${#DEVS[@]})" "$miss"
+ok "$([ -z "$miss" ] && echo 0 || echo 1)" "each unplug prompt names every box (${#DEVS[@]})" "$miss"
 # lifecycle.sh's output, kept.
 mkdir -p "$ROOT/build"; KEEP="$ROOT/build/lifecycletest-$(date +%Y%m%d-%H%M%S).txt"; cp "$D/out.txt" "$KEEP"
 echo "      lifecycle.sh's output: ${KEEP#"$ROOT"/}"

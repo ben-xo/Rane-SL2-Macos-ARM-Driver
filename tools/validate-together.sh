@@ -97,7 +97,7 @@ STAGES=(
     "replugged|$(who replug switches)|$(($(s_if 80 replug) + $(s_if 34 switches)))|$BOX_STEPS"
     "box-steps-done|auto|$(($(s_if 42 replug) + $(s_if 1 audio) * $(s_if 130 switches)))|$(if asked replug || { asked switches && asked audio; }; then echo "The last automatic tests"; fi)"
     "release-tested|auto|0|"
-    "last|$(who serato kit power)|$((LAST_S * N))|$LAST_STEPS$([ $N = 1 ] || echo ", one box at a time")"
+    "last|$(who serato kit power)|$((LAST_S * N))|$LAST_STEPS$([ "$N" = 1 ] || echo ", one box at a time")"
 )
 part() { echo "${STAGES[$1]}" | cut -d'|' -f$(($2 + 1)); }   # <place> <1: who, 2: seconds, 3: what>
 # until_you <place>: the seconds from there to the next stage that needs the person, then that stage's place; "" if none.
@@ -153,7 +153,7 @@ told() { cat "$T/${SLUGS[$1]}/told.$2" 2>/dev/null; }
 live() { [ "${ENDED[$1]}" = 0 ]; }
 # How far a run has come: the stage it waits at, or the last it passed.
 reached() { if [ "${KIND[$1]}" = meet ]; then stage "${NAME[$1]}"; else echo "${PASSED[$1]}"; fi; }
-all_reached() { local i; for i in $ALL; do live $i || continue; [ "$(reached $i)" -ge "$1" ] || return 1; done; }
+all_reached() { local i; for i in $ALL; do live "$i" || continue; [ "$(reached "$i")" -ge "$1" ] || return 1; done; }
 go() {   # <box> [text]: its wait is over
     echo "${2:-}" > "$T/${SLUGS[$1]}/go.new"; mv "$T/${SLUGS[$1]}/go.new" "$T/${SLUGS[$1]}/go.${ASKED[$1]}"
     note "${DEVS[$1]}: ${KIND[$1]} ${NAME[$1]}: go${2:+ ($2)}"
@@ -174,7 +174,7 @@ others_on_usb() {
     return 1
 }
 only_on_usb() { on_usb "$1" && [ "$(rane_products | wc -l | tr -d ' ')" = 1 ]; }
-all_back() { local i; for i in $ALL; do live $i || continue; "${PANELS[$i]}" status 2>/dev/null | grep -q 'USB Connected : YES' || return 1; done; }
+all_back() { local i; for i in $ALL; do live "$i" || continue; "${PANELS[$i]}" status 2>/dev/null | grep -q 'USB Connected : YES' || return 1; done; }
 # Where the spoken call goes: "default"; the Mac's own speakers, by name, where the Mac's sound goes to a Rane box, or
 # to several devices joined, which may have one in it; "" where it has no speakers of its own then. A Rane box's device is
 # one whose UID starts with com.rane. (devlist, which `make latency` builds before the run): its name can be its model's.
@@ -190,7 +190,7 @@ voice() {
 call_person() {
     local v who=() i
     v=$(voice)
-    for i in $ALL; do live $i && who+=("$i"); done
+    for i in $ALL; do live "$i" && who+=("$i"); done
     [ ${#who[@]} -gt 0 ] || for i in $ALL; do who+=("$i"); done
     if [ -z "$v" ]; then say "(Not said out loud: the Mac's sound goes to a Rane box, and the Mac has no speakers of its own.)"; return 0; fi
     set --; [ "$v" = default ] || set -- -a "$v"
@@ -215,8 +215,8 @@ prompt() {   # <who> <text> <seconds> <id>
 family() { local c; echo "$1"; for c in $(pgrep -P "$1"); do family "$c"; done; }
 stop_run() {
     local i=$1 t=0 p left
-    live $i || return 0
-    while [ "$(told $i busy)" = yes ] && [ $t -lt 15 ]; do sleep 1; t=$((t + 1)); done
+    live "$i" || return 0
+    while [ "$(told "$i" busy)" = yes ] && [ $t -lt 15 ]; do sleep 1; t=$((t + 1)); done
     p=$(family "${PIDS[$i]}")
     # shellcheck disable=SC2086
     kill -TERM $p 2>/dev/null
@@ -227,15 +227,16 @@ stop_run() {
     done
     [ -z "$left" ] || say "${DEVS[$i]}: still running after 30 s, left alone: process$left"
     ENDED[i]=1; STATUS[i]=1; KIND[i]=""; note "${DEVS[$i]}: stopped"
-    [ $TURN = $i ] && TURN=-1
-    [ $ALONE = $i ] && ALONE=-1
+    [ "$TURN" = "$i" ] && TURN=-1
+    [ "$ALONE" = "$i" ] && ALONE=-1
     return 0
 }
 drop_sudo() { [ -n "$SUDO_PID" ] || return 0; kill "$SUDO_PID" 2>/dev/null; wait "$SUDO_PID" 2>/dev/null; SUDO_PID=""; sudo -k; note "sudo dropped"; }
+# shellcheck disable=SC2329  # the EXIT trap's
 finish() {
-    [ $DONE = 0 ] || return 0
+    [ "$DONE" = 0 ] || return 0
     DONE=1
-    for i in $ALL; do [ -z "${PIDS[$i]:-}" ] || stop_run $i; done
+    for i in $ALL; do [ -z "${PIDS[$i]:-}" ] || stop_run "$i"; done
     [ -z "$KEYS_PID" ] || kill "$KEYS_PID" 2>/dev/null
     drop_sudo; rm -f "$T/pid"
 }
@@ -247,16 +248,16 @@ trap 'echo; say "Stopping every run."; exit 130' INT TERM
 read_asks() {   # each run's next wait, if it has one
     local i n k m
     for i in $ALL; do
-        live $i || continue
+        live "$i" || continue
         [ -z "${KIND[$i]}" ] || { SEEN[i]=$SECONDS; continue; }
         read -r n k m 2>/dev/null < "$T/${SLUGS[$i]}/ask" || continue
         [ "$n" != "${ASKED[$i]}" ] || continue
         ASKED[i]=$n; KIND[i]=$k; NAME[i]=$m; SEEN[i]=$SECONDS
         note "${DEVS[$i]}: $k $m"
         case $k in
-            turn_done) TURN=-1; HAD[i]="${HAD[$i]}$TURN_NAME "; go $i ;;
-            alone_done) ALONE=-1; go $i ;;
-            meet) [ "$(stage "$m")" -ge 0 ] || { say "${DEVS[$i]}: waits at a stage this command doesn't know: $m"; go $i; } ;;
+            turn_done) TURN=-1; HAD[i]="${HAD[$i]}$TURN_NAME "; go "$i" ;;
+            alone_done) ALONE=-1; go "$i" ;;
+            meet) [ "$(stage "$m")" -ge 0 ] || { say "${DEVS[$i]}: waits at a stage this command doesn't know: $m"; go "$i"; } ;;
         esac
     done
 }
@@ -293,19 +294,19 @@ read_once() {
         case " $SHOWN " in *" $id "*) continue ;; esac
         s=$(once_for_all $id); who=()
         for i in $ALL; do
-            live $i || continue
-            case ${ONCE[$i]} in *" $id "*) who+=("$i") ;; *) [ "$(reached $i)" -ge "$s" ] || continue 2 ;; esac
+            live "$i" || continue
+            case ${ONCE[$i]} in *" $id "*) who+=("$i") ;; *) [ "$(reached "$i")" -ge "$s" ] || continue 2 ;; esac
         done
         [ ${#who[@]} -gt 0 ] || continue
         SHOWN="$SHOWN $id"
         case $id in
             phys.sleep) text=${PTEXT[${who[0]}]} ;;
             # Every box on USB, one whose run has ended too: the checks while unplugged want no Rane device there.
-            phys.replug.idle.unplug) who=(); for i in $ALL; do on_usb $i && who+=("$i"); done
+            phys.replug.idle.unplug) who=(); for i in $ALL; do on_usb "$i" && who+=("$i"); done
                 [ ${#who[@]} -gt 0 ] || continue
                 text="Unplug the USB cables of $(the_list "${who[@]}")." ;;
             phys.replug.idle.plug) text=""
-                for i in "${who[@]}"; do sock=$(told $i socket); text="$text|$(the $i)${sock:+ ($sock)}"; done
+                for i in "${who[@]}"; do sock=$(told "$i" socket); text="$text|$(the "$i")${sock:+ ($sock)}"; done
                 IFS='|' read -r -a who <<< "${text#|}"; text="Plug the USB cables back into $(list "${who[@]}")." ;;
         esac
         # Where it's the first thing anybody is asked at the boxes, the runs wait longer.
@@ -316,10 +317,10 @@ SHOWN=""
 read_people() {   # whether someone is at the boxes
     local i
     # A wait of the last steps ran out: they have gone, and the boxes after it aren't waited for.
-    for i in $ALL; do [ -z "$(told $i gone)" ] || { SOMEONE=no; return; }; done
+    for i in $ALL; do [ -z "$(told "$i" gone)" ] || { SOMEONE=no; return; }; done
     for i in $ALL; do
-        [ "$(told $i at_box)" != start ] && [ "$(told $i at_box)" != end ] || { SOMEONE=yes; return; }
-        [ -z "$(told $i nobody)" ] || [ "$SOMEONE" = yes ] || SOMEONE=no
+        [ "$(told "$i" at_box)" != start ] && [ "$(told "$i" at_box)" != end ] || { SOMEONE=yes; return; }
+        [ -z "$(told "$i" nobody)" ] || [ "$SOMEONE" = yes ] || SOMEONE=no
     done
 }
 
@@ -351,39 +352,39 @@ next_meet() {
     # The earliest stage a run waits at: everyone goes on together once all have reached it.
     low=-1
     for i in $ALL; do
-        live $i && [ "${KIND[$i]}" = meet ] || continue
-        k=$(stage "${NAME[$i]}"); { [ $low = -1 ] || [ "$k" -lt $low ]; } && low=$k
+        live "$i" && [ "${KIND[$i]}" = meet ] || continue
+        k=$(stage "${NAME[$i]}"); { [ "$low" = -1 ] || [ "$k" -lt "$low" ]; } && low=$k
     done
-    [ $low -ge 0 ] && all_reached $low || { UNPLUG_T0=""; return 0; }
+    if ! { [ "$low" -ge 0 ] && all_reached "$low"; }; then UNPLUG_T0=""; return 0; fi
     # The checks while unplugged want every Rane device off USB: one whose run has ended too.
-    if [ $low = "$S_UNPLUGGED" ] && [ -n "$(rane_products)" ]; then
+    if [ "$low" = "$S_UNPLUGGED" ] && [ -n "$(rane_products)" ]; then
         : "${UNPLUG_T0:=$SECONDS}"; [ $((SECONDS - UNPLUG_T0)) -ge $BACK_WAIT ] || return 0
     fi
-    [ $low = "$(stage package-installed)" ] && drop_sudo
+    [ "$low" = "$(stage package-installed)" ] && drop_sudo
     # A cable put back into another of the box's sockets.
-    if [ $low = "$(stage replugged)" ]; then
-        for i in $ALL; do live $i && [ -e "$T/${SLUGS[$i]}/told.socket" ] && [ "$(told $i socket)" != "$(told $i socket_now)" ] &&
-            say "${DEVS[$i]}: now on $(told $i socket_now), not $(told $i socket) as before: the rest is tested there."; done
+    if [ "$low" = "$(stage replugged)" ]; then
+        for i in $ALL; do live "$i" && [ -e "$T/${SLUGS[$i]}/told.socket" ] && [ "$(told "$i" socket)" != "$(told "$i" socket_now)" ] &&
+            say "${DEVS[$i]}: now on $(told "$i" socket_now), not $(told "$i" socket) as before: the rest is tested there."; done
     fi
-    show_stage $low
+    show_stage "$low"
     for i in $ALL; do
-        live $i && [ "${KIND[$i]}" = meet ] && [ "$(stage "${NAME[$i]}")" = $low ] || continue
-        PASSED[i]=$low; go $i
+        live "$i" && [ "${KIND[$i]}" = meet ] && [ "$(stage "${NAME[$i]}")" = "$low" ] || continue
+        PASSED[i]=$low; go "$i"
     done
 }
 TURN_NAME=""; TURN_FOR=""; TURN_T0=0; UNPLUG_T0=""
 next_turn() {
     local i j k said="" who text
-    [ $TURN = -1 ] || return 0
+    [ "$TURN" = -1 ] || return 0
     for i in $ALL; do
-        live $i && [ "${KIND[$i]}" = turn ] || continue
+        live "$i" && [ "${KIND[$i]}" = turn ] || continue
         # A box before it that hasn't had this turn and may still ask for it goes first.
         k=$(stage "${NAME[$i]}")
         for j in $ALL; do
             [ "$j" -lt "$i" ] || break
-            live $j || continue
+            live "$j" || continue
             case ${HAD[$j]} in *" ${NAME[$i]} "*) continue ;; esac
-            [ "$(reached $j)" -gt "$k" ] || continue 2
+            [ "$(reached "$j")" -gt "$k" ] || continue 2
         done
         [ "$TURN_FOR" = "$i ${NAME[$i]}" ] || { TURN_FOR="$i ${NAME[$i]}"; TURN_T0=$SECONDS; TURN_ASKED=""; }
         case ${NAME[$i]} in
@@ -393,7 +394,7 @@ next_turn() {
             # The last steps: this box the only one on USB.
             last)
                 if [ "$SOMEONE" = no ]; then said="nobody at the boxes"
-                elif only_on_usb $i; then said=ready
+                elif only_on_usb "$i"; then said=ready
                 elif [ -z "$TURN_ASKED" ]; then
                     TURN_ASKED=1; who=(); for j in $ALL; do [ "$j" != "$i" ] && on_usb "$j" && who+=("$j"); done
                     text=""; [ ${#who[@]} = 0 ] || text="Unplug $(the_list "${who[@]}")"
@@ -402,10 +403,10 @@ next_turn() {
                     on_usb "$i" || text="${text:+$text, and plug $(the "$i") in}"
                     prompt "" "${text:-Plug $(the "$i") in}: only $(the "$i") on USB now." "$FIRST_WAIT" usb.only; return 0
                 elif [ "$(cat "$T/key" 2>/dev/null)" = s ]; then said="skipped by the person at the box"
-                elif [ $((SECONDS - TURN_T0)) -ge "$FIRST_WAIT" ]; then said="$(the $i) wasn't the only Rane box on USB within $FIRST_WAIT s"; echo yes > "$T/${SLUGS[$i]}/told.gone"
+                elif [ $((SECONDS - TURN_T0)) -ge "$FIRST_WAIT" ]; then said="$(the "$i") wasn't the only Rane box on USB within $FIRST_WAIT s"; echo yes > "$T/${SLUGS[$i]}/told.gone"
                 else return 0; fi ;;
         esac
-        TURN=$i; TURN_NAME=${NAME[$i]}; go $i "$said"
+        TURN=$i; TURN_NAME=${NAME[$i]}; go "$i" "$said"
         return 0
     done
 }
@@ -413,22 +414,22 @@ next_turn() {
 next_alone() {   # the box that waits to be alone, once every other is waiting too
     local i j
     for i in $ALL; do
-        live $i && [ "${KIND[$i]}" = alone ] || continue
+        live "$i" && [ "${KIND[$i]}" = alone ] || continue
         touch "$T/hold"
-        for j in $ALL; do [ "$j" = "$i" ] || ! live $j || [ -n "${KIND[$j]}" ] || return 0; done
-        ALONE=$i; go $i; return 0
+        for j in $ALL; do [ "$j" = "$i" ] || ! live "$j" || [ -n "${KIND[$j]}" ] || return 0; done
+        ALONE=$i; go "$i"; return 0
     done
     # None waits to be alone: the paused go on.
     rm -f "$T/hold"
-    for i in $ALL; do live $i && [ "${KIND[$i]}" = pause ] && go $i; done
+    for i in $ALL; do live "$i" && [ "${KIND[$i]}" = pause ] && go "$i"; done
     return 0
 }
 WAITED=""; WAITED_T0=$SECONDS
 show_waiting() {   # who is waited for, once it has been a while
     local i here=() on=() now
-    for i in $ALL; do live $i || continue; if [ -n "${KIND[$i]}" ]; then here+=("$i"); else on+=("$i"); fi; done
+    for i in $ALL; do live "$i" || continue; if [ -n "${KIND[$i]}" ]; then here+=("$i"); else on+=("$i"); fi; done
     [ ${#here[@]} -gt 0 ] && [ ${#on[@]} -gt 0 ] || { WAITED=""; return 0; }
-    now=""; for i in "${on[@]}"; do now="$now; $(the $i): ${DOING[$i]}"; done
+    now=""; for i in "${on[@]}"; do now="$now; $(the "$i"): ${DOING[$i]}"; done
     [ "$now" = "$WAITED" ] || { WAITED=$now; WAITED_T0=$SECONDS; return 0; }
     [ $((SECONDS - WAITED_T0)) -ge 20 ] && [ "$SAID_WAIT" != "$now" ] || return 0
     SAID_WAIT=$now; say "Waiting for ${now#; }. ($(the_list "${here[@]}") ready)"
@@ -437,15 +438,15 @@ SAID_WAIT=""
 check_runs() {   # the runs that have ended, and those with no sign of life
     local i
     for i in $ALL; do
-        live $i || continue
+        live "$i" || continue
         if ! kill -0 "${PIDS[$i]}" 2>/dev/null; then
             wait "${PIDS[$i]}"; STATUS[i]=$?; ENDED[i]=1; KIND[i]=""
             say "${DEVS[$i]}: its run has ended ($(verdict "${STATUS[$i]}"))"; note "${DEVS[$i]}: ended, exit ${STATUS[$i]}"
-            [ $TURN = $i ] && TURN=-1
-            [ $ALONE = $i ] && ALONE=-1
+            [ "$TURN" = "$i" ] && TURN=-1
+            [ "$ALONE" = "$i" ] && ALONE=-1
         elif [ $((SECONDS - SEEN[i])) -ge "$STUCK_S" ]; then
             say "${DEVS[$i]}: FAIL: nothing happened for $STUCK_S s (${DOING[$i]}): stopping its run"
-            STUCK[i]=1; stop_run $i
+            STUCK[i]=1; stop_run "$i"
         fi
     done
     return 0
@@ -453,7 +454,7 @@ check_runs() {   # the runs that have ended, and those with no sign of life
 
 # ------------------------------------------------------------------------------------------------------ the run
 
-say "$(list "${DEVS[@]}") validated$([ $N = 1 ] || echo " together"); this command's folder: ${T#"$ROOT"/}"
+say "$(list "${DEVS[@]}") validated$([ "$N" = 1 ] || echo " together"); this command's folder: ${T#"$ROOT"/}"
 # The boxes' own runs. Not for the flashers' tests alone, which need no box.
 BOXES=0; if asked debug basics audio switches sleep replug serato kit power; then BOXES=1; fi
 if [ $BOXES = 1 ]; then
@@ -464,10 +465,12 @@ if [ $BOXES = 1 ]; then
     # Each run, with no keyboard and none of the settings for one box's tests that this shell may have.
     for i in $ALL; do
         d="$T/${SLUGS[$i]}"; mkdir -p "$d"; : > "$d/ask"; : > "$d/out"
-        others=(); for j in $ALL; do [ $j = $i ] || others+=("${DEVS[$j]}"); done
+        others=(); for j in $ALL; do [ "$j" = "$i" ] || others+=("${DEVS[$j]}"); done
         # The sections chosen, of those this device has: one with no Serato step has no serato.
+        # shellcheck disable=SC2046  # an optional word: nothing, or the section's name
         args=$(section_flags debug basics audio switches sleep replug $(grep -q '^SERATO=""' "${ROOTS[$i]}/tools/validate.sh" || echo serato) kit $(grep -qs 'Ext\. Power' "${ROOTS[$i]}"/tools/*panel.m && echo power))
         [ -z "$SEC_ONLY" ] || [ -n "$args" ] || { echo "not run: there is nothing for $(sec_of "$SEC_ON") on the ${DEVS[$i]}"; exit 2; }
+        # shellcheck disable=SC2086  # args: the flags, one argument each
         env -u SL_LOOP_CH -u SL_LOOP_OUT -u SL_LOOP_IN -u SL_DEVICE -u SL_LOG_SUBSYSTEM -u SL_DRIVER_BUNDLE \
             RANE_TOGETHER="$T" RANE_TOGETHER_BOX="${SLUGS[$i]}" RANE_TOGETHER_WITH="$(list ${others[@]+"${others[@]}"})" \
             /bin/bash "${ROOTS[$i]}/tools/validate.sh" $args > "$d/out" 2>&1 < /dev/null 3<&- &
@@ -478,14 +481,14 @@ if [ $BOXES = 1 ]; then
     # Every run at its start, or ended because it can't run.
     until all_reached 0; do read_asks; read_output > /dev/null; check_runs > /dev/null; sleep 0.2; done
     for i in $ALL; do
-        live $i || say "The ${DEVS[$i]} isn't tested: $(grep . "$T/${SLUGS[$i]}/out" | tail -1)"
+        live "$i" || say "The ${DEVS[$i]} isn't tested: $(grep . "$T/${SLUGS[$i]}/out" | tail -1)"
     done
-    left=(); for i in $ALL; do live $i && left+=("$i"); done
+    left=(); for i in $ALL; do live "$i" && left+=("$i"); done
     [ ${#left[@]} -gt 0 ] || { echo "not run: no box can be tested"; exit 2; }
 
     # Whether any has something to install: if not, no administrator approval.
     INSTALL=0; LOOPED=0
-    for i in "${left[@]}"; do [ "$(told $i install)" = 0 ] || INSTALL=1; [ -z "$(told $i loopback)" ] || LOOPED=1; done
+    for i in "${left[@]}"; do [ "$(told "$i" install)" = 0 ] || INSTALL=1; [ -z "$(told "$i" loopback)" ] || LOOPED=1; done
     [ $INSTALL = 1 ] || STAGES[$(stage package-install)]="package-install|auto|0|"
 
     # in_about <seconds>: when a part starts; "Then" where nothing to speak of comes before it.
@@ -496,29 +499,29 @@ if [ $BOXES = 1 ]; then
     number() { case $1 in 1) echo one ;; 2) echo two ;; 3) echo three ;; 4) echo four ;; *) echo "$1" ;; esac; }
     # The steps of each part, in a few words: Ben's for a whole run, else those chosen.
     box_said() {
-        local w=(); asked switches && w+=("flip switches"); asked sleep && w+=("sleep the Mac"); asked replug && w+=("replug the boxes")
+        local w=() ws; asked switches && w+=("flip switches"); asked sleep && w+=("sleep the Mac"); asked replug && w+=("replug the boxes")
         if [ ${#w[@]} = 3 ]; then echo "Flip switches, sleep the Mac, replug the boxes etc"; return; fi
-        w=$(sec_list "${w[@]}"); echo "$(echo "${w:0:1}" | tr '[:lower:]' '[:upper:]')${w:1}"
+        ws=$(sec_list "${w[@]}"); echo "$(echo "${ws:0:1}" | tr '[:lower:]' '[:upper:]')${ws:1}"
     }
     last_said() {
-        local w=(); asked serato && w+=("Serato"); asked kit && w+=("test kit"); asked power && w+=("power supply")
+        local w=() ws; asked serato && w+=("Serato"); asked kit && w+=("test kit"); asked power && w+=("power supply")
         if [ ${#w[@]} = 3 ]; then echo "Serato and power supply tests"; return; fi
-        w=$(sec_list "${w[@]}"); echo "$(echo "${w:0:1}" | tr '[:lower:]' '[:upper:]')${w:1}"
+        ws=$(sec_list "${w[@]}"); echo "$(echo "${ws:0:1}" | tr '[:lower:]' '[:upper:]')${ws:1}"
     }
     all=0; k=0; while [ $k -lt ${#STAGES[@]} ]; do all=$((all + $(part $k 2))); k=$((k + 1)); done
     times=1; at=0; k=0
-    while read -r t next <<< "$(until_you $k)" && [ -n "$next" ]; do times=$((times + 1)); read -r t k <<< "$(you_for "$next")"; done
+    while read -r t next <<< "$(until_you "$k")" && [ -n "$next" ]; do times=$((times + 1)); read -r t k <<< "$(you_for "$next")"; done
     echo
     echo "Testing $(the_boxes "${left[@]}")$([ ${#left[@]} = 1 ] || echo " together"). It takes about $(mins $all), and needs you $(often $times):"
     echo
     now=(); [ $LOOPED = 0 ] || now+=("connect the cables below"); now+=("press Return"); [ $INSTALL = 0 ] || now+=("give the approval")
-    now=$(printf ', %s' "${now[@]}"); now=${now#, }
-    row Now "$(echo "${now:0:1}" | tr '[:lower:]' '[:upper:]')${now:1}."
+    nows=$(printf ', %s' "${now[@]}"); nows=${nows#, }
+    row Now "$(echo "${nows:0:1}" | tr '[:lower:]' '[:upper:]')${nows:1}."
     k=0
-    while read -r t next <<< "$(until_you $k)" && [ -n "$next" ]; do
+    while read -r t next <<< "$(until_you "$k")" && [ -n "$next" ]; do
         at=$((at + t)); read -r t k <<< "$(you_for "$next")"
         if [ "${STAGES[$next]%%|*}" = last ]; then
-            row "$(in_about $at)" "Follow instructions on screen." "$(mins $((t / N)))$([ $N = 1 ] || echo " per box")"; row "" "($(last_said).)"
+            row "$(in_about $at)" "Follow instructions on screen." "$(mins $((t / N)))$([ "$N" = 1 ] || echo " per box")"; row "" "($(last_said).)"
         else
             row "$(in_about $at)" "Follow instructions on screen." "$(mins "$t")"; row "" "($(box_said).)"
         fi
@@ -537,7 +540,7 @@ if [ $BOXES = 1 ]; then
     echo
     [ $LOOPED = 0 ] || for i in "${left[@]}"; do
         port=$("${PANELS[$i]}" status 2>/dev/null | sed -nE 's/^  USB Port *: *//p' | head -1)
-        IFS='|' read -r cable at <<< "$(told $i loopback)"
+        IFS='|' read -r cable at <<< "$(told "$i" loopback)"
         printf '  %-15s %-39s %s\n' "${DEVS[$i]}${port:+ (USB $port)}" "$cable" "$at"
     done
     [ $LOOPED = 0 ] || echo
@@ -565,13 +568,13 @@ if [ $BOXES = 1 ]; then
 
     while :; do
         read_asks; read_output; check_runs; read_people; read_once
-        if [ $ALONE = -1 ]; then
+        if [ "$ALONE" = -1 ]; then
             next_alone
             # While a box is alone, or waits to be, no other starts.
             [ -e "$T/hold" ] || { next_turn; next_meet; }
         fi
         show_waiting
-        going=0; for i in $ALL; do live $i && going=1; done
+        going=0; for i in $ALL; do live "$i" && going=1; done
         [ $going = 1 ] || break
         sleep 0.2
     done
@@ -582,7 +585,7 @@ fi
 FLASH=()
 if asked flash && [ "$SOMEONE" != no ]; then
     if [ -n "$(rane_products)" ]; then
-        who=(); for i in $ALL; do on_usb $i && who+=("$i"); done
+        who=(); for i in $ALL; do on_usb "$i" && who+=("$i"); done
         echo; prompt "" "Unplug ${who[0]+$(the_list "${who[@]}")}: the last tests need no Rane box on USB." "$NEXT_WAIT" usb.none
         t0=$SECONDS; while [ -n "$(rane_products)" ] && [ $((SECONDS - t0)) -lt "$NEXT_WAIT" ]; do sleep 1; done
     fi
@@ -613,7 +616,7 @@ echo; echo "==== Together ($(list "${DEVS[@]}"))"
     # A box's verdict is its run's own last line, which says what ran where not everything was asked for.
     ran_there "$T/${SLUGS[$i]}/told.ran"
     case $v in PASS) tested=1; v=$(tail -1 "$T/${SLUGS[$i]}/out") ;; FAIL) bad=1; tested=1 ;; *) bad=1; v="FAIL, not run: $(grep . "$T/${SLUGS[$i]}/out" | tail -1 | sed 's/^not run: //')" ;; esac
-    [ ${STUCK[$i]} = 0 ] || v="FAIL, stopped: nothing happened for $STUCK_S s"
+    [ "${STUCK[$i]}" = 0 ] || v="FAIL, stopped: nothing happened for $STUCK_S s"
     echo "${DEVS[$i]}: $v"
 done
 for f in ${FLASH[@]+"${FLASH[@]}"}; do echo "$f"; case $f in SKIP*) undone flash ;; FAIL*) bad=1; tested=1 ;; PASS*) tested=1 ;; esac; done

@@ -72,6 +72,7 @@ RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/$REPO/releases/latest/downl
 
 # With other boxes it has validate-together's sections, but for the flashers' tests, which that runs itself.
 # No power step where the driver's panel has no line for a power supply.
+# shellcheck disable=SC2046  # an optional word: nothing, or the section's name
 if together; then sections_for validate-together flash $([ -n "$SERATO" ] || echo serato) $(grep -qs 'Ext\. Power' "$ROOT"/tools/*panel.m || echo power)
 else sections_for validate $([ -n "$SERATO" ] || echo serato); fi
 PACKAGE=""
@@ -122,6 +123,7 @@ wait_box() {   # up to 60 s for the driver to have the box again (after an insta
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 # One instruction for the person at the box, in the shared prompt format (TEST-DESIGN.md, goals 5 and 6).
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 act() { printf '>>> %s\n    (waits up to %s s for the change; %s)\n' "$2" "$3" "$1"; }
 # A time in minutes (decimals allowed) as docs/PHRASES.md section 2 gives it: "about <N> min", rounded to the
 # nearest, or "about <N> s" under 2 min.
@@ -154,7 +156,9 @@ wrap() {
 phase_letter() {
     local n=$1 s=""
     while [ "$n" -gt 0 ]; do
-        n=$((n - 1)); s=$(printf "\\$(printf '%03o' $((65 + n % 26)))")$s; n=$((n / 26))
+        n=$((n - 1))
+        # shellcheck disable=SC2059  # the format is the letter's octal escape, made here on purpose
+        s=$(printf "\\$(printf '%03o' $((65 + n % 26)))")$s; n=$((n / 26))
     done
     printf '%s' "$s"
 }
@@ -185,7 +189,7 @@ step() {
         *) result FAIL "$name" "$detail" ;;
     esac
     LAST_OUT=$out
-    return $rc
+    return "$rc"
 }
 # The run's timings (timings.txt, `key value` lines, read by tools/timings.sh): a time as HH:MM:SS, then
 # seconds since the run's start.
@@ -236,6 +240,7 @@ capture_stop() {
     sync
 }
 # The driver's messages since a time: "<time>  <text>", from the captured log.
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 log_since() {
     sed -E 's/\x1b\[[0-9;]*m//g' "$RUN/driver.log" | awk -v s="$1" '/\] \[/ && $0 ~ /^[0-9]/ {
         t = substr($1 " " $2, 1, 26); if (substr(t, 1, 19) < s) next; m = $0; sub(/.*\] \[[A-Z0-9]+\] /, "", m); print t "  " m }'
@@ -244,6 +249,7 @@ log_since() {
 # build_id <binary>: per slice, "<arch> <LC_UUID> <md5 of its __TEXT sections>": what identifies a build. Signing
 # rewrites the header's load commands and __LINKEDIT (whose vmsize can grow a page), never __TEXT's sections or
 # the UUID the linker gave it, so a build and its signed install give the same lines, and another build doesn't.
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 build_id() {
     local a sects s
     for a in $(lipo -archs "$1" 2>/dev/null); do
@@ -253,6 +259,7 @@ build_id() {
     done
 }
 # The debug install: the installed binary is this build, by build_id, and the panel says DEBUG.
+# shellcheck disable=SC2329  # called by name, through step()
 check_debug_install() {
     local inst="$DRIVER_PATH/Contents/MacOS/$DRIVER" want got b
     [ -r "$inst" ] || { echo "could not read $inst"; return 1; }
@@ -268,6 +275,7 @@ check_debug_install() {
 }
 # The package install: pkgutil's version, the driver's "(release)" log line, and every file of the payload
 # installed as it is in the package.
+# shellcheck disable=SC2329  # called by name, through step()
 check_package_install() {
     local since=$1
     log_since "$since" | grep -q "$DRIVER $VERSION (release) AudioServerPlugIn Initialized" ||
@@ -292,7 +300,9 @@ package_installed() {
     PKG_FILES=$n
 }
 # make exits 2 when it fails, which step takes for "not run": mk gives make's failure as 1.
+# shellcheck disable=SC2329  # called by name, through step()
 mk() { make "$@" || return 1; }
+# shellcheck disable=SC2086,SC2329  # TOOLS: the targets, one argument each; called by name, through step()
 build_tools() { mk $TOOLS && echo "make $TOOLS: built"; }
 # The tools the steps use, built once: TOOLS_BUILT.
 TOOLS_BUILT=""
@@ -304,9 +314,11 @@ package_step() {
 }
 # The round trip at one IO buffer: every click found, the mean shown beside the one measured before at the rate in
 # use (RTLAT_REF).
+# shellcheck disable=SC2329  # called by name, through step()
 check_rtlat() {
     local out rate ref
     rate=$(panel_field 'Sample Rate' | grep -oE '^[0-9]+')
+    # shellcheck disable=SC2086  # RTLAT_REF: "<rate>:<ms>" pairs, one a line
     ref=$(printf '%s\n' $RTLAT_REF | sed -n "s/^${rate:-none}://p")
     out=$("$B/rtlat" "$DEV" "${RTLAT_ARGS[@]}" 2>&1); echo "$out" | tail -3
     echo "$out" | grep -oE '\([0-9]+/[0-9]+ clicks\)' | tail -1 | awk -F'[(/ ]' '{ exit !($2 > 0 && $2 == $3) }' ||
@@ -316,6 +328,7 @@ check_rtlat() {
 # The driver's log over the whole run: no broken data assumption (LOG_ASSUMPTION); what each stop left behind, by
 # tools/stoplog.sh's rule (shared with tools/latency/restartcheck.sh); and the replug routing times (LOG_ROUTED).
 # A line the driver doesn't log is "not checked".
+# shellcheck disable=SC2329  # called by name, through step()
 check_driver_log() {
     local L="$RUN/driver.log" n a stops r
     [ -s "$L" ] || { echo "the driver's log is empty"; return 1; }
@@ -386,6 +399,7 @@ serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applic
 # show the decks kept off thru while it streamed (no restore before its last stop) and one restore about 1 s after
 # that stop. The result names the copy that ran, from its process,
 # with a note if it wasn't 2.5.5.
+# shellcheck disable=SC2329  # called by name, through step()
 check_serato() {
     local t0 t1 w=0 lines last_stop restores copies c name run v a who
     # The copy of 2.5.5, whatever its name; none: not run, with the versions found.
@@ -397,12 +411,12 @@ check_serato() {
     name=$(basename "$c" .app)
     if [ -z "$KIT_T0" ] && ! pgrep -x "$SERATO" >/dev/null; then
         echo "    Opening $name $(serato_from "$c" en)"
-        if open "$c"; then until pgrep -x "$SERATO" >/dev/null || [ $w -ge 60 ]; do sleep 1; w=$((w + 1)); done; w=0; fi
+        if open "$c"; then until pgrep -x "$SERATO" >/dev/null || [ "$w" -ge 60 ]; do sleep 1; w=$((w + 1)); done; w=0; fi
     fi
     if [ -n "$KIT_T0" ]; then act client.serato "Answer the test kit's questions about $name, which the kit opens. Then quit it." 900
     elif run=$(serato_running); then act client.serato "Wait until the decks appear in $(basename "${run#*$'\t'}" .app), then quit it." 1800
     else act client.serato "Open $name $(serato_from "$c" en). Wait until its decks appear, then quit it." 900; fi
-    until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ $w -ge 900 ] && { gone_away; echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
+    until pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ "$w" -ge 900 ] && { gone_away; echo "not run: $SERATO wasn't opened within 900 s"; return 2; }; done
     # The copy that runs: its version and path; another version than 2.5.5 gets a note.
     run=$(serato_running); v=${run%%$'\t'*}; a=${run#*$'\t'}
     case $a in "$HOME"/*) a="~${a#"$HOME"}" ;; esac
@@ -410,12 +424,13 @@ check_serato() {
     else who="$SERATO $v at $a"; [ "$v" = 2.5.5 ] || who="$who; $SERATO $v was opened, not 2.5.5"; fi
     t0=$(now); echo "    $SERATO is running ($who); waiting for it to quit"
     w=0
-    while pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ $w -ge 1800 ] && { gone_away; echo "not run: $SERATO still running after 30 min; $who"; return 2; }; done
+    while pgrep -x "$SERATO" >/dev/null; do sleep 1; w=$((w + 1)); skipped && { echo "not run: skipped by the person at the box"; return 2; }; [ "$w" -ge 1800 ] && { gone_away; echo "not run: $SERATO still running after 30 min; $who"; return 2; }; done
     sleep 3; t1=$(now)
     lines=$(log_since "$t0" | grep -E 'Streaming started|Streaming stopped|Analogue thru restored' | awk '/Streaming started/ { s = 1 } s')
     [ -n "$lines" ] || { echo "no stream started while $SERATO ran; $who"; return 1; }
     last_stop=$(echo "$lines" | grep 'Streaming stopped' | tail -1 | cut -c1-23)
     restores=$(echo "$lines" | awk -v s="$last_stop" '/Analogue thru restored/{ t = substr($0, 1, 23); if (t < s) b++; else a++ } END { print b + 0, a + 0 }')
+    # shellcheck disable=SC2086  # restores: the two counts, one argument each
     set -- $restores
     [ "$1" = 0 ] || { echo "$1 thru restore(s) while $SERATO was streaming; $who"; return 1; }
     [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1; $who"; return 1; }
@@ -434,6 +449,7 @@ rerun_alone() {
     meet "$1"; turn "$1"
     if [ "$2" = 1 ] && [ -n "$4" ] && [ -n "$RANE_TOGETHER_WITH" ] && awk '/^ *== summary/ { exit } /^  == Step [0-9]+\. steps at the / { box = 1 } /^>>> That.s all the steps/ { box = 0 }
             /^FAIL  / && !box { f = 1 } END { exit !f }' "$LAST_OUT"; then
+        # shellcheck disable=SC2086  # $4: hwtest's arguments, one each
         hwtest_step "$3, again by itself" $4
     fi
     turn_done
@@ -445,7 +461,9 @@ rerun_alone() {
 NOT_ALONE=""; NOT_ALONE_IS=SKIP; KIT_T0=""
 # gone_away: a wait for the person ran out, so nobody is there any more: the steps after it don't wait again, nor does
 # validate-together at the next box. nobody_there: whether that happened. A file, as each step runs in a shell of its own.
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 gone_away() { touch "$RUN/gone-away"; tell gone yes; }
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 nobody_there() { [ -e "$RUN/gone-away" ]; }
 only_box() {
     together || return 0
@@ -471,6 +489,7 @@ only_box_end() {
     turn_done
 }
 # The kit's results: the zip it leaves on the Desktop when it's done.
+# shellcheck disable=SC2329  # called by name, through step()
 check_kit() {
     local w=0 zip
     [ -n "$KIT_T0" ] || { echo "no test kit could be opened from build/$ZIP_FILE"; return 1; }
@@ -481,7 +500,7 @@ check_kit() {
         zip=$(find "$HOME/Desktop/" -maxdepth 1 -name "rane-$SLUG-results-*.zip" -newer "$KIT_T0" 2>/dev/null | tail -1)
         [ -z "$zip" ] || { echo "its results: $zip"; return 0; }
         skipped && { echo "not run: skipped by the person at the box"; return 2; }
-        sleep 1; w=$((w + 1)); [ $w -ge 1800 ] && { nobody_there && echo "not run: nobody at the $UNIT" || echo "not run: no results on the Desktop within 1800 s"; gone_away; return 2; }
+        sleep 1; w=$((w + 1)); [ "$w" -ge 1800 ] && { nobody_there && echo "not run: nobody at the $UNIT" || echo "not run: no results on the Desktop within 1800 s"; gone_away; return 2; }
     done
 }
 # What the box reports for its power supply (the panel's status, "Ext. Power : yes" or "no"), without it, with it and
@@ -489,11 +508,13 @@ check_kit() {
 # reading that never changes is an answer too, but only where the person types y: the supply is in, or out. Return
 # alone leaves the step out, so a supply nobody has can't count as tested.
 # 1 and 0 are yes and no from an SL 3's older panel. Nothing where the panel has no such line, or the box didn't say.
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 power_read() { panel_field 'Ext\. Power' | sed -nE 's/^(yes|1)$/yes/p; s/^(no|0)$/no/p'; }
 # power_change <id> <instruction> <reading before> [<reading without the supply>]: 0 done, 2 left out or not seen.
 # CHANGED is the reading that ended it ("" where y did), LATE one that came only now; LEFT_USB=1 if the box went. With
 # the fourth, the supply is being unplugged: only its return to that reading says so. Another one is the supply's going
 # in, reported late, as a driver may hear of it only with the box's next report.
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 power_change() {
     local t0=$SECONDS now before=$3 home=${4:-}
     CHANGED=""; LATE=""
@@ -515,7 +536,9 @@ power_change() {
     done
     return 2
 }
+# shellcheck disable=SC2329  # called by the steps that step() runs by name
 box_streams() { "$B/chrec" "$DEV" 2 - 2>/dev/null | grep -qE '^captured [1-9][0-9]* frames'; }
+# shellcheck disable=SC2329  # called by name, through step()
 check_power() {
     local r0 r1 r2 said bad="" LEFT_USB=0 CHANGED LATE
     "$PANEL" status 2>/dev/null | grep -q '^  Ext\. Power ' || { echo "not run: ${PANEL#./} has no line for a power supply"; return 2; }
@@ -535,7 +558,7 @@ check_power() {
         r2=$(power_read); r2=${r2:-nothing}; box_streams || bad="$bad${bad:+; }no stream after it was unplugged"
         [ "$r2" = "$r1" ] || said="$said, then $r2 without it"
     else said="$said; not seen unplugged"; fi
-    echo "supply plugged in, the reading $said; the $UNIT $([ $LEFT_USB = 1 ] && echo "left USB at a change and came back" || echo "stayed on USB")${bad:+; $bad}"
+    echo "supply plugged in, the reading $said; the $UNIT $([ "$LEFT_USB" = 1 ] && echo "left USB at a change and came back" || echo "stayed on USB")${bad:+; $bad}"
     [ -z "$bad" ]
 }
 
@@ -604,6 +627,7 @@ if ! together && [ $INSTALL = 1 ]; then
     ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
     SUDO_PID=$!
 fi
+# shellcheck disable=SC2329  # the EXIT trap's
 cleanup() {
     capture_stop
     [ -z "$SUDO_PID" ] || { kill "$SUDO_PID" 2>/dev/null; wait "$SUDO_PID" 2>/dev/null; sudo -k; }
@@ -635,7 +659,9 @@ if [ -z "${STOPPED:-}" ] && asked debug; then
     turn_done; meet debug-installed; ran debug
     if [ $rc = 0 ] && { back_again || { result FAIL "debug build installed" "the box didn't come back after the installs"; false; }; }; then
         step "debug install checked" check_debug_install
-        rc=0; [ -z "$DEBUG_HW" ] || { hwtest_step "debug build" $DEBUG_HW; rc=$?; }
+        rc=0
+        # shellcheck disable=SC2086  # DEBUG_HW: hwtest's arguments, one each
+        [ -z "$DEBUG_HW" ] || { hwtest_step "debug build" $DEBUG_HW; rc=$?; }
         rerun_alone debug-tested $rc "debug build" "$DEBUG_HW"
         for c in "${EXTRA_CHECKS[@]+"${EXTRA_CHECKS[@]}"}"; do step "$c" bash -c "$c"; done
     fi
@@ -672,6 +698,7 @@ if [ -z "${STOPPED:-}" ]; then
                 # Only steps at the box: nobody coming is then "not run", as for any step somebody may leave out.
                 may=""; asked basics audio || may=optional
                 export SECTIONS_RAN="$RUN/sections-ran.txt"
+                # shellcheck disable=SC2086  # may: optional or nothing; hw: hwtest's arguments, one each
                 $may hwtest_step "release package" --loopback $hw; rc=$?
                 unset SECTIONS_RAN
                 ran_there "$RUN/sections-ran.txt"
@@ -719,6 +746,7 @@ echo
 echo "$pass passed, $fail failed, $skip not run (steps; hwtest's own counts are on its lines)."
 H="$RUN/hwtest-results.txt"
 # An awk function for hwtest-results.txt's lines: the detail, fields 3 to the one before the last, joined again.
+# shellcheck disable=SC2016  # an awk function: its $ are awk's
 HWTEST_DETAIL='function hwtest_detail(   d, i) { d = $3; for (i = 4; i < NF; i++) d = d "|" $i; return d }'
 if [ $fail -gt 0 ] || grep -q '^FAIL|' "$H" 2>/dev/null; then
     echo "Failed:"

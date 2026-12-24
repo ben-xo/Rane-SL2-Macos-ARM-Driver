@@ -39,8 +39,8 @@ tools/stoplog.sh                                   whole    acc05380b992a47e5b96
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
 tools/sections.sh                                  whole    26a4b78ce91f78ae6ed65f3008a2606f all
 tools/lifecycle.sh                                 whole    f627ed156002de8dca9ea9ab4a57311b all
-tools/test-lifecycle.sh                            whole    7f9f2bbbb510b71de0924c82a3a8eb16 all
-tools/validate-together.sh                         whole    a66e6632775e52d88b767c6bcd411748 all
+tools/test-lifecycle.sh                            whole    5078a4156d0613a5341c40bbfb900d8c all
+tools/validate-together.sh                         whole    1bc57f81fe86dd239e5e5905ce8f96bd all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all
@@ -126,7 +126,7 @@ tools/controlpanel/RanePanel.swift                 whole    b709ce03aeb3febf0668
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     c736801497ebcafa378c659b135719f9 all
+tools/validate.sh                                  body     8ef5a8acecbe77f32ae0f76270af23f7 all
 tools/hwtest.sh                                    body     db16836f3d3a776bd630ce8c720c8f9e all
 tools/kit/BOXkit.sh                                body     8d870e28d874375b9303e35ad8417301 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     5c717e262aa146b4a1e88ee6e1334219 all
