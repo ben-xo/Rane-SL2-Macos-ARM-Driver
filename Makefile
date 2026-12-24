@@ -184,6 +184,13 @@ validate: panel apitest latency
 validate-together:
 	tools/validate-together.sh "$(CURDIR)" $(WITH) $(ARGS)
 
+# the box's life on USB that needs someone at the box (tools/lifecycle.sh): a cold plug with Audio MIDI Setup open, a
+# restart idle and while streaming, a replug within 2 s, StartIO during an unplug; this checkout's box and each of
+# WITH's, all attached to this Mac at once, on their installed drivers (the debug builds, for every check):
+#   make lifecycle WITH="<SL 3 checkout> <SL 4 checkout>"   ARGS="--only <step>..." for some steps
+lifecycle: latency
+	tools/lifecycle.sh $(WITH) $(ARGS)
+
 # the hardware tests in one run (tools/hwtest.sh), on the installed driver with a box attached
 # (install a debug build first, make install DEBUG=1, to also run the debug-only tests):
 #   make hwtest ARGS="--loopback"   with the loopback cable in; add --no-physical to leave out the steps
@@ -195,4 +202,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest
