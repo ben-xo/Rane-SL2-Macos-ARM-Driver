@@ -100,6 +100,7 @@ plugin/engine/deck.inc.m                           whole    747f550f6be3c98de2fd
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 tools/test-faults.inc.m                            whole    8c6f3d08f783ca6fc163b2530a4decbb all
+tools/test-panel-peaks.inc.m                       whole    56d034b87a07c326a8c8775c41284d6a sl2,sl3,sl4
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
 tools/RaneApiCore.inc.m                            whole    c4d7fabda95e239c3fd7e30bdf1e260d all
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all
