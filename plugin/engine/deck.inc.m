@@ -102,15 +102,21 @@ static bool report_for_clients(const uint8_t *b) {
 }
 #endif
 
-static bool    g_decks_owed;              /* not set only because the box didn't answer, or didn't take a deck: the settle
-                                             check tries again (g_mutex) */
-static uint8_t g_owed_thru[NDECKS];       /* ... these, if a stream is running by then */
+static bool    g_decks_owed;              /* not set only because the box didn't answer, or didn't take a deck: tried again
+                                             (owed_retry_later), at the next stream start and by the settle check (g_mutex) */
+static uint8_t g_owed_thru[NDECKS];       /* ... these */
+static uint32_t g_thru_calls;             /* set_thru's calls: a retry for owed decks stops once another has been made */
+static bool    g_owed_retrying;           /* set_thru is called by the retry itself, which tries again on its own */
+#define OWED_RETRY_MS 500
+#define OWED_RETRIES  4
+static void owed_retry_later(uint32_t call, int left);
 
 /* Set every deck (1 = analogue thru), and the status with it. True if every deck was set. A deck the box didn't take keeps
    the routing the driver knew, and the decks are owed. On a box with two ports, with a computer on each the driver sets
    nothing: the box has one set of thru switches for both, and the DJs set them. A client's own commands don't come
    through here. The box is asked each time, as a report can be missed; no answer counts as a computer being there. */
 static bool set_thru(const uint8_t thru[NDECKS]) {
+    g_thru_calls++;
 #if TWO_PORTS
     uint8_t r[HID_REPORT_LEN];
     bool said = false;
@@ -120,7 +126,10 @@ static bool set_thru(const uint8_t thru[NDECKS]) {
         ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
     }
     g_decks_owed = !said;
-    if (!said) memcpy(g_owed_thru, thru, sizeof g_owed_thru);
+    if (!said) {
+        memcpy(g_owed_thru, thru, sizeof g_owed_thru);
+        if (!g_owed_retrying) owed_retry_later(g_thru_calls, OWED_RETRIES);
+    }
     if (!said || r[6]) {
         LOG("The decks are left as they are: %{public}s", said ? "a computer is on the box's other USB port"
             : "the box didn't say whether a computer is on its other USB port");
@@ -144,9 +153,30 @@ static bool set_thru(const uint8_t thru[NDECKS]) {
     g_decks_owed = !all;
     if (!all) {
         memcpy(g_owed_thru, thru, sizeof g_owed_thru);
-        LOG("The box didn't take every deck's routing: tried again by the settle check");
+        LOG("The box didn't take every deck's routing: tried again");
+        if (!g_owed_retrying) owed_retry_later(g_thru_calls, OWED_RETRIES);
     }
     return all;
+}
+
+/* Owed decks tried again OWED_RETRY_MS from now, up to left times, for as long as no other setting has been made (call:
+   set_thru's calls when they were owed) and the box is the same connection. Without it, decks owed at a stream's start
+   or stop, long after the settle check, would stay as the box had them: a whole stream on thru, timecode to the mixer. */
+static void owed_retry_later(uint32_t call, int left) {
+    if (!g_hotplug_q) return;
+    uint32_t gen = atomic_load(&g_conn_gen);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)OWED_RETRY_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        if (g_decks_owed && call == g_thru_calls && gen == atomic_load(&g_conn_gen) && atomic_load(&g_box_present) &&
+            atomic_load(&g_hw_connected) && !atomic_load(&g_loader_open)) {
+            g_owed_retrying = true;
+            bool set = set_thru(g_owed_thru);
+            g_owed_retrying = false;
+            if (set) LOG("The decks the box didn't take are set now");
+            else if (left > 1) owed_retry_later(g_thru_calls, left - 1);
+        }
+        pthread_mutex_unlock(&g_mutex);
+    });
 }
 static bool set_usb_switches(bool usb_mode) {
     uint8_t thru[NDECKS];
@@ -240,7 +270,8 @@ static void app_decks(void) {
 }
 
 /* A stream starting (g_mutex held): the first stream takes the decks off thru; any other finds them in use and leaves them
-   (see g_decks_set). After a replug they are sent again, as the box may have started up since they were put back. */
+   (see g_decks_set). After a replug they are sent again, as the box may have started up since they were put back; and decks
+   in use that the box didn't take (Serato's, asked for just before) are set now. */
 static void decks_at_stream_start(void) {
     /* The decks are in use from here, whether or not anything was sent (a computer on a two-port box's other port): nothing
        changes them while this stream runs. */
@@ -249,6 +280,8 @@ static void decks_at_stream_start(void) {
         g_resume_pending = false;
     } else if (!g_decks_set) {
         set_usb_switches(true);
+    } else if (g_decks_owed && set_thru(g_owed_thru)) {
+        LOG("Stream started: the decks the box didn't take are set now");
     }
     g_decks_set = true;
 }

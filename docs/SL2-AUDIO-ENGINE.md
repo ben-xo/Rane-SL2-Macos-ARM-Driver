@@ -1717,6 +1717,17 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       they are always the latest.
     - Test: `make faulttest`: Serato's decks owed while idle are set by the settle check as Serato's, and its stream keeps
       them (fails before).
+130. **Owed decks were tried again only by the settle check, so decks owed after it were never set.**
+    - Symptom: none seen. Decks the box didn't take (or, on the SL 4, `0x45` unanswered) at a stream's start long after
+      the connect stayed on thru for the whole stream, with timecode to the mixer; at a stop, they stayed on USB with
+      nothing streaming. Decks owed to Serato as it asked waited for the settle check even once its stream had started.
+    - Cause: the settle check runs 2 s after a connect and 4 s after a wake, and nothing else tried owed decks again.
+      Found by the decks review (12-24, finding 3).
+    - Fix: owed decks are tried again 500 ms later, up to four times, for as long as no other setting has been made and the
+      box is the same connection (`owed_retry_later`); and a stream's start sets decks owed to it (Serato's). The settle
+      check stays as a backstop.
+    - Test: `make faulttest`: Serato's owed decks are set as its stream starts, and a stream's owed decks within a second
+      (fails before). The SL 4's case for an unanswered `0x45` as Serato asks now expects its stream's start to set them.
 
 ## Testing
 
