@@ -211,6 +211,8 @@ DRIVER_BIN=$DRIVER_PATH/Contents/MacOS/$DRIVER
 PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
 LOOP_SWITCH=${LOOP_SWITCH-1}        # the input switch in the loop, where loop_describe didn't set it ("": none)
+LOOP_PAIR_IN=${LOOP_PAIR_IN:-$LOOP_PAIR}   # the input pair the loop comes back on, by its name's first word, where
+                                           # loop_describe didn't set it: LOOP_PAIR's own, as on a deck looped to itself
 # For the latency scripts hwtest runs, so none relies on its own default: the device, its driver's log
 # subsystem and bundle, and the loop.
 export SL_DEVICE="$DEV" SL_LOG_SUBSYSTEM="$SUBSYS" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN
@@ -999,12 +1001,12 @@ if asked audio; then
     # A stream as the community test kit runs it (docs/COMMUNITY-TESTING.md): the panel's stream plays a quiet
     # tone (-30 dBFS) on the looped-back pair (LOOP_PAIR) for 5 s and prints each input pair's peak every second
     # ("   2 s  inputs (dBFS):  LEFT DECK -31.2  RIGHT DECK silent"). The pair whose name's first word is
-    # LOOP_PAIR must carry the tone in every second after the first (above -45 dBFS), and no input may be NaN.
-    # A panel without a stream command (PANEL_STREAM=no) can't run it.
+    # LOOP_PAIR_IN must carry the tone in every second after the first (above -45 dBFS), and no input may be NaN.
+    # It runs where the device block sets PANEL_STREAM=yes.
     if [ "$PANEL_STREAM" = yes ]; then
         running "input peaks, the panel's stream $(about "$T_PEAKS")"
         out=$("$PANEL" stream 5 "$LOOP_PAIR" 2>&1); rc=$?
-        peaks=$(echo "$out" | awk -v want="$LOOP_PAIR" '/^ *[0-9]+ s  inputs/ {
+        peaks=$(echo "$out" | awk -v want="$LOOP_PAIR_IN" '/^ *[0-9]+ s  inputs/ {
                 n++; m = split($0, f, "  +")
                 for (i = 1; i <= m; i++) {
                     if (f[i] !~ / (silent|NaN|-?[0-9.]+)$/ || f[i] ~ /^ *[0-9]+ s$/) continue
@@ -1021,7 +1023,7 @@ if asked audio; then
             record FAIL "input peaks" "exit $rc; $LOOP_NAME low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
         fi
     else
-        record SKIP "input peaks" "the $DEV's panel has no stream command"
+        record SKIP "input peaks" "PANEL_STREAM is no in this driver's device block"
     fi
 
     # rate_tests <rate>: the loopback tests whose result depends on the rate, at that rate (already set). Each
