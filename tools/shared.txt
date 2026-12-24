@@ -60,6 +60,7 @@ tools/latency/logq.sh                              whole    0a666045f37d02b3ed47
 tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb548991795939ef92 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
+# tools/latency/volctl.c: the SL drivers only: it sets the device's volume, which the Sixty-series driver has none of.
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 tools/latency/rtlat.c                              whole    fd6cd354640cb0ed03cbafde70a9f3dd all
 tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b all
@@ -97,6 +98,7 @@ plugin/engine/lifecycle.inc.m                      whole    82591d25a0b8319f4f8a
 plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bcf093738396b1 all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
 plugin/engine/rate.inc.m                           whole    3a39faa64aadead15aaaf37ab64f605b all
+# plugin/engine/deck.inc.m: the SL drivers only: their decks' analogue thru; a Sixty-series mixer has no thru.
 plugin/engine/deck.inc.m                           whole    747f550f6be3c98de2fda2b38fcff195 sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
