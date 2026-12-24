@@ -7,7 +7,7 @@ CONTRIBUTING.md                                    marked   c496098aa2f2754213c7
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   68395c9ab45377d55fef0d5e05fceb15 sl2,sl3,sl4
 docs/COMMUNITY-TESTING.md                          marked   12c5c5daee49978f7d3b12323cc37ac6 sl2,sl3,sl4
-docs/FIRMWARE-HISTORY.md                           marked   19e5b2fefc481796e38688252d7677f9 all
+docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
 tools/latency/README.md                            marked   20545461496276d6c2fe57ddab47e907 sl2,sl3,sl4
 #
 # A file line: <path> <kind> <md5> <drivers>
@@ -95,7 +95,7 @@ plugin/engine/deck.inc.m                           whole    089c3fd1bbbb9b48d072
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 tools/test-faults.inc.m                            whole    4ad8580d30765d119e8ca4962f40c337 all
 tools/test-reports.inc.m                           whole    aa13871b13be5138a34178a369b0bcdf all
-tools/RaneApiCore.inc.m                            whole    d6ddeba0a8bbfabc38be3f40f26d8bec all
+tools/RaneApiCore.inc.m                            whole    2c008776b6bb1e5ac6c7e86a39c84144 all
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all

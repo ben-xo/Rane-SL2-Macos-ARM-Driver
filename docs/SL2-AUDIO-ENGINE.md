@@ -1583,13 +1583,13 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       `{1, 0}` without asking.
     - Fix: SL2Api on the shared Api core (`tools/RaneApiCore.inc.m`): a handle per open (a counter from 1), callbacks
       per handle, `0x45` at connect and in `RH_get_usb_port_status`, mapped as Rane's (`[5]` 0 is port 1, `[6]` set is
-      a computer on the other). The core asks `0x13` only for a framework whose Rane original does, and takes a refusal
-      as "not a boot device", not as a failure that reports `{0, 0}` (no box, to Serato). SL2Api's exported symbols are
-      unchanged. Found by the four drivers' commonality review (review 1, rows 37-40) and Rane's SL2Api disassembly.
+      a computer on the other). The core asks `0x13` only for a framework whose Rane original does (the SL 4's and the
+      Sixty's), as Rane's does there; SL2Api never sends it, as Rane's SL2Api never did, so the SL 2's refusal of `0x13`
+      can't turn into `{0, 0}`, which Serato reads as no box. SL2Api's exported symbols are unchanged. Found by the four drivers' commonality review (review 1, rows 37-40) and Rane's SL2Api disassembly.
     - Test: `make apicoretest`: two handles get their callbacks apart; `{1, 0}` at connect after `0x45`, with no
       `0x13`; `{1, 2}` with a computer on the other port; a report reaches each handle once; the box going and coming;
-      closing. Built with `CMD_BOOT_DEVICE`: a refused `0x13` still gives `{1, 0}` (with the refusal taken as a failure,
-      it fails). Serato DJ Pro 2.5.5 on the box: the 1 January sitting.
+      closing. Built with `CMD_BOOT_DEVICE`, as the frameworks that ask it: `0x13` answered gives `0x45`'s `{1, 0}`,
+      a boot device port 1, and a refusal `{0, 0}`, as Rane's. Serato DJ Pro 2.5.5 on the box: the 1 January sitting.
 
 ## Testing
 

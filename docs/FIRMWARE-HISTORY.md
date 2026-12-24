@@ -1,8 +1,8 @@
 # Firmware history
 
 Every firmware Rane released for the box, where it came from, which one is best, and how owners were offered
-it. It is the background to the driver's firmware rule: build toward the best firmware Rane released, and offer
-the update to a box that runs older (`AGENTS.md`). The structure and the method are the same in the four Rane
+it. It is the background to "Work toward the best available firmware" in `AGENTS.md`: the drivers and panels
+build toward the best firmware Rane released, and offer the update to a box that runs older. The structure and the method are the same in the four Rane
 drivers; each driver's block below is its own box's.
 
 Facts only: versions, packages, dates and where they were found. The firmware itself, Rane's code and its keys

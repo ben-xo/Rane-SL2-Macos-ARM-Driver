@@ -52,7 +52,7 @@ static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;   /* the fields
 static Client   *g_clients;              /* open handles */
 static int       g_nclients, g_cap_clients;
 static uintptr_t g_next_handle = 1;      /* Rane's counter starts at 1 and never reuses a value */
-static bool      g_ever_opened;          /* a handle has been opened in this process */
+static bool      g_ever_opened;          /* a handle has been opened in this process (read by SL4Api's _Z18SL4_set_sampleratei, which takes no handle) */
 static int       g_buffer_ms = 5;        /* the control panel's latency setting (the framework's set_buffer_millisecs) */
 
 static dispatch_queue_t  g_poll_q;
@@ -199,7 +199,7 @@ static bool driver_loaded(void) {
    connected. Just after the box is plugged in, it is in the USB registry before the driver has
    opened it and listed its device: usually tens of milliseconds, about a second if macOS refuses
    the first open. A client that watches USB itself can call in that window (Serato DJ Pro 2.5.5
-   sends its hardware check about 25 ms after a box appears, and does not retry), so while the box
+   sends its hardware check about 25 ms after the box appears, measured with an SL 2, and does not retry), so while the box
    is in the registry and the driver is loaded, wait for the device, up to READY_WAIT_MS. */
 #define READY_WAIT_MS 2000
 #define READY_POLL_MS 20
@@ -296,21 +296,21 @@ static void notify_port_status(int this_port, int other_port) {
 
 /* The box has become reachable (Rane's HandleDeviceConnected): learn this computer's port and tell the clients. Rane's
    asks first whether the box is a boot device: some of its libraries ask the box (0x13, CMD_BOOT_DEVICE), others their
-   kernel extension. Here only a framework that defines CMD_BOOT_DEVICE asks; for the others the driver's having opened the
-   box says it runs its firmware (it never opens one in its loader). A box that refuses 0x13 (another opcode in reply) has
-   no loader to report, so a refusal is "not a boot device", not a failure: taken as one, every connect would report {0, 0},
-   which a client such as Serato reads as no box. A boot device is reported as port 1 without asking more; then 0x45 gives
-   this computer's port and whether a computer is on the other; a command that gets no reply reports {0, 0}. */
+   kernel extension. Here only a framework that defines CMD_BOOT_DEVICE asks, and as Rane's does: a box in its loader is
+   reported as port 1 without asking more, and a 0x13 that fails or is answered with another command reports {0, 0}
+   (Rane's SL4Api 2.0.1f1 and Sixty Apis). The other frameworks' boxes refuse 0x13 and their Rane originals never send
+   it; for them the driver's having opened the box says it runs its firmware (it never opens one in its loader). Then
+   0x45 gives this computer's port and whether a computer is on the other; a 0x45 that fails reports {0, 0}. */
 static void device_connected(void) {
 #ifdef CMD_BOOT_DEVICE
-    /* Boot device or not: a refusal is not. */
+    /* Boot device or not. */
     uint8_t r[HID_REPORT_LEN];
-    if (hid_request(CMD_BOOT_DEVICE, NULL, 0, r) != RH_OK) {
+    if (hid_command(CMD_BOOT_DEVICE, NULL, 0, r) != RH_OK) {
         g_this_port = 0;
         notify_port_status(0, 0);
         return;
     }
-    if (r[0] == CMD_BOOT_DEVICE && r[5] != 0) {
+    if (r[5] != 0) {
         g_this_port = 1;
         notify_port_status(1, r[6] ? 2 : 0);
         return;

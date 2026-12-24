@@ -1,7 +1,7 @@
 // test-api-core.m — SL2Api on the shared Api core (tools/RaneApiCore.inc.m) against a stand-in driver and box (make
 // apicoretest): CoreAudio's property calls are answered here, as the driver answers them ('sl2h', 'sl2s', 'sl2q'), with
-// the box's replies. Needs no box and no driver. Built twice: as the SL 2's framework is (no 0x13), and with
-// CMD_BOOT_DEVICE defined, as a framework whose Rane original asks the box 0x13, for the refusal guard.
+// the box's replies. Needs no box and no driver. Built twice: as the SL 2's framework is (it never sends 0x13, which the
+// SL 2 refuses), and with CMD_BOOT_DEVICE defined, as a framework whose Rane original asks the box 0x13.
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>
 #include <stdio.h>
@@ -82,13 +82,20 @@ int main(void) { @autoreleasepool {
     setvbuf(stdout, NULL, _IOLBF, 0);
     queue = [NSMutableData new];
 #ifdef CMD_BOOT_DEVICE
-    // As a framework that asks the box 0x13 at connect: a refusal is no boot device, so on to 0x45 and {1, 0}.
-    boot_reply = 0xFF;
+    // As a framework that asks the box 0x13 at connect, as Rane's SL4Api and Sixty Apis do: answered as not a boot device,
+    // on to 0x45 and {1, 0}; refused, {0, 0}, as Rane's report it, with no 0x45.
+    boot_reply = 0x13; boot_device = 0;
     void *h = RH_open();
     RH_set_usb_port_status_callback(h, (void *)port_a);
     settle();
-    check("0x13 refused: not a boot device, the port asked (0x45), {1, 0} at connect",
+    check("0x13 answered, not a boot device: the port asked (0x45), {1, 0} at connect",
           asked_0x13 >= 1 && asked_0x45 >= 1 && port_calls[0] == 1 && port_this[0] == 1 && port_other[0] == 0);
+    RH_close(h);
+    boot_reply = 0xFF; asked_0x45 = 0; port_calls[0] = 0;
+    h = RH_open();
+    RH_set_usb_port_status_callback(h, (void *)port_a);
+    settle();
+    check("0x13 refused: {0, 0}, as Rane's, and no 0x45", port_calls[0] == 1 && port_this[0] == 0 && port_other[0] == 0 && asked_0x45 == 0);
     RH_close(h);
     // A box that answers 0x13 as a boot device: port 1, without 0x45.
     boot_reply = 0x13; boot_device = 1; asked_0x45 = 0; port_calls[0] = 0;
