@@ -85,6 +85,6 @@ int main(int argc, char **argv) {
     // A rate it doesn't list: refuse, and say where the rate is chosen.
     printf("%s: %.0f Hz, not %.0f Hz, which the device doesn't list (available:", name, r, want);
     for (UInt32 i = 0; i < nav; i++) printf(" %.0f", av[i].mMinimum);
-    printf("). Where the box chooses its rate, set it on the box, and the driver follows it.\n");
+    printf("). The box's own rate setting, where it has one, decides its rate.\n");
     return 1;
 }

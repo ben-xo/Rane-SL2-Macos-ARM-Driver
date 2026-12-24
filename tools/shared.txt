@@ -64,8 +64,8 @@ tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 tools/latency/rtlat.c                              whole    fd6cd354640cb0ed03cbafde70a9f3dd all
 tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b all
-tools/latency/meters.c                             whole    ccb4c1b1c22e9fddfaf2041eab201e08 all
-tools/latency/setrate.c                            whole    02ef1c20e2b70790a60867d73c448e48 all
+tools/latency/meters.c                             whole    30be3d5bd38dde20cfec436b8ab7f5d0 all
+tools/latency/setrate.c                            whole    1be3c266305a52e272dd2fbfe2578152 all
 tools/latency/restartcheck.sh                      whole    867937873fd7ed0f42f48b31ac1e1911 all
 tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all

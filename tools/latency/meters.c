@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
         AudioObjectPropertyAddress t = { codes[i], kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
         if (AudioObjectHasProperty(d, &t)) a.mSelector = codes[i];
     }
-    if (!a.mSelector) { fprintf(stderr, "the driver has no level meters ('sl2m', 'sl3m', 'sl4m' or 'sixm')\n"); return 1; }
+    if (!a.mSelector) { fprintf(stderr, "the device has no level meters property\n"); return 1; }
     // The channels each way.
     int nin = (int)device_channels(d, kAudioObjectPropertyScopeInput);
     int n = nin + (int)device_channels(d, kAudioObjectPropertyScopeOutput);
