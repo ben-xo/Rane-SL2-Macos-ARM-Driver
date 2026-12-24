@@ -1,6 +1,7 @@
 /*
  * test-panel-commands.m — each of sl2panel's commands: what it prints, its exit status and what it sends the box
  * (make paneltest). It builds the panel's own source with CoreAudio's calls and the box replaced: no box, no CoreAudio.
+ * The running and counting of cases is shared (tools/test-panel-commands.inc.m).
  */
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>
@@ -87,24 +88,13 @@ NSData *t_status(void) {
     return [NSData dataWithBytes:&s length:sizeof s];
 }
 
-static int bad, cases;
-/* Run a command line; its exit status, and everything it printed to either output holding `want`. */
-static void check(const char *line, int rc, const char *want) {
-    char words[128]; const char *argv[8] = { "sl2panel" }; int argc = 1;
-    snprintf(words, sizeof words, "%s", line);
-    for (char *w = strtok(words, " "); w && argc < 8; w = strtok(NULL, " ")) argv[argc++] = w;
-    fflush(stdout); fflush(stderr);
-    char path[] = "/tmp/test-panel-commands.XXXXXX"; int f = mkstemp(path), out = dup(1), err = dup(2);
-    unlink(path); dup2(f, 1); dup2(f, 2);
-    int got = panel_main(argc, argv);
-    fflush(stdout); fflush(stderr); dup2(out, 1); dup2(err, 2); close(out); close(err);
-    static char all[8192]; ssize_t n = pread(f, all, sizeof all - 1, 0); close(f); all[n > 0 ? n : 0] = 0;
-    cases++;
-    if (got != rc || !strstr(all, want)) { bad++; printf("FAIL  sl2panel %s: exit %d, wanted %d and \"%s\" in:\n%s", line, got, rc, want, all); }
-}
+#define PANEL_NAME "sl2panel"
+#include "test-panel-commands.inc.m"
+
+/* The thru messages sent since the last call: n of them, the last with this status and note. */
 static void sent(const char *what, int n, uint8_t st, uint8_t note) {
-    cases++;
-    if (b_nsent != n || (n && (b_sent[n - 1][0] != st || b_sent[n - 1][1] != note))) { bad++; printf("FAIL  %s: %d sent, the last %02x %02x\n", what, b_nsent, b_sent[0][0], b_sent[0][1]); }
+    expect(b_nsent == n && (!n || (b_sent[n - 1][0] == st && b_sent[n - 1][1] == note)),
+           "%s: %d sent, the last %02x %02x", what, b_nsent, b_sent[0][0], b_sent[0][1]);
     b_nsent = 0;
 }
 static void box(void) {
@@ -146,7 +136,5 @@ int main(void) {
     box(); b_leaves = true; check("watch 5", 3, "the SL 2 went away");
     /* The input safety offset. */
     box(); check("safety", 0, "1.5 ms"); check("safety 2", 0, "setting: 2 ms"); b_streaming = true; check("safety 3", 1, "Refused");
-    if (bad) { printf("test-panel-commands: FAIL (%d of %d)\n", bad, cases); return 1; }
-    printf("test-panel-commands: PASS (%d checks)\n", cases);
-    return 0;
+    return finish();
 }
