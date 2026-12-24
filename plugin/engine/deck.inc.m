@@ -361,7 +361,8 @@ static void box_before_open(void) {
 }
 /* box_connected: with nothing streaming, the decks on analogue thru (a box powers up with its own idea of them), as at
    stream stop, so turntables reach the mixer until an app streams; after a replug mid-stream, routed as they were
-   (g_resume_pending), if the open hasn't sent them (routed); and the current rate. */
+   (g_resume_pending), if the open hasn't sent them (routed); and, where the Mac owns the rate, the box set to it (a box
+   that owns its rate is read at every open, a replug mid-stream included: the driver's open calls rate_at_connect). */
 static void box_connected(bool routed) {
     if (!routed) { set_idle_routing(); g_box_routed = mach_absolute_time(); }
     /* Expecting a client back: if no stream starts meanwhile, thru after all. */
@@ -370,7 +371,9 @@ static void box_connected(bool routed) {
             RESUME_WAIT_MS / 1000, (double)(g_box_routed - g_box_arrived) / ticks_per_ms());
         decks_back_after(RESUME_WAIT_MS, "No stream restarted within 5 s of the replug: decks back on thru");
     }
+#if !RATE_BY_BOX
     rate_at_connect();
+#endif
 }
 /* box_leaving: at an unplug with a client streaming, remember the decks' routing, to restore after a replug
    (g_resume_pending); a deck wait under way is for a box that has gone. */

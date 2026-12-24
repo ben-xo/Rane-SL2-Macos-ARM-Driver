@@ -110,8 +110,9 @@ static void rate_follow(uint32_t rate, const char *why) {
 }
 #endif
 
-/* At connect, with nothing streaming (g_mutex held): host-owned, the box set to the device's rate (it powers up at its
-   own); box-owned, the device follows the box's. */
+/* At connect (g_mutex held): host-owned, the box set to the device's rate (it powers up at its own), from box_connected
+   with nothing streaming; box-owned, the device follows the box's, from the driver's open, at every open: the box's rate
+   switch may have moved while it was unplugged, a replug mid-stream included. */
 static void rate_at_connect(void) {
 #if !RATE_BY_BOX
     send_hw_samplerate((int)g_sr);
