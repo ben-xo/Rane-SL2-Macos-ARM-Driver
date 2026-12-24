@@ -93,6 +93,7 @@ plugin/engine/deck.inc.m                           whole    089c3fd1bbbb9b48d072
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 tools/test-faults.inc.m                            whole    0f0cf7cb296b68ba856fb1ec041d4b8f all
+tools/test-reports.inc.m                           whole    aa13871b13be5138a34178a369b0bcdf all
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
