@@ -97,7 +97,8 @@ after a flash; both on = running.
   `eeprom-image-24lc512.bin` (for the Pi reflash and for `sl2dump --verify`) plus the
   bootstrap and final images (for `sl2flash`).
 - `pi/pi-eeprom-24lc512.py` — safety-gated read / write / verify of the EEPROM from a Pi.
-- `sl2flash.m` — the over-USB flasher.
+- `sl2flash.m` — the over-USB flasher: the SL 2's table and device hooks, around `fx2flash.inc.m`, the flow,
+  the same in the SL 3's `sl3flash`.
 - `test-sl2flash-args.sh` — sl2flash's argument rules, on a build that stops after parsing them
   (`make flashargstest`).
 - `test-sl2flash-standin.sh`, `test-sl2flash-standin.m` — every way out of sl2flash, on a build whose box
