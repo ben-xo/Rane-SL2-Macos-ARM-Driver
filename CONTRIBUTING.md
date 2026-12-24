@@ -54,10 +54,12 @@ the maintainers. Nothing in the result asks you to change a file here or anywher
 
 ## 1. Set up
 
-You need a Mac and Xcode's Command Line Tools:
+You need a Mac, Xcode's Command Line Tools, and shellcheck, which `make package` runs (with
+[Homebrew](https://brew.sh)):
 
 ```bash
 xcode-select --install
+brew install shellcheck
 ```
 
 Fork the repository and clone your fork. `gh` names your fork `origin` and this repository `upstream`:
@@ -85,7 +87,7 @@ make package          # make hosttests, then the installer package and zip, into
 
 `make package` must end with `check-package: PASS`.
 It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG, and runs the
-static analyzer (`make analyze`). Read that
+static analyzer (`make analyze`) and shellcheck on every shell script. Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).
 
 What `make package` builds stays in `build/`. Don't commit it, and don't copy it over the committed

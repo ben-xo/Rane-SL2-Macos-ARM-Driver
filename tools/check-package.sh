@@ -115,6 +115,11 @@
 #      be found, and none marked N.
 #  21. The Clang static analyzer finds nothing in the C and Objective-C built here (make analyze: each with its build's
 #      flags, each slice; a stand-in's leak must be found first).
+#  22. shellcheck finds nothing in any tracked shell script (a shell shebang, or a .sh name: the sourced ones too), run
+#      from the repository's root following what each sources (-x, with its own folder, the root and tools/ to look
+#      in: tools/device.sh is beside the scripts in the download). Each finding meant is told so at its line, with its
+#      reason. A stand-in's unquoted expansion must be found. With no shellcheck on this Mac it fails, saying how to
+#      install it.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -1118,6 +1123,31 @@ check_analyze() {
     else fail "make analyze: $(printf '%s\n' "$out" | grep -E ' (error|warning):|^analyze:' | head -n 10 | tr '\n' ' ')"; fi
 }
 check_analyze
+
+# 22. shellcheck.
+SHELLCHECK=(shellcheck -x --source-path=SCRIPTDIR --source-path=. --source-path=tools -f gcc)
+check_shellcheck() {
+    local scripts=() f out tmp
+    command -v shellcheck >/dev/null || { fail "shellcheck isn't installed: brew install shellcheck (https://www.shellcheck.net)"; return; }
+    while IFS= read -r -d '' f; do
+        case $f in *.sh) scripts+=("$f"); continue ;; esac
+        head -n 1 "$ROOT/$f" 2>/dev/null | grep -E '^#!.*[/ ](ba)?sh( |$)' >/dev/null && scripts+=("$f")
+    done < <(cd "$ROOT" && git ls-files -z)
+    # The stand-in: an unquoted expansion.
+    tmp=$(mktemp -d)
+    # shellcheck disable=SC2016  # the stand-in's own line, not expanded
+    printf '#!/bin/bash\necho $1\n' > "$tmp/standin.sh"
+    # (Its finding makes shellcheck exit 1: the output is taken whole, then searched.)
+    out=$(cd "$tmp" && "${SHELLCHECK[@]}" standin.sh 2>&1 || true)
+    case $out in *SC2086*) ;; *) fail "check 22's shellcheck doesn't find a stand-in's unquoted expansion" ;; esac
+    rm -rf "$tmp"
+    if out=$(cd "$ROOT" && "${SHELLCHECK[@]}" "${scripts[@]}" 2>&1); then
+        pass "shellcheck finds nothing in the ${#scripts[@]} tracked shell scripts; a stand-in's unquoted expansion is found"
+    else
+        fail "shellcheck, $(printf '%s\n' "$out" | grep -c ': ') findings: $(printf '%s\n' "$out" | head -n 10 | tr '\n' ' ')"
+    fi
+}
+check_shellcheck
 
 # The device's own checks.
 dev_checks

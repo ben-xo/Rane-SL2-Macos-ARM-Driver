@@ -3,7 +3,7 @@
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
 AGENTS.md                                          marked   3e2af2d4806a9b5bd35e4bc94cb5c9f4 all
-CONTRIBUTING.md                                    marked   ec40f5df628464486af44d006c0008cf all
+CONTRIBUTING.md                                    marked   df79f12dba24349c34d691540bf81ea8 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   6f5a174e75ea9d464ee941100f0e1d13 all
 docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
@@ -131,7 +131,7 @@ tools/hwtest.sh                                    body     db16836f3d3a776bd630
 tools/kit/BOXkit.sh                                body     8d870e28d874375b9303e35ad8417301 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     5c717e262aa146b4a1e88ee6e1334219 all
 tools/device.sh                                    body     aa28f87095a1084e86f9d57819c3f710 all
-tools/check-package.sh                             body     555bd7059a62ca76580b7395e4a316d5 all
+tools/check-package.sh                             body     462bd368574ac6bb637ecca2235e8ca2 all
 tools/kit/kittest.sh                               whole    1d4f674f1237c225362dfff3a462678f sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
