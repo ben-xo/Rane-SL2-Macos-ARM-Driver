@@ -27,3 +27,11 @@ no_rane_attached() {
     fi
     return 0
 }
+
+# not_run_here <test> <why>: for a host test that refuses here (no_rane_attached returned 1), says it wasn't run and
+# why, and adds that to build/hosttests-not-run.txt under the repository's root ($ROOT). make hosttests empties the
+# file first, and check-package's last line names what it holds, so a run without the test never ends in a plain PASS.
+not_run_here() {
+    mkdir -p "$ROOT/build" && printf '%s: %s\n' "$1" "$2" >> "$ROOT/build/hosttests-not-run.txt"
+    echo "$1: not run: $2"
+}

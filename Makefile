@@ -98,8 +98,12 @@ controlpanel:
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
-# (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest apicoretest paneltest controlpaneltest pitest uidtest lifecycletest
+# flashstandintest refuses while a Rane device is attached: then it says so, and check-package's last line names it
+# ("PASS (not run: ...)"), from build/hosttests-not-run.txt, which hosttests empties first.
+hosttests: hosttests-begin flashstandintest mixtest flashargstest dumpargstest kittest reporttest faulttest apicoretest paneltest controlpaneltest pitest uidtest lifecycletest
+
+hosttests-begin:
+	@rm -f build/hosttests-not-run.txt
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -139,8 +143,8 @@ dumpargstest:
 	tools/test-sl2dump-args.sh
 
 # flashstandintest: every way out of sl2flash, its last line and what it would send, on a build whose box is a
-# stand-in. It runs the writing paths, so it refuses while a Rane device is attached
-# (tools/firmware/test-sl2flash-standin.sh).
+# stand-in. It runs the writing paths, so it isn't run while a Rane device is attached, and says so
+# (tools/firmware/test-sl2flash-standin.sh). In hosttests.
 flashstandintest:
 	tools/firmware/test-sl2flash-standin.sh
 
@@ -245,4 +249,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: analyze lifecycletest uidtest pitest dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest
+.PHONY: hosttests-begin analyze lifecycletest uidtest pitest dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest

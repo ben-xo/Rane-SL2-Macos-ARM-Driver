@@ -1152,4 +1152,7 @@ check_shellcheck
 # The device's own checks.
 dev_checks
 
-if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
+# A host test that refused to run here (not_run_here, tools/firmware/rane-attached.sh) is named: never a plain PASS without it.
+NOT_RUN=""
+[ ! -s "$ROOT/build/hosttests-not-run.txt" ] || NOT_RUN=" (not run: $(paste -sd';' - < "$ROOT/build/hosttests-not-run.txt" | sed 's/;/; /g'))"
+if [ "$FAILS" = 0 ]; then echo "check-package: PASS$NOT_RUN"; else echo "check-package: FAIL ($FAILS)$NOT_RUN"; exit 1; fi

@@ -85,7 +85,8 @@ make package          # make hosttests, then the installer package and zip, into
 ```
 <!-- } -->
 
-`make package` must end with `check-package: PASS`.
+`make package` must end with `check-package: PASS`. With a Rane device attached the flasher's stand-in test doesn't run,
+and the line says `PASS (not run: ...)`: unplug the box and run it again before you push.
 It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG, and runs the
 static analyzer (`make analyze`) and shellcheck on every shell script. Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).

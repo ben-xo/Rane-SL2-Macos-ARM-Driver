@@ -65,7 +65,7 @@ other and every command in its language (check 9); and that the zip is the downl
 `STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting
 (`docs/MAINTAINING.md`, section 1).
 
-Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
+Go on only if the last line `make package` prints is `check-package: PASS`, with nothing after it, and its check 16 line says
 `the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
 
