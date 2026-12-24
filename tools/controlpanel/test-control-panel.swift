@@ -179,7 +179,7 @@ enum ControlPanelTest {
         for _ in 0..<3 {
             let t0 = cpu()
             for i in 0..<100 {
-                m.meters.levels = (0..<8).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+                m.meters.levels = (0..<thisBox.meterChannels).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
                 RunLoop.main.run(until: Date()); shown.displayIfNeeded()
             }
             rounds.append((cpu() - t0) * 1000)
@@ -316,7 +316,11 @@ enum ControlPanelTest {
         Standin.power = power
         let model = PanelModel(); wait(0.3)
         let silent = MeterModel.meterFloorDb
-        model.meters.levels = [-6, -9, silent, silent, -2, -14, silent, silent]   // the meters, as with a track playing on the left deck
+        // The meters, as with a track playing on the first deck: its input and its output, the rest silent.
+        var levels = Array(repeating: silent, count: thisBox.meterChannels)
+        let outputs = thisBox.meterChannels / 2
+        (levels[0], levels[1], levels[outputs], levels[outputs + 1]) = (-6, -9, -2, -14)
+        model.meters.levels = levels
         let view = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "SL 2 Control Panel"; window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded(); wait(1)

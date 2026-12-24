@@ -23,9 +23,14 @@ let thisBox = BoxModel(
     // deck channels 3/4 (deck 2, 0x5D), for inputs and outputs alike (docs/SL2-COMMANDS.md).
     decks: [BoxModel.Deck(name: "Left deck (1/2)", called: "the left deck", thruNote: 0x5C),
             BoxModel.Deck(name: "Right deck (3/4)", called: "the right deck", thruNote: 0x5D)],
+    otherPairs: [],
     // One CD/PHONO switch, for both decks (the box's note 0x61).
     phonoSwitches: 1,
-    rates: [44100, 48000])
+    // Set by the computer, through CoreAudio; the driver sets the box's with it.
+    rates: [44100, 48000], rateSetOnBox: false,
+    // One USB port; the power supply reported (note 0x60); firmware written by sl2flash on SL 2s (tools/firmware).
+    usbPorts: 1, reportsPower: true, flasherProven: true,
+    reportNotice: nil)
 
 extension PanelView {
     /// The SL 2's own row in the Decks section, after the thru switches: its CD/PHONO switch.

@@ -17,8 +17,9 @@ import SwiftUI
 
 // MARK: - The box, as its own file describes it
 
-/// What the panel needs to know of a box. Its file (<Box>Panel.swift) sets `let thisBox = BoxModel(...)`, and gives the
-/// Decks section its own rows (PanelView.boxDeckRows) and the end of its footer (PanelView.decksFooterNote).
+/// What the panel needs to know of a box. Its file (<Box>Panel.swift) sets `let thisBox = BoxModel(...)`, stating every
+/// field, and gives the Decks section its own rows (PanelView.boxDeckRows) and the end of its footer
+/// (PanelView.decksFooterNote).
 struct BoxModel {
     /// Its name as printed on it ("SL 2"), in the window's text; with the maker's ("Rane SL 2"), the first section's title.
     let name: String, fullName: String
@@ -36,12 +37,28 @@ struct BoxModel {
     /// thru, sent in a Hidi message (HID command 0x41: Note On thru, Note Off USB audio).
     let decks: [Deck]
     struct Deck { let name: String, called: String, thruNote: UInt8 }
+    /// Its other stereo pairs, after the decks, metered but with no thru ("Aux (9/10)"), named as the decks are.
+    let otherPairs: [String]
     /// How many PHONO/CD switches it reports, in the status's phono[0...].
     let phonoSwitches: Int
-    /// The sample rates CoreAudio can set on it; the first until the driver reports one.
+    /// Its sample rates, the first until the driver reports one; and whether the rate is set on the box (the computer
+    /// follows it, so the window shows it) rather than by CoreAudio (a menu).
     let rates: [Int]
-    /// The channels the driver meters: each deck's input, left and right, then each deck's output.
-    var meterChannels: Int { 4 * decks.count }
+    let rateSetOnBox: Bool
+    /// Its USB ports, for a computer each: with two, the window shows which this Mac is on and whether another computer is
+    /// on the other, and tells of a computer coming to it or going (the box's reports 0x49 and 0x46).
+    let usbPorts: Int
+    /// It reports whether its power supply is plugged in (the status's ext_power).
+    let reportsPower: Bool
+    /// Its firmware has been written by the driver's tools on a box of its kind, so the panel offers the update.
+    let flasherProven: Bool
+    /// What the window says of a report of the box's own, read from the driver's queue with the other port's (only for a box
+    /// with two ports): a notice, or nil for none.
+    let reportNotice: (([UInt8]) -> String?)?
+    /// Its stereo pairs: the decks, then the others.
+    var pairNames: [String] { decks.map(\.name) + otherPairs }
+    /// The channels the driver meters: each pair's input, left and right, then each pair's output.
+    var meterChannels: Int { 4 * pairNames.count }
     /// The app's name, and its window's title.
     var appName: String { "\(name) Control Panel" }
 }
@@ -64,6 +81,10 @@ enum Driver {
     static let propStatus = fourCC(thisBox.propertyPrefix + "s")
     static let propHID = fourCC(thisBox.propertyPrefix + "h")
     static let propInSafety = fourCC(thisBox.propertyPrefix + "i")
+    static let propQueue = fourCC(thisBox.propertyPrefix + "q")
+    // The box's reports of the other USB port, on a box with two: [5] the port's index.
+    static let reportOtherGone: UInt8 = 0x46      // its computer disconnected
+    static let reportOtherCame: UInt8 = 0x49      // a computer connected there
 
     static func address(_ selector: AudioObjectPropertySelector,
                         _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
@@ -130,6 +151,19 @@ enum Driver {
         return packet
     }
 
+    /// The box's reports queued for this app since its last read, oldest first. Reading registers the app as a reader with
+    /// the driver, which then keeps its reports for it.
+    static func reports(_ dev: AudioObjectID) -> [[UInt8]] {
+        var addr = address(propQueue)
+        var data: Unmanaged<CFData>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
+              let bytes = data?.takeRetainedValue() as Data? else { return [] }
+        return stride(from: 0, to: bytes.count - reportLength + 1, by: reportLength).map {
+            [UInt8](bytes[bytes.startIndex + $0 ..< bytes.startIndex + $0 + reportLength])
+        }
+    }
+
     /// The tag of the last command: each command gets a new one, so its reply is told from any other.
     private static var lastTag: UInt32 = 0
 
@@ -167,7 +201,7 @@ enum Driver {
 
     static let propMeters = fourCC(thisBox.propertyPrefix + "m")
 
-    /// The peak level (0...1) of each deck's inputs, left then right, then each deck's outputs, since the last read. Reading
+    /// The peak level (0...1) of each stereo pair's inputs, left then right, then each pair's outputs, since the last read. Reading
     /// keeps the driver measuring for another second; nil if the driver has no meters.
     static func meters(_ dev: AudioObjectID) -> [Float]? {
         var addr = address(propMeters)
@@ -280,11 +314,14 @@ enum Driver {
 struct BoxState: Equatable {
     var streaming: Bool
     var sampleRate: Int
+    var boxRate: Int         // the box's own rate, where it reports one; 0 if not known
     var firmware: String
     var firmwareOutdated: Bool   // older than thisBox.latestFirmware
     var serial: String
     var phono: [Bool]        // each PHONO/CD switch: on PHONO
     var thru: [Bool]         // each deck: on thru
+    var port: Int            // this Mac's USB port on the box: 1 = A, 2 = B, 0 = not known
+    var otherPort: Int       // the other port: 1 = A, 2 = B, 0 = no computer there
     var fullSpeed: Bool      // connected at USB full speed, which carries no audio
     var externalPower: Bool? // its power supply is plugged in; nil until the box has said
     var outputLatencyMs: Double
@@ -328,6 +365,16 @@ func repeatingTimer(every interval: TimeInterval, _ body: @escaping @MainActor (
     let timer = Timer(timeInterval: interval, repeats: true) { _ in Task { @MainActor in body() } }
     RunLoop.main.add(timer, forMode: .common)
     return timer
+}
+
+/// A USB port's name, as printed on the box.
+func portName(_ port: Int) -> String {
+    port == 1 ? "A" : port == 2 ? "B" : "?"
+}
+
+/// A sample rate as the window shows it: "44.1 kHz", "48 kHz"; "—" if not known.
+func rateName(_ hz: Int) -> String {
+    hz == 0 ? "—" : hz % 1000 == 0 ? "\(hz / 1000) kHz" : String(format: "%.1f kHz", Double(hz) / 1000)
 }
 
 /// A window of the app can be seen: not hidden, minimised or covered. What only a person looking needs waits for it.
@@ -404,6 +451,7 @@ final class PanelModel: ObservableObject {
         if s.debug_build != 0, let version = driverVersion { driverVersion = version + " (debug build)" }
         if s.boot_mode != 0 { state = .bootloader; return }
         if s.connected == 0 { state = .noBox; return }
+        if thisBox.usbPorts > 1 { readReports(dev) }
         // Connected: collect what the panel shows.
         let rate = Double(s.sample_rate > 0 ? Int(s.sample_rate) : thisBox.rates[0])
         let volume = Driver.volume(dev)
@@ -413,12 +461,15 @@ final class PanelModel: ObservableObject {
         state = holdingCounts(.connected(BoxState(
             streaming: s.streaming != 0,
             sampleRate: Int(s.sample_rate),
+            boxRate: Int(s.box_rate),
             firmware: s.version_maj == 0 && s.version_min == 0 ? "—" : String(format: "%u.%02u", s.version_maj, s.version_min),
             firmwareOutdated: (s.version_maj != 0 || s.version_min != 0) &&
                 (Int(s.version_maj), Int(s.version_min)) < thisBox.latestFirmware,
             serial: serial.isEmpty ? "—" : serial,
             phono: withUnsafeBytes(of: s.phono) { $0.prefix(thisBox.phonoSwitches).map { $0 != 0 } },
             thru: withUnsafeBytes(of: s.thru) { $0.prefix(thisBox.decks.count).map { $0 != 0 } },
+            port: Int(s.port_a),
+            otherPort: Int(s.port_b),
             fullSpeed: s.usb_link == 1,
             // The power supply as the box last reported it (the status's ext_power: 2 in, 1 out, 0 not known).
             externalPower: s.ext_power == 0 ? nil : s.ext_power == 2,
@@ -430,6 +481,22 @@ final class PanelModel: ObservableObject {
                 safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
                 lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))))))
+    }
+
+    /// Read the box's reports queued for this app and tell the user of those that change what the panel shows from outside
+    /// it: a computer coming to the other USB port or going, and any the box's own file names (reportNotice). (Thru
+    /// changes are in the status already.)
+    private func readReports(_ dev: AudioObjectID) {
+        for report in Driver.reports(dev) {
+            switch report[0] {
+            case Driver.reportOtherCame:
+                show("A computer connected to the \(thisBox.name)'s other USB port (\(portName(Int(report[5]) + 1))).")
+            case Driver.reportOtherGone:
+                show("The computer on the \(thisBox.name)'s other USB port (\(portName(Int(report[5]) + 1))) disconnected.")
+            default:
+                if let text = thisBox.reportNotice?(report) { show(text) }
+            }
+        }
     }
 
     /// The input counts climb with every IO cycle input is late, many times a second under load. Each change would redraw the whole
@@ -518,8 +585,8 @@ final class PanelModel: ObservableObject {
 /// [measured, 2026-12-17], CPU the box's input needs.
 @MainActor
 final class MeterModel {
-    /// Peak level in dB (meterFloorDb...0) of each channel: the decks' inputs (the first deck's L, R, the next's L, R, ...),
-    /// then their outputs. Setting it shows it.
+    /// Peak level in dB (meterFloorDb...0) of each channel: the stereo pairs' inputs (the first pair's L, R, the next's L,
+    /// R, ...), then their outputs. Setting it shows it.
     var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: thisBox.meterChannels) {
         didSet { for b in bars { b.bar.value?.show(levels[b.channel]) } }
     }
@@ -687,7 +754,7 @@ struct DeckMeterRow: View {
     /// the same x, as the form lays them out from macOS 13.
     static let labelWidth: CGFloat = {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        return ceil(thisBox.decks.map(\.name).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
+        return ceil(thisBox.pairNames.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
     }()
 }
 
@@ -789,7 +856,7 @@ struct PanelView: View {
                         text: "The \(thisBox.name) is connected, but the driver has no device for it. Unplug it and plug it in again.")
             case .bootloader:
                 Message(symbol: "exclamationmark.triangle", title: thisBox.loaderTitle, text: thisBox.loaderText) {
-                    if Driver.firmwareScript != nil {
+                    if thisBox.flasherProven && Driver.firmwareScript != nil {
                         Button("Restore Firmware…") { Driver.updateFirmware() }
                     }
                 }
@@ -829,8 +896,9 @@ struct PanelView: View {
     }
     static let columnWidth: CGFloat = 440
 
-    /// The update view takes the window while the box's firmware is older than the newest known, until "Not Now".
-    static func showsFirmwareUpdate(_ box: BoxState, later: Bool) -> Bool { box.firmwareOutdated && !later }
+    /// The update view takes the window while the box's firmware is older than the newest known, until "Not Now": where the
+    /// update has been proven on a box of its kind.
+    static func showsFirmwareUpdate(_ box: BoxState, later: Bool) -> Bool { thisBox.flasherProven && box.firmwareOutdated && !later }
 
     /// The firmware update view: the box's firmware, the one recommended, and the update, its one button. "Not Now", a
     /// small link in the corner, shows the panel. The text is narrower than the column, so its three lines come out
@@ -868,15 +936,15 @@ struct PanelView: View {
         PanelSection(thisBox.fullName) {
             LabeledRow("Status", value: box.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest known, with a button that runs the
-            // update (or, without the bundled script, the newest version beside it).
+            // update (or, where the update isn't offered, the newest version beside it).
             LabeledRow("Firmware") {
                 if box.firmwareOutdated {
                     HStack {
                         Text(box.firmware).foregroundColor(.red)
-                        if Driver.firmwareScript != nil {
+                        if thisBox.flasherProven && Driver.firmwareScript != nil {
                             Button("Update Firmware…") { Driver.updateFirmware() }
                         } else {
-                            Text(String(format: "(latest known: %d.%02d)", thisBox.latestFirmware.major, thisBox.latestFirmware.minor))
+                            Text(String(format: "(latest: %d.%02d)", thisBox.latestFirmware.major, thisBox.latestFirmware.minor))
                         }
                     }
                 } else {
@@ -889,13 +957,36 @@ struct PanelView: View {
                 LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
                                              input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
-            LabeledRow("On External Power", value: box.externalPower.map { $0 ? "Yes" : "No" } ?? "—")
+            if thisBox.reportsPower {
+                LabeledRow("On External Power", value: box.externalPower.map { $0 ? "Yes" : "No" } ?? "—")
+            }
+        }
+        if thisBox.usbPorts > 1 {
+            PanelSection {
+                LabeledRow("This Mac", value: box.port == 0 ? "—" : "Port \(portName(box.port))")
+                LabeledRow("Other port", value: box.otherPort == 0 ? "No computer" :
+                                                    "A computer is connected (port \(portName(box.otherPort)))")
+            } header: {
+                Text("USB ports")
+            } footer: {
+                Text("The \(thisBox.name) takes two computers, on its USB ports A and B.")
+                    .foregroundStyle(.secondary)
+            }
         }
         PanelSection {
-            Picker("Sample rate", selection: Binding(get: { box.sampleRate },
-                                                     set: { model.setSampleRate($0) })) {
-                ForEach(thisBox.rates, id: \.self) { rate in
-                    Text(rate % 1000 == 0 ? "\(rate / 1000) kHz" : String(format: "%.1f kHz", Double(rate) / 1000)).tag(rate)
+            // The rate: set on the box, shown (with the box's own while the computer follows it); or set here.
+            if thisBox.rateSetOnBox {
+                LabeledRow("Sample rate") {
+                    if box.boxRate != 0 && box.boxRate != box.sampleRate {
+                        Text("\(rateName(box.sampleRate)), changing to \(rateName(box.boxRate))")
+                    } else {
+                        Text(rateName(box.sampleRate))
+                    }
+                }
+            } else {
+                Picker("Sample rate", selection: Binding(get: { box.sampleRate },
+                                                         set: { model.setSampleRate($0) })) {
+                    ForEach(thisBox.rates, id: \.self) { rate in Text(rateName(rate)).tag(rate) }
                 }
             }
             LabeledRow("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
@@ -912,7 +1003,7 @@ struct PanelView: View {
         } header: {
             Text("Audio")
         } footer: {
-            Text("Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
+            Text(Self.rateNote + "Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
                 .foregroundStyle(.secondary)
         }
         PanelSection {
@@ -927,6 +1018,15 @@ struct PanelView: View {
             Text("Thru sends a deck's input straight to its outputs. The first app to play through the \(thisBox.name) switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. " + Self.decksFooterNote)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Where the rate is set on the box, the Audio section's footer says so first: "The sample rate, 48 or 96 kHz, is set on
+    /// the SL 4; the computer follows it. "
+    static var rateNote: String {
+        guard thisBox.rateSetOnBox else { return "" }
+        let kHz = thisBox.rates.map { rateName($0).replacingOccurrences(of: " kHz", with: "") }
+        let list = kHz.count < 2 ? kHz.joined() : kHz.dropLast().joined(separator: ", ") + " or " + kHz.last!
+        return "The sample rate, \(list) kHz, is set on the \(thisBox.name); the computer follows it. "
     }
 
     /// What the driver chooses with nothing set, as its status says: more on a USB controller whose input can't be read early.
@@ -1012,8 +1112,8 @@ struct PanelView: View {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
-                ForEach(thisBox.decks.indices, id: \.self) { deck in
-                    DeckMeterRow(meters: model.meters, name: thisBox.decks[deck].name, left: 2 * deck, right: 2 * deck + 1)
+                ForEach(thisBox.pairNames.indices, id: \.self) { pair in
+                    DeckMeterRow(meters: model.meters, name: thisBox.pairNames[pair], left: 2 * pair, right: 2 * pair + 1)
                 }
             }
             .padding(.vertical, 4)
@@ -1050,9 +1150,9 @@ struct PanelView: View {
                 SwitchRow("Mute", isOn: Binding(get: { muted }, set: { model.setMuted($0) }))
             }
             // The outputs' meters after the inputs'.
-            let outputs = 2 * thisBox.decks.count
-            ForEach(thisBox.decks.indices, id: \.self) { deck in
-                DeckMeterRow(meters: model.meters, name: thisBox.decks[deck].name, left: outputs + 2 * deck, right: outputs + 2 * deck + 1)
+            let outputs = 2 * thisBox.pairNames.count
+            ForEach(thisBox.pairNames.indices, id: \.self) { pair in
+                DeckMeterRow(meters: model.meters, name: thisBox.pairNames[pair], left: outputs + 2 * pair, right: outputs + 2 * pair + 1)
             }
         } header: {
             Text("Outputs")
