@@ -120,9 +120,11 @@ controlpaneltest:
 
 # reporttest: what the driver does with the reports the box sends, on a stand-in for its HID interface: a note or a type it
 # doesn't know is logged once a connection, and a late reply isn't taken for one (tools/test-reports.m)
-# apicoretest: SL2Api on the shared Api core (tools/RaneApiCore.inc.m), against a stand-in driver and box: handles, the
-# port status at connect and asked, reports to each handle (tools/test-api-core.m). Built again with CMD_BOOT_DEVICE, for
-# the frameworks that ask the box 0x13: a refusal is not a boot device.
+# apicoretest: SL2Api on the shared Api core (tools/RaneApiCore.inc.m), against a stand-in driver and box: the shared cases
+# (tools/test-api-core.inc.m: handles, the port status at connect and asked, reports to each handle, Rane's return codes,
+# closing, the wait for a box the driver hasn't opened) and SL2Api's own (tools/test-api-core.m). Built again with
+# CMD_BOOT_DEVICE, as the frameworks that ask the box 0x13 at connect: answered, on to 0x45; refused, {0, 0} and no 0x45;
+# a boot device, port 1.
 apicoretest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-api-core.m -o build/test-api-core
