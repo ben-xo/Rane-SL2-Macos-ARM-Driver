@@ -27,7 +27,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    8c0d723e05381041ad0b09c088f1c230 all
-docs/MAINTAINING.md                                whole    0477c125d74135c156b6307d8d516ad2 all
+docs/MAINTAINING.md                                whole    b513cb02b5749a3b03a4d2455cfd6f00 all
 docs/PHRASES.md                                    whole    85da33144694a873ce21640ebb0a5a76 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
@@ -92,6 +92,7 @@ plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350
 plugin/engine/usb-close.inc.m                      whole    69dea68809b61e55feba9c0dd70b2c75 all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
 plugin/RaneStatus.h                                whole    7361f101e6828d802d1ee03114264523 all
+plugin/Device-Info.plist                           marked   0f39ef9cad7b28be572ba06ab23b1dee all
 plugin/engine/lifecycle.inc.m                      whole    82591d25a0b8319f4f8af233d11e84a4 all
 plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bcf093738396b1 all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
@@ -113,6 +114,7 @@ plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
 tools/controlpanel/build-app.sh                    body     bb3cd8eea4c7a16f17ed168873f25ed0 all
 tools/controlpanel/RanePanel.swift                 whole    6255d86fcdf9b6ad722971cbcfe19b1d all
+tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     044c59351e208953483748f407382b08 all
@@ -120,7 +122,7 @@ tools/hwtest.sh                                    body     5876425ae934fef2ed68
 tools/kit/BOXkit.sh                                body     65be54c130cded5343c04aa8648da79c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     df5a92bb22b4254e663e18e303720a8d sl2,sl3,sl4
 tools/device.sh                                    body     1560d44a1b5d83af7cf73d31c27b6245 all
-tools/check-package.sh                             body     ba0460bd12c7c91a36e2f2d29df8fb97 all
+tools/check-package.sh                             body     75af5999be24fff451df146d14ebbaf8 all
 tools/kit/kittest.sh                               whole    0850665a875447a3ec2c49e8caf38969 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

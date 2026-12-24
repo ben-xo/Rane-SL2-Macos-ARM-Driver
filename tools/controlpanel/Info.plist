@@ -5,17 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>SL2ControlPanel</string>
+	<string>SL2ControlPanel</string> <!-- per-device: the app's binary (build-app.sh's EXEC) -->
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.pepeleedj.sl2controlpanel</string>
+	<string>io.github.pepeleedj.sl2controlpanel</string> <!-- per-device: the bundle ID -->
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>SL 2 Control Panel</string>
+	<string>SL 2 Control Panel</string> <!-- per-device: tools/device.sh's APP_NAME -->
 	<key>CFBundleDisplayName</key>
-	<string>SL 2 Control Panel</string>
+	<string>SL 2 Control Panel</string> <!-- per-device: APP_NAME -->
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<!-- The version comes from VERSION: tools/controlpanel/build-app.sh stamps these two at build time. -->

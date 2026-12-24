@@ -835,7 +835,7 @@ shared_md5() {
             grep -q '^# >>> ui-lang' "$2" || { echo "no ui-lang snippet"; return 1; }
             sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$2" | md5 -q ;;
         marked)
-            # A doc shared but for its marked lines: each line that ends in `<!-- per-device: ... -->`, and each block from a
+            # A doc or plist shared but for its marked lines: each line that ends in `<!-- per-device: ... -->`, and each block from a
             # line with `<!-- per-device { -->` to one with `<!-- } -->`, left out. Blocks must close, and not nest.
             a=$(awk '/<!-- per-device \{ -->/ { if (o) { print NR ": a block opened inside another"; exit } o = NR }
                      /<!-- \} -->/ { if (!o) { print NR ": a block closed that wasn'"'"'t open"; exit } o = 0 }
