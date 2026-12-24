@@ -44,17 +44,22 @@ done
 [ ${#ROOTS[@]} -ge 1 ] || { echo "not run: give a checkout or more (make validate-together WITH=\"<checkout> <checkout>\")"; exit 2; }
 
 sections_set || exit 2
-# The boxes' facts, from each checkout's tools/device.sh; every checkout with the same hooks as this one.
-DEVS=(); SLUGS=(); USB_IDS=(); PANELS=()
+# The boxes' facts, from each checkout's tools/device.sh, and whether it has a Serato step (SERATO, in its validate.sh's
+# device block, read as validate reads it: in a shell of its own, after device.sh); every checkout with the same hooks
+# as this one.
+DEVS=(); SLUGS=(); USB_IDS=(); PANELS=(); POWERS=(); SERATOS=()
 for r in "${ROOTS[@]}"; do
     [ -r "$r/tools/device.sh" ] || { echo "not run: $r has no tools/device.sh"; exit 2; }
     for s in together sections; do
         cmp -s "$ROOT/tools/$s.sh" "$r/tools/$s.sh" || { echo "not run: $r/tools/$s.sh isn't the same as this checkout's: copy the shared files first (docs/MAINTAINING.md, section 3)"; exit 2; }
     done
-    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s\n' "$DEV" "$SLUG" "$USB_ID_ALL" "$PANEL_NAME")
-    IFS='|' read -r dev slug ids panel <<< "$f"
+    # shellcheck disable=SC2153  # SERATO: set by the device block eval'd here
+    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s|%s|' "$DEV" "$SLUG" "$USB_ID_ALL" "$PANEL_NAME" "${REPORTS_POWER-unset}"
+        set +u; eval "$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/validate.sh")" >/dev/null 2>&1; printf '%s\n' "$SERATO")
+    IFS='|' read -r dev slug ids panel power serato <<< "$f"
+    [ "$power" != unset ] || { echo "not run: $r/tools/device.sh has no REPORTS_POWER: copy the shared files first (docs/MAINTAINING.md, section 3)"; exit 2; }
     for s in ${SLUGS[@]+"${SLUGS[@]}"}; do [ "$s" != "$slug" ] || { echo "not run: two checkouts for the $dev"; exit 2; }; done
-    DEVS+=("$dev"); SLUGS+=("$slug"); USB_IDS+=("$ids"); PANELS+=("$r/$panel")
+    DEVS+=("$dev"); SLUGS+=("$slug"); USB_IDS+=("$ids"); PANELS+=("$r/$panel"); POWERS+=("$power"); SERATOS+=("$serato")
 done
 N=${#ROOTS[@]}; ALL=$(seq 0 $((N - 1)))
 
@@ -468,7 +473,7 @@ if [ $BOXES = 1 ]; then
         others=(); for j in $ALL; do [ "$j" = "$i" ] || others+=("${DEVS[$j]}"); done
         # The sections chosen, of those this device has: one with no Serato step has no serato.
         # shellcheck disable=SC2046  # an optional word: nothing, or the section's name
-        args=$(section_flags debug basics audio switches sleep replug $(grep -q '^SERATO=""' "${ROOTS[$i]}/tools/validate.sh" || echo serato) kit $(grep -qs 'Ext\. Power' "${ROOTS[$i]}"/tools/*panel.m && echo power))
+        args=$(section_flags debug basics audio switches sleep replug $([ -z "${SERATOS[$i]}" ] || echo serato) kit $([ "${POWERS[$i]}" != yes ] || echo power))
         [ -z "$SEC_ONLY" ] || [ -n "$args" ] || { echo "not run: there is nothing for $(sec_of "$SEC_ON") on the ${DEVS[$i]}"; exit 2; }
         # shellcheck disable=SC2086  # args: the flags, one argument each
         env -u SL_LOOP_CH -u SL_LOOP_OUT -u SL_LOOP_IN -u SL_DEVICE -u SL_LOG_SUBSYSTEM -u SL_DRIVER_BUNDLE \

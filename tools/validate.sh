@@ -71,9 +71,9 @@ RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/$REPO/releases/latest/downl
 # ============================================================================================================
 
 # With other boxes it has validate-together's sections, but for the flashers' tests, which that runs itself.
-# No power step where the driver's panel has no line for a power supply.
+# No power step where the box doesn't report its power supply (device.sh's REPORTS_POWER).
 # shellcheck disable=SC2046  # an optional word: nothing, or the section's name
-if together; then sections_for validate-together flash $([ -n "$SERATO" ] || echo serato) $(grep -qs 'Ext\. Power' "$ROOT"/tools/*panel.m || echo power)
+if together; then sections_for validate-together flash $([ -n "$SERATO" ] || echo serato) $([ "$REPORTS_POWER" = yes ] || echo power)
 else sections_for validate $([ -n "$SERATO" ] || echo serato); fi
 PACKAGE=""
 while [ $# -gt 0 ]; do

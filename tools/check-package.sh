@@ -120,6 +120,9 @@
 #      in: tools/device.sh is beside the scripts in the download). Each finding meant is told so at its line, with its
 #      reason. A stand-in's unquoted expansion must be found. With no shellcheck on this Mac it fails, saying how to
 #      install it.
+#  23. tools/device.sh's REPORTS_POWER (yes or "") agrees with the driver's model rows: yes where one sets reports_power
+#      true (in plugin/'s headers, by a .reports_power = true or a <name>_REPORTS_POWER true it takes), "" where none
+#      does. Validate's power step goes by it.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -1148,6 +1151,16 @@ check_shellcheck() {
     fi
 }
 check_shellcheck
+
+# 23. The power fact.
+check_power_fact() {
+    local hdr="" dev
+    ! grep -qE '\.reports_power *= *true|#define [A-Z0-9_]+_REPORTS_POWER +true' "$ROOT"/plugin/*.h || hdr=yes
+    dev=$(. "$ROOT/tools/device.sh"; printf '%s' "${REPORTS_POWER-unset}")
+    if [ "$dev" = "$hdr" ]; then pass "device.sh's REPORTS_POWER (${dev:-\"\"}) agrees with the model rows"
+    else fail "device.sh's REPORTS_POWER is ${dev:-\"\"}, but the model rows in plugin/ say ${hdr:-\"\"} (yes: one reports its power supply)"; fi
+}
+check_power_fact
 
 # The device's own checks.
 dev_checks

@@ -20,6 +20,8 @@
 #   USB_ID_ALL     every identity the device can show on USB, as USB_ID, for the kit's and the diagnostic's reports
 #   USB_FIRMWARE   how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
 #   USB_BOOT_BCD   a bcdDevice meaning no firmware (an updater's), decimal, if not 0; "": none
+#   REPORTS_POWER  yes where the box reports its power supply (the model row's reports_power), so validate has a power
+#                  step; "": it doesn't (check-package's check 23 holds the two to each other)
 #   SERIAL_ALL     the USB serial-number string every unit reports
 #   REPO           the repository on GitHub, <owner>/<name>
 #   PKG_ID         the installer package's receipt
@@ -54,6 +56,7 @@ USB_ID="7365 19"
 USB_ID_ALL="$USB_ID"
 USB_FIRMWARE=bcdDevice
 USB_BOOT_BCD=""
+REPORTS_POWER=yes
 SERIAL_ALL=SL2.01.00
 REPO=pepeleedj/Rane-SL2-Macos-ARM-Driver
 PKG_ID=com.pepelee.ranesl2.driver
