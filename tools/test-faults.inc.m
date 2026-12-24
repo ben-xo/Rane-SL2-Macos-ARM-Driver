@@ -59,6 +59,21 @@ static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllo
 static void at_store(const volatile void *obj, bool zero);
 #undef atomic_store
 #define atomic_store(obj, v) (at_store((const volatile void *)(obj), (v) == 0), atomic_store_explicit((obj), (v), memory_order_seq_cst))
+// The log: lines the driver logs by their reason alone (LOG("%{public}s", why)) that say thru was restored, counted.
+#include <os/log.h>
+#include <stdarg.h>
+static int restored_lines;
+static void keep(const char *fmt, ...) {
+    const char *rest = strstr(fmt, "] ");   /* after the driver's "[SLn] " */
+    if (!rest || strcmp(rest, "] %{public}s")) return;
+    va_list a;
+    va_start(a, fmt);
+    const char *why = va_arg(a, const char *);
+    va_end(a);
+    if (strstr(why, "thru restored")) restored_lines++;
+}
+#undef os_log
+#define os_log(log, fmt, ...) keep(fmt, ##__VA_ARGS__)
 #include DRIVER_SOURCE
 #undef IOServiceMatching
 
@@ -74,6 +89,7 @@ static Done pending;                // the driver's queued read on the box's rep
 static NSMutableData *pending_buf;  // its buffer
 static __weak id pending_pipe;      // the pipe that read is queued on: aborting another leaves it
 static bool other_port;             // the box says a computer is on its other USB port (0x45)
+static bool port_silent;            // the box doesn't answer who is on its ports (0x45)
 static bool decks_lost;             // the box's next answer reports every deck on USB audio, as its state read would
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
@@ -146,7 +162,7 @@ static bool is_deck_cmd(const uint8_t *c) {
 #ifdef DECK_CMD
     if (decks_lost) { decks_lost = false; for (int d = 0; d < NDECKS; d++) deck_reported(d, false); }
 #endif
-    if (c[0] != CMD_PORT_STATUS) return NO;
+    if (c[0] != CMD_PORT_STATUS || port_silent) return NO;
     // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port. The reply comes on the
     // queued read, as the box's does; every other command is refused.
     uint8_t r[HID_REPORT_LEN] = {0};
@@ -992,6 +1008,57 @@ int main(void) { @autoreleasepool {
     connect_box(0, atomic_load(&g_conn_gen));
     STOP(SERATO);
     REST();
+    REST();
+
+    // With a computer on the other port, a stream's start sends nothing, and the decks count as in use all the same: Serato
+    // asking for its decks mid-stream, once that computer has gone, changes nothing under the stream. The decks going back
+    // on thru after the stop send nothing either, and aren't logged as restored.
+    other_port = true;
+    box_again();
+    restored_lines = 0;
+    bool started = START(MUSIC);
+    bool in_use = g_decks_set && !thru_sent;
+    other_port = false;
+    thru_sent = 0;
+    SERATO_ASKS();
+    check(started && in_use && !thru_sent, "a computer on the other port: the start sends nothing, and Serato's asking mid-stream changes nothing", "");
+    other_port = true;
+    STOP(MUSIC);
+    check(restored_lines == 0, "  and the decks going back on thru after the stop, sending nothing, aren't logged as restored", "");
+    other_port = false;
+    box_again();
+    START(MUSIC); STOP(MUSIC); REST();
+    check(restored_lines == 1 && DECKS(ALL), "  with this Mac alone they are", "");
+    usleep((RESUME_WAIT_MS + 400) * 1000);   // Serato's 5 s wait, from its asking above
+
+    // A box that doesn't say who is on its ports as Serato asks for its decks: they are owed, and in use, so its stream's start
+    // leaves them, and the settle check sets them as Serato left them.
+    APP_THRU(0x04 & ALL ? 0x04 : 0x01);
+    unsigned owed_mask = app_thru_mask();
+    port_silent = true;
+    box_again();
+    SERATO_ASKS();
+    bool owed = g_decks_owed && g_decks_set;
+    port_silent = false;
+    box_again();
+    bool silent_start = START(SERATO);
+    bool silent_left = !thru_sent;
+    settle_check("test", atomic_load(&g_conn_gen));
+    usleep(100 * 1000);
+    check(owed && silent_start && silent_left && DECKS(owed_mask) && !g_decks_owed,
+          "the box silent as Serato asks: its decks owed, left by its stream's start, and set by the settle check", "");
+    STOP(SERATO);
+    REST();
+#endif
+#if RATE_BY_BOX
+    // A connect reads the box's rate once, in the open (rate_at_connect), streaming or not: the decks' part adds no read.
+    unplug();
+    plug_in();
+    cmds_sent = 0;
+    connect_box(0, atomic_load(&g_conn_gen));
+    int rate_reads = 0;
+    for (int i = 0; i < cmds_sent && i < (int)sizeof cmd_log; i++) rate_reads += cmd_log[i] == CMD_GET_RATE;
+    check(cmds_sent <= (int)sizeof cmd_log && rate_reads == 1, "a connect with nothing streaming reads the box's rate once", "");
 #endif
 
     stored = FIRST;
