@@ -543,7 +543,17 @@ int main(void) { @autoreleasepool {
     // The old connection's queued work ends there: its settle check sends nothing to the old device.
     cmds_sent = 0;
     settle_check("After connecting", gen_before);
-    check(cmds_sent == 0, "  the old connection's settle check sends nothing to the old device", "");
+    bool old_quiet = cmds_sent == 0;
+    // And if something other than its removal closes the old device (a USB error), its removal still opens the new one.
+    usb_fault();
+    uint32_t gen_waiting = atomic_load(&g_conn_gen);
+    services = 1; services_regid = 7; attached = 1;
+    on_usb_removed(NULL, 0);
+    attached = 0;
+    check(old_quiet && atomic_load(&g_conn_gen) == gen_waiting + 1 && atomic_load(&g_box_present),
+          "  the old connection's settle check sends nothing; the old device's removal opens the new one, whatever closed it", "");
+    atomic_fetch_add(&g_conn_gen, 1);      // the new connection's retries (the stand-in finds no box to open) stop
+    usleep(150 * 1000);
     services_regid = 0;
     unplug();
 

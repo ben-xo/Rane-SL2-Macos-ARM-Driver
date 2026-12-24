@@ -1670,6 +1670,18 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       connection as before. Commands from HAL threads (the passthrough) can still reach the old device until its removal;
       they are bounded by their timeouts.
     - Test: `make faulttest`: the old connection's settle check sends nothing once the new device waits (fails before).
+126. **A restarted box's waiting device was never connected if something else closed the old one first.**
+    - Symptom: none seen. With a restarted box's new device waiting for the old one's removal, a USB error that closed
+      the old device first (`usb_fault`) left that removal not "ours": nothing was reopened. The box stayed listed but
+      closed, with no connect-time setup (idle routing, rate) and no settle check, until a StartIO or a passthrough command
+      opened it.
+    - Cause: only the removal of the device that was open opened the waiting one. Found by the lifecycle bug review
+      (12-24, L2), with a probe.
+    - Fix: the deferral keeps the connection number it ended and the old device's registry entry ID
+      (`g_waiting_gen`, `g_waiting_old`); while no connection has started since, a removal that finds the old device no
+      longer open opens the new one. Not keyed on "present and nothing open" alone, which any USB removal on the Mac
+      would meet after a box that failed all its tries.
+    - Test: `make faulttest`: the old device closed by a USB error, its removal still opens the new one (fails before).
 
 ## Testing
 

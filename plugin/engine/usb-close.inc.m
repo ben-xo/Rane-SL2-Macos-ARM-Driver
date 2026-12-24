@@ -85,6 +85,12 @@ static _Atomic bool g_unlisted;     /* briefly out of the list, to be set up aga
    for a connection (connect_box's retries, the settle checks) does nothing once another has started. Only the hot-plug
    queue writes it. */
 static _Atomic uint32_t g_conn_gen;
+/* A box's new device, arriving while the old one was open (on_usb_added), waits: the number it ended the old connection
+   at (0: none waits), and the old device's registry entry ID. While no connection has started since, a removal that
+   finds the old device no longer open opens the new one, whatever closed the old one. Only the hot-plug queue writes
+   them. */
+static _Atomic uint32_t g_waiting_gen;
+static uint64_t g_waiting_old;
 static _Atomic bool g_box_settled;  /* the attached box's first open has settled: it opened, or every try failed */
 static _Atomic bool g_hal_listed;   /* the device is in the list as the HAL was last told (notify_device_list_changed) */
 static bool device_published(void) {
