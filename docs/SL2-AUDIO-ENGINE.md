@@ -516,8 +516,8 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   `SL2_close`, `SL2_driver_timer` (its genuine-hardware check: `0x37` challenge and answer),
   `SL2_get_usb_port_status`, `SL2_get_all_controls` (the state dump), `SL2_send_hidimsg` (per-deck thru),
   `SL2_set_hidimsg_callback`.
-- Each `RH_open` gives a handle of its own, with its own callbacks (Rane's `NewClientConnection`), so Rane's control
-  panel and Serato in one process don't replace each other's. Reports are polled from `sl2q` every 15 ms and passed to
+- Each `RH_open` gives a handle of its own, with its own callbacks (Rane's `NewClientConnection`), so two clients in
+  one process don't replace each other's. Reports are polled from `sl2q` every 15 ms and passed to
   every handle's callbacks on SL2Api's own queue. When the box connects (the first poll after an open too), SL2Api asks
   it `0x45`, as Rane's `HandleDeviceConnected` does, and calls the port-status callbacks with the answer, `{1, 0}`;
   `{0, 0}` when it goes. `RH_get_usb_port_status` asks `0x45` too. It never sends `0x13`: Rane's SL2Api asked its kernel
@@ -1574,9 +1574,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       none are neither, and an arrival of one is left alone (on the code before, it was listed).
 
 119. **SL2Api gave every client one handle, and told no client the box's port when it opened.**
-    - Symptom: [read; no case seen] with Rane's SL 2 control panel and Serato DJ Pro 2.5.5 in one process, or any two
-      clients, a callback one set replaced the other's (one static handle and one set of callbacks), and closing one
-      handle counted for both. A client that opened with the box attached got no port-status callback until the box
+    - Symptom: [read; no case seen] with two clients of SL2Api in one process (each process loads its own copy, so
+      not Serato and a control panel), a callback one set replaced the other's (one static handle and one set of
+      callbacks), and closing one handle counted for both. A client that opened with the box attached got no port-status callback until the box
       went or came, where Rane's SL2Api calls it at connect with the box's answer to 0x45.
     - Cause: SL2Api was written apart from the SL 4's and Sixty's, which follow Rane's design (a client per open, its
       callbacks its own, 0x45 at connect); the SL 2's took the one-handle shortcut and a port status of its own,
