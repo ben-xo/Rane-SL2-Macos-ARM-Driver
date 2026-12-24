@@ -1,15 +1,15 @@
 /* tools/RaneApiCore.inc.m: what the Api frameworks share beneath their exports, the same in the four drivers
    (tools/shared.txt): the open handles, each with its callbacks (Rane's NewClientConnection); finding the driver's device
-   and status, and waiting for a box the driver is opening; one HID command at a time through the driver; polling the
-   driver for the box coming and going and for its reports; and the connect sequence Rane's libraries run. Each Api
+   and status, and waiting for a box the driver is opening; one HID command at a time through the driver; listening to IOKit
+   and the driver for the box coming and going and for its reports (no polling); and the connect sequence Rane's libraries run. Each Api
    (tools/<Box>Api.m) keeps its own exports, with Rane's names, types, return codes and behaviour for that box, and its own
    report dispatch. It defines, before including this file:
-     API_SUBSYSTEM, API_POLL_QUEUE   its log subsystem and its poll queue's label (one per framework: several can be
+     API_SUBSYSTEM, API_EVENT_QUEUE  its log subsystem and its event queue's label (one per framework: several can be
                                      loaded in one process)
      DEVICE_UID, PLUGIN_BUNDLE       the driver's device UID and plug-in bundle ID
      PROP_HID_COMMAND, PROP_STATUS,  the driver's custom properties
      PROP_UNSOL_QUEUE
-     STATUS_T                        the driver's status packet type (its <Box>Status.h, with connected and boot_mode)
+     STATUS_T                        the driver's status packet type (plugin/RaneStatus.h's RaneStatusPacket)
      VID, PID, BCD_RUNNING           the box's USB IDs; BCD_RUNNING (optional) its firmware's bcdDevice
      CMD_PORT_STATUS                 0x45, for a box that has it (optional: without it, a connect reports {1, 0}, as
                                      Rane's Sl3Api does); CMD_BOOT_DEVICE (optional): 0x13, for a framework whose Rane
@@ -23,8 +23,7 @@
    and, if it needs them:
      STATUS_CONNECTED(st)            whether status st says its box is open (default: st.connected; a driver that
                                      drives several models checks the model too)
-     POLL_EXTRA(dev, connecting)     more to read from the driver at each poll: at the box's connect (connecting true,
-                                     before the port status), then at each poll while it stays (false)
+     EXTRA_CONNECT(dev)              more to read from the driver at the box's connect, before the port status
    and declares `static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);`, which passes one queued report to its
    clients' callbacks. State is file-static, with no Objective-C classes: each framework has its own copy. */
 
@@ -57,11 +56,9 @@ static uintptr_t g_next_handle = 1;      /* Rane's counter starts at 1 and never
 static bool      g_ever_opened;          /* a handle has been opened in this process (read by SL4Api's _Z18SL4_set_sampleratei, which takes no handle) */
 static int       g_buffer_ms = 5;        /* the control panel's latency setting (the framework's set_buffer_millisecs) */
 
-static dispatch_queue_t  g_poll_q;
-static _Atomic(pthread_t) g_poll_thread; /* the thread running a block on g_poll_q, while it runs (POLL_Q_BLOCK) */
-static dispatch_source_t g_poll_timer;
-static bool g_was_connected;             /* box connected at the last poll (g_poll_q) */
-static int  g_this_port;                 /* this computer's port number, from 0x45 at connect (g_poll_q) */
+static dispatch_queue_t  g_event_q;      /* where every event is handled and every callback runs, in order */
+static _Atomic(pthread_t) g_event_thread; /* the thread running a block on g_event_q, while it runs (EVENT_Q_BLOCK) */
+static int  g_this_port;                 /* this computer's port number, from 0x45 at connect (g_event_q) */
 
 /* Every exported call is logged at debug level with its result, plus what was sent to and received
    from the box, so a client's use of the API can be followed without a debugger:
@@ -167,9 +164,9 @@ static bool hal_get_status(STATUS_T *outSt) {
 
 /* The registry entry ID of a box with the framework's IDs in the USB registry, or 0: with BCD_RUNNING defined, only one
    running its firmware (a box in its loader, which the driver never opens, isn't one to wait for). */
-static uint64_t usb_registry_entry(void) {
+static CFMutableDictionaryRef usb_box_matching(void) {
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
-    if (!m) return 0;
+    if (!m) return NULL;
     int v = VID, p = PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
     CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
@@ -182,6 +179,11 @@ static uint64_t usb_registry_entry(void) {
     CFDictionarySetValue(m, CFSTR(kUSBDeviceReleaseNumber), bn);
     CFRelease(bn);
 #endif
+    return m;
+}
+static uint64_t usb_registry_entry(void) {
+    CFMutableDictionaryRef m = usb_box_matching();
+    if (!m) return 0;
     /* Any match means a box is attached. */
     io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, m);
     if (!s) return 0;
@@ -320,33 +322,28 @@ static void notify_port_status(int this_port, int other_port) {
    it; for them the driver's having opened the box says it runs its firmware (it never opens one in its loader). Then
    0x45 gives this computer's port and whether a computer is on the other; a 0x45 that fails reports {0, 0}. A box
    without 0x45 (no CMD_PORT_STATUS: the SL 3, which refuses it) has one port: {1, 0}, as Rane's Sl3Api reports at every
-   connect. */
-static void device_connected(void) {
+   connect. connect_ask asks: RH_OK with the two ports, or the failed command's code (RH_ERR_WRONG_REPLY: refused);
+   ev_try_connect tells the clients. */
+static int connect_ask(int *this_port, int *other_port) {
 #ifdef CMD_BOOT_DEVICE
     /* Boot device or not. */
     uint8_t r[HID_REPORT_LEN];
-    if (hid_command(CMD_BOOT_DEVICE, NULL, 0, r) != RH_OK) {
-        g_this_port = 0;
-        notify_port_status(0, 0);
-        return;
-    }
+    int e = hid_command(CMD_BOOT_DEVICE, NULL, 0, r);
+    if (e) return e;
     if (r[5] != 0) {
-        g_this_port = 1;
-        notify_port_status(1, r[6] ? 2 : 0);
-        return;
+        *this_port = 1;
+        *other_port = r[6] ? 2 : 0;
+        return RH_OK;
     }
 #endif
     /* This computer's port (index 0/1 -> 1/2), and the other port's if a computer is there. */
-    int this_port = 1, other_port = 0;
+    *this_port = 1;
+    *other_port = 0;
 #ifdef CMD_PORT_STATUS
-    if (port_status_ask(&this_port, &other_port) != RH_OK) {
-        g_this_port = 0;
-        notify_port_status(0, 0);
-        return;
-    }
+    return port_status_ask(this_port, other_port);
+#else
+    return RH_OK;
 #endif
-    g_this_port = this_port;
-    notify_port_status(this_port, other_port);
 }
 
 /* This process's queued reports, as a CFData of 64-byte reports (NULL if none). */
@@ -358,76 +355,202 @@ static CFDataRef read_queue(AudioObjectID dev) {
     return d;
 }
 
-/* Every 15 ms on g_poll_q: notice the box coming and going (the port-status callback: 0x13 and 0x45
-   when it appears, {0, 0} when it goes, as Rane's), then pass on this process's queued reports. */
-static void poll_driver(void) {
-    /* Connected or not. */
-    AudioObjectID dev = find_hal_device();
-    STATUS_T st;
-    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && STATUS_CONNECTED(st);
-    /* The box went: tell the clients. */
-    if (!connected) {
-        if (g_was_connected) notify_port_status(0, 0);
-        g_was_connected = false;
-        return;
-    }
-    /* The box came (or this is the first poll since the first open): drop reports queued before,
-       which Rane's clients never see, then learn the port and tell the clients. */
-    if (!g_was_connected) {
-        g_was_connected = true;
-        CFDataRef old = read_queue(dev);
-        if (old) CFRelease(old);
-#ifdef POLL_EXTRA
-        POLL_EXTRA(dev, true);
-#endif
-        device_connected();
-        return;
-    }
-#ifdef POLL_EXTRA
-    POLL_EXTRA(dev, false);
-#endif
-
-    /* The reports since the last poll: a run of 64-byte reports, each passed on. */
-    CFDataRef d = read_queue(dev);
-    if (!d) return;
-    CFIndex len = CFDataGetLength(d);
-    const uint8_t *bytes = CFDataGetBytePtr(d);
-    for (CFIndex off = 0; off + HID_REPORT_LEN <= len; off += HID_REPORT_LEN) dispatch_report(bytes + off);
-    CFRelease(d);
-}
-
-/* Every block run on g_poll_q is written with this, so a close called from it (a callback closing a handle) can tell it
+/* Every block run on g_event_q is written with this, so a close called from it (a callback closing a handle) can tell it
    is on the queue, and doesn't wait for itself (close_handle). The thread is compared as pthread_equal does: macOS's
    pthread_t is a pointer. A macro, not a function returning a block: that would have ARC copy the block with
    objc_retainBlock, which isn't known to be on macOS 12 (tools/check-macos-calls.sh). */
-#define POLL_Q_BLOCK(...) ^{ atomic_store(&g_poll_thread, pthread_self()); __VA_ARGS__; atomic_store(&g_poll_thread, (pthread_t)NULL); }
+#define EVENT_Q_BLOCK(...) ^{ atomic_store(&g_event_thread, pthread_self()); __VA_ARGS__; atomic_store(&g_event_thread, (pthread_t)NULL); }
 
-/* Start polling (from the first open handle); closing the last handle stops it again. Called with
-   g_state_lock held. */
-static void poll_start_locked(void) {
-    /* Already polling: nothing to do. */
-    if (g_poll_timer) return;
-    /* Create the serial queue once; a new run of polls starts as Rane's new monitor thread does,
-       with the box not yet seen. */
-    if (!g_poll_q) g_poll_q = dispatch_queue_create(API_POLL_QUEUE, DISPATCH_QUEUE_SERIAL);
-    dispatch_async(g_poll_q, POLL_Q_BLOCK(g_was_connected = false));
-    /* Poll every 15 ms (5 ms leeway). The first poll comes 20 ms after the open, so a client that
-       sets its callbacks right after its open gets the port status at open, as with Rane's (whose
-       monitor thread takes about as long to open the box). */
-    g_poll_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, g_poll_q);
-    dispatch_source_set_timer(g_poll_timer, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
-                              15 * NSEC_PER_MSEC, 5 * NSEC_PER_MSEC);
-    dispatch_source_set_event_handler(g_poll_timer, POLL_Q_BLOCK(poll_driver()));
-    dispatch_resume(g_poll_timer);
+/* ============================================================================
+ * Events: the box coming and going, its reports, the connect sequence
+ * ============================================================================
+ * Rane's libraries learn of the box from IOKit and of its reports from their kernel extension, and tell their clients
+ * "gone" only when the box's USB device goes. Here: the box's arrival and removal from IOKit's notifications; its reports
+ * and whether the driver has it open from the driver's own notifications on its queue and status properties (the driver
+ * tells the HAL of both: prop_notify). Every event only notes what it needs where it arrives and runs the rest on
+ * g_event_q as a EVENT_Q_BLOCK, so the callbacks keep their order, and a client closing a handle in one doesn't wait for
+ * itself. Nothing runs on a timer but the connect sequence's retry, which has a limit. */
+static dispatch_queue_t g_iokit_q;             /* IOKit's notifications arrive here (the port's queue) */
+static uint64_t g_told;                        /* the USB registry entry ID of the device the clients were last told about,
+                                                  0 for none (g_event_q) */
+static AudioObjectID g_listened = kAudioObjectUnknown;   /* the device the two property listeners are on (g_event_q) */
+static uint32_t g_try_gen;                     /* the connect retries' generation: a newer try cancels an older (g_event_q) */
+static int g_try_left;                         /* connect tries left for g_try_id (g_event_q) */
+static uint64_t g_try_id;
+#define CONNECT_TRIES    10
+#define CONNECT_RETRY_MS 100
+/* The registry entry IDs an IOKit callback found, carried to g_event_q (a block can't hold an array itself). */
+typedef struct { uint64_t id[16]; int n; } EntryIDs;
+static void ev_try_connect(void);
+
+/* The device the driver has open, from its status: its registry entry ID, or, from a driver too old to say, any box
+   attached. 0 if the driver doesn't have the box open. */
+static uint64_t ev_open_entry(void) {
+    STATUS_T st;
+    AudioObjectID dev = find_hal_device();
+    if (dev == kAudioObjectUnknown || !hal_get_status(&st) || !STATUS_CONNECTED(st)) return 0;
+    if (st.status_layout == RANE_STATUS_LAYOUT && st.dev_regid) return st.dev_regid;
+    return usb_registry_entry();
 }
 
-static void poll_stop_locked(void) {
-    if (!g_poll_timer) return;
-    dispatch_source_cancel(g_poll_timer);
-    g_poll_timer = nil;
+/* The queue read and its reports passed on, while the clients have been told of the box (before, dropped: Rane's clients
+   never see what came before a connect). */
+static void ev_read_queue(void) {
+    AudioObjectID dev = find_hal_device();
+    CFDataRef d = dev == kAudioObjectUnknown ? NULL : read_queue(dev);
+    if (!d) return;
+    CFIndex len = CFDataGetLength(d);
+    const uint8_t *bytes = CFDataGetBytePtr(d);
+    if (g_told) for (CFIndex off = 0; off + HID_REPORT_LEN <= len; off += HID_REPORT_LEN) dispatch_report(bytes + off);
+    CFRelease(d);
 }
 
-/* A new handle, as Rane's NewClientConnection: a counter from 1, with its own callbacks; the first one starts the polling.
+/* The driver's queue or status changed (a HAL thread): on g_event_q, the reports read, then a connect tried. */
+static OSStatus ev_property(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *c) {
+    bool queued = false;
+    for (UInt32 i = 0; i < n; i++) if (a[i].mSelector == PROP_UNSOL_QUEUE) queued = true;
+    dispatch_async(g_event_q, EVENT_Q_BLOCK({ if (queued) ev_read_queue(); ev_try_connect(); }));
+    return 0;
+}
+
+/* The listeners onto the device the list has now, whatever its ID (a coreaudiod restart may give the same one to a new
+   device, with none of the old listeners): taken off the old, put on the new; then the queue read, since the driver
+   registers this process as a reader at its first read, and a report queued while the device was out of the list
+   brought no notification. */
+static void ev_listen_device(void) {
+    AudioObjectPropertyAddress q = { PROP_UNSOL_QUEUE, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectPropertyAddress st = { PROP_STATUS, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    if (g_listened != kAudioObjectUnknown) {
+        AudioObjectRemovePropertyListener(g_listened, &q, ev_property, NULL);
+        AudioObjectRemovePropertyListener(g_listened, &st, ev_property, NULL);
+    }
+    g_listened = find_hal_device();
+    if (g_listened == kAudioObjectUnknown) return;
+    AudioObjectAddPropertyListener(g_listened, &q, ev_property, NULL);
+    AudioObjectAddPropertyListener(g_listened, &st, ev_property, NULL);
+    ev_read_queue();
+}
+
+/* The device list changed (a HAL thread): the cached device dropped at once, as client threads read it; on g_event_q, the
+   listeners moved and a connect tried. */
+static OSStatus ev_devices(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *c) {
+    atomic_store(&g_dev, kAudioObjectUnknown);
+    dispatch_async(g_event_q, EVENT_Q_BLOCK({ ev_listen_device(); ev_try_connect(); }));
+    return 0;
+}
+
+/* The registry entry IDs of an IOKit iterator's services, which also re-arms it. */
+static EntryIDs ev_drain(io_iterator_t it) {
+    EntryIDs ids = { .n = 0 };
+    io_service_t s;
+    while ((s = IOIteratorNext(it))) {
+        uint64_t id = 0;
+        if (ids.n < 16 && IORegistryEntryGetRegistryEntryID(s, &id) == KERN_SUCCESS) ids.id[ids.n++] = id;
+        IOObjectRelease(s);
+    }
+    return ids;
+}
+/* A box's device arrived (IOKit's queue): on g_event_q, a connect tried (the driver may have it open by then; if not, its
+   status notification brings the next try). */
+static void ev_arrived(void *refcon, io_iterator_t it) {
+    ev_drain(it);
+    dispatch_async(g_event_q, EVENT_Q_BLOCK(ev_try_connect()));
+}
+/* A box's device went (IOKit's queue): on g_event_q, "gone" ({0, 0}) if it is the one the clients were told about, and
+   only then; then a connect tried, as a restarted box's new device may already be open. */
+static void ev_terminated(void *refcon, io_iterator_t it) {
+    EntryIDs ids = ev_drain(it);
+    dispatch_async(g_event_q, EVENT_Q_BLOCK({
+        for (int i = 0; i < ids.n; i++)
+            if (g_told && ids.id[i] == g_told) {
+                g_told = 0;
+                g_this_port = 0;
+                notify_port_status(0, 0);
+            }
+        ev_try_connect();
+    }));
+}
+
+/* The connect sequence, for the device the driver has open, once for each such device, while a handle is open: the
+   queue's old reports dropped, then 0x13 and 0x45 (connect_ask). A command left without a reply is asked again
+   CONNECT_RETRY_MS later, up to CONNECT_TRIES times for that device; then {0, 0}, as Rane's for a 0x45 that fails. A
+   refusal is an answer: {0, 0} at once. Every event ends here; it does nothing when there's nothing new. */
+static void ev_try_connect(void) {
+    /* A handle open, the driver having a box open, and not the one the clients were told about. */
+    pthread_mutex_lock(&g_state_lock);
+    bool open = g_nclients > 0;
+    pthread_mutex_unlock(&g_state_lock);
+    uint64_t id = open ? ev_open_entry() : 0;
+    if (!id || id == g_told) return;
+    /* The driver has another device open than the one the clients were told about: that one has gone (a restarted box
+       whose new device was opened before its old one's removal reached here), so "gone" comes first. */
+    if (g_told) {
+        g_told = 0;
+        g_this_port = 0;
+        notify_port_status(0, 0);
+    }
+    /* A new device's first try: its tries counted from the full number, any retry still to come for another cancelled. */
+    if (id != g_try_id) { g_try_id = id; g_try_left = CONNECT_TRIES; }
+    uint32_t gen = ++g_try_gen;
+    if (g_try_left == CONNECT_TRIES) {
+        AudioObjectID dev = find_hal_device();
+        CFDataRef old = read_queue(dev);
+        if (old) CFRelease(old);
+#ifdef EXTRA_CONNECT
+        EXTRA_CONNECT(dev);
+#endif
+    }
+    int this_port, other_port;
+    int e = connect_ask(&this_port, &other_port);
+    if ((e == RH_ERR_NO_REPLY || e == RH_ERR_NOT_CONNECTED) && --g_try_left > 0) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, CONNECT_RETRY_MS * NSEC_PER_MSEC), g_event_q,
+                       EVENT_Q_BLOCK({ if (gen == g_try_gen) ev_try_connect(); }));
+        return;
+    }
+    g_told = id;
+    g_try_id = 0;
+    g_this_port = e == RH_OK ? this_port : 0;
+    if (e == RH_OK) notify_port_status(this_port, other_port);
+    else notify_port_status(0, 0);
+}
+
+/* Once per process, on g_event_q: IOKit's notifications for the box's device (one matching dictionary each: each call
+   takes one), their iterators drained to arm them; the device-list listener; the listeners on the device. The port and
+   the listeners stay for the process, as the device-list listener does (IONotificationPortDestroy isn't known to be on
+   macOS 12). */
+static void ev_setup(void) {
+    static bool done;
+    if (done) return;
+    done = true;
+    g_iokit_q = dispatch_queue_create(API_EVENT_QUEUE ".iokit", DISPATCH_QUEUE_SERIAL);
+    IONotificationPortRef port = IONotificationPortCreate(kIOMainPortDefault);
+    if (port) {
+        IONotificationPortSetDispatchQueue(port, g_iokit_q);
+        io_iterator_t arrived = 0, gone = 0;
+        CFMutableDictionaryRef m = usb_box_matching();
+        if (m && IOServiceAddMatchingNotification(port, kIOFirstMatchNotification, m, ev_arrived, NULL, &arrived) == KERN_SUCCESS)
+            ev_drain(arrived);
+        m = usb_box_matching();
+        if (m && IOServiceAddMatchingNotification(port, kIOTerminatedNotification, m, ev_terminated, NULL, &gone) == KERN_SUCCESS)
+            ev_drain(gone);
+    }
+    AudioObjectPropertyAddress da = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectAddPropertyListener(kAudioObjectSystemObject, &da, ev_devices, NULL);
+    ev_listen_device();
+}
+
+/* From each first open (no handle open before it): the events set up once for the process; the clients told of nothing
+   yet, as Rane's new monitor thread starts; a connect tried 20 ms later, so a client that sets its callbacks right after
+   its open gets the port status, as with Rane's (whose monitor thread takes about as long to open the box). Called with
+   g_state_lock held. Closing the last handle stops nothing: the port and the listeners stay, with no client to tell. */
+static void events_start_locked(void) {
+    if (!g_event_q) g_event_q = dispatch_queue_create(API_EVENT_QUEUE, DISPATCH_QUEUE_SERIAL);
+    if (g_nclients != 1) return;
+    dispatch_async(g_event_q, EVENT_Q_BLOCK({ ev_setup(); g_told = 0; g_try_id = 0; }));
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), g_event_q, EVENT_Q_BLOCK(ev_try_connect()));
+}
+
+/* A new handle, as Rane's NewClientConnection: a counter from 1, with its own callbacks; a first one starts the events.
    bufferMs is RH_open_private's initial buffer size (0 = keep the current one). */
 static void *open_handle(int bufferMs) {
     pthread_mutex_lock(&g_state_lock);
@@ -445,8 +568,8 @@ static void *open_handle(int bufferMs) {
     g_ever_opened = true;
     if (bufferMs >= 1 && bufferMs <= 50) g_buffer_ms = bufferMs;
     TRACE(": handle %lu, open handles %d", (unsigned long)id, g_nclients);
-    /* Start polling the driver if this is the only handle. */
-    poll_start_locked();
+    /* The events, if this is the only handle. */
+    events_start_locked();
     pthread_mutex_unlock(&g_state_lock);
     return (void *)id;
 }
@@ -459,21 +582,20 @@ static void *open_handle(int bufferMs) {
         pthread_mutex_unlock(&g_state_lock);                            \
         c_ ? RH_OK : RH_ERR_BAD_ARG; })
 
-/* Forget handle h (an unknown one is ignored, as Rane's), and stop polling with the last. True if it was open. Once it
-   returns, none of h's callbacks runs: callbacks run on g_poll_q from a snapshot of the clients (clients_snapshot), so
+/* Forget handle h (an unknown one is ignored, as Rane's). True if it was open. Once it
+   returns, none of h's callbacks runs: callbacks run on g_event_q from a snapshot of the clients (clients_snapshot), so
    the close waits for what that queue is doing, unless it is called from there (a callback closing a handle: every
-   block on it is a POLL_Q_BLOCK). */
+   block on it is a EVENT_Q_BLOCK). */
 static bool close_handle(void *h) {
     pthread_mutex_lock(&g_state_lock);
     Client *c = client_locked(h);
     bool was = c != NULL;
     if (c) {
         *c = g_clients[--g_nclients];
-        if (g_nclients == 0) poll_stop_locked();
     }
     TRACE(": handle %lu %{public}s, open handles %d", (unsigned long)(uintptr_t)h, was ? "closed" : "unknown", g_nclients);
-    dispatch_queue_t q = g_poll_q;
+    dispatch_queue_t q = g_event_q;
     pthread_mutex_unlock(&g_state_lock);
-    if (was && q && atomic_load(&g_poll_thread) != pthread_self()) dispatch_sync(q, ^{});
+    if (was && q && atomic_load(&g_event_thread) != pthread_self()) dispatch_sync(q, ^{});
     return was;
 }

@@ -534,12 +534,16 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   `SL2_get_usb_port_status`, `SL2_get_all_controls` (the state dump), `SL2_send_hidimsg` (per-deck thru),
   `SL2_set_hidimsg_callback`.
 - Each `RH_open` gives a handle of its own, with its own callbacks (Rane's `NewClientConnection`), so two clients in
-  one process don't replace each other's. Reports are polled from `sl2q` every 15 ms and passed to
-  every handle's callbacks on SL2Api's own queue. When the box connects (the first poll after an open too), SL2Api asks
-  it `0x45`, as Rane's `HandleDeviceConnected` does, and calls the port-status callbacks with the answer, `{1, 0}`;
-  `{0, 0}` when it goes. `RH_get_usb_port_status` asks `0x45` too. It never sends `0x13`: Rane's SL2Api asked its kernel
+  one process don't replace each other's. SL2Api listens, with no polling: to IOKit for the box's USB device arriving
+  and going, as Rane's monitor thread did, and to the driver's `sl2q` and `sl2s`, which the driver says have changed
+  (`prop_notify`). Reports are read when `sl2q` changes and passed to every handle's callbacks on SL2Api's own queue.
+  When the driver has a box open that the clients haven't been told of (also 20 ms after a first open), SL2Api asks
+  it `0x45`, as Rane's `HandleDeviceConnected` does, and calls the port-status callbacks with the answer, `{1, 0}`
+  (a command left without a reply is asked again, 10 times, 100 ms apart). `{0, 0}` ("gone") only when the USB device
+  they were told of goes: a failed status read, a device-list change, a coreaudiod restart or the driver closing and
+  opening the box again tells them nothing. `RH_get_usb_port_status` asks `0x45` too. It never sends `0x13`: Rane's SL2Api asked its kernel
   extension whether the box was a boot device, and the driver never opens one in its bootloader.
-- The handles, the driver's device and status, commands, polling and that connect sequence are the shared Api core,
+- The handles, the driver's device and status, commands, the events and that connect sequence are the shared Api core,
   `tools/RaneApiCore.inc.m`, the same in the four drivers; `tools/SL2Api.m` keeps Rane's SL2Api exports and its report
   dispatch. `make apicoretest` runs SL2Api on the core against a stand-in driver and box.
 - It exports Rane's 2.0.1f2 names and no others: `make api` checks each slice against `tools/api-exports/SL2Api.txt`
@@ -1800,6 +1804,28 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       arrival don't wait again, and a new arrival (a new entry ID) is waited for again.
     - Test: `make apicoretest`: a box the driver doesn't open is waited for once, not again for the same arrival, and again
       for a new one (fails before).
+136. **One failed status read told the Api's clients the box had gone; a reply a little late gave them no port.**
+    - Symptom: none seen on a box. The Api core polled the driver every 15 ms and took any poll that didn't find the box
+      open (the status read failing once, the device list changing, coreaudiod restarting, the driver closing and
+      opening the box again) for the box gone: every client got `{0, 0}`, then a fresh connect, as if it had been
+      unplugged. And a `0x45` unanswered at connect gave `{0, 0}` for good.
+    - Cause: "gone" came from the driver's status, not from the USB device; Rane's libraries say it only when IOKit
+      says the device has gone. Found by the Api core review (12-24, finding 1); Ben: "gone should really mean gone",
+      by the right mechanism, not a debounce of the wrong one.
+    - Fix: no polling. IOKit's notifications for the box's USB device (arrival, removal: the only "gone", and only for
+      the device the clients were told of, by its registry entry ID, which the status now carries); the driver tells
+      the HAL when its queue or status changes (`prop_notify`), and the core listens to both and to the device list,
+      moving its listeners to the device as the list changes and reading the queue as it does. Every event is handled
+      on the core's queue (`EVENT_Q_BLOCK`). The connect sequence runs once for each device the driver opens, asked
+      again for a command without a reply, up to 10 times; a different device open first says "gone" for the old one.
+      Design and its fresh-eyes probe: `SL-ALIGNMENT/api-events-design.md`.
+    - Test: `make apicoretest` (both builds): a failed status read and a reopen of the same device tell nothing; only the
+      told device's removal is "gone"; a restart's new device first gives `{0, 0}` then its port; the listeners follow a
+      list change and read what was queued meanwhile; `0x45` asked again, and `{0, 0}` after 10; a handle closed in the
+      `{0, 0}` callback from IOKit doesn't deadlock; nothing asked with no handle open. Mutations of the core (any removal
+      "gone", no retry, no queue read at a list change, no "gone" before another device, blocks that don't note their
+      thread) each fail a case or the run. On a box: `tools/lifecycle.sh` (its listen step) and the Serato Api proof, at
+      the 1 January sitting.
 
 ## Testing
 

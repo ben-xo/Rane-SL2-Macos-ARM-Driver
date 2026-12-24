@@ -72,10 +72,10 @@ typedef void (*hidi_cb_t)(RH_hidimsg_data_t *);
 typedef void (*bridge_cb_t)(RH_bridgepacket_data_t *);
 typedef void (*port_cb_t)(RH_usb_port_status_t *);
 
-/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, polling, the connect
+/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, its events, the connect
    sequence. Rane's SL2Api asks its kernel extension, not the box, whether the box is a boot device, so no CMD_BOOT_DEVICE. */
 #define API_SUBSYSTEM    "com.rane.sl2api"
-#define API_POLL_QUEUE   "com.rane.sl2api.poll"
+#define API_EVENT_QUEUE  "com.rane.sl2api.events"
 #define DEVICE_UID       "com.rane.sl2.hal.device"
 #define PLUGIN_BUNDLE    "io.github.pepeleedj.sl2device"
 #define PROP_HID_COMMAND kSL2PropHIDCommand
@@ -95,7 +95,7 @@ static bool is_usb_present(void) {
 }
 
 /* ============================================================================
- * Reports and events, polled from the driver and passed to the client's callbacks
+ * Reports and events, read from the driver as it tells of them and passed to the client's callbacks
  * ============================================================================ */
 
 /* One report from 'sl2q' to the callbacks, as Rane's HandleUnsolicitedData: the box's Hidi report (thru, notes 0x5C/0x5D;

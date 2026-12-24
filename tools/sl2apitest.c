@@ -65,7 +65,7 @@ static int dump_note(void *h, int note) {
     g_note_status[note] = 0;
     pthread_mutex_unlock(&g_mtx);
     if (SL2_get_all_controls(h) != RH_OK) return -1;
-    // The library polls the driver every 15 ms: wait up to a second for the note to arrive.
+    // The library reads the driver's queue when the driver says it has changed: wait up to a second for the note.
     for (int i = 0; i < 100; i++) {
         usleep(10000);
         pthread_mutex_lock(&g_mtx);
