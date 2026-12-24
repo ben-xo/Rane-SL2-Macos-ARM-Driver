@@ -11,7 +11,9 @@
      PROP_UNSOL_QUEUE
      STATUS_T                        the driver's status packet type (its <Box>Status.h, with connected and boot_mode)
      VID, PID, BCD_RUNNING           the box's USB IDs; BCD_RUNNING (optional) its firmware's bcdDevice
-     CMD_PORT_STATUS                 0x45; CMD_BOOT_DEVICE (optional): 0x13, for a framework whose Rane original asks it
+     CMD_PORT_STATUS                 0x45, for a box that has it (optional: without it, a connect reports {1, 0}, as
+                                     Rane's Sl3Api does); CMD_BOOT_DEVICE (optional): 0x13, for a framework whose Rane
+                                     original asks it
      HID_REPORT_LEN, HID_MAX_ARGS    the HID report's size, and the arguments one carries
      RH_OK, RH_ERR_NO_REPLY,         its return codes
      RH_ERR_BAD_ARG, RH_ERR_WRONG_REPLY,
@@ -270,6 +272,7 @@ static int hid_command(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t r
     return reply[0] == cmd ? RH_OK : RH_ERR_WRONG_REPLY;
 }
 
+#ifdef CMD_PORT_STATUS
 /* Ask the box which USB port this computer is on (0x45: [5] this port's index, 0 = A, 1 = B; [6] 1 = a computer is on the
    other), as port numbers: 1 = A, 2 = B; the other's, or 0 for no computer there. As hid_command returns. */
 static int port_status_ask(int *this_port, int *other_port) {
@@ -280,6 +283,7 @@ static int port_status_ask(int *this_port, int *other_port) {
     *other_port = r[6] ? (r[5] ? 1 : 2) : 0;
     return RH_OK;
 }
+#endif
 
 /* The port-status callback of every handle that has one. */
 static void notify_port_status(int this_port, int other_port) {
@@ -300,7 +304,9 @@ static void notify_port_status(int this_port, int other_port) {
    reported as port 1 without asking more, and a 0x13 that fails or is answered with another command reports {0, 0}
    (Rane's SL4Api 2.0.1f1 and Sixty Apis). The other frameworks' boxes refuse 0x13 and their Rane originals never send
    it; for them the driver's having opened the box says it runs its firmware (it never opens one in its loader). Then
-   0x45 gives this computer's port and whether a computer is on the other; a 0x45 that fails reports {0, 0}. */
+   0x45 gives this computer's port and whether a computer is on the other; a 0x45 that fails reports {0, 0}. A box
+   without 0x45 (no CMD_PORT_STATUS: the SL 3, which refuses it) has one port: {1, 0}, as Rane's Sl3Api reports at every
+   connect. */
 static void device_connected(void) {
 #ifdef CMD_BOOT_DEVICE
     /* Boot device or not. */
@@ -317,12 +323,14 @@ static void device_connected(void) {
     }
 #endif
     /* This computer's port (index 0/1 -> 1/2), and the other port's if a computer is there. */
-    int this_port, other_port;
+    int this_port = 1, other_port = 0;
+#ifdef CMD_PORT_STATUS
     if (port_status_ask(&this_port, &other_port) != RH_OK) {
         g_this_port = 0;
         notify_port_status(0, 0);
         return;
     }
+#endif
     g_this_port = this_port;
     notify_port_status(this_port, other_port);
 }
