@@ -40,6 +40,28 @@ plugin:
 check-kernel-buffers:
 	tools/check-kernel-buffers.sh SL2Device
 
+# analyze: the Clang static analyzer over everything built from C and Objective-C, each with its own build's flags, in
+# each slice: the driver (release and debug), SL2Api, the tools, sl2apitest and the latency tools (the host tests,
+# which build the driver's own source, aside). A finding stops it (-analyzer-werror); a proven false alarm is told so
+# in the code, with its reason. A stand-in's leak must be found first, so a run that checks nothing can't pass.
+# check-package runs it (check 21).
+ANALYZE = $(CC) --analyze --analyzer-output text -Xanalyzer -analyzer-werror
+analyze1 = for a in arm64 x86_64; do $(ANALYZE) -arch $$a $(1) -o /dev/null || exit 1; done
+analyze:
+	@mkdir -p build && printf '#include <stdlib.h>\nint main(void) { char *p = malloc(8); return p != 0; }\n' > build/analyze-standin.c
+	@if $(ANALYZE) build/analyze-standin.c -o /dev/null 2>/dev/null; then echo "analyze: FAIL: a stand-in's leak isn't found"; exit 1; fi
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions plugin/SL2Device.m)
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -DSL2_DEBUG=1 plugin/SL2Device.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin tools/SL2Api.m)
+	@$(call analyze1,$(CFLAGS) -Iplugin tools/sl2panel.m)
+	@$(call analyze1,$(CFLAGS) tools/SL2Passthrough.m)
+	@$(call analyze1,$(CFLAGS) tools/sl2dump.m)
+	@$(call analyze1,$(CFLAGS) -Itools tools/firmware/sl2flash.m)
+	@$(call analyze1,-fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 tools/macos-calls.m)
+	@$(call analyze1,-O2 $(WARN) $(OLDEST) tools/sl2apitest.c)
+	@for t in $(LATENCY_TOOLS); do $(call analyze1,-O2 $(WARN) $(OLDEST) tools/latency/$$t.c); done
+	@echo "analyze: PASS"
+
 # the transaction lists' alignment alone (part of check-kernel-buffers)
 check-txlists:
 	tools/check-txlists.sh SL2Device
@@ -223,4 +245,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: lifecycletest uidtest pitest dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest
+.PHONY: analyze lifecycletest uidtest pitest dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest

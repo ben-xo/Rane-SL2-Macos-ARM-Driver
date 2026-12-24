@@ -3,7 +3,7 @@
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
 AGENTS.md                                          marked   3e2af2d4806a9b5bd35e4bc94cb5c9f4 all
-CONTRIBUTING.md                                    marked   c496098aa2f2754213c76d2b9a3c3507 all
+CONTRIBUTING.md                                    marked   ec40f5df628464486af44d006c0008cf all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   548919be650d66bec74124bb2badf2c0 sl2,sl3,sl4
 docs/TESTING-STATUS.md                             marked   177dc98566c7f550a56edee3fa84859a sl2,sl3,sl4
@@ -48,13 +48,13 @@ tools/latency/stopstress.sh                        whole    32b3940793050e04d356
 tools/latency/ratechange-thru.sh                   whole    3d49148c66b300c27a0b7645e674b208 sl2,sl3
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
-tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
+tools/latency/memload.c                            whole    b1e14416933077875145918b38706bdc all
 tools/latency/listencheck.c                        whole    f8e4988c56728ba42e7bf5812250b221 all
 tools/latency/devlist.c                            whole    c82bfa059a12bc4adaad179532b3c50f all
 tools/latency/run.h                                whole    5b2b7939026bc5bac1cc6d48346f584d all
 tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
 tools/latency/startcheck.c                         whole    5545541093d6374d77af54f58a6627bc all
-tools/latency/sinetest.c                           whole    b3a1d2084ff5498d06b4e3282d152b9b all
+tools/latency/sinetest.c                           whole    49d19e3de24ac2411c0c20d2396a6dfc all
 tools/latency/dptest.sh                            whole    b24f41ac1a331cd14db3f79d5e9b7fb5 all
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
 tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
@@ -91,7 +91,7 @@ Installer/build-pkg.sh                             body     8febb09f94c9ad00364c
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
-plugin/engine/usb-close.inc.m                      whole    69dea68809b61e55feba9c0dd70b2c75 all
+plugin/engine/usb-close.inc.m                      whole    540d768596abf4c3f4c4ba0ffb851509 all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
 plugin/RaneStatus.h                                whole    7361f101e6828d802d1ee03114264523 all
 plugin/RaneModel.h                                 whole    0ff00473e685265b0fe094473e72a6a5 all
@@ -109,10 +109,10 @@ tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02
 tools/test-panel-commands.inc.m                    whole    522197315d13fac19660e42baac80566 all
 tools/test-panel-peaks.inc.m                       whole    15f103db14faec0e486817c91774b939 sl2,sl3,sl4
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
-tools/RaneApiCore.inc.m                            whole    c4d7fabda95e239c3fd7e30bdf1e260d all
+tools/RaneApiCore.inc.m                            whole    7961948795cfa8feb3b18c74114d227e all
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all
 tools/check-api-exports.sh                         whole    8a5f07fb074252fec915189c6a63a4e7 all
-tools/firmware/fx2flash.inc.m                      whole    c3155c699c2907b08800126eec3d7565 sl2,sl3
+tools/firmware/fx2flash.inc.m                      whole    013041e15137fec1ebfb55a8be7cbc71 sl2,sl3
 tools/firmware/RECOVERY.md                         marked   b6cd9d210032243168705b4a73db0928 sl2,sl3
 tools/firmware/pi/pi-eeprom.py                     body     fa422485cfc9b961e3cd99be81dd3e92 sl2,sl3
 tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf47719c4f6bd562b4 sl2,sl3
@@ -131,7 +131,7 @@ tools/hwtest.sh                                    body     87b3e90ea0eb619fbbdf
 tools/kit/BOXkit.sh                                body     77e42e44da019434e9e106564e73612f sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     3b7acd86cdd5750cf2bbdfeda7e6e1a1 all
 tools/device.sh                                    body     1560d44a1b5d83af7cf73d31c27b6245 all
-tools/check-package.sh                             body     9d9ba7ded042695d72629bf499f195fd all
+tools/check-package.sh                             body     9b4da9470f94357bb4a74334db9dc70c all
 tools/kit/kittest.sh                               whole    c5f18ede24f587fe42e260ec07906dc2 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

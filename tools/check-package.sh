@@ -113,6 +113,8 @@
 #      maintainers' private working folder (SL-ALIGNMENT) or their working sessions (sl-unified, sl-orchestrator): a
 #      reader can't follow either. Commit messages and pull request descriptions may. A stand-in's lines marked F must
 #      be found, and none marked N.
+#  21. The Clang static analyzer finds nothing in the C and Objective-C built here (make analyze: each with its build's
+#      flags, each slice; a stand-in's leak must be found first).
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -1088,6 +1090,14 @@ NAMES
     if [ "$FAILS" = "$mark" ]; then pass "no file names the private working folder or sessions; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
 check_private_names
+
+# 21. The static analyzer.
+check_analyze() {
+    local out
+    if out=$(make -s -C "$ROOT" analyze 2>&1); then pass "the static analyzer finds nothing (make analyze); a stand-in's leak is found"
+    else fail "make analyze: $(printf '%s\n' "$out" | grep -E ' (error|warning):|^analyze:' | head -n 10 | tr '\n' ' ')"; fi
+}
+check_analyze
 
 # The device's own checks.
 dev_checks

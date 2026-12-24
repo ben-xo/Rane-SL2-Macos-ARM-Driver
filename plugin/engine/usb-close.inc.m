@@ -144,8 +144,9 @@ static bool device_published(void) {
    Apple silicon one entry answers to both names. With the box's vendor and product IDs (VID, usb_match_pid); a driver
    of several product IDs gets every USB device, and svc_kind picks out its boxes: IOUSBHostDevice matches a vendor ID
    only together with a product ID, so a vendor ID alone matches no device at all [measured: macOS 27.0.1, every USB
-   device attached], and one dictionary can't hold several product IDs. */
-static CFMutableDictionaryRef usb_matching(void) {
+   device attached], and one dictionary can't hold several product IDs. CF_RETURNS_RETAINED tells the static analyzer
+   the caller owns it, which its name, without Create or Copy, doesn't. */
+static CF_RETURNS_RETAINED CFMutableDictionaryRef usb_matching(void) {
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     int v = VID, p = usb_match_pid();
     if (m && p >= 0) {

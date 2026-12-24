@@ -164,9 +164,10 @@ static bool hal_get_status(STATUS_T *outSt) {
     return ok;
 }
 
-/* The registry entry ID of a box with the framework's IDs in the USB registry, or 0: with BCD_RUNNING defined, only one
-   running its firmware (a box in its loader, which the driver never opens, isn't one to wait for). */
-static CFMutableDictionaryRef usb_box_matching(void) {
+/* A matching dictionary for a box with the framework's IDs, the caller's to release (CF_RETURNS_RETAINED, for the static
+   analyzer: the name has no Create or Copy). With BCD_RUNNING defined, only one running its firmware (a box in its
+   loader, which the driver never opens, isn't one to wait for). */
+static CF_RETURNS_RETAINED CFMutableDictionaryRef usb_box_matching(void) {
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
     if (!m) return NULL;
     int v = VID, p = PID;
@@ -183,6 +184,7 @@ static CFMutableDictionaryRef usb_box_matching(void) {
 #endif
     return m;
 }
+/* The registry entry ID of such a box in the USB registry, or 0. */
 static uint64_t usb_registry_entry(void) {
     CFMutableDictionaryRef m = usb_box_matching();
     if (!m) return 0;

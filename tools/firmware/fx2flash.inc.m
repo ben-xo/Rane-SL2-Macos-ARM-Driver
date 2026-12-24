@@ -518,7 +518,7 @@ int main(int argc, char **argv) {
         if (n == 1 && b[0].state == FW_RUNNING && hal != kAudioObjectUnknown && BOXH(version)(hal, &maj, &min)) { running = true; break; }
         box_t seen_box = n ? b[0] : (box_t){0};
         int seen = n;
-        release_boxes(b, n); n = 0;
+        release_boxes(b, n);
         /* Out of time: say which of no box, no driver, neither firmware nor none, or no answer it was. */
         if (i >= waitsecs * 4) {
             if (seen == 0) printf("no " BOX_NAME " found\n");

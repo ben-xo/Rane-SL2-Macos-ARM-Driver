@@ -134,6 +134,7 @@ int main(int argc, char **argv) {
     double c2 = 2 * cos(2 * M_PI * FREQ / g_sr);
     size_t m = g_n - 1 - start;
     float *r = malloc(m * sizeof(float)), *sorted = malloc(m * sizeof(float));
+    if (!r || !sorted) { fprintf(stderr, "sinetest: out of memory\n"); free(r); free(sorted); return 1; }
     float peak = 0;
     for (size_t i = 0; i < m; i++) {
         size_t n = start + i;
@@ -145,6 +146,7 @@ int main(int argc, char **argv) {
     qsort(sorted, m, sizeof(float), cmpf);
     float median = sorted[m / 2], p999 = sorted[(size_t)(m * 0.999)];
     float thresh = fmaxf(median * 30.0f, peak * 0.02f);
+    free(sorted);
     // Count glitches: residuals above the threshold, merging hits less than 64 samples apart.
     int glitches = 0; size_t last = 0; float worst = 0;
     char t[64]; size_t glitch_at[10], drop_at[10];
@@ -166,7 +168,9 @@ int main(int argc, char **argv) {
     /* level check: silence or a level drop satisfies the recurrence too, so also flag any 10 ms
        window whose peak falls below half the typical window peak */
     size_t win = (size_t)(g_sr / 100), nw = m / win;
+    free(r);
     float *wp = malloc(nw * sizeof(float)), *ws = malloc(nw * sizeof(float));
+    if (!wp || !ws) { fprintf(stderr, "sinetest: out of memory\n"); free(wp); free(ws); return 1; }
     for (size_t j = 0; j < nw; j++) {
         float p = 0;
         for (size_t i = 0; i < win; i++) { float v = fabsf(g_in[start + j * win + i]); if (v > p) p = v; }
@@ -174,6 +178,7 @@ int main(int argc, char **argv) {
     }
     qsort(ws, nw, sizeof(float), cmpf);
     float typical = ws[nw / 2];
+    free(ws);
     int drops = 0; size_t drop_frames = 0;
     for (size_t j = 0; j < nw; j++) {
         if (wp[j] < typical * 0.5f) {
@@ -189,6 +194,7 @@ int main(int argc, char **argv) {
             drop_frames += win;
         }
     }
+    free(wp);
 
     // Report; the exit status is 3 if any glitch or level drop was found.
     printf("rate %.0f Hz, IO buffer %u, %.1f s analysed, signal peak %.3f, typical level %.3f, residual median %.5f p99.9 %.5f max %.4f\n",

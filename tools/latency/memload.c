@@ -62,6 +62,12 @@ static void *work(void *arg) {
     return NULL;
 }
 
+// Each thread's buffers, then the threads' table (calloc's zeros make a buffer never allocated NULL).
+static void free_workers(worker_t *w, long threads) {
+    for (long i = 0; i < threads; i++) { free(w[i].a); free(w[i].b); }
+    free(w);
+}
+
 static int usage(const char *me) {
     fprintf(stderr, "usage: %s [-t threads] [-m MB-per-thread] [-s seconds]\n", me);
     return 2;
@@ -93,11 +99,12 @@ int main(int argc, char **argv) {
 
     // Allocate and touch every page first, so the timing doesn't include the page faults.
     worker_t *w = calloc((size_t)threads, sizeof *w);
+    if (!w) { fprintf(stderr, "memload: out of memory\n"); return 1; }
     for (long i = 0; i < threads; i++) {
         w[i].len = len;
         w[i].a = malloc(len);
         w[i].b = malloc(len);
-        if (!w[i].a || !w[i].b) { fprintf(stderr, "memload: out of memory\n"); return 1; }
+        if (!w[i].a || !w[i].b) { fprintf(stderr, "memload: out of memory\n"); free_workers(w, threads); return 1; }
         memset(w[i].a, 0, len);
         memset(w[i].b, 0, len);
     }
@@ -121,5 +128,6 @@ int main(int argc, char **argv) {
     // The load applied.
     printf("memload: %ld threads x %zu MB: %.1f GB/s for %.1f s\n", threads, 2 * len >> 20,
            t > 0 ? total / t / 1e9 : 0.0, t);
+    free_workers(w, threads);
     return 0;
 }
