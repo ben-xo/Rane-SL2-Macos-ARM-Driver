@@ -190,7 +190,7 @@ static uint64_t usb_registry_entry(void) {
     IOObjectRelease(s);
     return id;
 }
-static bool in_usb_registry(void) { return usb_registry_entry() != 0; }
+static inline bool in_usb_registry(void) {   /* inline: not every framework calls it */ return usb_registry_entry() != 0; }
 
 /* The box's HAL plug-in is loaded in coreaudiod. */
 static bool driver_loaded(void) {
