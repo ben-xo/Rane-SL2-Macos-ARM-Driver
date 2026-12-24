@@ -15,7 +15,9 @@ an option, a status field), the major number for a change users must act on.
 
 ## 2. Bump it, and close the CHANGELOG section
 
-`VERSION` is the one source of the version, and the only file a release changes besides the CHANGELOG.
+`VERSION` is the one source of the version: every build reads it there, and nothing else sets it. Besides `VERSION`,
+a release changes the CHANGELOG (here), the committed installers (step 3) and, the first time, the testing status
+issue's number in `docs/TESTING-STATUS.md` (step 5).
 The Makefile passes it to the driver and `sl2panel` (`-DSL2_VERSION`). `Installer/build-pkg.sh`, <!-- per-device: what gets the version -->
 `tools/install-sl2.sh` (`make install`) and `tools/controlpanel/build-app.sh` stamp it into the <!-- per-device: the install script -->
 Info.plists they install or package; the repo copies (`plugin/Device-Info.plist`,
