@@ -74,7 +74,7 @@ controlpanel:
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest apicoretest paneltest controlpaneltest
+hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest apicoretest paneltest controlpaneltest pitest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -95,6 +95,11 @@ flash:
 flashargstest:
 	tools/firmware/test-sl2flash-args.sh
 	tools/firmware/test-rane-attached.sh
+
+# pitest: the EEPROM recovery's Pi script (tools/firmware/pi/pi-eeprom.py): read, verify, write and its refusals, against
+# a simulated 24-series chip: no Pi, no box (tools/firmware/pi/test-pi-eeprom.py)
+pitest:
+	python3 tools/firmware/pi/test-pi-eeprom.py
 
 # dumpargstest: sl2dump's argument rules, --help and --version, on a build that stops after parsing them: looks for no
 # device (tools/test-sl2dump-args.sh)
@@ -202,4 +207,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest
+.PHONY: pitest dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest

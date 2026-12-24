@@ -8,6 +8,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.
 
 ### Changed
+- The EEPROM recovery's Raspberry Pi script is now `tools/firmware/pi/pi-eeprom.py` (was `pi-eeprom-24lc512.py`), shared with the SL 3 driver: its device block gives the box's chip size, image length and write page, and it writes and verifies only the image's bytes; `make pitest` checks it against a simulated chip.
 - `Update-Firmware.command` downloads Rane's SL 2 driver zip from inMusic's servers (Rane's owner) first and the Internet Archive after, and uses the file from either only if its SHA-256 is Rane's original's.
 - The SL 2 Control Panel shows a box on firmware older than 2.00 the update first, in a view the size of its "No SL 2 connected" notice: the box's firmware, the one recommended, and "Update Firmware…"; "Not Now" shows the full panel. Audio keeps working meanwhile.
 - A double-click install ends with the SL 2 Control Panel open (`Install.command`, or the package opened in Installer); an install from the command line, or a managed one, opens nothing.

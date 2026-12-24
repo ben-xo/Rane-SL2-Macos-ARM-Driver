@@ -53,7 +53,7 @@ produced over USB, so `docs/TO-TEST.md` lists it.
 
 **A box USB can't reach: the direct EEPROM reflash (proven).** Reflash the 24LC512 chip directly from a
 Raspberry Pi + SOIC-8 clip. Fixes every case, including a hard brick where USB can't reach the box. Guide:
-**`RECOVERY.md`**; tools: `extract-sl2-firmware.py`, `pi/pi-eeprom-24lc512.py`.
+**`RECOVERY.md`**; tools: `extract-sl2-firmware.py`, `pi/pi-eeprom.py`.
 
 ## Usage
 
@@ -96,7 +96,8 @@ after a flash; both on = running.
   holding either. It checks each image against the SHA-256 of the known build. Produces
   `eeprom-image-24lc512.bin` (for the Pi reflash and for `sl2dump --verify`) plus the
   bootstrap and final images (for `sl2flash`).
-- `pi/pi-eeprom-24lc512.py` — safety-gated read / write / verify of the EEPROM from a Pi.
+- `pi/pi-eeprom.py` — safety-gated read / write / verify of the EEPROM from a Pi; `pi/test-pi-eeprom.py` checks
+  its guards against a simulated chip (`make pitest`).
 - `sl2flash.m` — the over-USB flasher: the SL 2's table and device hooks, around `fx2flash.inc.m`, the flow,
   the same in the SL 3's `sl3flash`.
 - `test-sl2flash-args.sh` — sl2flash's argument rules, on a build that stops after parsing them

@@ -7,7 +7,7 @@ Source  : Rane's SL2 driver package: "SL2 1.0.1f4.pkg" from the Serato Scratch L
           Library/Frameworks/SL2Api.framework/Versions/A/SL2Api. The SL2Api binary itself, or a
           folder holding either (an expanded package, a mounted disk), will do too.
 Output  : eeprom-image-24lc512.bin                  (65536 B, ready for a direct EEPROM reflash
-                                                     with pi-eeprom-24lc512.py — boot header 0xC2)
+                                                     with pi/pi-eeprom.py — boot header 0xC2)
           sl2_final_firmware.deobfuscated.bin       (65600 B: 0x40 Rane header + 64 KiB payload)
           sl2_bootstrap_firmware.deobfuscated.bin   (6247 B, 8051, the over-USB RAM loader)
           sl2_xor_key_256.bin                       (the 256-byte de-obfuscation key)

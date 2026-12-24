@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Read / write / verify a 24LC512 (64 KB I2C EEPROM) from a Raspberry Pi — safely.
+"""Read / write / verify a Rane box's boot EEPROM (a 24-series I2C EEPROM) from a Raspberry Pi — safely.
 
-Flashes `eeprom-image-24lc512.bin` onto the Rane SL2's boot EEPROM (U11) so the box boots
-again. **The primary reference is ../RECOVERY.md** — read it first: it has the clip wiring,
+Flashes the box's EEPROM image (IMAGE, below) onto its boot EEPROM so the box boots again. The
+same in the SL drivers that have a recovery guide, but for the device block below (tools/shared.txt).
+**The primary reference is ../RECOVERY.md** — read it first: it has the clip wiring,
 the Pi setup, the step-by-step procedure, and the electrical-safety warning (3.3 V only; the
-SL2 off USB while the Pi powers the chip — an electrical mistake can permanently damage the
+box off USB while the Pi powers the chip — an electrical mistake can permanently damage the
 box). This header only summarises the command-line interface.
+
+The 24-series parts of 32 Kbit and up share one I2C protocol, with 2-byte addresses; they differ
+in size and write-page size only. The device block gives this box's: the chip's size (read and
+backed up whole), the image's length (written and verified from address 0, so anything the box
+keeps past it is left alone), and a write page no larger than the chip's.
 
 `write` is guarded so an interrupted or contended write can't silently re-brick the box:
 pre-flight bus scan, a "bus quiet" stability gate (repeated reads must match — the FX2
@@ -13,12 +19,12 @@ back-powering the bus shows up as unstable reads), a timestamped backup before w
 first-page fast-fail, and a full read-back verify. Worst case is a clean refusal.
 
 Usage:
-    pi-eeprom-24lc512.py scan                       # list responding I2C addresses
-    pi-eeprom-24lc512.py check        [--addr 0x51] # bus-quiet / stability test only
-    pi-eeprom-24lc512.py read  dump.bin
-    pi-eeprom-24lc512.py verify eeprom-image-24lc512.bin
-    pi-eeprom-24lc512.py write eeprom-image-24lc512.bin        # backup + write + verify
-Flags: --bus N (default 1)  --addr 0xNN (default 0x51)  --yes  --no-backup  --samples N
+    pi-eeprom.py scan                       # list responding I2C addresses
+    pi-eeprom.py check        [--addr 0x51] # bus-quiet / stability test only
+    pi-eeprom.py read  dump.bin             # the whole chip
+    pi-eeprom.py verify <IMAGE>
+    pi-eeprom.py write <IMAGE>              # backup + write + verify
+Flags: --bus N (default 1)  --addr 0xNN (default ADDR)  --yes  --no-backup  --samples N
 """
 import argparse, datetime, os, sys, time
 try:
@@ -26,8 +32,16 @@ try:
 except ImportError:
     sys.exit("smbus2 not installed:  pip3 install smbus2   (or --break-system-packages)")
 
-SIZE = 65536          # 24LC512 = 512 Kbit = 64 KB
-PAGE = 128            # write page size — writes must not cross a 128-byte boundary
+# ==================== the device block: this box's EEPROM ====================
+BOX="SL 2"                         # the box, as the messages name it
+CHIP="24LC512 (U11)"               # the chip, and its place on the board
+SIZE=65536                         # the chip's bytes: 24LC512 = 512 Kbit; read and backed up whole
+IMAGE="eeprom-image-24lc512.bin"   # extract-sl2-firmware.py's image for the chip
+IMAGE_LEN=65536                    # the image's bytes, written from address 0: the whole chip
+PAGE=128                           # write page: writes never cross a PAGE boundary (the 24LC512's page)
+ADDR=0x51                          # the chip's I2C address: the FX2 boots a 2-byte-address EEPROM at 0x51
+# ==================== end of the device block ====================
+
 CHUNK = 128           # read chunk — keep well under the kernel I2C transfer limit
 TWC = 0.006           # write-cycle time (datasheet max 5 ms; 6 ms for margin)
 PROBE = 256           # bytes sampled by the bus-quiet test
@@ -95,7 +109,7 @@ def bus_quiet(bus, addr, samples):
 
 
 def preflight(bus, addr, samples, need_quiet):
-    print("Pre-flight: make sure the SL2 is NOT plugged into USB, and the chip is 3.3 V.")
+    print(f"Pre-flight: make sure the {BOX} is NOT plugged into USB, and the chip is 3.3 V.")
     found = scan(bus)
     if not found:
         sys.exit("nothing responds on the I2C bus; check the clip/wiring, power, and "
@@ -110,7 +124,7 @@ def preflight(bus, addr, samples, need_quiet):
     print(("bus check: " + detail) if ok else ("BUS NOT QUIET: " + detail))
     if not ok and need_quiet:
         sys.exit("refusing to write. If in-circuit, the FX2 is back-powering the bus — "
-                 "hold it in reset, or desolder U11 and program it on a breadboard.")
+                 f"hold it in reset, or desolder the {CHIP} and program it on a breadboard.")
     return ok
 
 
@@ -122,6 +136,7 @@ def confirm(prompt):
 
 
 def backup(bus, addr, outdir):
+    """The whole chip, to a timestamped file next to the image."""
     data = read_all(bus, addr)
     ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = os.path.join(outdir, f"eeprom-backup-0x{addr:02x}-{ts}.bin")
@@ -136,7 +151,7 @@ def write_all(bus, addr, data):
         chunk = data[off:off + PAGE]
         bus.i2c_rdwr(i2c_msg.write(addr, [(off >> 8) & 0xFF, off & 0xFF] + list(chunk)))
         time.sleep(TWC)
-        # fast-fail: confirm the very first page actually took before writing 64 KB
+        # fast-fail: confirm the very first page actually took before writing the rest
         if off == 0:
             back = read_block(bus, addr, 0, PAGE)
             if back != chunk:
@@ -151,11 +166,11 @@ def write_all(bus, addr, data):
 
 def load_image(path):
     data = open(path, "rb").read()
-    if len(data) != SIZE:
-        sys.exit(f"{path} is {len(data)} bytes; a 24LC512 image must be exactly {SIZE}")
+    if len(data) != IMAGE_LEN:
+        sys.exit(f"{path} is {len(data)} bytes; the {BOX}'s image ({IMAGE}) is exactly {IMAGE_LEN}")
     if data[0] not in (0xC0, 0xC2):
         print(f"warning: image byte0 is 0x{data[0]:02x}, not 0xC0/0xC2 — is this an FX2 "
-              f"boot image? (the SL2 recovery image should be 0xC2)")
+              f"boot image? (the {BOX} recovery image should be 0xC2)")
     return data
 
 
@@ -164,7 +179,7 @@ def main():
     ap.add_argument("action", choices=["scan", "check", "read", "verify", "write"])
     ap.add_argument("file", nargs="?")
     ap.add_argument("--bus", type=int, default=1)
-    ap.add_argument("--addr", type=lambda x: int(x, 0), default=0x51)
+    ap.add_argument("--addr", type=lambda x: int(x, 0), default=ADDR)
     ap.add_argument("--samples", type=int, default=5, help="bus-quiet read samples")
     ap.add_argument("--yes", action="store_true", help="skip the write confirmation")
     ap.add_argument("--no-backup", action="store_true")
@@ -196,11 +211,11 @@ def main():
 
         if a.action == "verify":
             preflight(bus, a.addr, a.samples, need_quiet=False)
-            got = read_all(bus, a.addr)
+            got = read_all(bus, a.addr, IMAGE_LEN)
             if got == want:
                 print("VERIFY OK — EEPROM matches the image.")
             else:
-                diffs = [i for i in range(SIZE) if got[i] != want[i]]
+                diffs = [i for i in range(IMAGE_LEN) if got[i] != want[i]]
                 print(f"VERIFY FAILED — {len(diffs)} byte(s) differ, first at 0x{diffs[0]:04x} "
                       f"(image 0x{want[diffs[0]]:02x}, chip 0x{got[diffs[0]]:02x})")
                 sys.exit(1)
@@ -218,15 +233,15 @@ def main():
         print("writing…", flush=True)
         write_all(bus, a.addr, want)
         print("verifying…", flush=True)
-        got = read_all(bus, a.addr)
+        got = read_all(bus, a.addr, IMAGE_LEN)
         if got == want:
-            print("VERIFY OK — unclip, plug the SL2 into USB; it should boot its firmware.")
+            print(f"VERIFY OK — unclip, plug the {BOX} into USB; it should boot its firmware.")
         else:
-            diffs = [i for i in range(SIZE) if got[i] != want[i]]
+            diffs = [i for i in range(IMAGE_LEN) if got[i] != want[i]]
             print(f"VERIFY FAILED after write — {len(diffs)} byte(s) differ, first at "
                   f"0x{diffs[0]:04x} (image 0x{want[diffs[0]]:02x}, chip 0x{got[diffs[0]]:02x}). "
                   f"Re-run 'write' (it's idempotent); if it keeps failing, the FX2 is "
-                  f"contending — desolder U11 and program on a breadboard.")
+                  f"contending — desolder the {CHIP} and program on a breadboard.")
             sys.exit(1)
 
 
