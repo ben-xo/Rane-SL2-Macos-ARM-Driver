@@ -40,6 +40,7 @@ tools/together.sh                                  whole    2fb6261530b20193440b
 tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e4157d60a0652 all
 tools/lifecycle.sh                                 whole    f627ed156002de8dca9ea9ab4a57311b all
 tools/test-lifecycle.sh                            whole    5078a4156d0613a5341c40bbfb900d8c all
+tools/test-hwtest.sh                               body     de5d82da5718d3bb399d66eef0e33359 all
 tools/validate-together.sh                         whole    1bc57f81fe86dd239e5e5905ce8f96bd all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
@@ -135,6 +136,7 @@ tools/check-package.sh                             body     ae9902e985ddeb597a6a
 tools/kit/kittest.sh                               whole    462cb27eb387b6e9b01ba27581826159 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
+keys tools/test-hwtest.sh all FW_VER std_cases() std_facts() std_gone() std_init() std_mode() std_panel() std_status() std_step() std_tools() STD_BY_DESIGN
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh all OURS RANES dev_head() dev_sections()
 keys tools/firmware/pi/pi-eeprom.py sl2,sl3 ADDR BOX CHIP IMAGE IMAGE_LEN PAGE SIZE
