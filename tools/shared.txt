@@ -40,7 +40,8 @@ tools/together.sh                                  whole    2fb6261530b20193440b
 tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e4157d60a0652 all
 tools/lifecycle.sh                                 whole    b1a4c6d4d50b634ca7d289cb303702e8 all
 tools/test-lifecycle.sh                            whole    82139ecbbc16f3517524725bd3da92b1 all
-tools/test-hwtest.sh                               body     de5d82da5718d3bb399d66eef0e33359 all
+tools/test-hwtest.sh                               body     94922e56f51663194fbc626643586176 all
+tools/standin-box.sh                               whole    347393ab7aa75a3a97de5717222c6c77 all
 tools/validate-together.sh                         whole    29ddcce03968d7b97aa2a728f45b9122 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
