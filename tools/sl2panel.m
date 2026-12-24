@@ -36,7 +36,7 @@
 #define SL2_NOTE_PC7        0x60      /* board input PC7: on with the power supply in (docs/OPEN-QUESTIONS.md, BOX-01) */
 #define SL2_NOTE_LINE_PHONO 0x61      /* the one CD/PHONO switch: On = PHONO */
 
-#include "SL2Status.h"
+#include "RaneStatus.h"
 
 static const char HELP[] =
     "sl2panel: the Rane SL 2's status and controls. It works while Serato or any other app is using the box.\n"
@@ -175,7 +175,7 @@ static bool print_status(AudioObjectID dev) {
         return false;
     }
     /* Copy what the driver sent; an older driver's packet may be shorter (no boot_mode). */
-    SL2StatusPacket s;
+    RaneStatusPacket s;
     memset(&s, 0, sizeof s);
     CFIndex n = CFDataGetLength(d);
     memcpy(&s, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof s ? n : (CFIndex)sizeof s));

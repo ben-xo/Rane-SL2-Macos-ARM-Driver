@@ -67,6 +67,7 @@ static bool read_box_rate(uint32_t *rate) {
     if (!CMD_GET_RATE || !hid_cmd(CMD_GET_RATE, NULL, 0, r, NULL)) return false;
     *rate = 0;
     for (int i = 0; i < RATE_GET_BYTES; i++) *rate = *rate << 8 | r[5 + i];
+    ST_LOCK(); g_st.box_rate = *rate; ST_UNLOCK();   /* the status's box_rate: as the box said */
     return true;
 }
 
@@ -83,7 +84,7 @@ static void rate_event(int sr) {
 /* Host-owned: set the box to sr (CMD_SET_RATE, big-endian), and tell clients. */
 static void send_hw_samplerate(int sr) {
     uint8_t pl[2] = { (uint8_t)((sr >> 8) & 0xFF), (uint8_t)(sr & 0xFF) };
-    hid_cmd(CMD_SET_RATE, pl, 2, NULL, NULL);
+    if (hid_cmd(CMD_SET_RATE, pl, 2, NULL, NULL)) { ST_LOCK(); g_st.box_rate = (uint32_t)sr; ST_UNLOCK(); }   /* as set */
     rate_event(sr);
 }
 #else

@@ -45,7 +45,7 @@ enum Standin {
         case kAudioDevicePropertySafetyOffset: return give(UInt32(72), size, out)
         case kAudioDevicePropertyStreams: return give(AudioObjectID(6), size, out)
         case SL2Driver.propStatus:
-            var p = SL2StatusPacket()
+            var p = RaneStatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.version_maj = firmware.0; p.version_min = firmware.1; p.usb_link = 2; p.thru = (1, 1, 0, 0)
             p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
             p.in_lost_at = lost > 0 ? 1797500000 : 0

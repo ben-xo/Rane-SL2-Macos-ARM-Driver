@@ -2,7 +2,7 @@
 // SL2Api's own cases (make apicoretest). Needs no box and no driver. Built twice: as the SL 2's framework is (it never sends
 // 0x13, which the SL 2 refuses), and with CMD_BOOT_DEVICE defined, as a framework whose Rane original asks the box 0x13.
 #define API_SOURCE "SL2Api.m"
-#define STATUS_FILL(st, on) ((st) = (SL2StatusPacket){ .connected = (uint32_t)(on) })
+#define STATUS_FILL(st, on) ((st) = (RaneStatusPacket){ .connected = (uint32_t)(on) })
 #define TEST_REPORT 0x40, 0x1C, 0xC5, 0x00, 0x13, 3, 0x91, 0x5C, 0x40   /* a deck's note, as the box reports it (0x40) */
 static void box_cases(void);
 #include "test-api-core.inc.m"

@@ -2,7 +2,7 @@
 // connection, firmware and driver versions, sample rate, latency, each deck's analogue thru and the
 // CD/PHONO (line/phono) switch, the decks' input and output levels, and the output volume. It talks to the
 // SL2Device HAL plug-in through CoreAudio, as sl2panel does:
-//   'sl2s'  the driver's status (SL2StatusPacket, plugin/SL2Status.h)
+//   'sl2s'  the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
 //   'sl2h'  a 64-byte HID command to the box; reading it back returns the box's reply
 //   'sl2m'  the peak level of each input and output channel since the last read
 //   'sl2i'  the input safety offset setting, in microseconds (set with nothing streaming)
@@ -91,13 +91,13 @@ enum SL2Driver {
     }
 
     /// The driver's status packet; a shorter packet (an older driver) is zero-filled.
-    static func status(_ dev: AudioObjectID) -> SL2StatusPacket? {
+    static func status(_ dev: AudioObjectID) -> RaneStatusPacket? {
         var addr = address(propStatus)
         var data: Unmanaged<CFData>?
         var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
               let cf = data?.takeRetainedValue() else { return nil }
-        var packet = SL2StatusPacket()
+        var packet = RaneStatusPacket()
         let bytes = cf as Data
         _ = withUnsafeMutableBytes(of: &packet) { dst in
             bytes.copyBytes(to: dst.bindMemory(to: UInt8.self), count: min(bytes.count, dst.count))

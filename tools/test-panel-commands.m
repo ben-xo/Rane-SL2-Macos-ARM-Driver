@@ -81,7 +81,7 @@ static kern_return_t t_release(io_object_t o) { (void)o; return 0; }
 #undef main
 
 NSData *t_status(void) {
-    SL2StatusPacket s = { .connected = 1, .streaming = b_streaming, .sample_rate = (uint32_t)b_rate, .version_maj = b_fw_min == 10 ? 1 : 2, .version_min = b_fw_min, .usb_link = 2,
+    RaneStatusPacket s = { .connected = 1, .streaming = b_streaming, .sample_rate = (uint32_t)b_rate, .version_maj = b_fw_min == 10 ? 1 : 2, .version_min = b_fw_min, .usb_link = 2,
                           .in_safety_us = (uint32_t)b_safety, .early_read = 1, .hub_depth = 1,
                           .ext_power = b_answers ? (b_power ? 2 : 1) : 0 };   // as the box's note 0x60 left it, if it answers
     return [NSData dataWithBytes:&s length:sizeof s];

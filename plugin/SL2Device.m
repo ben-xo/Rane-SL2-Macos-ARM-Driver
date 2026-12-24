@@ -35,7 +35,7 @@
 #include <pthread.h>
 #include <os/log.h>
 #include <os/lock.h>
-#include "SL2Status.h"
+#include "RaneStatus.h"
 #include "SL2Mix.h"
 #include <stdatomic.h>
 #include <math.h>
@@ -72,7 +72,7 @@ _Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per chann
 
 /* Custom CoreAudio Property Selectors */
 #define kSL2PropHIDCommand  'sl2h'   /* CFDataRef (64B cmd in -> 64B reply out) */
-#define kSL2PropStatus      'sl2s'   /* CFDataRef (SL2StatusPacket out) */
+#define kSL2PropStatus      'sl2s'   /* CFDataRef (RaneStatusPacket out) */
 #define kSL2PropUnsolQueue  'sl2q'   /* CFDataRef (this client's queued 64B reports, oldest first) */
 #define kSL2PropMeters      'sl2m'   /* CFDataRef (8 Float32: peak level of inputs 1-4, then outputs 1-4) */
 #define kSL2PropAppDecks    'sl2d'   /* CFNumberRef: set by SL2Api inside Serato, which expects its decks back (app_decks); reads 1 from then until they go on thru */
@@ -429,7 +429,7 @@ static uint32_t g_wait_seq = 0;
    next one has started waiting. */
 static pthread_mutex_t g_reply_mtx = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t  g_reply_buf[HID_REPORT_LEN];
-static SL2StatusPacket g_st;
+static RaneStatusPacket g_st;
 /* g_st's box-state fields are written from the USB queue (reports), the hot-plug queue and client
    threads: each write, and the copy 'sl2s' returns, is made under g_st_lock, so a client never gets
    a packet mixed from two updates. Held only for the copy, never across a HID command. */
@@ -2710,7 +2710,11 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.in_lost = atomic_load(&g_in_lost);
                 g_st.in_lost_at = (uint64_t)atomic_load(&g_in_lost_at);
                 g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
-                SL2StatusPacket copy = g_st;
+                g_st.status_layout = RANE_STATUS_LAYOUT;
+                g_st.model_pid = box_model() ? box_model()->pid : 0;
+                g_st.simulated = box_stand_in() ? 1 : 0;
+                g_st.dev_regid = atomic_load(&g_dev_regid);
+                RaneStatusPacket copy = g_st;
                 ST_UNLOCK();
                 pthread_mutex_unlock(&g_mutex);
                 *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&copy, sizeof(copy));

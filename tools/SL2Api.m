@@ -6,7 +6,7 @@
  * results and return codes as Rane's (compared with its disassembly), on top of the SL2Device
  * CoreAudio HAL plug-in's custom properties:
  *   'sl2h'  write a 64-byte HID command; the next read returns the box's reply
- *   'sl2s'  read the driver's status (SL2StatusPacket)
+ *   'sl2s'  read the driver's status (RaneStatusPacket)
  *   'sl2q'  read this process's queued reports (the box's 0x40 reports and the driver's events)
  * Without the plug-in there is no path to the box: commands fail and only USB presence is known.
  *
@@ -49,8 +49,8 @@ enum {
     SL2_REJECTED           = 0xFF,
 };
 
-/* The driver's status ('sl2s'), defined once in plugin/SL2Status.h */
-#include "SL2Status.h"
+/* The driver's status ('sl2s'), defined once in plugin/RaneStatus.h */
+#include "RaneStatus.h"
 
 /* Rane's API types */
 typedef struct {
@@ -81,7 +81,7 @@ typedef void (*port_cb_t)(RH_usb_port_status_t *);
 #define PROP_HID_COMMAND kSL2PropHIDCommand
 #define PROP_STATUS      kSL2PropStatus
 #define PROP_UNSOL_QUEUE kSL2PropUnsolQueue
-#define STATUS_T         SL2StatusPacket
+#define STATUS_T         RaneStatusPacket
 #define CMD_PORT_STATUS  SL2_CMD_PORT_STATUS
 #define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port;
 static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);
@@ -89,7 +89,7 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);
 
 /* A box is attached: per the driver's status, or (without the driver) in the USB registry. */
 static bool is_usb_present(void) {
-    SL2StatusPacket st;
+    RaneStatusPacket st;
     if (hal_get_status(&st) && st.connected) return true;
     return in_usb_registry();
 }

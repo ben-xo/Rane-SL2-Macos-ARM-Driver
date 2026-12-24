@@ -499,7 +499,11 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
 - **`sl2s`:** the status (connected, streaming, rate, version, serial, thru and LINE/PHONO, frame counts,
   boot mode, debug build, and the input health: the input safety offset in use, the early read's judgement,
   input dropouts, input lost and USB hubs). Reading it has no side effects. Fields are only ever
-  added at the end, so a client copies what it knows and older drivers read as zeros. The driver tells the HAL
+  added at the end, so a client copies what it knows and older drivers read as zeros. Its layout is
+  `plugin/RaneStatus.h`, the same in the four drivers: the SL 2's bytes 0 to 135 where they always were, then
+  `status_layout` (`RANE_STATUS_LAYOUT`, 'RST1'), the box's own rate as it last said or was set to, the model's
+  product ID, whether a stand-in runs, the open device's USB registry entry ID, and the overload flags of a box that
+  has them (0 on the SL 2). A client reads those only in a packet that long with that mark. The driver tells the HAL
   when the box opens or closes and when its boot mode changes (`prop_notify`, after every store of those).
 - `prop_notify` tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL
   call and the `sl2s` getter takes it; changes made before it is told share one call; and only while the HAL has the

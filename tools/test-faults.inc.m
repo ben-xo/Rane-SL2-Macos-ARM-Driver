@@ -790,6 +790,21 @@ int main(void) { @autoreleasepool {
           "the HAL told of queued reports (a burst sharing calls) and of the status, never while the device is out of its list",
           "");
 
+    // The status packet in the shared layout (plugin/RaneStatus.h): its whole length, the layout's mark, and the fields every
+    // driver writes after it: the model's product ID and the open device's registry entry ID.
+    atomic_store(&g_dev_regid, 0x1234);
+    AudioObjectPropertyAddress stp = { PROP_STATUS, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef std = NULL;
+    UInt32 stsize = sizeof std;
+    DRIVER(GetPropertyData)(NULL, kObjDevice, 0, &stp, 0, NULL, stsize, &stsize, &std);
+    RaneStatusPacket stp_got = {0};
+    bool whole = std && CFDataGetLength(std) == (CFIndex)sizeof stp_got;
+    if (whole) memcpy(&stp_got, CFDataGetBytePtr(std), sizeof stp_got);
+    if (std) CFRelease(std);
+    check(whole && stp_got.status_layout == RANE_STATUS_LAYOUT && stp_got.model_pid == box_model()->pid &&
+          stp_got.dev_regid == 0x1234 && stp_got.connected == 1,
+          "the status in the shared layout: its mark, the model's product ID, the open device's registry entry", "");
+
     // A box that restarts while clients stream: their stream ended with the old device, so the device leaves the HAL's list at
     // once and comes back half a second later (relist_device), and the clients are counted from zero.
     box_again();
