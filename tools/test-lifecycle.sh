@@ -35,7 +35,7 @@ for r in "${ROOTS[@]}"; do
     # Two USB ports where the block's usb_socket does something (a box with one has `usb_socket() { :; }`).
     ports=2; echo "$blk" | grep -qE '^usb_socket\(\) \{ :; \}' && ports=1
     mkdir -p "$D/state/$slug" "$D/co/$slug/tools/latency/bin"
-    read -r vid pid <<< "$ids"
+    read -r vid pid _ <<< "$ids"   # the first pair, where device.sh lists several
     printf 'DEV=%q\nSUBSYS=%q\nPANEL=%q\nVID=%q\nPID=%q\nRATES=%q\nRATE_CONTROL=%q\nPORTS=%q\n' \
         "$dev" "$sub" "$panel" "$vid" "$pid" "$rates" "$rctl" "$ports" > "$D/state/$slug/facts"
     echo "${rates%% *}" > "$D/state/$slug/rate"
