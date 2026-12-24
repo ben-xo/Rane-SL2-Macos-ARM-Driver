@@ -23,6 +23,8 @@ typedef struct {
     uint16_t    bootstrap_version;    /* the version (major << 8 | minor) Rane's RAM-loaded bootstrap answers to 0x01, which
                                          enumerates as the firmware does; 0: none. Per row: one box's bootstrap version
                                          can be another's firmware */
+    uint32_t    bootstrap_stamp;      /* the build stamp the bootstrap answers beside it (0x01's [7..10], big-endian), so
+                                         a firmware that answered the same version isn't taken for it */
     const char *loader_log;           /* the log line for the box arriving in its loader, after its name */
     MODEL_EXTRA
 } BoxModel;
@@ -79,10 +81,11 @@ static const char *svc_name(io_service_t s) {
     return m ? m->product : "a Rane USB device this driver doesn't drive";
 }
 
-/* The open box runs Rane's bootstrap, not its firmware: by its version (0x01), as it enumerates as the firmware does. */
-static bool version_is_loader(uint8_t maj, uint8_t min) {
-    uint16_t v = box_model()->bootstrap_version;
-    return v && (maj << 8 | min) == v;
+/* The open box runs Rane's bootstrap, not its firmware: by its version and its build stamp (0x01), as it enumerates as
+   the firmware does. */
+static bool version_is_loader(uint8_t maj, uint8_t min, uint32_t stamp) {
+    const BoxModel *m = box_model();
+    return m->bootstrap_version && (maj << 8 | min) == m->bootstrap_version && stamp == m->bootstrap_stamp;
 }
 
 /* A device arriving, before it is sorted: the first of a batch, with no box attached, makes its model the one driven. */

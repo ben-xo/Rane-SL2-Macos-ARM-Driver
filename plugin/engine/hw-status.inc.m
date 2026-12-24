@@ -23,7 +23,7 @@
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
 #endif
 
-static bool version_is_loader(uint8_t maj, uint8_t min);   /* the open box runs a loader, not its firmware, by its version */
+static bool version_is_loader(uint8_t maj, uint8_t min, uint32_t stamp);   /* the open box runs a loader, not its firmware */
 static void box_read_state(void);   /* ask the box for the state it reports (switches, decks), with its reports on */
 #if STATE_BY_DUMP
 /* The state the box reports (its switches, its decks' thru): Rane's state dump (Hidi SysEx F0 17 04 F7), which the box
@@ -41,16 +41,18 @@ static void reports_on(void) {
     hid_cmd(CMD_REPORTS, enable, 1, NULL, NULL);
 }
 
-/* The firmware version (0x01: [5] major, [6] minor), and whether the open box runs a loader, not its firmware
-   (version_is_loader). Read first at open, before anything else is sent. bcdDevice says only which mode the box
+/* The firmware version (0x01: [5] major, [6] minor, [7..10] the build stamp, big-endian), and whether the open box runs a
+   loader, not its firmware (version_is_loader). Read first at open, before anything else is sent. bcdDevice says only which mode the box
    enumerated in, not the version. */
 static void hw_read_version(void) {
     uint8_t r[64];
     uint8_t maj = 0, min = 0;   /* 0.00, not the previous box's, if this one doesn't answer */
+    uint32_t stamp = 0;
     for (int attempt = 0; attempt < 2; attempt++) {   /* the box may still be starting up */
         if (hid_cmd(CMD_VERSION, NULL, 0, r, NULL)) {
             maj = r[5];
             min = r[6];
+            stamp = (uint32_t)r[7] << 24 | (uint32_t)r[8] << 16 | (uint32_t)r[9] << 8 | r[10];
             break;
         }
     }
@@ -59,7 +61,7 @@ static void hw_read_version(void) {
     g_st.port_a = g_st.port_b = 0;
     g_st.usb_link = 0;
     ST_UNLOCK();
-    bool loader = version_is_loader(maj, min);
+    bool loader = version_is_loader(maj, min, stamp);
     atomic_store(&g_loader_open, loader);
     if (loader) {
         atomic_store(&g_boot_mode, true);

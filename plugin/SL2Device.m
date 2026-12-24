@@ -47,6 +47,7 @@
 #define PID          0x0013
 #define BCD_LOADER   0x0000  /* USB bootloader: EEPROM has no bootable firmware ("Unnamed Device") */
 #define SL2_BOOTSTRAP_VERSION 0x0102  /* 0x01's reply from Rane's RAM-loaded EEPROM writer (1.02): no audio */
+#define SL2_BOOTSTRAP_STAMP 0x4D252003u   /* and the build stamp beside it (docs/SL2-COMMANDS.md, "0x01 version") */
 #define BCD_AUDIO    0x0100  /* running firmware: the 4-interface audio device */
 #define IF_PLAY      1
 #define IF_CAP       2
@@ -2136,9 +2137,9 @@ static void usb_stop_streaming(bool box_attached) {
    Device") and passes no audio until the EEPROM is written again. Running its firmware it is bcdDevice 0x0100, the
    only one with the audio interfaces; any other is neither, and left alone. Rane's bootstrap (the RAM-loaded EEPROM
    writer sl2flash and Rane's updater load into a box in its bootloader) enumerates exactly as the firmware does, and
-   answers 1.02 to 0x01: that box has no audio. */
+   answers 1.02 to 0x01, with its own build stamp: that box has no audio. */
 #define MODEL_ROWS { .pid = PID, .product = "Rane SL 2", .loader_bcd = BCD_LOADER, .audio_bcd = BCD_AUDIO, \
-                     .bootstrap_version = SL2_BOOTSTRAP_VERSION, \
+                     .bootstrap_version = SL2_BOOTSTRAP_VERSION, .bootstrap_stamp = SL2_BOOTSTRAP_STAMP, \
                      .loader_log = "is in USB bootloader mode (bcdDevice 0x0000): no firmware loaded, so no audio until the " \
                                    "box's firmware is restored." }
 #include "engine/models.inc.m"

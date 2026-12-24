@@ -1625,6 +1625,16 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       steps, the early reader's conversion the same; built in the SL 3's and the Sixty's formats too, PASS. The
       driver's code before and after (`otool -tV`, both slices): the same arithmetic instructions; registers, order
       and address loads differ.
+122. **A firmware that answered the bootstrap's version would have been taken for the bootstrap.**
+    - Symptom: none seen. The driver took any box answering `0x01` with 1.02 (the SL 2) or 2.25 (the SL 3) for Rane's
+      RAM-loaded bootstrap: boot mode, and no audio.
+    - Cause: `version_is_loader` compared the version only. The bootstrap also answers its own build stamp (`0x01`'s
+      `[7..10]`: the SL 2's `0x4D252003`, the SL 3's `0x4AD8F353`; docs/SL2-COMMANDS.md, "`0x01` version"), which no
+      firmware shares. Found by the bug review of the shared model code (12-24).
+    - Fix: each row's `bootstrap_stamp`; `hw_read_version` reads the stamp, and a box is the bootstrap only if version
+      and stamp both match. It makes the update path's own recognition exact.
+    - Test: `make faulttest`, the SL 2's row: 1.02 with the stamp is the bootstrap; 1.02 with the firmware's stamp, or
+      none, isn't; 1.10 and 2.00 aren't.
 
 ## Testing
 
