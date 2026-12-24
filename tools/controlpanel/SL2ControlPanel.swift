@@ -801,12 +801,14 @@ struct PanelView: View {
     static func showsFirmwareUpdate(_ box: BoxState, later: Bool) -> Bool { box.firmwareOutdated && !later }
 
     /// The firmware update view: the box's firmware, the one recommended, and the update, its one button. "Not Now", a
-    /// small link in the corner, shows the panel.
+    /// small link in the corner, shows the panel. The text is narrower than the column, so its three lines come out
+    /// even, with no word or two left on the last (the versions are always four characters).
     private func firmwareUpdate(_ box: BoxState) -> some View {
         let latest = String(format: "%d.%02d", SL2Driver.latestFirmware.major, SL2Driver.latestFirmware.minor)
         return Message(symbol: "arrow.down.circle", title: "Update the SL 2's firmware",
                        text: "This device runs firmware \(box.firmware) but \(latest) is recommended for this driver. " +
-                             "Firmware updates are extracted from the official Rane drivers on archive.org.") {
+                             "Firmware updates are extracted from the official Rane drivers.",
+                       textWidth: 330) {
             Button("Update Firmware…") { SL2Driver.updateFirmware() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(SL2Driver.firmwareScript == nil)
@@ -1032,12 +1034,15 @@ struct PanelView: View {
 
 struct Message<Actions: View>: View {
     let symbol: String, title: String, text: String
+    /// The text's width, where a view sets one to balance its lines; otherwise the column's.
+    var textWidth: CGFloat? = nil
     @ViewBuilder var actions: () -> Actions
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(.secondary)
             Text(title).font(.title3).bold()
             Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .frame(maxWidth: textWidth)
             actions()
         }
         .padding(32)
