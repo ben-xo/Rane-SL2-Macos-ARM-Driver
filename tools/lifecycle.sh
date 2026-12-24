@@ -18,7 +18,8 @@
 #             run, and after each step it checks that a report the driver queues is heard (the driver queues one at a
 #             sample-rate change: setrate to another rate the device lists and back). A box that sets its own rate
 #             (hwtest's RATE_CONTROL=box) has its rate switch (RATE_SWITCH, as printed) set to its other rate and back
-#             by the person at it, the last step at the boxes, and its report heard then; its other checks are SKIP. Then,
+#             by the person at it, the last step at the boxes, and its report heard then; its other checks are SKIP. A
+#             box whose rate is fixed can make no report: its checks are SKIP. Then,
 #             with nobody needed: the box closed as after a USB exception (the debug build's `<slug>dbg fault`) and
 #             opened again, the status heard; the device set up again (`<slug>dbg relist`), the listener moved to it;
 #             and coreaudiod restarted (tools/restart-audio.sh, administrator approval), a report heard after it
@@ -205,7 +206,7 @@ heard_since() { awk -v t="$2" -v w="$3" '$1 >= t && $2 == w { n++ } END { print 
 # shellcheck disable=SC2329   # (wait_for runs it)
 queue_heard() { [ "$(heard_since "$1" "$2" queue)" -gt 0 ]; }   # <box> <since>: a report heard since then
 # report_now <box>: have the driver queue a report: a sample-rate change to another rate the device lists, and back.
-# 1 where it lists one rate (the box sets it).
+# 1 where it lists one rate (the box sets it, or the rate is fixed).
 report_now() {
     local out now other r
     out=$("$B/setrate" "${DEVS[$1]}" 2>/dev/null) || return 1
@@ -219,7 +220,11 @@ report_now() {
 heard() {
     [ "$LISTEN" = 1 ] || return 0
     local t; sleep 1; t=$(date +%s)
-    if ! report_now "$1"; then record SKIP "$1" "a report heard after $2" "the device lists one rate: no report without someone at the box"; return; fi
+    if ! report_now "$1"; then
+        if [ "${RCTLS[$1]}" = fixed ]; then record SKIP "$1" "a report heard after $2" "the device has one rate, so no report can be made"
+        else record SKIP "$1" "a report heard after $2" "the device lists one rate: no report without someone at the box"; fi
+        return
+    fi
     sleep 1
     if [ "$(heard_since "$1" "$t" queue)" -gt 0 ]; then record PASS "$1" "a report heard after $2"
     else record FAIL "$1" "a report heard after $2" "the driver queued one (a rate change); the listener heard nothing"; fi
