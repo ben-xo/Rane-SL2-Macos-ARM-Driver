@@ -42,7 +42,7 @@ tools/lifecycle.sh                                 whole    71dedae2a6683a19d5e9
 tools/validate-together.sh                         whole    d01642d1522edd9d4b6f8a85fbc74456 all
 tools/timings.sh                                   whole    45c773b92b340ac2aab02dc6356948e9 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
-tools/latency/chancheck.c                          whole    688d83bf39372afd088ab55aed213ab1 sl2,sl3,sl4
+tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all
 tools/latency/stopstress.sh                        whole    32b3940793050e04d356624730f2ecdc all
 tools/latency/ratechange-thru.sh                   whole    3d49148c66b300c27a0b7645e674b208 sl2,sl3
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
@@ -61,10 +61,10 @@ tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb5489
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
-tools/latency/rtlat.c                              whole    0faa646690fc2ad76d172450522a8e08 sl2,sl3,sl4
-tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b sl2,sl3,sl4
-tools/latency/meters.c                             whole    dfee992aeda03f0891fa75e94d617b9c sl2,sl3,sl4
-tools/latency/setrate.c                            whole    bce0b6cd936db261407cc708c9595fbe sl2,sl3,sl4
+tools/latency/rtlat.c                              whole    fd6cd354640cb0ed03cbafde70a9f3dd all
+tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b all
+tools/latency/meters.c                             whole    ccb4c1b1c22e9fddfaf2041eab201e08 all
+tools/latency/setrate.c                            whole    02ef1c20e2b70790a60867d73c448e48 all
 tools/latency/restartcheck.sh                      whole    867937873fd7ed0f42f48b31ac1e1911 all
 tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all

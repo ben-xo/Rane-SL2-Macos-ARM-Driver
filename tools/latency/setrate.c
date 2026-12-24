@@ -1,8 +1,9 @@
 // setrate <device-name-substring> [rate | try <rate>]  — show or set a CoreAudio device's sample rate
 //
-// The same in the SL 2, SL 3 and SL 4 drivers. A device lists the rates the computer may set
+// The same in the four Rane drivers. A device lists the rates the computer may set
 // (kAudioDevicePropertyAvailableNominalSampleRates). The SL 2 and SL 3 list both of theirs, and the computer
-// sets the rate; the SL 4 lists only the one its box is at, as the box chooses it (its SAMPLE RATE switch).
+// sets the rate; the SL 4 lists only the one its box is at, as the box chooses it (its SAMPLE RATE switch); a
+// Sixty-series mixer lists 48 kHz alone, its only rate.
 //   setrate "SL 2"              prints "<name>: 44100 Hz (available: 44100 48000)"
 //   setrate "SL 2" 48000        a rate the device lists: asks for it, exit 0 if asked (the switch itself
 //                               happens a moment later, through the HAL); 1 if the HAL refused

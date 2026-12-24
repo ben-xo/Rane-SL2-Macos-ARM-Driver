@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);
 
-    // The end of the capture: by then the decks are on USB audio and the stream has settled.
+    // The end of the capture: by then the stream has settled (a deck on analogue thru has gone to USB audio).
     size_t n = (size_t)(WINDOW * g_sr);
     if (g_n < 2 * n) { fprintf(stderr, "too little captured (%zu frames)\n", g_n); return 1; }
     for (int t = 0; t < 2; t++) {
