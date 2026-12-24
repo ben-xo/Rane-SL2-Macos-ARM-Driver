@@ -16,10 +16,10 @@ let boxModels = (0..<rane_model_count()).map { i in BoxModel(
     reportNotice: nil) }
 
 extension PanelView {
-    /// The SL 2's own row in the Decks section, after the thru switches: its CD/PHONO switch.
-    func boxDeckRows(_ box: BoxState) -> some View {
-        LabeledRow("Input", value: box.phono[0] ? "Phono" : "CD (line)")
+    /// The SL 2's own section: its Decks, with its CD/PHONO switch after the thru switches.
+    func boxSections(_ box: BoxState) -> some View {
+        decksSection(box, footer: "CD / Phono is the switch on the box, for both decks.") {
+            LabeledRow("Input", value: box.phono[0] ? "Phono" : "CD (line)")
+        }
     }
-    /// The end of the Decks section's footer.
-    static let decksFooterNote = "CD / Phono is the switch on the box, for both decks."
 }
