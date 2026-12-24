@@ -241,6 +241,9 @@ static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef key) { retur
 // for, performing none: the test does, as the HAL would.
 static _Atomic int list_changes, cfg_asked, alive_unlisted, alive_listed;
 static _Atomic int queue_told, status_told;   // calls telling the HAL of the report queue, and of the status (prop_notify)
+#ifdef PROP_SETTINGS
+static _Atomic int settings_told;             // and of the settings property, where the driver has one
+#endif
 static _Atomic UInt64 cfg_action;
 static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
     for (UInt32 i = 0; i < n; i++) {
@@ -249,6 +252,9 @@ static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32
             atomic_fetch_add(device_published() ? &alive_listed : &alive_unlisted, 1);
         if (o == kObjDevice && a[i].mSelector == PROP_UNSOL_QUEUE) atomic_fetch_add(&queue_told, 1);
         if (o == kObjDevice && a[i].mSelector == PROP_STATUS) atomic_fetch_add(&status_told, 1);
+#ifdef PROP_SETTINGS
+        if (o == kObjDevice && a[i].mSelector == PROP_SETTINGS) atomic_fetch_add(&settings_told, 1);
+#endif
     }
     return 0;
 }
@@ -789,6 +795,19 @@ int main(void) { @autoreleasepool {
     check(burst >= 1 && burst < 50 && reopened >= 1 && unlisted_told == 0,
           "the HAL told of queued reports (a burst sharing calls) and of the status, never while the device is out of its list",
           "");
+#ifdef PROP_SETTINGS
+    // A driver's settings property: two changes in quick succession share one call; nothing while out of the HAL's list.
+    atomic_store(&settings_told, 0);
+    prop_notify(PROP_NOTIFY_SETTINGS); prop_notify(PROP_NOTIFY_SETTINGS);
+    usleep(50 * 1000);
+    int settings_burst = atomic_load(&settings_told);
+    atomic_store(&g_hal_listed, false);
+    prop_notify(PROP_NOTIFY_SETTINGS);
+    usleep(50 * 1000);
+    int settings_unlisted = atomic_load(&settings_told) - settings_burst;
+    atomic_store(&g_hal_listed, true);
+    check(settings_burst == 1 && settings_unlisted == 0, "the HAL told of the settings property: two quick changes in one call, none while unlisted", "");
+#endif
 
     // The status packet in the shared layout (plugin/RaneStatus.h): its whole length, the layout's mark, and the fields every
     // driver writes after it: the model's product ID and the open device's registry entry ID.

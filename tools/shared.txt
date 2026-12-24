@@ -89,7 +89,7 @@ Installer/build-pkg.sh                             body     8febb09f94c9ad00364c
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
-plugin/engine/usb-close.inc.m                      whole    6209a29784240772c8119455ffa5b7ed all
+plugin/engine/usb-close.inc.m                      whole    69dea68809b61e55feba9c0dd70b2c75 all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
 plugin/RaneStatus.h                                whole    79ac40f1a33f9668f10cc0393bf3255f all
 plugin/engine/lifecycle.inc.m                      whole    82591d25a0b8319f4f8af233d11e84a4 all
@@ -99,7 +99,7 @@ plugin/engine/rate.inc.m                           whole    3a39faa64aadead15aaa
 plugin/engine/deck.inc.m                           whole    747f550f6be3c98de2fda2b38fcff195 sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    e588f1c0f8d07822bb8697f38d7c0f57 all
+tools/test-faults.inc.m                            whole    8c6f3d08f783ca6fc163b2530a4decbb all
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
 tools/RaneApiCore.inc.m                            whole    c4d7fabda95e239c3fd7e30bdf1e260d all
 tools/test-api-core.inc.m                          whole    d6326aa9c2d7e94d6f5d1b0e11d4e0c5 all

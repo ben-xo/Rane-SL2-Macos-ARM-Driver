@@ -507,7 +507,10 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   when the box opens or closes and when its boot mode changes (`prop_notify`, after every store of those).
 - `prop_notify` tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL
   call and the `sl2s` getter takes it; changes made before it is told share one call; and only while the HAL has the
-  device listed (before then, and while it is out of the list, a client finds the change when the list changes).
+  device listed (before then, and while it is out of the list, a client finds the change when the list changes). A
+  driver whose device has a settings property that clients read, written apart from the status, tells of it the same way
+  (`PROP_SETTINGS`, `PROP_NOTIFY_SETTINGS`): the SL 2 has none. `sl2i`'s value in use is in the status, and `sl2d` is
+  only written, by SL2Api.
 - **`sl2i`:** the input safety offset setting, in microseconds, as a CFNumber. Writing it is refused while a
   stream runs (see Capture).
 - **`sl2d`:** Serato asking for its decks back. SL2Api writes it inside Serato DJ Pro (`ask_for_decks`), any value, before its state
