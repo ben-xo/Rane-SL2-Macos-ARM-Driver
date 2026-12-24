@@ -155,6 +155,16 @@ Check that what GitHub serves is what was committed:
 The README's download links use `releases/latest/download/<file>`, so they serve the new release as soon as
 it is published; the file names must stay the same.
 
+Then mark every older release as out of date. Old comments and posts link to a release's own page
+(`/releases/tag/vX`), so each older release's notes start with a banner saying there is a newer version and that
+the latest is at the top of the Releases page. The script never touches the new release, skips any that already
+have a banner, keeps the rest of each one's notes exactly, and reads each edit back:
+
+```bash
+tools/mark-old-releases.sh vX.Y.Z --dry-run    # which it would mark
+tools/mark-old-releases.sh vX.Y.Z              # ends in mark-old-releases: PASS
+```
+
 ## 6. Install it
 
 <!-- per-device { -->
