@@ -18,8 +18,8 @@ typedef struct {
     uint8_t  serial[32];
     uint8_t  phono[4];       /* 1 = Phono, 0 = Line */
     uint8_t  thru[4];        /* 1 = analogue thru, 0 = USB audio */
-    uint8_t  port_a;         /* this computer's USB port: 1 = A (the SL 2 has one); 0 = not read */
-    uint8_t  port_b;         /* the other computer's port, or 0: always 0 on the SL 2 */
+    uint8_t  port_a;         /* this Mac's USB port on the box (0x45): 1 = A, 2 = B, 0 = not known; the SL 2 has one, A */
+    uint8_t  port_b;         /* the box's other USB port: 1 = A, 2 = B, 0 = no computer there; always 0 on the SL 2 */
     uint64_t cap_frames;
     uint64_t play_frames;
     uint32_t boot_mode;      /* 1 = the box is in its USB bootloader; no audio until firmware is loaded */

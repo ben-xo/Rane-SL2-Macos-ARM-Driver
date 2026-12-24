@@ -5,7 +5,19 @@
    and the command names CMD_VERSION, CMD_PORT_SPEED, CMD_PORT_STATUS and CMD_REPORTS defined, and STATE_BY_DUMP: 1 for
    a box that answers Rane's state dump (with CMD_HIDI defined), 0 for one whose driver defines box_read_state itself.
    version_is_loader is engine/models.inc.m's. It isn't built on its own: it is part of the driver's one translation
-   unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+   unit. The driver's engine doc describes this code, and its bug catalogue has its history.
+
+   The status fields the engine writes have one name and one meaning in every box's status header; each header keeps
+   its own layout, which clients read by offset (and their types, which writes by name don't depend on):
+     version_maj, version_min  the firmware's version (0x01), 0.00 = not read
+     serial                    the USB serial-number string
+     usb_link                  the box's USB link (0x0a): 2 = high speed, 1 = full speed (no audio), 0 = not known
+     port_a                    this Mac's USB port on the box (0x45): 1 = A, 2 = B, 0 = not known
+     port_b                    the box's other USB port: 1 = A, 2 = B, 0 = no computer there
+     thru[d]                   deck d: 1 = analogue thru, 0 = USB audio (engine/deck.inc.m, a box with decks)
+     box_rate                  the rate the box reports, in Hz (engine/rate.inc.m, a box that owns its rate)
+   and, written by each driver from its box's own report: ext_power, the power supply: 2 = plugged in, 1 = not,
+   0 = not known. */
 
 #ifndef ENGINE_DEBUG
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
