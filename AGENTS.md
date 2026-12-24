@@ -4,9 +4,10 @@ Guidance for anyone changing this repository, human or AI agent. It records the 
 code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
 How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
 history are in `docs/SL2-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL2-COMMANDS.md`. Read <!-- per-device: engine and commands docs -->
-both before changing the driver. `docs/MAINTAINING.md` applies only when the person you're working for says
-they're a maintainer of these drivers. Otherwise work in this repository alone, and don't copy changes to
-another one or suggest it.
+both before changing the driver. `docs/FIRMWARE-HISTORY.md` is every firmware Rane released for each box, which
+is best, the firmware updater, and how owners were offered it. `docs/MAINTAINING.md` applies only when the person
+you're working for says they're a maintainer of these drivers. Otherwise work in this repository alone, and don't
+copy changes to another one or suggest it.
 
 ## What is here
 
