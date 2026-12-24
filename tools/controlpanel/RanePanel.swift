@@ -19,8 +19,8 @@ import SwiftUI
 
 /// What the panel needs to know of a box. Its file (<Box>Panel.swift) sets `let thisBox`, from the driver's model row
 /// (BoxModel(_:...), below: the box's facts, read through its bridging header) with what the row doesn't hold (the
-/// driver's own names, the panel's wording), and gives the Decks section its own rows (PanelView.boxDeckRows) and the end
-/// of its footer (PanelView.decksFooterNote).
+/// driver's own names, the panel's wording), and gives the Decks section its own rows (PanelView's boxDeckRows, an instance
+/// method, so they can use the model) and the end of its footer (PanelView.decksFooterNote).
 struct BoxModel {
     /// Its name as printed on it ("SL 2"), in the window's text; with the maker's ("Rane SL 2"), the first section's title.
     let name: String, fullName: String
@@ -1114,7 +1114,7 @@ struct PanelView: View {
                                                                                  set: { model.setThru(deck: deck, on: $0) }))
                 }
             }
-            Self.boxDeckRows(box)
+            boxDeckRows(box)
         } header: {
             Text("Decks")
         } footer: {

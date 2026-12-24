@@ -17,7 +17,7 @@ let thisBox = BoxModel(
 
 extension PanelView {
     /// The SL 2's own row in the Decks section, after the thru switches: its CD/PHONO switch.
-    static func boxDeckRows(_ box: BoxState) -> some View {
+    func boxDeckRows(_ box: BoxState) -> some View {
         LabeledRow("Input", value: box.phono[0] ? "Phono" : "CD (line)")
     }
     /// The end of the Decks section's footer.
