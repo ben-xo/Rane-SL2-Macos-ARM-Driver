@@ -1,21 +1,23 @@
 #!/bin/bash
-# <box>diag.sh [--out DIR] [--stdout] [--since TIME] | --help — the diagnostic for a Rane SL box
+# <box>diag.sh [--out DIR] [--stdout] [--since TIME] | --help — the diagnostic for a Rane device
 # (docs/COMMUNITY-TESTING.md): one plain-text file, rane-<box>-diagnostic-<date>-<time>.txt, on the Desktop, for
 # a tester to read and attach to a GitHub issue. Run by Diagnostic-Capture.command (English only), and by the test
-# kit, from the download.
+# kit.
 #
 # It needs no sudo. It sends the box nothing but the queries the panel's status makes (the driver's status,
-# and the box's rate). It collects: macOS, Apple silicon or Intel, the Mac's model identifier; this driver's
-# version and which of its files and of Rane's own components for the box are installed; for the box only (its
-# USB vendor and product): product ID, bcdDevice, strings, link speed and its interfaces; the USB path to it (the
-# hubs between it and the Mac, by vendor and product ID and speed, and the location IDs); the panel's status, with
-# the rate and the latency the driver reports; the process that hosts the driver, and that process's errors and
+# and the box's rate), and the read-only queries of the device block's own sections, which it names. It collects:
+# macOS, Apple silicon or Intel, the Mac's model identifier; this driver's version and which of its files and of
+# Rane's own components for the box are installed; for the box only (its USB vendor and product): product ID,
+# bcdDevice, class, strings, link speed and its interfaces; the USB path to it (the hubs between it and the Mac, by
+# vendor and product ID and speed, and the location IDs); the panel's status, with the rate and the latency the
+# driver reports; the process that hosts the driver, and that process's errors and
 # sandbox refusals; Serato DJ Pro's version; and the driver's log (its subsystem only). The logs are the last 24
 # hours', or since --since.
 # It never collects user or host names, anything from the home folder (paths become ~), serial numbers (the
 # box's is only the one every box has, or "other"), other devices' names (a hub is given by its IDs), other
 # drivers' names (their hosts are only counted), network details, or any app's files.
-# Everything particular to one box is in the device block below; the rest is the same in every SL driver's.
+# Everything particular to one box is in the device block below, with any sections of its own (dev_head, first, and
+# dev_sections, before the logs); the rest is the same in every Rane driver's.
 #
 #   --out DIR    write the file in DIR (default: the Desktop)
 #   --stdout     print the report instead of writing a file
@@ -49,6 +51,9 @@ OURS=("$DRIVER_PATH" "/Library/Frameworks/SL2Api.framework" "/Library/Extensions
 # Rane's own components for the box: what the package's preinstall removes.
 RANES=("/Library/LaunchDaemons/com.rane.sl2.daemon.plist" "/Library/PrivilegedHelperTools/SL2SettingsService"
        "/Library/PreferencePanes/SL 2 Audio Control Panel.prefPane")
+# The SL 2 has no sections of its own.
+dev_head() { :; }
+dev_sections() { :; }
 # ============================================================================================================
 
 OUTDIR="$HOME/Desktop"
@@ -115,7 +120,7 @@ probe_usb() {
                     v = line; sub(/^[^=]*= /, "", v)
                     line = substr(line, 1, index(line, "=") + 1) (v == "\"" all "\"" ? "\"" all "\"" : "\"other\"")
                 }
-                if (line ~ /^"(idVendor|idProduct|bcdDevice|kUSBProductString|USB Product Name|kUSBVendorString|USB Vendor Name|kUSBSerialNumberString|USB Serial Number|Device Speed|UsbLinkSpeed|bNumConfigurations|kUSBCurrentConfiguration|bInterfaceNumber|bAlternateSetting|bInterfaceClass|bInterfaceSubClass|bInterfaceProtocol|bNumEndpoints)" = /)
+                if (line ~ /^"(idVendor|idProduct|bcdDevice|kUSBProductString|USB Product Name|kUSBVendorString|USB Vendor Name|kUSBSerialNumberString|USB Serial Number|Device Speed|UsbLinkSpeed|bDeviceClass|bDeviceSubClass|bDeviceProtocol|bNumConfigurations|kUSBCurrentConfiguration|bInterfaceNumber|bAlternateSetting|bInterfaceClass|bInterfaceSubClass|bInterfaceProtocol|bNumEndpoints|kUSBString)" = /)
                     keep = keep "    " line "\n"
             }
             END { flush() }'
@@ -238,7 +243,7 @@ probe_host_log() {
         pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"$SUBSYS\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"
         refused="$refused${refused:+ OR }eventMessage CONTAINS \"($p)\""
     done
-    syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s ' $cad)" -v names="$(printf '%s|%s|%s' "$DRIVER" "$DEV" "$SUBSYS" | tr '[:upper:]' '[:lower:]')" '
+    syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s ' $cad)" -v names="$(printf '%s|%s|%s|%s' "$DRIVER" "$DEV" "$SUBSYS" "$LOG_TAG" | tr '[:upper:]' '[:lower:]')" '
         BEGIN { k = split(names, name, "|") }
         /^\(the system log/ { print; next }
         /Sandbox: (com\.apple\.audio|Core ?Audio|coreaudiod)/ { print; next }
@@ -254,7 +259,7 @@ probe_host_log() {
 # versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
 # in a folder there) what it hasn't. serato_copies prints "<version><TAB><path>" for each copy; serato_running the
 # same for the copy running, from its process (1: none). serato_pick chooses a version's copy, and serato_from says
-# where it is, for a prompt. The same in the kit (sl2kit.sh), its diagnostic (sl2diag.sh) and tools/validate.sh.
+# where it is, for a prompt. The same in the SL drivers' kit (<box>kit.sh), the diagnostic and tools/validate.sh.
 SERATO_ID=com.serato.seratodj
 SERATO_EXE="Serato DJ Pro"
 SERATO_DIRS=("/Applications" "$HOME/Applications")
@@ -333,7 +338,8 @@ now() { perl -MTime::HiRes=time -e 'printf "%.2f\n", time' 2>/dev/null || date +
 
 report() {
     local t0; t0=$(now)
-    printf 'Rane %s diagnostic\ndate: %s\n' "$DEV" "$(date '+%Y-%m-%d %H:%M')"
+    printf 'Rane %s diagnostic\ndate: %s\n' "$PRODUCT" "$(date '+%Y-%m-%d %H:%M')"
+    dev_head
     section "The Mac" probe_mac
     section "Installed" probe_installed
     section "The $DEV on USB (registry)" probe_usb
@@ -341,6 +347,7 @@ report() {
     section "$PANEL_NAME" probe_panel
     section "The driver's host process" probe_host
     section "Serato DJ Pro" probe_serato
+    dev_sections
     DRIVER_LINES=$(driver_lines)
     section "The driver's log, ${SINCE:+since }${SINCE:-last 24 hours}" probe_log
     section "The driver's host: its errors, its USB lines and sandbox refusals, ${SINCE:+since }${SINCE:-last 24 hours}" probe_host_log
@@ -358,4 +365,5 @@ REPORT="$OUTDIR/rane-$SLUG-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
 msg "Collecting the diagnostic..." "Recogiendo el diagnóstico..."
 report | scrub > "$REPORT"
 msg "Written: $REPORT" "Escrito: $REPORT"
+msg "Drag it into your GitHub issue." "Arrástralo a tu issue de GitHub."
 exit 0

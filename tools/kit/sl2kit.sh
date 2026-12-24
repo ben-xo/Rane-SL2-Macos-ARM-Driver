@@ -184,7 +184,7 @@ not_running() { ! running "$1"; }
 # versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
 # in a folder there) what it hasn't. serato_copies prints "<version><TAB><path>" for each copy; serato_running the
 # same for the copy running, from its process (1: none). serato_pick chooses a version's copy, and serato_from says
-# where it is, for a prompt. The same in the kit (sl2kit.sh), its diagnostic (sl2diag.sh) and tools/validate.sh.
+# where it is, for a prompt. The same in the SL drivers' kit (<box>kit.sh), the diagnostic and tools/validate.sh.
 SERATO_ID=com.serato.seratodj
 SERATO_EXE="Serato DJ Pro"
 SERATO_DIRS=("/Applications" "$HOME/Applications")
