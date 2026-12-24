@@ -219,7 +219,7 @@ check_versions() {
     done
     v=$(cd "$WORK/x" && grep -rl '@VERSION@' Distribution Resources | tr '\n' ' ' || true)
     [ -z "$v" ] || fail "@VERSION@ left in: $v"
-    file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
+    file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep '^PNG image' >/dev/null || fail "no installer background (Resources/background.png)"
     if [ -n "$KIT_SH" ] && [ -d "$WORK/zip" ]; then
         same_version "the zip's $KIT_SH" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/$KIT_SH" 2>/dev/null | head -n 1)"
     fi
@@ -234,7 +234,7 @@ check_versions
 check_binaries() {
     local mark=$FAILS n=0 f rel archs a minos b
     while IFS= read -r -d '' f; do
-        file -b "$f" | grep -q 'Mach-O' || continue
+        file -b "$f" | grep 'Mach-O' >/dev/null || continue
         n=$((n + 1))
         rel=${f#"$P"/}
         archs=$(lipo -archs "$f" 2>/dev/null || true)
@@ -309,10 +309,10 @@ quote_in_expansion() {
 check_scripts_parse() {
     local mark=$FAILS nscripts=0 s q found
     while IFS= read -r -d '' s; do
-        head -n 1 "$s" | grep -q '^#!.*sh' || continue
+        head -n 1 "$s" | grep '^#!.*sh' >/dev/null || continue
         nscripts=$((nscripts + 1))
         /bin/bash -n "$s" 2>"$WORK/err" || fail "/bin/bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
-        if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
+        if head -n 1 "$s" | grep '^#! */bin/sh' >/dev/null; then
             sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
         fi
         quote_in_expansion "$s" > "$WORK/quote" &&
@@ -346,7 +346,7 @@ check_tools_zip() {
         for f in "${ZIP_SCRIPTS[@]}"; do
             [ -f "$TOP/$f" ] || { fail "the zip has no $ZIP_TOP/$f"; continue; }
             if grep -q '@VERSION@' "$TOP/$f"; then fail "the zip's $f still says @VERSION@"; fi
-            if grep -nE "$FIRMWARE_WORDS" "$TOP/$f" | grep -vE '^[0-9]+: *#' | grep -q .; then fail "the zip's $f calls a firmware tool or names a firmware command"; fi
+            if grep -nE "$FIRMWARE_WORDS" "$TOP/$f" | grep -vE '^[0-9]+: *#' | grep . >/dev/null; then fail "the zip's $f calls a firmware tool or names a firmware command"; fi
         done
     fi
     while IFS= read -r -d '' f; do
@@ -461,7 +461,7 @@ check_instructions() {
     for f in "$TOP"/*.command "$ES/LEEME.txt"; do
         grep -qF "${f##"$TOP"/}" "$TOP/README.txt" || fail "README.txt doesn't name ${f##"$TOP"/}"
     done
-    head -n 10 "$TOP/README.txt" | grep -qF "$ES" || fail "README.txt's first lines don't point to $ES"
+    head -n 10 "$TOP/README.txt" | grep -F "$ES" >/dev/null || fail "README.txt's first lines don't point to $ES"
     for f in "$TOP/$ES"/*.command "$TOP/Diagnostic-Capture.command" "$TOP/README.txt"; do
         grep -qF "${f##*/}" "$TOP/$ES/LEEME.txt" || fail "$ES/LEEME.txt doesn't name ${f##*/}"
     done
@@ -490,8 +490,8 @@ check_lifecycle_prompts() {
     grep -nE '>>>' "$L" | grep -vE "$other" >/dev/null && fail "lifecycle.sh prints a '>>>' line outside act(): $(grep -nE '>>>' "$L" | grep -vE "$other" | head -1)"
     calls=$(grep -oE '^ *act "?[^ "]+' "$L" | awk '{ print $2 }' | tr -d '"' || true)
     [ -n "$calls" ] || fail "lifecycle.sh calls act() nowhere"
-    printf '%s\n' "$calls" | sed 's/\${SLUGS\[i\]}/slug/; s/\$step/step/' | grep -vqE '^[a-z0-9._-]+$' && fail "lifecycle.sh has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | head -1)"
-    grep -E '^ *act ' "$L" | grep -vq '"\$WAIT"$' && fail "lifecycle.sh has a prompt whose wait isn't \$WAIT: $(grep -E '^ *act ' "$L" | grep -v '"\$WAIT"$' | head -1)"
+    printf '%s\n' "$calls" | sed 's/\${SLUGS\[i\]}/slug/; s/\$step/step/' | grep -vE '^[a-z0-9._-]+$' >/dev/null && fail "lifecycle.sh has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | head -1)"
+    grep -E '^ *act ' "$L" | grep -v '"\$WAIT"$' >/dev/null && fail "lifecycle.sh has a prompt whose wait isn't \$WAIT: $(grep -E '^ *act ' "$L" | grep -v '"\$WAIT"$' | head -1)"
     for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$L"); do
         [ "$w" -ge 300 ] || fail "lifecycle.sh waits $w s for a person: under 300 s"
     done
@@ -505,7 +505,7 @@ check_hwtest_prompts() {
     n=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
     [ "$n" = 4 ] || fail "hwtest's act() printed $n lines for two prompts, not 4"
     # The instruction first: ">>> <text>", nothing in brackets before it.
-    printf '%s\n' "$out" | sed -n '1p;3p' | grep -vqE '^>>> [^[ ].*[^ ]$' && fail "hwtest's act() prints a prompt that doesn't lead with the instruction: $(printf '%s' "$out" | head -1)"
+    printf '%s\n' "$out" | sed -n '1p;3p' | grep -vE '^>>> [^[ ].*[^ ]$' >/dev/null && fail "hwtest's act() prints a prompt that doesn't lead with the instruction: $(printf '%s' "$out" | head -1)"
     # Then the wait and the step id, as given (the default wait is HWTEST_WAIT's).
     [ "$(printf '%s\n' "$out" | sed -n 2p)" = "    (waits up to 900 s for the change; phys.check)" ] &&
     [ "$(printf '%s\n' "$out" | sed -n 4p)" = "    (waits up to 300 s for the change; phys.check.default)" ] ||
@@ -523,7 +523,7 @@ check_hwtest_prompts() {
     # The prompt ids at every call of act.
     calls=$(grep -oE '^ *act [^ ]+' "$H" | awk '{ print $2 }' || true)
     [ -n "$calls" ] || fail "hwtest calls act() nowhere"
-    printf '%s\n' "$calls" | grep -vqE '^[a-z0-9._-]+$' && fail "hwtest has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | grep -vE '^[a-z0-9._-]+$' | head -1)"
+    printf '%s\n' "$calls" | grep -vE '^[a-z0-9._-]+$' >/dev/null && fail "hwtest has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | grep -vE '^[a-z0-9._-]+$' | head -1)"
     for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
@@ -535,7 +535,7 @@ check_hwtest_prompts() {
     case "${UNIT:-}" in box | mixer) ;; *) fail "tools/device.sh sets no UNIT of box or mixer: '${UNIT:-}'" ;; esac
     divs=$(grep -nE '^ *echo " *==' "$H" || true)
     [ -n "$divs" ] || fail "hwtest prints no dividers"
-    printf '%s\n' "$divs" | grep -vqE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' &&
+    printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' >/dev/null &&
         fail "hwtest has a divider that isn't '  == Step N. <name> (<time>)' or '  == summary (...)': $(printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' | head -1)"
     steps=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+' | grep -oE '[0-9]+$' | tr '\n' ' ')
     [ "$steps" = "$(seq 1 $(printf '%s' "$steps" | wc -w) | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
@@ -569,7 +569,7 @@ check_hwtest_prompts() {
     local L lat=0 hw_act
     hw_act=$(sed -n '/^act() {/,/^}/p' "$H")
     for L in "$ROOT"/tools/latency/*.sh; do
-        grep -nE '>>>' "$L" | grep -qvE '^[0-9]+: *#' || continue
+        grep -nE '>>>' "$L" | grep -vE '^[0-9]+: *#' >/dev/null || continue
         lat=$((lat + 1))
         [ "$(sed -n '/^act() {/,/^}/p' "$L")" = "$hw_act" ] || fail "${L#"$ROOT"/} prints a prompt without an act() the same as hwtest's"
         grep -nE '>>>' "$L" | grep -vE "^[0-9]+: *#|^[0-9]+: +printf '>>> %s" >/dev/null &&
@@ -703,7 +703,7 @@ check_launchers_clear() {
         [ -f "$f" ] || continue
         n=$((n + 1)); name=${f#"$TOP"/}
         # Every bash it runs is macOS's own, /bin/bash, the one the checks here parse and run with.
-        grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^/[:alnum:]_.-])bash([[:space:]]|$)' && fail "$name runs bash from PATH, not /bin/bash"
+        grep -v '^[[:space:]]*#' "$f" | grep -E '(^|[^/[:alnum:]_.-])bash([[:space:]]|$)' >/dev/null && fail "$name runs bash from PATH, not /bin/bash"
         # Its closing "Press Return" read: at the end of input (stdin closed, or run from a script) it still exits 0.
         last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)
         case $last in (read\ *) case $last in (*'|| true') ;; (*) fail "$name: its closing read isn't followed by || true, so it exits 1 at the end of input" ;; esac ;; esac
@@ -759,7 +759,7 @@ check_layout() {
         f="$TOP/$ES/$es.command"
         [ -f "$f" ] || continue
         [ -x "$f" ] || fail "$ES/$es.command isn't executable"
-        [ "$(sed -n 1p "$f")" = '#!/bin/bash' ] && [ "$(wc -l < "$f" | tr -d ' ')" = 3 ] && sed -n 2p "$f" | grep -q '^# ' \
+        [ "$(sed -n 1p "$f")" = '#!/bin/bash' ] && [ "$(wc -l < "$f" | tr -d ' ')" = 3 ] && sed -n 2p "$f" | grep '^# ' >/dev/null \
             && [ "$(sed -n 3p "$f")" = "UI_LANG=es exec /bin/bash \"\$(cd \"\$(dirname \"\$0\")/..\" && pwd)/$en.command\"" ] \
             || fail "$ES/$es.command isn't its shebang, one comment and UI_LANG=es exec /bin/bash on ../$en.command"
         cp "$f" "$d/$ES/"
@@ -983,7 +983,7 @@ EOF
     fi
     # The search must have found the stand-in's own lines here, for the allowlist to take out: a search that
     # finds nothing would pass every file.
-    printf '%s\n' "$raw" | grep -qF '(stand-in)' || fail "check 17's search didn't find its own stand-in lines in tools/check-package.sh"
+    printf '%s\n' "$raw" | grep -F '(stand-in)' >/dev/null || fail "check 17's search didn't find its own stand-in lines in tools/check-package.sh"
     [ -z "$hits" ] || fail "a file cited by line number at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (cite a heading, entry, function, key or quoted string instead): $(printf '%s\n' "$hits" | tr '\n' ' ')"
     if [ "$FAILS" = "$mark" ]; then pass "no tracked file cites a file by line number; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
