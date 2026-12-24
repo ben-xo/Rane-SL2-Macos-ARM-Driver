@@ -55,7 +55,7 @@ typedef struct {
     uint32_t status_layout;         /* RANE_STATUS_LAYOUT */
     uint32_t box_rate;              /* the box's own sample rate, as it last reported it or was set to; 0 = not known */
     uint32_t model_pid;             /* the USB product ID of the model the driver drives (its model table's row) */
-    uint32_t simulated;             /* 1 = the driver is running a stand-in for the box, not a box */
+    uint32_t simulated;             /* not 0: the driver is running a stand-in for the box, not a box (the value says which) */
     uint64_t dev_regid;             /* the USB registry entry ID of the device the driver has open; 0 = none */
     uint8_t  overload[6];           /* a box's own overload flags, on a box that has them (HID 0x34/0x35); else 0 */
     uint8_t  reserved[2];
