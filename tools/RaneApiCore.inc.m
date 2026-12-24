@@ -165,11 +165,11 @@ static bool hal_get_status(STATUS_T *outSt) {
     return ok;
 }
 
-/* A box with the framework's IDs is in the USB registry: with BCD_RUNNING defined, only one running its firmware (a box
-   in its loader, which the driver never opens, isn't one to wait for). */
-static bool in_usb_registry(void) {
+/* The registry entry ID of a box with the framework's IDs in the USB registry, or 0: with BCD_RUNNING defined, only one
+   running its firmware (a box in its loader, which the driver never opens, isn't one to wait for). */
+static uint64_t usb_registry_entry(void) {
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
-    if (!m) return false;
+    if (!m) return 0;
     int v = VID, p = PID;
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
     CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
@@ -184,9 +184,13 @@ static bool in_usb_registry(void) {
 #endif
     /* Any match means a box is attached. */
     io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, m);
-    if (s) { IOObjectRelease(s); return true; }
-    return false;
+    if (!s) return 0;
+    uint64_t id = 0;
+    if (IORegistryEntryGetRegistryEntryID(s, &id) != KERN_SUCCESS || !id) id = UINT64_MAX;   /* there, if not known by its ID */
+    IOObjectRelease(s);
+    return id;
 }
+static bool in_usb_registry(void) { return usb_registry_entry() != 0; }
 
 /* The box's HAL plug-in is loaded in coreaudiod. */
 static bool driver_loaded(void) {
@@ -206,6 +210,8 @@ static bool driver_loaded(void) {
    is in the registry and the driver is loaded, wait for the device, up to READY_WAIT_MS. */
 #define READY_WAIT_MS 2000
 #define READY_POLL_MS 20
+static _Atomic uint64_t g_ready_timed_out;   /* the box's registry entry whose wait timed out: not waited for again, so a
+                                                box the driver never opens doesn't cost READY_WAIT_MS a call */
 static AudioObjectID ready_hal_device(void) {
     for (int waited = 0; ; waited += READY_POLL_MS) {
         /* Ready: the device is listed and the driver reports the box open. */
@@ -213,10 +219,17 @@ static AudioObjectID ready_hal_device(void) {
         STATUS_T st;
         bool have_st = dev != kAudioObjectUnknown && hal_get_status(&st);
         if (have_st && STATUS_CONNECTED(st)) return dev;
-        /* Not ready, and not about to be (no box, a box in boot mode, which the driver never opens,
-           or no driver to open it), or waited long enough. */
-        if (waited >= READY_WAIT_MS || (have_st && st.boot_mode) || !in_usb_registry() || !driver_loaded())
+        /* Not ready, and not about to be: no box, a box in boot mode (which the driver never opens), no driver to open
+           it, or the same arrival as a wait that timed out. */
+        uint64_t entry = usb_registry_entry();
+        if ((have_st && st.boot_mode) || !entry || entry == atomic_load(&g_ready_timed_out) || !driver_loaded())
             return kAudioObjectUnknown;
+        /* Waited long enough for this arrival. */
+        if (waited >= READY_WAIT_MS) {
+            atomic_store(&g_ready_timed_out, entry);
+            TRACE(": the driver hasn't opened the box within %d ms: not waited for again until it arrives again", READY_WAIT_MS);
+            return kAudioObjectUnknown;
+        }
         if (waited == 0) TRACE(": the box is attached but the driver has not opened it yet: waiting");
         usleep(READY_POLL_MS * 1000);
     }

@@ -1780,6 +1780,17 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make apicoretest`: a refused reply is 11 for the four, and `RH_is_boot_device` is 11 with nothing sent (fails
       before); closing is checked by the handle's calls being refused after it. `sl2apitest` (with a box) checks
       `SL2_close` the same way.
+135. **With a box attached that the driver never opened, every Api call waited 2 s.**
+    - Symptom: none seen. If the driver can't open an attached box (macOS refuses the open, or something else holds it),
+      every command, `is_connected` (SL 4, Sixty) and Serato's deck request waited the full 2 s for it before returning 12:
+      a client calling on its main thread would stall 2 s a call.
+    - Cause: `ready_hal_device` waits up to `READY_WAIT_MS` for the driver to open a box that has just arrived, and
+      nothing remembered that the wait for this same arrival had timed out. Found by the Api core review (12-24,
+      finding 5).
+    - Fix: the registry entry ID of the box whose wait timed out is kept (`g_ready_timed_out`); calls for the same
+      arrival don't wait again, and a new arrival (a new entry ID) is waited for again.
+    - Test: `make apicoretest`: a box the driver doesn't open is waited for once, not again for the same arrival, and again
+      for a new one (fails before).
 
 ## Testing
 
