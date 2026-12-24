@@ -203,10 +203,8 @@ static void decks_back_after(uint32_t ms, const char *why) {
         pthread_mutex_lock(&g_mutex);
         if (wait == g_decks_wait && !atomic_load(&g_io_running)) {
             g_resume_pending = false;
-            if (atomic_load(&g_box_present) && usb_ensure_hid()) {
-                set_idle_routing();
-                LOG("%{public}s", why);
-            }
+            /* Logged only if the decks were set: with a computer on a two-port box's other port, nothing is sent. */
+            if (atomic_load(&g_box_present) && usb_ensure_hid() && set_idle_routing()) LOG("%{public}s", why);
             /* The device set up again for the HAL, if a stream ran when the box opened and put that off (relist_device does
                nothing while one runs). Here, not at the stop itself: an app's brief stop would lose the device. */
             relist_if_hal_stale();
