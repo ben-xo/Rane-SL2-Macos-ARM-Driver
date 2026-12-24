@@ -7,9 +7,12 @@ endif
 # -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they
 # don't mark, check-macos-calls looks for in the built binaries. OLDEST: for everything built to run on a Mac
 OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
-# -Wall -Werror: every warning stops the build, so one can't pass unread behind a PASS line (and the build is the same
-# everywhere it is made). WARN is for what is built without CFLAGS.
-WARN = -Wall -Werror
+# -Wall -Wextra -Werror: every warning stops the build, so one can't pass unread behind a PASS line (and the build is the
+# same everywhere it is made). WARN is for what is built without CFLAGS; the test scripts that compile give the same.
+# -Wno-unused-parameter: every parameter -Wextra finds unused is one a fixed signature gives: the HAL's plug-in
+# interface, CoreAudio's listeners and IO procs, IOKit's notifications, Rane's Api functions, the engine's hooks, and the
+# tests' stand-ins for system calls.
+WARN = -Wall -Wextra -Wno-unused-parameter -Werror
 CFLAGS = -fobjc-arc -O2 $(WARN) $(OLDEST) -DSL2_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
 # (tools/latency/bin/sl2dbg: test hooks); make install DEBUG=1 also installs it
@@ -127,7 +130,7 @@ kittest:
 # mixtest: plugin/engine/samples.h in the SL 2's format (plugin/SL2Mix.h): data that isn't audio silenced, the
 # samples both ways, on the host: no box needed (tools/test-mix.c)
 mixtest:
-	@T=$$(mktemp -d) && $(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
+	@T=$$(mktemp -d) && $(CC) -O2 $(WARN) -Iplugin tools/test-mix.c -o $$T/test-mix && $$T/test-mix; rc=$$?; rm -rf $$T; exit $$rc
 
 # controlpaneltest: the control panel on a stand-in driver (its rows and notices, the warnings, the meters, the menu), and its BoxModel against the driver, device.sh and the plug-in (tools/controlpanel/test-control-panel.sh)
 controlpaneltest:

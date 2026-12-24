@@ -10,7 +10,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-clang -fobjc-arc -O0 -Wall -Werror -DSL2FLASH_ARGS_ONLY -DSL2_VERSION=\"args-test\" -I"$ROOT/tools" \
+clang -fobjc-arc -O0 -Wall -Wextra -Wno-unused-parameter -Werror -DSL2FLASH_ARGS_ONLY -DSL2_VERSION=\"args-test\" -I"$ROOT/tools" \
     -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost \
     "$ROOT/tools/firmware/sl2flash.m" "$ROOT/tools/SL2Passthrough.m" -o "$T/sl2flash" || { echo "FAIL: build"; exit 1; }
 

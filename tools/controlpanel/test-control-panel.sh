@@ -11,7 +11,7 @@ swiftc -O -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos
 # The BoxModel against the driver (driver-facts.m, built with its source), tools/device.sh and the plug-in's Info.plist: the
 # panel's copy of what they say of the box, which mustn't drift from them.
 if [ $# = 0 ]; then
-    clang -fobjc-arc -O0 -Wall -Werror -mmacosx-version-min=12.0 -DSL2_VERSION=\"facts\" -framework Foundation -framework CoreAudio \
+    clang -fobjc-arc -O0 -Wall -Wextra -Wno-unused-parameter -Werror -mmacosx-version-min=12.0 -DSL2_VERSION=\"facts\" -framework Foundation -framework CoreAudio \
         -framework IOKit -framework IOUSBHost -I"$HERE/../../plugin" "$HERE/driver-facts.m" -o "$TMP/facts"
     { "$TMP/facts"
       (. "$HERE/../device.sh"; echo "app name $APP_NAME"; echo "driver path $DRIVER_PATH")
