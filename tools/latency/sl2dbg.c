@@ -19,6 +19,10 @@
 //                             does, from the next stream (-6 to 12; normally 0): how near it is to running dry
 //   sl2dbg oldclock 1|0       1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this
 //                             macOS has it. Set it with nothing streaming
+//   sl2dbg fault              close the box as after an exception in a USB call (the driver's usb_fault): the next use
+//                             (a stream, a command) opens it again
+//   sl2dbg relist             set the device up again, as a new input safety offset does (it leaves the HAL's list for
+//                             half a second), with nothing streaming
 //   sl2dbg cfgsafety 1|0      1: a new input safety offset (sl2panel safety) reaches the HAL by a
 //                             configuration change, the device staying listed; 0: by taking the device
 //                             out of the list for half a second, as a release build does. On trial: the
@@ -29,7 +33,7 @@
 #include <string.h>
 
 static int usage(void) {
-    fprintf(stderr, "usage: sl2dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | hold <n> | reserve <n> | oldclock 1|0 | cfgsafety 1|0\n");
+    fprintf(stderr, "usage: sl2dbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | hold <n> | reserve <n> | oldclock 1|0 | cfgsafety 1|0 | fault | relist\n");
     return 2;
 }
 
@@ -46,15 +50,22 @@ enum {
     SL2_CMD_DBG_CAPLEAD  = 0xF1,  /* [5] n */
     SL2_CMD_DBG_CFGSAFETY = 0xF2, /* [5] 1|0 */
     SL2_CMD_DBG_PLAYDEPTH = 0xFC, /* [5..6] n, big-endian */
+    SL2_CMD_DBG_FAULT     = 0xFA, /* no argument */
+    SL2_CMD_DBG_RELIST    = 0xFB, /* no argument */
 };
 
 int main(int argc, char **argv) {
-    if (argc < 3) return usage();
+    // Every command but fault and relist takes one argument.
+    bool fault = argc == 2 && !strcmp(argv[1], "fault"), relist = argc == 2 && !strcmp(argv[1], "relist");
+    bool bare = fault || relist;
+    if (argc < 3 && !bare) return usage();
 
     // Build the command: opcode at [0], argument from [5] (bytes [1..4] are the request tag).
     UInt8 cmd[64] = {0};
-    long v = strtol(argv[2], NULL, 10);
-    if (!strcmp(argv[1], "stall"))          { cmd[0] = SL2_CMD_DBG_STALL; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
+    long v = bare ? 0 : strtol(argv[2], NULL, 10);
+    if (fault)                              { cmd[0] = SL2_CMD_DBG_FAULT; }
+    else if (relist)                        { cmd[0] = SL2_CMD_DBG_RELIST; }
+    else if (!strcmp(argv[1], "stall"))          { cmd[0] = SL2_CMD_DBG_STALL; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "errpkts"))   { cmd[0] = SL2_CMD_DBG_ERRPKTS; cmd[5] = (UInt8)v; }
     else if (!strcmp(argv[1], "capdepth") || !strcmp(argv[1], "playdepth")) {
         if (v < 0 || v > 256) return usage();
@@ -87,6 +98,6 @@ int main(int argc, char **argv) {
         fprintf(stderr, "refused (error %d): is the driver a debug build (make plugin DEBUG=1)?\n", (int)e);
         return 1;
     }
-    printf("%s %s: done\n", argv[1], argv[2]);
+    printf("%s%s%s: done\n", argv[1], bare ? "" : " ", bare ? "" : argv[2]);
     return 0;
 }
