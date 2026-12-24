@@ -38,7 +38,7 @@ tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
 tools/sections.sh                                  whole    0604d3dc63df5d1f8d6398565e9653b8 all
-tools/lifecycle.sh                                 whole    93db9e7f6f055b378716c18b073995b3 all
+tools/lifecycle.sh                                 whole    71dedae2a6683a19d5e9aa757087e18f all
 tools/validate-together.sh                         whole    d01642d1522edd9d4b6f8a85fbc74456 all
 tools/timings.sh                                   whole    45c773b92b340ac2aab02dc6356948e9 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all

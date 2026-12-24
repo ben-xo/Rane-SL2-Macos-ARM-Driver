@@ -14,7 +14,7 @@
 #             unplug, and nothing crashed (the driver's host process and coreaudiod the same)
 #   stream    as restart, while a stream runs: the stream ends with the old device, and a new one starts on the box
 #   listen    whether a client that listens to the driver, instead of polling it, hears every change (the Api frameworks'
-#             events, SL-ALIGNMENT's design): a listener for each box (tools/latency/listencheck) runs through the whole
+#             events): a listener for each box (tools/latency/listencheck) runs through the whole
 #             run, and after each step it checks that a report the driver queues is heard (the driver queues one at a
 #             sample-rate change: setrate to another rate the device lists and back). A box that sets its own rate
 #             (hwtest's RATE_CONTROL=box) has its rate switch (RATE_SWITCH, as printed) set to its other rate and back
@@ -371,12 +371,12 @@ if [ "$LISTEN" = 1 ]; then
     echo "--- the listeners, with nobody needed"
     for i in "${BOXES[@]}"; do
         dbg="${ROOTS[i]}/tools/latency/bin/${SLUGS[i]}dbg"
-        # The box closed as after a USB exception, then opened again by a command through the driver (the status tool's
-        # rate read asks the box): the status heard twice, closed and open.
+        # The box closed as after a USB exception, then opened again by a short stream (a stream's start opens the box in
+        # every driver; not every status tool has a command that asks the box): the status heard twice, closed and open.
         t=$(date +%s)
         if [ "${DEBUG[i]}" != 1 ] || ! "$dbg" fault >/dev/null 2>&1; then record SKIP "$i" "the status heard at a fault and the reopen" "needs the debug build's ${SLUGS[i]}dbg fault"
         else
-            sleep 1; "${PANELS[i]}" rate >/dev/null 2>&1
+            sleep 1; "$B/chrec" "${DEVS[i]}" 0.3 - >/dev/null 2>&1
             wait_for $BACK_S "the ${DEVS[i]} to connect" connected "$i"; sleep 1
             n=$(heard_since "$i" "$t" status)
             if [ "$n" -ge 2 ]; then record PASS "$i" "the status heard at a fault and the reopen" "$n changes"
