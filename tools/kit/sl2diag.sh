@@ -237,7 +237,12 @@ probe_host_log() {
     own=$(printf '%s\n' "$DRIVER_LINES" | sed -nE "s/^.*Core-Audio-Driver-Service[^[ ]*\\[([0-9]+):[0-9a-fx]+\\] (\\([^)]*\\) )?$tag.*/\\1/p" | sort -un | tail -n 20)
     cad=$(printf '%s\n' "$DRIVER_LINES" | sed -nE "s/^.* coreaudiod\\[([0-9]+):[0-9a-fx]+\\] (\\([^)]*\\) )?$tag.*/\\1/p" | sort -un | tail -n 20)
     pids=$(printf '%s\n%s\n' "$own" "$cad" | grep -E '^[0-9]+$' || true)
-    [ -n "$pids" ] || { printf 'no host process found in the driver'"'"'s log\n'; return 0; }
+    # None found: where the driver's log couldn't be read, that is why, so say that.
+    if [ -z "$pids" ]; then
+        printf '%s\n' "$DRIVER_LINES" | grep "^(the system log couldn't be read" ||
+            printf 'no host process found in the driver'"'"'s log\n'
+        return 0
+    fi
     printf 'host pids: %s\n' "$(printf '%s ' $pids)"
     for p in $pids; do
         pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"$SUBSYS\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"

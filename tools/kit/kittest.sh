@@ -215,6 +215,16 @@ restore_of() {   # <the streamed log's line, or nothing>
 }" > "$DRVLOG"
       restore_done )
 }
+# The diagnostic's host-log section when the system log can't be read: it says so, not that the driver's log names no host.
+host_log_of() {   # <the driver's log lines>
+    ( eval "$(sed -n -e '/^syslog() {/,/^}/p' -e '/^probe_host_log() {/,/^}/p' "$DIAG" | sed 's#/usr/bin/log show#false#')"
+      DRIVER_LINES=$1; probe_host_log )
+}
+out=$(host_log_of "$( ( eval "$(sed -n '/^syslog() {/,/^}/p' "$DIAG" | sed 's#/usr/bin/log show#false#')"; SINCE=; syslog x ) )")
+echo "$out" | grep -q "^(the system log couldn't be read" && ! echo "$out" | grep -q 'no host process'
+ok $? "diag: the host log, the system log unreadable: says so"
+out=$(host_log_of "2026-12-16 10:00:00.000 Df x[1:2] [other] nothing"); [ "$out" = "no host process found in the driver's log" ]
+ok $? "diag: the host log, no host in a log that was read: says so"
 restore_of "$(date '+%Y-%m-%d %H:%M:%S').000 Df x [x:HAL] [$LOG_TAG] Analogue thru restored"; ok $? "hwtest: the thru restore seen, after an earlier failed log read"
 ! restore_of ""; ok $? "hwtest: the thru restore not known when this read of the system log fails"
 # The driver's start time on a Mac set to Spanish: ps gives it in English, which date must read in English too (the real ps
