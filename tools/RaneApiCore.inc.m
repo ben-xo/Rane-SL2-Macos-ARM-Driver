@@ -58,6 +58,7 @@ static bool      g_ever_opened;          /* a handle has been opened in this pro
 static int       g_buffer_ms = 5;        /* the control panel's latency setting (the framework's set_buffer_millisecs) */
 
 static dispatch_queue_t  g_poll_q;
+static _Atomic(pthread_t) g_poll_thread; /* the thread running a block on g_poll_q, while it runs (POLL_Q_BLOCK) */
 static dispatch_source_t g_poll_timer;
 static bool g_was_connected;             /* box connected at the last poll (g_poll_q) */
 static int  g_this_port;                 /* this computer's port number, from 0x45 at connect (g_poll_q) */
@@ -382,6 +383,12 @@ static void poll_driver(void) {
     CFRelease(d);
 }
 
+/* Every block run on g_poll_q is written with this, so a close called from it (a callback closing a handle) can tell it
+   is on the queue, and doesn't wait for itself (close_handle). The thread is compared as pthread_equal does: macOS's
+   pthread_t is a pointer. A macro, not a function returning a block: that would have ARC copy the block with
+   objc_retainBlock, which isn't known to be on macOS 12 (tools/check-macos-calls.sh). */
+#define POLL_Q_BLOCK(...) ^{ atomic_store(&g_poll_thread, pthread_self()); __VA_ARGS__; atomic_store(&g_poll_thread, (pthread_t)NULL); }
+
 /* Start polling (from the first open handle); closing the last handle stops it again. Called with
    g_state_lock held. */
 static void poll_start_locked(void) {
@@ -390,14 +397,14 @@ static void poll_start_locked(void) {
     /* Create the serial queue once; a new run of polls starts as Rane's new monitor thread does,
        with the box not yet seen. */
     if (!g_poll_q) g_poll_q = dispatch_queue_create(API_POLL_QUEUE, DISPATCH_QUEUE_SERIAL);
-    dispatch_async(g_poll_q, ^{ g_was_connected = false; });
+    dispatch_async(g_poll_q, POLL_Q_BLOCK(g_was_connected = false));
     /* Poll every 15 ms (5 ms leeway). The first poll comes 20 ms after the open, so a client that
        sets its callbacks right after its open gets the port status at open, as with Rane's (whose
        monitor thread takes about as long to open the box). */
     g_poll_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, g_poll_q);
     dispatch_source_set_timer(g_poll_timer, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
                               15 * NSEC_PER_MSEC, 5 * NSEC_PER_MSEC);
-    dispatch_source_set_event_handler(g_poll_timer, ^{ poll_driver(); });
+    dispatch_source_set_event_handler(g_poll_timer, POLL_Q_BLOCK(poll_driver()));
     dispatch_resume(g_poll_timer);
 }
 
@@ -439,15 +446,21 @@ static void *open_handle(int bufferMs) {
         pthread_mutex_unlock(&g_state_lock);                            \
         c_ ? RH_OK : RH_ERR_BAD_ARG; })
 
-/* Forget handle h (an unknown one is ignored, as Rane's), and stop polling with the last. True if it was open. */
+/* Forget handle h (an unknown one is ignored, as Rane's), and stop polling with the last. True if it was open. Once it
+   returns, none of h's callbacks runs: callbacks run on g_poll_q from a snapshot of the clients (clients_snapshot), so
+   the close waits for what that queue is doing, unless it is called from there (a callback closing a handle: every
+   block on it is a POLL_Q_BLOCK). */
 static bool close_handle(void *h) {
     pthread_mutex_lock(&g_state_lock);
     Client *c = client_locked(h);
+    bool was = c != NULL;
     if (c) {
         *c = g_clients[--g_nclients];
         if (g_nclients == 0) poll_stop_locked();
     }
-    TRACE(": handle %lu %{public}s, open handles %d", (unsigned long)(uintptr_t)h, c ? "closed" : "unknown", g_nclients);
+    TRACE(": handle %lu %{public}s, open handles %d", (unsigned long)(uintptr_t)h, was ? "closed" : "unknown", g_nclients);
+    dispatch_queue_t q = g_poll_q;
     pthread_mutex_unlock(&g_state_lock);
-    return c != NULL;
+    if (was && q && atomic_load(&g_poll_thread) != pthread_self()) dispatch_sync(q, ^{});
+    return was;
 }

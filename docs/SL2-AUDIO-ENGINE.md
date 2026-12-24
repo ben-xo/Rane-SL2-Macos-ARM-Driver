@@ -1753,6 +1753,18 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       the claim ends with the process's last client.
     - Test: `make faulttest`: Serato's stream starting long after it asked gets its own decks; another app's stream after the
       same wait gets USB audio; once Serato's process has gone, nothing is kept (fails before).
+133. **A closed Api handle's callback could still run after its close returned.**
+    - Symptom: none seen. The Api core calls each handle's callbacks on its poll queue from a copy of the open handles; a
+      handle closed meanwhile, on the client's own thread, still had its callback called after `RH_close` returned. A
+      client that freed what its callback reaches on close (on quitting, or switching device) would crash.
+    - Cause: `close_handle` didn't wait for the poll queue. Rane's library has the same window, wider (it walks its client
+      map with no lock while its close erases from it): not a regression, but it breaks "no handle used after close".
+      Found by the Api core review (12-24, finding 2), with a harness.
+    - Fix: `close_handle` waits for the poll queue (`dispatch_sync`), unless called from it (a callback closing a handle):
+      every block on the queue is a `POLL_Q_BLOCK`, which notes its thread. Written with calls known on macOS 12
+      (`pthread_self`), and as a macro, not a function returning a block (that would need `objc_retainBlock`).
+    - Test: `make apicoretest`: a handle closed while another's callback runs gets none of its callbacks once its close has
+      returned (fails before).
 
 ## Testing
 

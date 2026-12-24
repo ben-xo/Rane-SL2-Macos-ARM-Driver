@@ -71,7 +71,13 @@ static OSStatus stub_set(AudioObjectID o, const AudioObjectPropertyAddress *a, U
 static _Atomic int port_calls[2], port_this[2], port_other[2], hidi_calls[2];
 static void port_a(RH_usb_port_status_t *p) { atomic_fetch_add(&port_calls[0], 1); port_this[0] = p->this_port; port_other[0] = p->other_port; }
 __attribute__((unused)) static void port_b(RH_usb_port_status_t *p) { atomic_fetch_add(&port_calls[1], 1); port_this[1] = p->this_port; port_other[1] = p->other_port; }
-__attribute__((unused)) static void hidi_a(RH_hidimsg_data_t *m) { atomic_fetch_add(&hidi_calls[0], 1); }
+static _Atomic int hidi_slow;   // handle a's callback takes 100 ms, and says when it has begun
+static _Atomic int hidi_a_began;
+__attribute__((unused)) static void hidi_a(RH_hidimsg_data_t *m) {
+    atomic_store(&hidi_a_began, 1);
+    if (atomic_load(&hidi_slow)) usleep(100 * 1000);
+    atomic_fetch_add(&hidi_calls[0], 1);
+}
 __attribute__((unused)) static void hidi_b(RH_hidimsg_data_t *m) { atomic_fetch_add(&hidi_calls[1], 1); }
 
 static int failed;
@@ -144,6 +150,22 @@ int main(void) { @autoreleasepool {
     settle();
     check("  and only the other gets the next report", hidi_calls[0] == 1 && hidi_calls[1] == 2);
     check("the last closes", RH_close(b) == RH_OK);
+    // A handle closed while another's callback is running: none of its callbacks runs once its close has returned.
+    a = RH_open(); b = RH_open();
+    RH_set_hidimsg_callback(a, (void *)hidi_a);
+    RH_set_hidimsg_callback(b, (void *)hidi_b);
+    settle();
+    atomic_store(&hidi_slow, 1); atomic_store(&hidi_a_began, 0);
+    int b_before = hidi_calls[1];
+    @synchronized (queue) { [queue appendBytes:r length:sizeof r]; }
+    while (!atomic_load(&hidi_a_began)) usleep(1000);
+    RH_close(b);
+    int b_at_close = hidi_calls[1];
+    settle();
+    atomic_store(&hidi_slow, 0);
+    check("a handle closed while another's callback runs: none of its callbacks after its close returns",
+          b_at_close == hidi_calls[1] && b_at_close >= b_before);
+    RH_close(a);
 #endif
     printf("test-api-core: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;
