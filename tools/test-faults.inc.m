@@ -954,7 +954,15 @@ int main(void) { @autoreleasepool {
     CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
     enum { ALL = (1 << NDECKS) - 1, FIRST = 1, SECOND = 2 };   // every deck; the first; the second
     #define DECKS(m) (decks_now() == (unsigned)(m))
-    #define BY_HAND(m) do { for (int d_ = 0; d_ < NDECKS; d_++) deck_reported(d_, (m) >> d_ & 1); } while (0)   // as the box reports it
+    // The DJ sets the decks in an app: its commands through the driver's passthrough (deck_catch, which the passthrough calls
+    // for a command the box took), and then, from a box that reports it (REPORTED), the box's report.
+    #define CLIENT_SETS(m, reported) do { for (int d_ = 0; d_ < NDECKS; d_++) { \
+        uint8_t req_[5 + HID_MAX_ARGS] = { DECK_CMD }, pl_[DECK_LEN] = DECK_TEMPLATE; \
+        pl_[DECK_AT] = (uint8_t)(DECK_BASE + DECK_STRIDE * d_); \
+        pl_[DECK_VALUE_AT] = ((m) >> d_ & 1) ? DECK_THRU_VALUE : DECK_USB_VALUE; \
+        memcpy(req_ + 5, pl_, DECK_LEN); deck_catch(req_); \
+        if (reported) deck_reported(d_, (m) >> d_ & 1); } } while (0)
+    #define BY_HAND(m) CLIENT_SETS(m, true)
     #define APP_THRU(m) do { for (int d_ = 0; d_ < NDECKS; d_++) g_app_thru[d_] = (m) >> d_ & 1; } while (0)
     #define SERATO_ASKS() DRIVER(SetPropertyData)(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
     #define START(app) (thru_sent = 0, box_again(), DRIVER(StartIO)(NULL, kObjDevice, app) == 0)
@@ -999,6 +1007,27 @@ int main(void) { @autoreleasepool {
     check(DECKS(FIRST) && !thru_sent, "it asks twice: nothing more is sent", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
     check(DECKS(ALL) && !g_decks_set && stored == FIRST, "it starts no stream: every deck on thru after 5 s", "");
+
+    // A box that doesn't report a client's deck change (the SL 3 on firmware 2.31): what Serato set is still how it left
+    // them, and what a replug mid-stream puts back.
+    SERATO_ASKS();
+    START(SERATO);
+    CLIENT_SETS(SECOND, false);
+    STOP(SERATO);
+    bool kept_unreported = stored == SECOND;
+    REST();
+    SERATO_ASKS();
+    START(SERATO);
+    CLIENT_SETS(FIRST, false);
+    unplug();
+    unsigned resume = 0;
+    for (int d = 0; d < NDECKS; d++) if (g_resume_thru[d]) resume |= 1u << d;
+    check(kept_unreported && g_resume_pending && resume == FIRST,
+          "a client's deck change the box doesn't report: kept as Serato's, and put back after a replug", "");
+    g_resume_pending = false;
+    box_again();
+    set_idle_routing();
+    stored = FIRST; APP_THRU(FIRST);
 
     check(START(MUSIC) && DECKS(0), "Music first: USB audio", "");
     SERATO_ASKS();

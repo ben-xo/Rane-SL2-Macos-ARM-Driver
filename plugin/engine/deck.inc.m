@@ -176,9 +176,11 @@ static void app_thru_load(void) {
 }
 static bool g_app_thru_unsaved;   /* g_app_thru differs from what storage holds: the last write failed (tried again at the next stop) */
 static void app_thru_note(void) {
+    /* The routing the driver knows (g_routing_known): what Serato set through it is known whether or not the box reports
+       the change. */
     uint8_t now[NDECKS];
     ST_LOCK();
-    for (int d = 0; d < NDECKS; d++) now[d] = g_st.thru[d] ? 1 : 0;
+    for (int d = 0; d < NDECKS; d++) now[d] = g_routing_known[d] ? 1 : 0;
     ST_UNLOCK();
     /* With a computer on the other port the switches are the other DJ's too (the box reports every change to both): what
        they show isn't how this Serato left its decks, so the last value noted alone stays kept. */
@@ -265,9 +267,11 @@ static void deck_reported(int d, bool thru) {
 }
 
 /* A client's command, sent through the driver's passthrough and taken by the box (req: [0] the command, [5..] its
-   payload): if it sets decks the way deck_write does, the routing the driver knows follows it, so the settle check keeps
-   the client's choice. The status waits for the box's own report of the change (deck_reported), which every box sends:
-   it shows what the box did, not what was asked. The inverse of deck_write, over the same facts. Under g_mutex. */
+   payload): if it sets decks the way deck_write does, the routing the driver knows follows it, so the settle check, how
+   Serato's decks are kept (app_thru_note) and a replug's resume (box_leaving) keep the client's choice, whether or not
+   the box reports the change (a box's firmware may send no report for a client's command). The status waits for the
+   box's own report (deck_reported): it shows what the box did, not what was asked. The inverse of deck_write, over the
+   same facts. Under g_mutex. */
 static void deck_catch(const uint8_t *req) {
     const uint8_t *pl = req + 5, tmpl[DECK_LEN] = DECK_TEMPLATE;
     if (req[0] != DECK_CMD) return;
@@ -375,12 +379,12 @@ static void box_connected(bool routed) {
     rate_at_connect();
 #endif
 }
-/* box_leaving: at an unplug with a client streaming, remember the decks' routing, to restore after a replug
-   (g_resume_pending); a deck wait under way is for a box that has gone. */
+/* box_leaving: at an unplug with a client streaming, remember the decks' routing as the driver knows it, to restore after a
+   replug (g_resume_pending); a deck wait under way is for a box that has gone. */
 static void box_leaving(void) {
     if (g_io_clients > 0 && atomic_load(&g_io_running)) {
         ST_LOCK();
-        for (int d = 0; d < NDECKS; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
+        for (int d = 0; d < NDECKS; d++) g_resume_thru[d] = g_routing_known[d] ? 1 : 0;
         ST_UNLOCK();
         g_resume_pending = true;
         g_resume_app = g_app_here;

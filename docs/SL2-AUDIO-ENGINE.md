@@ -1682,6 +1682,18 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       longer open opens the new one. Not keyed on "present and nothing open" alone, which any USB removal on the Mac
       would meet after a box that failed all its tries.
     - Test: `make faulttest`: the old device closed by a USB error, its removal still opens the new one (fails before).
+127. **A client's deck change the box didn't report was undone at Serato's next launch, or after a replug.**
+    - Symptom: on a box that doesn't report a client's deck command (the SL 3 on firmware 2.31: no `0x39` for a `0x33`),
+      the DJ's deck choice in Serato was put back as it had been at Serato's next launch, or when the cable was knocked
+      mid-stream and the box came back.
+    - Cause: `app_thru_note` (how Serato left its decks) and `box_leaving` (the routing to put back after a replug) read
+      the status's `thru`, which follows the box's reports only. Found by the decks review (12-24, finding 1).
+    - Fix: both read `g_routing_known`: what the driver set, what a client set through it (`deck_catch`), and the box's
+      reports where those are the routing. The status still shows only what the box reported. One path for every box: the
+      driver's own knowledge, not a branch for old firmware.
+    - Test: `make faulttest`: a client's deck change the box doesn't report is kept as Serato's and put back after a
+      replug (fails before, on the SL 2 and the SL 3). The deck cases' "the DJ sets the decks" step is now a client's
+      command through the driver, then the box's report.
 
 ## Testing
 
