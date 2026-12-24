@@ -313,10 +313,9 @@ static void settle_box(const char *why, uint32_t gen) {
     bool idle = false;
     uint32_t seen = 0, sets = 0, known = 0;   /* known: the routing the driver knows, bit d = deck d on thru */
     if (atomic_load(&g_hw_connected) && !atomic_load(&g_loader_open)) {
-        if (g_decks_owed) {
-            if (!atomic_load(&g_io_running)) set_idle_routing();
-            else if (set_thru(g_owed_thru)) LOG("%{public}s: the decks the box didn't answer about are set now", why);
-        }
+        /* As they were asked for, streaming or not: Serato's (app_decks), a replug's, the idle routing's or a stream's. A
+           later setting replaces them (set_thru), so they are always the latest. */
+        if (g_decks_owed && set_thru(g_owed_thru)) LOG("%{public}s: the decks the box didn't take are set now", why);
         seen = atomic_load(&g_thru_reports); sets = atomic_load(&g_thru_sets);
         ST_LOCK(); for (int d = 0; d < NDECKS; d++) known |= (uint32_t)(g_routing_known[d] != 0) << d; ST_UNLOCK();
         rate_reconcile(why);

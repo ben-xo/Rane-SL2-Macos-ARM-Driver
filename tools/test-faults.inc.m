@@ -1047,6 +1047,21 @@ int main(void) { @autoreleasepool {
           "deck commands the box doesn't take: nothing noted as set, the decks owed, and set by the settle check", "");
     usleep((SETTLE_STATE_MS + 100) * 1000);
 
+    // Serato's decks owed while nothing streams (the box didn't take them when it asked): the settle check sets them as
+    // Serato's, and its stream then keeps them.
+    REST();
+    APP_THRU(FIRST);
+    decks_refused = true;
+    SERATO_ASKS();
+    decks_refused = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    bool paid = DECKS(FIRST) && g_decks_set && g_app_here;
+    check(paid && START(SERATO) && DECKS(FIRST),
+          "Serato's decks owed while idle: set by the settle check as Serato's, and its stream keeps them", "");
+    STOP(SERATO);
+    REST();
+    usleep((SETTLE_STATE_MS + 100) * 1000);
+
     check(START(MUSIC) && DECKS(0), "Music first: USB audio", "");
     SERATO_ASKS();
     check(DECKS(0), "then Serato: the decks in use stay as they are", "");

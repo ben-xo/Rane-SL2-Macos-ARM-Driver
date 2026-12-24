@@ -1706,6 +1706,17 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest`: deck commands the box doesn't take leave the known routing and the status as they were, are
       owed, and are set by the settle check (fails before). The fault harness's stand-in now takes deck commands as the box
       does (their tag back), and refuses them on request (`decks_refused`).
+129. **Decks owed to Serato while idle were dropped by the settle check, and its stream then got every deck on USB.**
+    - Symptom: none seen. Serato asked for its decks and the box didn't take them (on the SL 4, `0x45` unanswered just
+      after connecting); the settle check that followed, before Serato's stream started, put every deck on thru and
+      dropped Serato's claim; its stream then put every deck on USB: the Serato 2.5.5 inversion `app_decks` exists to
+      prevent.
+    - Cause: with nothing streaming, the settle check paid owed decks by running the idle routing again, whatever they had
+      been owed for. Found by the decks review (12-24, finding 2).
+    - Fix: the settle check sets the owed decks as they were asked for, streaming or not; a later setting replaces them, so
+      they are always the latest.
+    - Test: `make faulttest`: Serato's decks owed while idle are set by the settle check as Serato's, and its stream keeps
+      them (fails before).
 
 ## Testing
 
