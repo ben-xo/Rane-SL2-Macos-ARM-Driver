@@ -2712,7 +2712,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
                 g_st.status_layout = RANE_STATUS_LAYOUT;
                 g_st.model_pid = box_model() ? box_model()->pid : 0;
-                g_st.simulated = box_stand_in() ? 1 : 0;
+                g_st.simulated = box_stand_in() ? RANE_SIMULATED : 0;
                 g_st.dev_regid = atomic_load(&g_dev_regid);
                 RaneStatusPacket copy = g_st;
                 ST_UNLOCK();

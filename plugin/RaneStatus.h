@@ -55,7 +55,7 @@ typedef struct {
     uint32_t status_layout;         /* RANE_STATUS_LAYOUT */
     uint32_t box_rate;              /* the box's own sample rate, as it last reported it or was set to; 0 = not known */
     uint32_t model_pid;             /* the USB product ID of the model the driver drives (its model table's row) */
-    uint32_t simulated;             /* not 0: the driver is running a stand-in for the box, not a box (the value says which) */
+    uint32_t simulated;             /* not 0 = the driver is running a stand-in for the box, not a box (RANE_SIMULATED_*) */
     uint64_t dev_regid;             /* the USB registry entry ID of the device the driver has open; 0 = none */
     uint8_t  overload[6];           /* a box's own overload flags, on a box that has them (HID 0x34/0x35); else 0 */
     uint8_t  reserved[2];
@@ -63,6 +63,10 @@ typedef struct {
 
 /* The shared layout's mark: 'RST1' as four bytes, read as a number no count or time reaches. */
 #define RANE_STATUS_LAYOUT 0x52535431u
+
+/* simulated's values: which stand-in the driver runs in place of a box. */
+#define RANE_SIMULATED        1   /* a stand-in for the box (a debug build's simulator or a test's stand-in) */
+#define RANE_SIMULATED_REPLAY 2   /* a stand-in replaying a tester's recorded results */
 
 /* The layout is fixed: clients read the packet by offset, including ones built apart from this repository, so a
    field never moves or changes size, and a new one goes after the last. The build fails if one moves, on every
