@@ -51,10 +51,12 @@ struct BoxModel {
     let inPairs: [String], outPairs: [String]
     /// How many PHONO/CD switches it reports, in the status's phono[0...].
     let phonoSwitches: Int
-    /// Its sample rates, the first until the driver reports one; and whether the rate is set on the box (the computer
-    /// follows it, so the window shows it) rather than by CoreAudio (a menu).
+    /// Its sample rates, the first until the driver reports one; and what sets the rate (the row's rate_owner): the
+    /// computer, through CoreAudio (a menu); the box, by its own control (the computer follows it, so the window shows it);
+    /// or nothing, as the box has one rate.
     let rates: [Int]
-    let rateSetOnBox: Bool
+    let rateOwner: RateOwner
+    enum RateOwner { case host, box, fixed }
     /// Its USB ports, for a computer each: with two, the window shows which this Mac is on and whether another computer is
     /// on the other, and tells of a computer coming to it or going (the box's reports 0x49 and 0x46).
     let usbPorts: Int
@@ -127,7 +129,7 @@ extension BoxModel {
                   decks: (0..<thru).map { d in
                       Deck(name: inPairs[d], called: called[d], thruNote: UInt8(Int(m.thru_base) + d * Int(m.thru_stride))) },
                   inPairs: inPairs, outPairs: outPairs, phonoSwitches: Int(m.phono_switches),
-                  rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateSetOnBox: m.rate_owner == RANE_RATE_BOX,
+                  rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateOwner: m.rate_owner == RANE_RATE_BOX ? .box : m.rate_owner == RANE_RATE_FIXED ? .fixed : .host,
                   usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, flasherProven: m.flasher_proven,
                   reportNotice: reportNotice, overloadFlags: Int(m.overload_flags), decksAsTable: decksAsTable,
                   readOwn: readOwn, setThru: setThru)
@@ -403,6 +405,7 @@ struct BoxState: Equatable {
     var thru: [Bool]         // each deck: on thru
     var overload: [Bool] = []  // each overload flag the box reports: set
     var own: [Int]? = nil      // what the box's file read from the box itself (BoxModel.readOwn); nil until it answers
+    var simulated: UInt32 = 0  // the driver runs a stand-in for the box (the status's simulated: RANE_SIMULATED_*); 0: a box
     var port: Int            // this Mac's USB port on the box: 1 = A, 2 = B, 0 = not known
     var otherPort: Int       // the other port: 1 = A, 2 = B, 0 = no computer there
     var fullSpeed: Bool      // connected at USB full speed, which carries no audio
@@ -590,6 +593,7 @@ final class PanelModel: ObservableObject {
             thru: withUnsafeBytes(of: s.thru) { $0.prefix(thisBox.decks.count).map { $0 != 0 } },
             overload: withUnsafeBytes(of: s.overload) { $0.prefix(thisBox.overloadFlags).map { $0 != 0 } },
             own: own,
+            simulated: s.simulated,
             port: Int(s.port_a),
             otherPort: Int(s.port_b),
             fullSpeed: s.usb_link == 1,
@@ -980,6 +984,23 @@ extension LabeledRow where Content == Text {
     }
 }
 
+/// Across the top of the window while the driver runs a stand-in for the box (a debug build's simulator, or one replaying a
+/// tester's results): nothing shown was measured on a box.
+struct SimulatedBanner: View {
+    let replay: Bool
+    var body: some View {
+        VStack(spacing: 2) {
+            Text("SIMULATED \(thisBox.name.uppercased())" + (replay ? ": REPLAY" : "")).font(.title2.bold())
+            Text("No \(thisBox.name) is attached: the driver " + (replay ? "replays a tester's results" : "stands in for one") + ". Nothing here was measured.")
+                .font(.callout)
+        }
+        .foregroundColor(.white)
+        .frame(maxWidth: .infinity)
+        .padding(8)
+        .background(Color.red)
+    }
+}
+
 struct PanelView: View {
     @ObservedObject var model: PanelModel
 
@@ -1066,9 +1087,12 @@ struct PanelView: View {
 
     @ViewBuilder
     private func connected(_ box: BoxState) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            column { boxSections(box) }
-            column { levelSections(box) }
+        VStack(spacing: 0) {
+            if box.simulated != 0 { SimulatedBanner(replay: box.simulated == UInt32(RANE_SIMULATED_REPLAY)) }
+            HStack(alignment: .top, spacing: 0) {
+                column { boxSections(box) }
+                column { levelSections(box) }
+            }
         }
     }
 
@@ -1116,19 +1140,19 @@ struct PanelView: View {
             }
         }
         PanelSection {
-            // The rate: set on the box, shown (with the box's own while the computer follows it); or set here.
-            if thisBox.rateSetOnBox {
+            // The rate: set here; or set on the box or fixed, shown (with the box's own while the computer follows it).
+            if thisBox.rateOwner == .host {
+                Picker("Sample rate", selection: Binding(get: { box.sampleRate },
+                                                         set: { model.setSampleRate($0) })) {
+                    ForEach(thisBox.rates, id: \.self) { rate in Text(rateName(rate)).tag(rate) }
+                }
+            } else {
                 LabeledRow("Sample rate") {
                     if box.boxRate != 0 && box.boxRate != box.sampleRate {
                         Text("\(rateName(box.sampleRate)), changing to \(rateName(box.boxRate))")
                     } else {
                         Text(rateName(box.sampleRate))
                     }
-                }
-            } else {
-                Picker("Sample rate", selection: Binding(get: { box.sampleRate },
-                                                         set: { model.setSampleRate($0) })) {
-                    ForEach(thisBox.rates, id: \.self) { rate in Text(rateName(rate)).tag(rate) }
                 }
             }
             LabeledRow("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
@@ -1148,7 +1172,8 @@ struct PanelView: View {
             Text(Self.rateNote + "Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
                 .foregroundStyle(.secondary)
         }
-        PanelSection {
+        // The decks, where the box has thru.
+        if !thisBox.decks.isEmpty { PanelSection {
             if !thisBox.decksAsTable {
                 ForEach(thisBox.decks.indices, id: \.self) { deck in
                     SwitchRow("\(thisBox.decks[deck].name) analogue thru", isOn: Binding(get: { box.thru[deck] },
@@ -1161,7 +1186,7 @@ struct PanelView: View {
         } footer: {
             Text("Thru sends a deck's input straight to its outputs. The first app to play through the \(thisBox.name) switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. " + Self.decksFooterNote)
                 .foregroundStyle(.secondary)
-        }
+        } }
     }
 
     /// Where the box reports overload flags, the Inputs section's footer ends by saying how many: " The overload flags are
@@ -1174,10 +1199,11 @@ struct PanelView: View {
         return " The overload flags are the \(spell.string(from: NSNumber(value: thisBox.overloadFlags)) ?? "\(thisBox.overloadFlags)") the box reports."
     }
 
-    /// Where the rate is set on the box, the Audio section's footer says so first: "The sample rate, 48 or 96 kHz, is set on
-    /// the SL 4; the computer follows it. "
+    /// Where the rate isn't set here, the Audio section's footer says why first: "The sample rate, 48 or 96 kHz, is set on
+    /// the SL 4; the computer follows it. ", or "The Sixty-Four runs at 48 kHz only. "
     static var rateNote: String {
-        guard thisBox.rateSetOnBox else { return "" }
+        if thisBox.rateOwner == .fixed { return "The \(thisBox.name) runs at \(rateName(thisBox.rates[0])) only. " }
+        guard thisBox.rateOwner == .box else { return "" }
         let kHz = thisBox.rates.map { rateName($0).replacingOccurrences(of: " kHz", with: "") }
         let list = kHz.count < 2 ? kHz.joined() : kHz.dropLast().joined(separator: ", ") + " or " + kHz.last!
         return "The sample rate, \(list) kHz, is set on the \(thisBox.name); the computer follows it. "

@@ -6,7 +6,8 @@
 // the place of CoreAudio's, as a module's own do over an imported one's.
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
 //   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
-//   --picture update|nobox <png> the firmware update view (a box on 1.10), or the notice with no box
+//   --picture update|nobox|simulated <png> the firmware update view (a box on 1.10), the notice with no box, or the
+//                          window with the driver's simulator in place of the box
 //   --facts                the box's BoxModel, one fact a line, as driver-facts.m prints the driver's and device.sh has
 //                          the rest (test-control-panel.sh compares them)
 
@@ -26,6 +27,7 @@ enum Standin {
     static var reply: [UInt8]?
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static var firmware: (UInt32, UInt32) = (2, 0)        // the box's firmware version
+    static var simulated: UInt32 = 0                      // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
 
     /// The supply plugged in or out: the box reports it by itself, and the driver's status has it.
     static func supply(_ on: Bool) { power = on }
@@ -49,6 +51,7 @@ enum Standin {
         case Driver.propStatus:
             var p = RaneStatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.version_maj = firmware.0; p.version_min = firmware.1; p.usb_link = 2; p.thru = (1, 1, 0, 0)
+            p.simulated = simulated
             p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
             p.in_lost_at = lost > 0 ? 1797500000 : 0
             p.ext_power = attached && answers ? (power ? 2 : 1) : 0   // as the box's note 0x60 left it, if it reports
@@ -99,12 +102,13 @@ enum ControlPanelTest {
         if args.count == 2, args[1] == "--facts" { facts(); return }
         Legacy.views = args.count == 5 && args[4] == "12"
         Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
-        if args.count >= 4, args[1] == "--picture", args[2] == "update" || args[2] == "nobox" {
-            if args[2] == "update" {
+        if args.count >= 4, args[1] == "--picture", ["update", "nobox", "simulated"].contains(args[2]) {
+            switch args[2] {
+            case "update":
                 Standin.firmware = (1, 10)
                 Driver.firmwareScript = URL(fileURLWithPath: "/dev/null")   // as in the app, which has the script
-            } else {
-                Standin.attached = false
+            case "nobox": Standin.attached = false
+            default: Standin.simulated = UInt32(RANE_SIMULATED)
             }
             picture(power: true, to: args[3]); return
         }
@@ -134,6 +138,13 @@ enum ControlPanelTest {
         Standin.firmware = (1, 10); wait(0.8); check("a box on 1.10", updates(), "update view")
         m.updateLater = true; check("  after Not Now", updates(), "panel")
         m.updateLater = false; Standin.firmware = (2, 0); wait(0.8); check("  updated to 2.00", updates(), "panel")
+        // The simulator's banner: the status's simulated, as the driver sets it.
+        func simulated() -> String { guard case .connected(let b) = m.state else { return "no box" }
+                                     return b.simulated == 0 ? "a box" : b.simulated == UInt32(RANE_SIMULATED_REPLAY) ? "replay" : "simulated" }
+        check("a box", simulated(), "a box")
+        Standin.simulated = UInt32(RANE_SIMULATED); wait(0.8); check("the driver's simulator", simulated(), "simulated")
+        Standin.simulated = UInt32(RANE_SIMULATED_REPLAY); wait(0.8); check("  replaying", simulated(), "replay")
+        Standin.simulated = 0; wait(0.8)
         m.setThru(deck: 0, on: false); check("a deck switched", m.notice ?? "no notice", "no notice")
         Standin.answers = false; m.setThru(deck: 1, on: false)
         check("a deck the box doesn't switch", m.notice ?? "no notice", "The right deck wasn't switched: the SL 2 didn't take the command.")
