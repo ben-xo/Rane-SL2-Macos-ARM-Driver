@@ -7,6 +7,9 @@
 #   2. validate's check of the driver's log (check_driver_log, with tools/stoplog.sh) on made-up logs.
 #   3. The kit and the diagnostic find tools/device.sh in a checkout and in the download's folder, and stop with one
 #      line, in English or Spanish, without it. Only the kit's opening lines run, up to its helpers.
+# Every function this file defines stands in for one that the code it evals calls (SC2329), and `[ ... ]; ok $?` passes
+# a test's status to ok() on purpose (SC2319): both throughout.
+# shellcheck disable=SC2329,SC2319
 R=$(cd "$(dirname "$0")/../.." && pwd)
 [ -r "$R/tools/device.sh" ] || { echo "kittest: no tools/device.sh"; exit 1; }
 . "$R/tools/device.sh"
@@ -34,7 +37,9 @@ app "$A/Another App.app" com.example.other 1.0
 app "$F/Downloads/Serato copy.app" com.serato.seratodj 2.5.5
 # Stand-ins: Spotlight knows only the copy in Downloads; one Serato process, its executable in OPENED.
 printf '%s\n' '#!/bin/bash' "echo \"$F/Downloads/Serato copy.app\"" > "$F/bin/mdfind"
+# shellcheck disable=SC2016  # the stand-in's own lines, not expanded
 printf '%s\n' '#!/bin/bash' '[ -n "$OPENED" ] && echo 4242' > "$F/bin/pgrep"
+# shellcheck disable=SC2016  # the stand-in's own lines, not expanded
 printf '%s\n' '#!/bin/bash' 'echo "$OPENED/Contents/MacOS/Serato DJ Pro"' > "$F/bin/ps"
 chmod +x "$F/bin/"*
 REAL_HOME=$HOME; export PATH="$F/bin:$PATH" HOME=$F/home
@@ -55,11 +60,12 @@ want=$(printf '%s\t%s\n' 2.4.0 "$A/Older/Serato DJ Pro 2.app" 2.5.5 "$A/_Serato 
 [ "$(serato_pick "$(serato_copies)" 2.5.5)" = "$A/_Serato DJ Pro 2.5.5.app" ] && [ -z "$(serato_pick "$(serato_copies)" 3.0.0)" ]
 ok $? "serato_pick: the copy in Applications before Spotlight's in Downloads; none for a version not there"
 out=$(OPENED="$A/Serato DJ Pro.app" serato_running); [ "$out" = "$(printf '9.9.9\t%s' "$A/Serato DJ Pro.app")" ]; ok $? "serato_running: the running copy's version and path"
-out=$(OPENED= serato_running); [ $? = 1 ] && [ -z "$out" ]; ok $? "serato_running: none running, status 1"
+out=$(OPENED='' serato_running); [ $? = 1 ] && [ -z "$out" ]; ok $? "serato_running: none running, status 1"
 
 # The kit's Serato step (serato_step, in its body); its questions (serato_check) are a stand-in here that records
 # CHECKED. kit_step <OPENED> [<running>] [<opens>]: the prompts and result; <running> 1: a copy is open before the step
 # (the stand-in running() says so until the quit prompt); <opens> no: macOS doesn't open it, so the tester does.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
 kit_step() {
     ( eval "$(helpers "$KIT")"; SERATO_DIRS=("$HOME/Applications")
       eval "$(sed -n '/^serato_step() {/,/^}/p' "$KIT")"
@@ -74,6 +80,7 @@ kit_step() {
 block "$KIT" | grep -q '^serato_more() {'; ok $? "kit: the device block has serato_more"
 [ "$(grep -c '; else serato_step; fi$' "$KIT")" = 1 ]; ok $? "kit: the body runs serato_step once"
 # What validate leaves out when it opens the kit (left_out, from the kit's leave-out file): nothing without one.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
 leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$D/leave-out"
     eval "$(grep -E '^(LEAVE_OUT=|left_out\(\))' "$KIT")"; for w in listening serato; do left_out $w && printf '%s ' $w; done ); }
 [ "$(leaves "")" = "" ] && [ "$(leaves listening)" = "listening " ] && [ "$(leaves "$(printf 'listening\nserato')")" = "listening serato " ]
@@ -92,6 +99,7 @@ out=$(kit_step "$A/Serato DJ Pro.app")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | Serato DJ Pro 9.9.9 was opened, not 2.5.5' && ! echo "$out" | grep -q '^CHECKED'
 ok $? "kit: another version opened: SKIP, said plainly, no questions"
 # The questions: <what is typed at each> <listening left out: yes or no> <what the box adds>: each prompt's English, then the record.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
 kit_asks() {
     ( eval "$(sed -n '/^serato_check() {/,/^}/p' "$KIT")"; N=0; TYPED=("$1" "$2"); OUT=$3; ADDS=${4:-}
       ask() { echo "ASK $1 | $2"; ANSWER_ALL=${TYPED[$N]}; ANSWER=${ANSWER_ALL%% *}; case $ANSWER in y) ANSWER=yes ;; n) ANSWER=no ;; esac; N=$((N + 1)); }
@@ -126,16 +134,16 @@ want=$(printf 'serato_dj_pro: %s\n' "2.4.0 at ~/Applications/Older/Serato DJ Pro
 # The diagnostic's USB path and host sections, on canned answers: the box's hubs; the driver's host, its own lines and
 # refusals, and not those of a program that was given the same pid.
 diag_part() {   # <probe>: what it prints
-    ( . "$R/tools/device.sh"; SINCE=
+    ( SINCE=
       eval "$(sed -n '/^usb_tree() /,/^probe_panel() {/p' "$DIAG" | sed '$d')"; eval "$(sed -n '/^processes() /,/^# Serato DJ Pro.s copies/p' "$DIAG" | sed '$d')"
       read -r VID PID _ <<< "$USB_ID_ALL"
       usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8142USBXHCI, id 2>\n    +-o A Named Hub@01  <class IOUSBHostDevice, id 3>\n    |   "idVendor" = 1507\n    |   "idProduct" = 1552\n    |   "Device Speed" = 2\n    |   "bDeviceClass" = 9\n    |   "locationID" = 1048576\n      +-o Box@02  <class IOUSBHostDevice, id 4>\n          "idVendor" = %s\n          "idProduct" = %s\n          "Device Speed" = 2\n          "locationID" = 1179648\n' "$VID" "$PID"; }
       # macOS 12 to 15: the legacy classes, as on a 2010 MacBook Air with macOS 12.7.6 (its EHCI root hub, the box in one of its ports).
       [ -n "${PLANE12:-}" ] && usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o AppleUSBEHCI Root Hub Simulation@24000000  <class AppleUSBRootHubDevice, id 2>\n  | +-o FaceTime Camera (Built-in)@24600000  <class AppleUSBDevice, id 3>\n  |       "idVendor" = 1452\n  |       "idProduct" = 34064\n  | +-o Box@24100000  <class AppleUSBDevice, id 4>\n  |       "idProduct" = %s\n  |       "bDeviceClass" = 0\n  |       "locationID" = 605028352\n  |       "Device Speed" = 2\n  |       "idVendor" = %s\n' "$PID" "$VID"; }
       processes() { printf '  123 01:00:00 /usr/sbin/coreaudiod\n  456 00:30:00 Core Audio Driver (%s)\n  457 00:30:00 Core Audio Driver (Other.driver)\n' "$DRIVER_BUNDLE"; }
-      H=com.apple.audio.Core-Audio-Driver-Service.helper
-      DRIVER_LINES="2026-12-16 10:00:00.000 Df $H[456:1a] ($DRIVER) [$SUBSYS:HAL] connected"
-      syslog() { printf '%s\n' "Timestamp  Ty Process[PID:TID]" "2026-12-16 10:00:01.000 E  $H[456:1a] (IOUSBHost) HOST-LINE" "2026-12-16 09:00:01.000 E  otherapp[456:2b] usb OTHER-LINE" \
+      HELPER=com.apple.audio.Core-Audio-Driver-Service.helper
+      DRIVER_LINES="2026-12-16 10:00:00.000 Df ${HELPER}[456:1a] ($DRIVER) [$SUBSYS:HAL] connected"
+      syslog() { printf '%s\n' "Timestamp  Ty Process[PID:TID]" "2026-12-16 10:00:01.000 E  ${HELPER}[456:1a] (IOUSBHost) HOST-LINE" "2026-12-16 09:00:01.000 E  otherapp[456:2b] usb OTHER-LINE" \
           "2026-12-16 10:00:02.000 E  kernel[0:3c] (Sandbox) Sandbox: com.apple.audio.(456) deny(1) REFUSED" "2026-12-16 09:00:02.000 E  kernel[0:3c] (Sandbox) Sandbox: otherapp(456) deny(1) OTHER-REFUSED"; }
       "$1" )
 }
@@ -151,6 +159,7 @@ out=$(diag_part probe_host_log)
 echo "$out" | grep -q '^host pids: 456 $' && echo "$out" | grep -q HOST-LINE && echo "$out" | grep -q ' REFUSED$' && ! echo "$out" | grep -q OTHER; ok $? "diag: the host's lines and refusals, and none from a program given its pid"
 
 # validate's Serato step: the 2.5.5 copy named in the prompt; the copy that ran, from its process, in the result.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
 val_step() {   # <OPENED> [<the kit is open>] [<opens>] [open]: the step's prompt, result and status; <opens> no: macOS doesn't open it;
                # open: a copy is open before the step
     ( eval "$(helpers "$V")"; SERATO_DIRS=("$HOME/Applications"); mdfind() { :; }
@@ -216,10 +225,12 @@ restore_of() {   # <the streamed log's line, or nothing>
       restore_done )
 }
 # The diagnostic's host-log section when the system log can't be read: it says so, not that the driver's log names no host.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
 host_log_of() {   # <the driver's log lines>
     ( eval "$(sed -n -e '/^syslog() {/,/^}/p' -e '/^probe_host_log() {/,/^}/p' "$DIAG" | sed 's#/usr/bin/log show#false#')"
       DRIVER_LINES=$1; probe_host_log )
 }
+# shellcheck disable=SC2034  # the names are for the code eval'd here
 out=$(host_log_of "$( ( eval "$(sed -n '/^syslog() {/,/^}/p' "$DIAG" | sed 's#/usr/bin/log show#false#')"; SINCE=; syslog x ) )")
 echo "$out" | grep -q "^(the system log couldn't be read" && ! echo "$out" | grep -q 'no host process'
 ok $? "diag: the host log, the system log unreadable: says so"
@@ -248,6 +259,7 @@ fi
 # validate's power supply step: what the panel's status says, read in turn from a list (the real power_read and panel_field
 # read it), and what the person types. A reading: yes, no, 1 or 0 (an older SL 3 panel's), unknown (the status's "not known")
 # or noline (a panel with no such line).
+# shellcheck disable=SC2034  # the names are for the code eval'd here
 power_step() {   # <readings, one each time it asks> <what is typed at the plug prompt> <at the unplug prompt>
     ( echo "$1" | tr ' ' '\n' > "$D/readings"; KEY_PLUG=$2; KEY_OUT=$3; KEY=none
       without() { return 1; }; nobody_there() { return 1; }; gone_away() { :; }; listen() { KEY=none; }; on_usb() { return 0; }; connected() { return 0; }
@@ -282,6 +294,7 @@ CASES
 # validate's check_driver_log, with the device's names from tools/device.sh: the CoreAudio name (DEV), and the
 # driver's binary, log subsystem and log tag for the made-up lines.
 eval "$(sed -n '/^check_driver_log() {/,/^}/p' "$V")"
+# shellcheck disable=SC2034  # read by check_driver_log, eval'd above
 ROOT=$R
 P="2026-12-09 10:00:00.000000+0000 0x1 x: ($DRIVER) [$SUBSYS:HAL] [$LOG_TAG]"
 mk() { mkdir -p "$D/logs/$1"; cat > "$D/logs/$1/driver.log"; }
@@ -372,6 +385,7 @@ keys "" "" 0 "replug routing not checked: the $DEV driver doesn't log it" "LOG_R
 # where its helpers start, so nothing in it can reach a box.
 facts() {
     local k="$1/tools/kit"
+    # shellcheck disable=SC2016  # the line written into the copy, not expanded here
     { sed '/^# -*- helpers$/,$d' "$KIT"; echo 'echo "kit: $DEV|$SLUG|$PANEL|$USB_ID_ALL|$NAME"'; } > "$k/${SLUG}kit.sh"
     cp "$DIAG" "$k/${SLUG}diag.sh"
     (cd / && TMPDIR=$D /bin/bash "$k/${SLUG}kit.sh" 2>&1; echo "exit $?"; /bin/bash "$k/${SLUG}diag.sh" --no-such-option 2>&1; echo "exit $?")
@@ -391,4 +405,4 @@ for d in "checkout" "the download/$ZIP_TOP"; do
     done
 done
 
-[ $fails = 0 ] && echo "kittest: PASS" || { echo "kittest: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "kittest: PASS"; else echo "kittest: FAIL ($fails)"; exit 1; fi

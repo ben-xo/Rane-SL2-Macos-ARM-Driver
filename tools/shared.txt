@@ -126,13 +126,13 @@ tools/controlpanel/RanePanel.swift                 whole    b709ce03aeb3febf0668
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     d09cdfb41344d0dbb7da9cabad12075e all
+tools/validate.sh                                  body     c736801497ebcafa378c659b135719f9 all
 tools/hwtest.sh                                    body     1a96f40ca39ff6ac164f7ed15a7bb69c all
-tools/kit/BOXkit.sh                                body     77e42e44da019434e9e106564e73612f sl2,sl3,sl4
-tools/kit/BOXdiag.sh                               body     3b7acd86cdd5750cf2bbdfeda7e6e1a1 all
+tools/kit/BOXkit.sh                                body     8d870e28d874375b9303e35ad8417301 sl2,sl3,sl4
+tools/kit/BOXdiag.sh                               body     5c717e262aa146b4a1e88ee6e1334219 all
 tools/device.sh                                    body     aa28f87095a1084e86f9d57819c3f710 all
 tools/check-package.sh                             body     555bd7059a62ca76580b7395e4a316d5 all
-tools/kit/kittest.sh                               whole    c5f18ede24f587fe42e260ec07906dc2 sl2,sl3,sl4
+tools/kit/kittest.sh                               whole    1d4f674f1237c225362dfff3a462678f sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S

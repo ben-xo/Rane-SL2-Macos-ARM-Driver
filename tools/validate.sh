@@ -343,7 +343,9 @@ check_driver_log() {
 SERATO_ID=com.serato.seratodj
 SERATO_EXE="Serato DJ Pro"
 SERATO_DIRS=("/Applications" "$HOME/Applications")
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_copies() {
     local a
     { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
@@ -354,6 +356,7 @@ serato_copies() {
     done
     return 0
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_running() {
     local p a
     for p in $(pgrep -x "$SERATO_EXE" 2>/dev/null); do
@@ -363,14 +366,17 @@ serato_running() {
     done
     return 1
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_pick() {   # <serato_copies' lines> <version>: that version's copy, one in an Applications folder first
     printf '%s\n' "$1" | awk -F'\t' -v v="$2" -v h="$HOME/Applications/" '$1 == v {
         if (index($2, "/Applications/") == 1 || index($2, h) == 1) { print $2; f = 1; exit } if (o == "") o = $2 }
         END { if (!f && o != "") print o }'
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applications), else "from <its folder>"
     local d; d=$(dirname "$1")
     case $d in "$HOME"/*) d="~${d#"$HOME"}" ;; esac
+    # shellcheck disable=SC2088  # the path as no_home writes it: ~ is text here
     case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
         *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
 }

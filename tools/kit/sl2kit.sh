@@ -122,7 +122,7 @@ record() {
     printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$RES"
     printf '%-4s  %s (%s): %s\n' "$1" "$2" "$3" "$4"
     local t st sec; t=$(date +%s)
-    case $1 in DONE) st=done ;; FAIL) st=failed ;; *) st=not-run ;; esac
+    case $1 in DONE) st="done" ;; FAIL) st=failed ;; *) st=not-run ;; esac
     case $2 in guided.*) sec="Steps for the tester" ;; special.*) sec="Special setups" ;; *) sec="Automatic checks" ;; esac
     [ -f "$OUT/steps.txt" ] || printf 'key\tsection\tstatus\tseconds\tstart\tend\n' > "$OUT/steps.txt"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$2" "$sec" "$st" $((t - T_MARK)) "$(date -r "$T_MARK" +%H:%M:%S)" "$(date -r "$t" +%H:%M:%S)" >> "$OUT/steps.txt"
@@ -179,6 +179,7 @@ ver_ge() {   # <a> <b>: a is b or later (x.y.z)
         for (i = 1; i <= 3; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 } exit 0 }'
 }
 running() { pgrep -x "$1" >/dev/null 2>&1; }
+# shellcheck disable=SC2329  # called through wait_until
 not_running() { ! running "$1"; }
 # Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
 # versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
@@ -188,7 +189,9 @@ not_running() { ! running "$1"; }
 SERATO_ID=com.serato.seratodj
 SERATO_EXE="Serato DJ Pro"
 SERATO_DIRS=("/Applications" "$HOME/Applications")
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_copies() {
     local a
     { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
@@ -199,6 +202,7 @@ serato_copies() {
     done
     return 0
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_running() {
     local p a
     for p in $(pgrep -x "$SERATO_EXE" 2>/dev/null); do
@@ -208,14 +212,17 @@ serato_running() {
     done
     return 1
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_pick() {   # <serato_copies' lines> <version>: that version's copy, one in an Applications folder first
     printf '%s\n' "$1" | awk -F'\t' -v v="$2" -v h="$HOME/Applications/" '$1 == v {
         if (index($2, "/Applications/") == 1 || index($2, h) == 1) { print $2; f = 1; exit } if (o == "") o = $2 }
         END { if (!f && o != "") print o }'
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applications), else "from <its folder>"
     local d; d=$(dirname "$1")
     case $d in "$HOME"/*) d="~${d#"$HOME"}" ;; esac
+    # shellcheck disable=SC2088  # the path as no_home writes it: ~ is text here
     case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
         *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
 }
@@ -244,6 +251,7 @@ stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev
 finish() {
     trap - INT TERM
     stop_bg
+    # shellcheck disable=SC1010  # done: the count of steps done, a name here, not the keyword
     local done fail skip t1 at
     # The run's times, for tools/timings.sh and the summary: `key value` lines, a time as HH:MM:SS then
     # seconds since the run's start.
