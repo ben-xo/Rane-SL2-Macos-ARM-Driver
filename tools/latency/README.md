@@ -7,7 +7,7 @@ DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO buffer and 9.3
 with no glitches under load. See `docs/SL2-AUDIO-ENGINE.md`.
 <!-- } -->
 
-Most of them are the same in the SL 2, SL 3 and SL 4 drivers (`tools/shared.txt`), and the measurement tools work with any
+Most of them are the same in the four drivers (`tools/shared.txt`), and the measurement tools work with any
 CoreAudio device. The scripts read the device's name, the driver's log subsystem and its tag from `tools/device.sh`.
 `dptest.sh` and `restartcheck.sh` take the
 loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
@@ -28,7 +28,7 @@ loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the inp
    `sl2dbg`), which builds it and runs `sudo tools/install-sl2.sh`. The script replaces the binary inside <!-- per-device: the loopback, switch and install script -->
    the installed driver, so the release package (`Installer/RaneSL2-macOS-Universal.pkg`) must be <!-- per-device: the loopback, switch and install script -->
    installed first. Run the script directly for its other options: `--api` also installs a built SL2Api <!-- per-device: the loopback, switch and install script -->
-   (`make api`), saving the previous one; `--restore-api` puts that back.
+   (`make api`), saving the previous one; `--restore-api` puts that back. <!-- per-device: the loopback, switch and install script -->
 
 ## Running everything
 
@@ -70,7 +70,7 @@ need the debug build's counters and hooks; run it again with a debug build to co
 
 Each tool takes the device, its channels and its rate once, at the start. A channel is its number, from 1, or its name as the
 device gives it (`run.h`'s `channel_arg`); a tool without the device's rate stops rather than assume one. `rtlat`, `sinetest`, `startcheck`,
-`meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the box unplugged, the
+`meters`, `chtone`, `chancheck` and `chrec` stop, saying so (exit status 3), if the device goes away (the box unplugged, the
 driver reloaded) or its rate changes while they run, rather than report what they measured after it: run the
 tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers.
@@ -94,13 +94,13 @@ second Ctrl-C quits at once.
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sl2dbg stall <ms> \| errpkts <n> \| lose <ms> \| capdepth <n> \| caplead <n> \| playdepth <n> \| noearly 1\|0 \| oldclock 1\|0 \| hold <n> \| reserve <n> \| cfgsafety 1\|0 \| fault \| relist` | Debug build only: test hooks that stall the driver's USB queue, error capture packets, lose input, or switch the early capture read off; `cfgsafety 1` has a new input safety offset reach the HAL by a configuration change, the device staying listed (on trial); `fault` closes the box as after an exception in a USB call, and the next use opens it again; `relist` sets the device up again, as a new safety offset does. (The input safety offset is a setting in every build: `sl2panel safety <ms>`.) | — | <!-- per-device: the debug hooks -->
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
-| `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts; with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
-| `envelope.py <wav>` | Peak level of a `chrec` recording in 100 ms windows | — |
+| `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (32 or more silent frames in a row); with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
+| `envelope.py <wav>` | Peak level of channel 1 of a `chrec` recording in 100 ms windows | — |
 | `bin/devlist [uid-prefix]` | Every CoreAudio device, or those whose UID starts with the prefix: "<UID>, tab, <name>", one a line. `tools/lifecycle.sh` counts a driver's devices with it | — |
 | `bin/listencheck <device> <status-fourcc> <queue-fourcc> [seconds]` | A client that listens to the driver's status and report queue instead of polling them, and follows the device through changes of the device list: one line per notification, timed. `tools/lifecycle.sh`'s listen step runs it | — |
-| `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check | — |
+| `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check: each stream's channels, the stereo pair and the channel layout | — |
 | `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it; one it doesn't list, it refuses, as where the box chooses its rate; `try` asks anyway, and passes if the rate stays | — |
-| `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — |
+| `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — | <!-- per-device: a row the SL drivers have -->
 | `bin/meters <device> [seconds] [every]` | Reads the SL 2 driver's level meters (`sl2m`, what the control panel shows) for a while and prints each input and output channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. They move only while an app is streaming | — | <!-- per-device: the meters property -->
 | `ratetest.sh <device> <rate> <back>` | Speaks a sentence on the device and switches its rate mid-sentence | speech continues at the right pitch | <!-- per-device: the box's rates -->
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |

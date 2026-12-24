@@ -69,8 +69,8 @@ Go on only if the last line `make package` prints is `check-package: PASS`, and 
 `the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
 
-The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
-it. Then copy the results over the committed installers and commit them on their own:
+The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into it. <!-- per-device: the zip's firmware tools -->
+Then copy the results over the committed installers and commit them on their own:
 
 <!-- per-device { -->
 ```bash
@@ -96,7 +96,7 @@ driver's log, and prints one summary.
 <!-- } -->
 
 A plain `PASS` means everything ran. Otherwise the last line names each section that was left out or wasn't
-done, such as "PASS, but power wasn't done (not a full validation)": whether a missing one matters for this
+done, such as "PASS, but sleep wasn't done (not a full validation)": whether a missing one matters for this
 release is for you to judge. Paste the summary into the PR description: it gives the test configuration and what
 wasn't tested. The run's output and the driver's log stay in `build/validate-<date>-<time>/`.
 
@@ -125,8 +125,8 @@ git push origin vX.Y.Z
 ```
 <!-- } -->
 
-The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
-install line, what to do if macOS blocks it, the version's CHANGELOG section and the files' SHA-256:
+The release's files come from the merge commit, so they are exactly what is committed.
+Its notes are an install line, what to do if macOS blocks it, the version's CHANGELOG section and the files' SHA-256: <!-- per-device: the notes -->
 
 <!-- per-device { -->
 ```bash
@@ -154,8 +154,7 @@ Check that what GitHub serves is what was committed:
     (cd $D/check && shasum -a 256 *)        # the same two lines as the notes'
 <!-- } -->
 
-The README's download links use `releases/latest/download/<file>`, so they serve the new release as soon as
-it is published; the file names must stay the same.
+The README's download links use `releases/latest/download/<file>`, so they serve the new release as soon as it is published; the file names must stay the same. <!-- per-device: the README's links -->
 
 Then mark every older release as out of date. Old comments and posts link to a release's own page
 (`/releases/tag/vX`), so each older release's notes start with a banner saying there is a newer version and that

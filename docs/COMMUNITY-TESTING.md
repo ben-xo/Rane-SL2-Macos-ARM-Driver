@@ -45,12 +45,12 @@ You need:
 2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
 3. First it checks things by itself. You don't need to do anything yet.
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
-   long it waits. Type your answer and press Return. **Press Return without typing anything to skip a question.** A question you
+   long it waits. Type your answer and press Return. **Press Return without typing anything to skip a question.** A question you <!-- per-device: how to skip -->
    skip, or don't answer in time, is marked SKIP: that's fine.
 5. At the end it writes **one zip on your Desktop**, named `rane-sl2-results-<date>.zip`, and opens a Finder <!-- per-device: the zip's name -->
    window with the zip selected.
 
-If you close the window or press Control-C, the kit stops and still writes the zip with what it has.
+If you close the window or press Control-C, the kit stops and still writes the zip with what it has. <!-- per-device: stopping -->
 
 ## 4. What each step asks, and what to expect
 
@@ -80,14 +80,14 @@ The zip holds:
 - `results.txt`: one line per step (its result, the step's name, the questions it answers, and what was <!-- per-device: the setup -->
   seen), then a summary and your setup: the SL 2's firmware and USB link, the driver's version, macOS, and the <!-- per-device: the setup -->
   Mac's model; <!-- per-device: the setup -->
-- `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
+- `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you; <!-- per-device: the times -->
 - the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details, `sl2panel`'s <!-- per-device: the panel -->
   status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
   version, the driver's log and that process's errors during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
 becomes `~`), the SL 2's serial number (only "SL2.01.00", which every SL 2 has, or "other"), other devices' <!-- per-device: the serial -->
-names, or network details. Read the files before you attach them: they are plain text.
+names, or network details. Read the files before you attach them: they are plain text. <!-- per-device: what the files are -->
 
 ## 7. For maintainers: reading results
 

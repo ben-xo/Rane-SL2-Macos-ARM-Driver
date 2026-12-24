@@ -13,7 +13,7 @@ without its Title line.
 **Title:** SL 2 testing: status <!-- per-device: the box -->
 
 **Subscribe to this issue** (the Subscribe button on the right) for one short comment per release: what changed,
-and what to test. Only the maintainers post here. Your own issue is where we talk about your box: we answer there,
+and what to test. Only the maintainers post here. Your own issue is where we talk about your box: we answer there, <!-- per-device: the box -->
 and say there when a release fixes what you found.
 
 The newest release is always at the top of https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases <!-- per-device: the repository -->
@@ -38,10 +38,10 @@ Panel offers the update to 2.00.
 1. Download `Rane-SL2-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.txt` (in <!-- per-device: the zip -->
    Spanish: the `Español` folder, `LEEME.txt`).
 2. Run `Install.command`. The first time, macOS blocks it: `README.txt` says what to do.
-3. Plug in your box, keep the mixer's master, booth and headphone levels down, and run `Test-Kit.command`. It is
-   guided, plays only quiet tones, asks you to do a few things at the box and a few questions, and never touches
-   the box's firmware.
-4. Open a new issue with the box's test report form, and attach the file the kit's last lines name: the zip it
+3. Plug in your box, keep the mixer's master, booth and headphone levels down, and run `Test-Kit.command`. It is <!-- per-device: the box -->
+   guided, plays only quiet tones, asks you to do a few things at the box and a few questions, and never touches <!-- per-device: the box -->
+   the box's firmware. <!-- per-device: the box -->
+4. Open a new issue with the box's test report form, and attach the file the kit's last lines name: the zip it <!-- per-device: the box -->
    left on your Desktop.
 
 `Diagnostic-Capture.command` is for when something's wrong: no questions, one text file on your Desktop to attach
@@ -71,6 +71,6 @@ https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/releases.atom <!-- per-de
 **Each later release's comment** (one per release, `docs/RELEASING.md`):
 
 > **X.Y.Z is out** (link to the release). Fixed: one line each, with the issue it fixes (#N). What to test: the
-> one or two things this release most needs a box for. Still known: what is still open from the list above, or
+> one or two things this release most needs a box for. Still known: what is still open from the list above, or <!-- per-device: the box, and the known problems -->
 > "as before". If you tested an earlier release, please run Test-Kit.command again and attach the new zip to
 > your own issue.
