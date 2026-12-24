@@ -143,6 +143,12 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
 The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
 the same in the four Rane drivers, which `plugin/SL2Device.m` includes.
 
+The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SL2Mix.h` sets the SL 2's
+format, `SAMPLE_S32` (a 32-bit integer, the audio in its top 24 bits, the box's low byte 0), and includes it.
+`sample_out` clips each playback sample to full scale (a NaN to 0) and stores it; `cap_frame_to_float` scales each
+captured sample's top 24 bits to a float and counts those whose low byte wasn't 0 (`g_cap_pad_nonzero`). The format is
+fixed when the driver is built, so the IO thread makes no call or branch for it.
+
 - **Placement on the timeline:**
   - The first captured frame goes at the timeline position matching its bus time (`g_cap_base`). Every
     later frame follows it contiguously in the input ring.
@@ -1104,8 +1110,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       include one that isn't finite or is beyond +24 dBFS (|x| > 16, `MIX_MAX_AUDIO`) is silenced for the
       buffer (`mix_mute_non_audio`). The whole channel, not just the bad samples: the values under the limit
       would still crackle. Overs up to 16 are a client's real audio and clip as before. The conversion
-      (`mix_to_s32`) makes NaN 0. Every build logs one line at stream stop if it muted any ("playback: client
-      sent N of M samples that were not audio (muted)"). Both functions are in `plugin/SL2Mix.h`.
+      (`sample_out`) makes NaN 0. Every build logs one line at stream stop if it muted any ("playback: client
+      sent N of M samples that were not audio (muted)"). Both functions are in `plugin/engine/samples.h`.
     - Found: on the SL 4, from its meters and driver log (the SL 4's 625c48e).
     - Test: `make mixtest` (`tools/test-mix.c`, on the host): audio with overs up to 16 untouched; NaN,
       ±Inf and 16.0001 silence only their channel; 1e34 data on outputs 1-2 leaves 3-4 untouched; the
@@ -1607,6 +1613,18 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       names, and no other. The driver's `0x4F` rate event stays: `sl2panel` reads it.
     - Test: `make api` ends "SL2Api exports Rane's 63 names (x86_64,arm64)"; with a name left out of the list, it
       fails on that name. `make apicoretest` PASS.
+121. **The samples were converted by code of each driver's own, in four forms.**
+    - Symptom: none: the same conversions, written four times over (the SL 2's and SL 4's word for word, the SL 3's
+      and the Sixty's by their formats), so a fix to one reached the others only by hand.
+    - Fix: `plugin/engine/samples.h`, shared, replaces the conversions in each driver and its mix header: the box's
+      `<BOX>Mix.h` sets `SAMPLE_FORMAT` (S32: the SL 2 and SL 4; S24: the SL 3; F32: the Sixty), and the header gives
+      `sample_out`, `cap_frame_to_float` and `cap_frame_to_float_live`, chosen when the driver is built. Every
+      conversion keeps its arithmetic. check-package's check 19 covers `plugin/engine/*.h` too. Found by the four
+      drivers' shared-source plan (D15, D16).
+    - Test: `make mixtest`: each format's clipping and known samples, and -1 to 1 out and back within two 24-bit
+      steps, the early reader's conversion the same; built in the SL 3's and the Sixty's formats too, PASS. The
+      driver's code before and after (`otool -tV`, both slices): the same arithmetic instructions; registers, order
+      and address loads differ.
 
 ## Testing
 
