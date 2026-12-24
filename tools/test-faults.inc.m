@@ -219,8 +219,12 @@ static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef key, CFPropert
 #endif
     return 0;
 }
+static bool list_at_rate_store;   // the device is listed as the rate is stored: the HAL reads the rate meanwhile
 static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef key, CFPropertyListRef v) {
     if (store_fails) return kAudioHardwareUnspecifiedError;
+#ifdef RATE_STORAGE_KEY
+    if (list_at_rate_store && CFEqual(key, RATE_STORAGE_KEY)) { list_at_rate_store = false; atomic_store(&g_hal_listed, true); }
+#endif
 #ifdef DECK_CMD
     if (CFEqual(key, APP_THRU_STORAGE_KEY)) { CFNumberGetValue(v, kCFNumberIntType, &stored); return 0; }
 #endif
@@ -1067,6 +1071,47 @@ int main(void) { @autoreleasepool {
     int rate_reads = 0;
     for (int i = 0; i < cmds_sent && i < (int)sizeof cmd_log; i++) rate_reads += cmd_log[i] == CMD_GET_RATE;
     check(cmds_sent <= (int)sizeof cmd_log && rate_reads == 1, "a connect with nothing streaming reads the box's rate once", "");
+
+    // The rate the box owns, against the HAL's handshake: the device listed at the first rate, nothing streaming.
+    {
+        const Float64 rates[] = { RATES };
+        const uint32_t r1 = (uint32_t)rates[0], r2 = (uint32_t)rates[1];
+        AudioServerPlugInHostRef host_was = g_host;
+        g_host = &host;
+        box_again();
+        #define RATE_AT(r) do { pthread_mutex_lock(&g_mutex); g_sr = (r); pthread_mutex_unlock(&g_mutex); \
+                                ST_LOCK(); g_st.box_rate = (r); ST_UNLOCK(); } while (0)
+        // The switch moved and moved back before the HAL acted: the stale request takes the box's rate, not its own.
+        RATE_AT(r1); atomic_store(&g_hal_listed, true); atomic_store(&cfg_asked, 0);
+        rate_follow(r2, "Test");
+        usleep(50 * 1000);
+        bool asked = atomic_load(&cfg_asked) == 1 && atomic_load(&cfg_action) == r2;
+        rate_follow(r1, "Test");
+        config_change(kObjDevice, atomic_load(&cfg_action));   // the HAL acts on the first request
+        check(asked && g_sr == r1, "the rate switch moved and moved back before the HAL acted: the device stays at the box's rate", "");
+        // A request the HAL aborts: the next stream start asks for it again.
+        RATE_AT(r1); atomic_store(&cfg_asked, 0);
+        rate_follow(r2, "Test");
+        usleep(50 * 1000);
+        bool first = atomic_load(&cfg_asked) == 1;             // and the HAL aborts it: nothing changes
+        bool started = DRIVER(StartIO)(NULL, kObjDevice, 5) == 0;
+        usleep(50 * 1000);
+        check(first && started && atomic_load(&cfg_asked) == 2 && atomic_load(&cfg_action) == r2,
+              "a rate change the HAL aborted is asked for again as a stream starts", "");
+        DRIVER(StopIO)(NULL, kObjDevice, 5);
+        box_again();
+        // The device listed between rate_follow's test and its write of the rate: the change is asked for too.
+        RATE_AT(r1); atomic_store(&g_hal_listed, false); atomic_store(&cfg_asked, 0);
+        list_at_rate_store = true;
+        rate_follow(r2, "Test");
+        usleep(50 * 1000);
+        check(g_sr == r2 && atomic_load(&cfg_asked) == 1 && atomic_load(&cfg_action) == r2,
+              "the device listed as the box's new rate is taken: the change is asked for as well", "");
+        list_at_rate_store = false;
+        RATE_AT(r1);
+        #undef RATE_AT
+        g_host = host_was;
+    }
 #endif
 
     stored = FIRST;

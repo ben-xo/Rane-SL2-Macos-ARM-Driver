@@ -87,9 +87,17 @@ static void send_hw_samplerate(int sr) {
     rate_event(sr);
 }
 #else
+/* Box-owned: ask the HAL to switch the device to rate, asynchronously, as the caller may hold g_mutex and the HAL calls
+   back at once. The HAL then stops IO and calls config_change, which takes the box's rate as it is by then. A request
+   the HAL refuses is logged; the next stream start asks again (rate_at_stream_start). */
+static void rate_request(uint32_t rate) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        OSStatus st = g_host ? g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, (UInt64)rate, NULL) : 0;
+        if (st) LOG("The HAL refused to switch the device to %u Hz (%d): asked again at the next stream start", rate, (int)st);
+    });
+}
 /* Box-owned: the box runs at rate (why: what said so). Take it as the device's while the HAL hasn't been told of the
-   device (it reads the rate when it sets it up), else ask the HAL to switch it: asynchronously, as the caller may hold
-   g_mutex and the HAL calls back at once. */
+   device (it reads the rate when it sets it up), else ask the HAL to switch it (rate_request). */
 static void rate_follow(uint32_t rate, const char *why) {
     if (!rate_valid((double)rate)) {
         LOG("%{public}s: the box reported a sample rate of %u Hz, which " BOX_NAME " doesn't have: ignored", why, rate);
@@ -101,12 +109,13 @@ static void rate_follow(uint32_t rate, const char *why) {
         LOG("%{public}s: the box runs at %u Hz", why, rate);
         g_sr = rate;
         rate_save();
-        return;
+        /* The device listed between the test and the write may have had the old rate read: then ask for the change too
+           (the HAL reads the rate again after it). */
+        if (!atomic_load(&g_hal_listed)) return;
+    } else {
+        LOG("%{public}s: the box runs at %u Hz: switching the device from %.0f Hz", why, rate, g_sr);
     }
-    LOG("%{public}s: the box runs at %u Hz: switching the device from %.0f Hz", why, rate, g_sr);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        if (g_host) g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, (UInt64)rate, NULL);
-    });
+    rate_request(rate);
 }
 #endif
 
@@ -128,6 +137,13 @@ static void rate_at_connect(void) {
 static void rate_at_stream_start(void) {
 #if !RATE_BY_BOX
     send_hw_samplerate((int)g_sr);
+#else
+    /* Box-owned: a stream starting at another rate than the box's (a request the HAL refused or aborted): asked again. */
+    ST_LOCK(); uint32_t rate = g_st.box_rate; ST_UNLOCK();
+    if (rate_valid((double)rate) && (Float64)rate != g_sr) {
+        LOG("Streaming at %.0f Hz while the box runs at %u Hz: the device is switched to the box's rate", g_sr, rate);
+        rate_request(rate);
+    }
 #endif
 }
 
@@ -202,13 +218,20 @@ static OSStatus config_change(AudioObjectID id, UInt64 action) {
     return kAudioHardwareBadObjectError;   /* one rate: no rate change comes */
 #else
     if (id != kObjDevice || !rate_valid((double)action)) return kAudioHardwareBadObjectError;
+    Float64 rate = (Float64)action;
+#if RATE_BY_BOX
+    /* The box's rate as it last reported it, not the request's: its switch may have moved again since the request, and
+       the HAL reads the rate again once this returns. */
+    ST_LOCK(); uint32_t box = g_st.box_rate; ST_UNLOCK();
+    if (rate_valid((double)box)) rate = box;
+#endif
     pthread_mutex_lock(&g_mutex);
-    if ((Float64)action != g_sr) {
+    if (rate != g_sr) {
         /* Stop any stream still running at the old rate. */
         bool was_streaming = atomic_load(&g_io_running);
         if (was_streaming) usb_stop_streaming(true);
         /* Switch the rate and start a new timeline at it. */
-        g_sr = (Float64)action;
+        g_sr = rate;
         rate_save();
         clk_reset();
 #if RATE_BY_BOX
