@@ -454,6 +454,10 @@ static IONotificationPortRef g_notify_port = NULL;
 static io_iterator_t g_added_iter = 0;
 static io_iterator_t g_removed_iter = 0;
 
+/* Telling the HAL that the report queue or the status changed (engine/usb-close.inc.m), from here and the engine files. */
+enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 };
+static void prop_notify(uint32_t what);
+
 /* Reports for clients ('sl2q'): the box's unsolicited reports and the driver's own events, kept in
    a ring with a running count. Every client process reading 'sl2q' has its own read position,
    so each one gets every report (as Rane's driver delivers each report to every client); a client
@@ -463,6 +467,7 @@ static void unsol_push(const uint8_t pkt[HID_REPORT_LEN]) {
     memcpy(g_unsol_q[g_unsol_w % UNSOL_Q_MAX], pkt, HID_REPORT_LEN);
     g_unsol_w++;
     pthread_mutex_unlock(&g_unsol_mtx);
+    prop_notify(PROP_NOTIFY_QUEUE);
 }
 
 /* The read position of client process pid (registered at its first read, from now on). */
@@ -1803,6 +1808,7 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     /* Connected. (Only a box running its firmware is opened, find_box_service; hw_read_version has
        set boot mode if it is running Rane's bootstrap.) */
     atomic_store(&g_hw_connected, true);
+    prop_notify(PROP_NOTIFY_STATUS);
     return true;
 }
 
@@ -2130,7 +2136,10 @@ static void usb_stop_streaming(bool box_attached) {
     if (box_attached) thru_restore_later();
 }
 
-/* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
+/* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed, prop_notify), shared with the other
+   drivers, under the names it uses for the properties it tells the HAL about. */
+#define PROP_UNSOL_QUEUE kSL2PropUnsolQueue
+#define PROP_STATUS      kSL2PropStatus
 #include "engine/usb-close.inc.m"
 
 /* The SL 2, one model (engine/models.inc.m). Its firmware keeps in an on-board I2C EEPROM; with that blank or corrupt

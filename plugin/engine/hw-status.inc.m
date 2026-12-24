@@ -65,6 +65,7 @@ static void hw_read_version(void) {
     atomic_store(&g_loader_open, loader);
     if (loader) {
         atomic_store(&g_boot_mode, true);
+        prop_notify(PROP_NOTIFY_STATUS);
         LOG_BOX(" is running a firmware loader (%u.%02u), not its firmware: no audio until the firmware is written and "
                 "the box restarted.", maj, min);
     }

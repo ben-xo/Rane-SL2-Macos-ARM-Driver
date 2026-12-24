@@ -494,11 +494,16 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   No opcode is blocked (Rane's software has no explicit gate either), so EEPROM-writing commands can be sent:
   see `docs/SL2-COMMANDS.md`.
 - **`sl2q`:** the box's unsolicited `0x40` reports and the driver's own events (`0x4F`: sample rate), kept
-  in a ring of 256 with a read position per client process, so every client gets every report.
+  in a ring of 256 with a read position per client process, so every client gets every report. The driver tells
+  the HAL each time it queues one (`prop_notify`), so a client listening to `sl2q` reads it at once.
 - **`sl2s`:** the status (connected, streaming, rate, version, serial, thru and LINE/PHONO, frame counts,
   boot mode, debug build, and the input health: the input safety offset in use, the early read's judgement,
   input dropouts, input lost and USB hubs). Reading it has no side effects. Fields are only ever
-  added at the end, so a client copies what it knows and older drivers read as zeros.
+  added at the end, so a client copies what it knows and older drivers read as zeros. The driver tells the HAL
+  when the box opens or closes and when its boot mode changes (`prop_notify`, after every store of those).
+- `prop_notify` tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL
+  call and the `sl2s` getter takes it; changes made before it is told share one call; and only while the HAL has the
+  device listed (before then, and while it is out of the list, a client finds the change when the list changes).
 - **`sl2i`:** the input safety offset setting, in microseconds, as a CFNumber. Writing it is refused while a
   stream runs (see Capture).
 - **`sl2d`:** Serato asking for its decks back. SL2Api writes it inside Serato DJ Pro (`ask_for_decks`), any value, before its state

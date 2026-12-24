@@ -87,16 +87,16 @@ Installer/build-pkg.sh                             body     8febb09f94c9ad00364c
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
-plugin/engine/usb-close.inc.m                      whole    5712edbb216dd942f28373d2c1b196b5 all
+plugin/engine/usb-close.inc.m                      whole    6209a29784240772c8119455ffa5b7ed all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
-plugin/engine/lifecycle.inc.m                      whole    7f84f36785c558ff49289b2d674af820 all
-plugin/engine/hw-status.inc.m                      whole    654085efa6012f8e431035f90678b587 all
+plugin/engine/lifecycle.inc.m                      whole    82591d25a0b8319f4f8af233d11e84a4 all
+plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bcf093738396b1 all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
 plugin/engine/rate.inc.m                           whole    da591f71de9a62c54ecccdc63a373d2d all
 plugin/engine/deck.inc.m                           whole    747f550f6be3c98de2fda2b38fcff195 sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    622cc70794631e4ec43989a514173430 all
+tools/test-faults.inc.m                            whole    b18ae275166dd4565d9504c01bd3c223 all
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
 tools/RaneApiCore.inc.m                            whole    552807e924f2dac0a5f76551eae7f711 all
 tools/test-api-core.inc.m                          whole    3e0e694177cf36ac1aa1f24531d411e7 all

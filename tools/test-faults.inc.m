@@ -240,12 +240,15 @@ static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef key) { retur
 // knows only a listed device: one it hasn't set up yet, it logs "the object is not valid"); and notes the configuration changes asked
 // for, performing none: the test does, as the HAL would.
 static _Atomic int list_changes, cfg_asked, alive_unlisted, alive_listed;
+static _Atomic int queue_told, status_told;   // calls telling the HAL of the report queue, and of the status (prop_notify)
 static _Atomic UInt64 cfg_action;
 static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
     for (UInt32 i = 0; i < n; i++) {
         if (a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&list_changes, 1);
         if (o == kObjDevice && a[i].mSelector == kAudioDevicePropertyDeviceIsAlive)
             atomic_fetch_add(device_published() ? &alive_listed : &alive_unlisted, 1);
+        if (o == kObjDevice && a[i].mSelector == PROP_UNSOL_QUEUE) atomic_fetch_add(&queue_told, 1);
+        if (o == kObjDevice && a[i].mSelector == PROP_STATUS) atomic_fetch_add(&status_told, 1);
     }
     return 0;
 }
@@ -759,6 +762,33 @@ int main(void) { @autoreleasepool {
     check(atomic_load(&list_changes) == 1 && atomic_load(&alive_unlisted) == 1 && atomic_load(&alive_listed) == 0 &&
           !device_published(), "a box unplugged during a relist: the HAL told once that the device left", "");
     atomic_store(&g_box_present, true);
+
+    // The HAL is told when the report queue or the status changes (prop_notify), so a client listening reads it at once:
+    // a burst of reports shares calls; a box closed by a fault and opened again tells it of the status; nothing is told
+    // while the device is out of the HAL's list.
+    box_again();
+    hal_sync();
+    usleep(50 * 1000);
+    atomic_store(&queue_told, 0); atomic_store(&status_told, 0);
+    uint8_t queued[HID_REPORT_LEN] = { 0x40 };
+    for (int i = 0; i < 50; i++) unsol_push(queued);
+    usleep(50 * 1000);
+    int burst = atomic_load(&queue_told);
+    usb_fault();
+    box_again();
+    usleep(50 * 1000);
+    int reopened = atomic_load(&status_told);
+    atomic_store(&g_hal_listed, false);
+    atomic_store(&queue_told, 0); atomic_store(&status_told, 0);
+    unsol_push(queued);
+    usb_fault();
+    usleep(50 * 1000);
+    int unlisted_told = atomic_load(&queue_told) + atomic_load(&status_told);
+    atomic_store(&g_hal_listed, true);
+    box_again();
+    check(burst >= 1 && burst < 50 && reopened >= 1 && unlisted_told == 0,
+          "the HAL told of queued reports (a burst sharing calls) and of the status, never while the device is out of its list",
+          "");
 
     // A box that restarts while clients stream: their stream ended with the old device, so the device leaves the HAL's list at
     // once and comes back half a second later (relist_device), and the clients are counted from zero.

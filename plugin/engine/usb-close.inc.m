@@ -1,9 +1,11 @@
 /* plugin/engine/usb-close.inc.m: closing the box after a disconnect or a fault, and telling the HAL the device list
    changed (usb_release_hid, usb_fault, usb_close_all, device_published, usb_matching, find_box_service, scan_attached,
-   notify_device_list_changed),
+   notify_device_list_changed), and that the device's report queue or status changed (prop_notify),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
    globals it uses (g_boot_mode, g_box_present, g_box_settled, g_hal_safety_us, g_loader_open, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
+   names of its report queue and status properties (PROP_UNSOL_QUEUE, PROP_STATUS), prop_notify's declaration and its
+   bits (`enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 }`, before the first file that calls it), and the
    box's own part, declared below and defined by the driver just after the include: usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is)
    and box_stand_in (a stand-in for a box is on). It isn't
    built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
@@ -43,6 +45,7 @@ static void usb_release_hid(void) {
     atomic_store(&g_dev_regid, 0);
     atomic_store(&g_loader_open, false);
     atomic_store(&g_hw_connected, false);
+    prop_notify(PROP_NOTIFY_STATUS);
 }
 
 /* After an exception (usb_guard): end the stream, if any, and close the box, each step whatever the one before it
@@ -69,6 +72,7 @@ static void usb_fault(void) {
     atomic_store(&g_dev_regid, 0);
     atomic_store(&g_loader_open, false);
     atomic_store(&g_hw_connected, false);
+    prop_notify(PROP_NOTIFY_STATUS);
 }
 
 /* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
@@ -93,6 +97,33 @@ static _Atomic uint32_t g_waiting_gen;
 static uint64_t g_waiting_old;
 static _Atomic bool g_box_settled;  /* the attached box's first open has settled: it opened, or every try failed */
 static _Atomic bool g_hal_listed;   /* the device is in the list as the HAL was last told (notify_device_list_changed) */
+
+/* Tell the HAL that the device's report queue (PROP_NOTIFY_QUEUE: a report was queued) or its status
+   (PROP_NOTIFY_STATUS: the box opened or closed, its boot mode changed) has changed, so a client listening to it reads it
+   at once. Called where those change, often with g_mutex held and inside a HAL call, and the status getter takes
+   g_mutex: so the HAL is told from a queue of its own, and changes made before it is told share one call (the bits are
+   taken as the call is made). Only while the HAL has the device listed: before it is added and while it is out of the
+   list, the HAL doesn't know the device (it logs "the object is not valid" for a change on it), and a client finds the
+   change when the list changes and it reads the device again. */
+static _Atomic uint32_t g_prop_pending;
+static void prop_notify(uint32_t what) {
+    static dispatch_queue_t q;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ q = dispatch_queue_create("prop-notify", DISPATCH_QUEUE_SERIAL); });
+    /* A call already on its way takes this change too. */
+    if (!g_host || (atomic_fetch_or(&g_prop_pending, what) & what)) return;
+    dispatch_async(q, ^{
+        uint32_t bits = atomic_exchange(&g_prop_pending, 0);
+        if (!atomic_load(&g_hal_listed)) return;
+        AudioObjectPropertyAddress a[2];
+        UInt32 n = 0;
+        if (bits & PROP_NOTIFY_QUEUE)
+            a[n++] = (AudioObjectPropertyAddress){ PROP_UNSOL_QUEUE, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        if (bits & PROP_NOTIFY_STATUS)
+            a[n++] = (AudioObjectPropertyAddress){ PROP_STATUS, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        if (n) g_host->PropertiesChanged(g_host, kObjDevice, n, a);
+    });
+}
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
     if (box_stand_in()) return true;

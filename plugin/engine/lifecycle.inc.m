@@ -182,6 +182,7 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
     /* A box in its bootloader: only note it, so clients can see it needs its firmware. */
     if (bootloader) {
         atomic_store(&g_boot_mode, true);
+        prop_notify(PROP_NOTIFY_STATUS);
         note_bootloader_device();
     }
     /* A box in its bootloader is listed at once: tell the HAL, which sets the device up. */
@@ -248,6 +249,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* Boot mode follows what is still attached (a box in its bootloader, or the open box running a loader); tell the
        HAL if the device left its list. */
     atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && atomic_load(&g_loader_open)));
+    prop_notify(PROP_NOTIFY_STATUS);
     hal_sync();
     /* No box of the model the driver drives is left, but one of another model is (several models): take that one. */
     if (!audio && !bootloader && other) {
