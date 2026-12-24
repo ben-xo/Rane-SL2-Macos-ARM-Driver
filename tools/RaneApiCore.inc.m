@@ -1,0 +1,430 @@
+/* tools/RaneApiCore.inc.m: what the Api frameworks share beneath their exports, the same in the four drivers
+   (tools/shared.txt): the open handles, each with its callbacks (Rane's NewClientConnection); finding the driver's device
+   and status, and waiting for a box the driver is opening; one HID command at a time through the driver; polling the
+   driver for the box coming and going and for its reports; and the connect sequence Rane's libraries run. Each Api
+   (tools/<Box>Api.m) keeps its own exports, with Rane's names, types, return codes and behaviour for that box, and its own
+   report dispatch. It defines, before including this file:
+     API_SUBSYSTEM, API_POLL_QUEUE   its log subsystem and its poll queue's label (one per framework: several can be
+                                     loaded in one process)
+     DEVICE_UID, PLUGIN_BUNDLE       the driver's device UID and plug-in bundle ID
+     PROP_HID_COMMAND, PROP_STATUS,  the driver's custom properties
+     PROP_UNSOL_QUEUE
+     STATUS_T                        the driver's status packet type (its <Box>Status.h, with connected and boot_mode)
+     VID, PID, BCD_RUNNING           the box's USB IDs; BCD_RUNNING (optional) its firmware's bcdDevice
+     CMD_PORT_STATUS                 0x45; CMD_BOOT_DEVICE (optional): 0x13, for a framework whose Rane original asks it
+     HID_REPORT_LEN, HID_MAX_ARGS    the HID report's size, and the arguments one carries
+     RH_OK, RH_ERR_NO_REPLY,         its return codes
+     RH_ERR_BAD_ARG, RH_ERR_WRONG_REPLY,
+     RH_ERR_NOT_CONNECTED
+     port_cb_t                       its port-status callback type, taking an RH_usb_port_status_t {this_port, other_port}
+     CLIENT_CALLBACKS                its callbacks' members of a Client, including `port_cb_t port;`
+   and declares `static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);`, which passes one queued report to its
+   clients' callbacks. State is file-static, with no Objective-C classes: each framework has its own copy. */
+
+#import <Foundation/Foundation.h>
+#import <CoreAudio/CoreAudio.h>
+#import <IOKit/IOKitLib.h>
+#import <IOKit/usb/IOUSBLib.h>
+#import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <os/log.h>
+
+/* One open handle and its callbacks: the framework's (CLIENT_CALLBACKS), which include port. */
+typedef struct {
+    uintptr_t id;
+    CLIENT_CALLBACKS
+} Client;
+
+static pthread_mutex_t g_cmd_lock = PTHREAD_MUTEX_INITIALIZER;     /* one command at a time per process */
+static uint32_t g_seq = 1;                                          /* request tags (under g_cmd_lock) */
+
+static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;   /* the fields below */
+static Client   *g_clients;              /* open handles */
+static int       g_nclients, g_cap_clients;
+static uintptr_t g_next_handle = 1;      /* Rane's counter starts at 1 and never reuses a value */
+static bool      g_ever_opened;          /* a handle has been opened in this process */
+static int       g_buffer_ms = 5;        /* the control panel's latency setting (the framework's set_buffer_millisecs) */
+
+static dispatch_queue_t  g_poll_q;
+static dispatch_source_t g_poll_timer;
+static bool g_was_connected;             /* box connected at the last poll (g_poll_q) */
+static int  g_this_port;                 /* this computer's port number, from 0x45 at connect (g_poll_q) */
+
+/* Every exported call is logged at debug level with its result, plus what was sent to and received
+   from the box, so a client's use of the API can be followed without a debugger:
+     log stream --level debug --predicate 'subsystem == "<API_SUBSYSTEM>"'
+   Debug-level messages cost almost nothing unless a log stream asks for them. The box's own exports
+   forward to RH_*, so they log under the RH_* name. */
+static os_log_t api_log(void) {
+    static os_log_t log;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ log = os_log_create(API_SUBSYSTEM, "api"); });
+    return log;
+}
+#define TRACE(fmt, ...) os_log_debug(api_log(), "%{public}s" fmt, __func__, ##__VA_ARGS__)
+#define RET(e) ({ int ret_ = (e); TRACE(" -> %d", ret_); ret_; })
+
+/* ============================================================================
+ * Handles
+ * ============================================================================ */
+
+/* The client for handle h, or NULL (call with g_state_lock held). */
+static Client *client_locked(void *h) {
+    for (int i = 0; i < g_nclients; i++)
+        if (g_clients[i].id == (uintptr_t)h) return &g_clients[i];
+    return NULL;
+}
+
+static bool handle_ok(void *h) {
+    pthread_mutex_lock(&g_state_lock);
+    bool ok = h != NULL && client_locked(h) != NULL;
+    pthread_mutex_unlock(&g_state_lock);
+    return ok;
+}
+
+/* A copy of every open client, for calling their callbacks without holding the lock (a callback
+   may call back into the API). The caller frees it. */
+static Client *clients_snapshot(int *n) {
+    pthread_mutex_lock(&g_state_lock);
+    *n = g_nclients;
+    Client *copy = NULL;
+    if (g_nclients > 0 && (copy = malloc(sizeof(Client) * (size_t)g_nclients)))
+        memcpy(copy, g_clients, sizeof(Client) * (size_t)g_nclients);
+    else
+        *n = 0;
+    pthread_mutex_unlock(&g_state_lock);
+    return copy;
+}
+
+/* ============================================================================
+ * The driver: its device, status and properties
+ * ============================================================================ */
+
+/* The box's CoreAudio device, cached; the cache is dropped whenever the system's device list
+   changes (the device only exists while a box is attached). */
+static _Atomic AudioObjectID g_dev = kAudioObjectUnknown;
+static OSStatus devices_changed(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *c) {
+    atomic_store(&g_dev, kAudioObjectUnknown);
+    return 0;
+}
+
+static AudioObjectID find_hal_device(void) {
+    /* Once per process: listen for changes to the device list, which drop the cache. */
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        AudioObjectPropertyAddress da = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        AudioObjectAddPropertyListener(kAudioObjectSystemObject, &da, devices_changed, NULL);
+    });
+    /* Use the cached device while there is one. */
+    AudioObjectID dev = atomic_load(&g_dev);
+    if (dev != kAudioObjectUnknown) return dev;
+    /* Otherwise look it up by the HAL plug-in's device UID, and cache it. */
+    AudioObjectPropertyAddress a = {
+        kAudioHardwarePropertyTranslateUIDToDevice,
+        kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyElementMain
+    };
+    CFStringRef uid = CFSTR(DEVICE_UID);
+    UInt32 sz = sizeof(dev);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev) != noErr) return kAudioObjectUnknown;
+    atomic_store(&g_dev, dev);
+    return dev;
+}
+
+static bool hal_get_status(STATUS_T *outSt) {
+    /* Without the driver's device there is no status. */
+    AudioObjectID dev = find_hal_device();
+    if (dev == kAudioObjectUnknown) return false;
+    /* Read the status property, which the driver returns as a CFData. */
+    AudioObjectPropertyAddress a = { PROP_STATUS, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef d = NULL;
+    UInt32 sz = sizeof(d);
+    bool ok = false;
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) == noErr && d) {
+        /* Copy what the driver sent (zero-filling the rest if it is shorter); it counts as a status
+           if it holds every field before boot_mode. */
+        memset(outSt, 0, sizeof *outSt);
+        CFIndex n = CFDataGetLength(d);
+        memcpy(outSt, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof *outSt ? n : (CFIndex)sizeof *outSt));
+        ok = n >= (CFIndex)offsetof(STATUS_T, boot_mode);
+        CFRelease(d);
+    }
+    return ok;
+}
+
+/* A box with the framework's IDs is in the USB registry: with BCD_RUNNING defined, only one running its firmware (a box
+   in its loader, which the driver never opens, isn't one to wait for). */
+static bool in_usb_registry(void) {
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
+    if (!m) return false;
+    int v = VID, p = PID;
+    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
+    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
+    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
+    CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
+    CFRelease(vn); CFRelease(pn);
+#ifdef BCD_RUNNING
+    int bcd = BCD_RUNNING;
+    CFNumberRef bn = CFNumberCreate(NULL, kCFNumberIntType, &bcd);
+    CFDictionarySetValue(m, CFSTR(kUSBDeviceReleaseNumber), bn);
+    CFRelease(bn);
+#endif
+    /* Any match means a box is attached. */
+    io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, m);
+    if (s) { IOObjectRelease(s); return true; }
+    return false;
+}
+
+/* The box's HAL plug-in is loaded in coreaudiod. */
+static bool driver_loaded(void) {
+    AudioObjectPropertyAddress a = { kAudioHardwarePropertyTranslateBundleIDToPlugIn, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFStringRef bundle = CFSTR(PLUGIN_BUNDLE);
+    AudioObjectID plugin = kAudioObjectUnknown;
+    UInt32 sz = sizeof plugin;
+    return AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof bundle, &bundle, &sz, &plugin) == noErr &&
+           plugin != kAudioObjectUnknown;
+}
+
+/* The driver's device, ready for commands (it has opened the box): what Rane's library calls
+   connected. Just after the box is plugged in, it is in the USB registry before the driver has
+   opened it and listed its device: usually tens of milliseconds, about a second if macOS refuses
+   the first open. A client that watches USB itself can call in that window (Serato DJ Pro 2.5.5
+   sends its hardware check about 25 ms after a box appears, and does not retry), so while the box
+   is in the registry and the driver is loaded, wait for the device, up to READY_WAIT_MS. */
+#define READY_WAIT_MS 2000
+#define READY_POLL_MS 20
+static AudioObjectID ready_hal_device(void) {
+    for (int waited = 0; ; waited += READY_POLL_MS) {
+        /* Ready: the device is listed and the driver reports the box open. */
+        AudioObjectID dev = find_hal_device();
+        STATUS_T st;
+        bool have_st = dev != kAudioObjectUnknown && hal_get_status(&st);
+        if (have_st && st.connected) return dev;
+        /* Not ready, and not about to be (no box, a box in boot mode, which the driver never opens,
+           or no driver to open it), or waited long enough. */
+        if (waited >= READY_WAIT_MS || (have_st && st.boot_mode) || !in_usb_registry() || !driver_loaded())
+            return kAudioObjectUnknown;
+        if (waited == 0) TRACE(": the box is attached but the driver has not opened it yet: waiting");
+        usleep(READY_POLL_MS * 1000);
+    }
+}
+
+static inline bool is_connected(void) {   /* inline: not every framework calls it */ return ready_hal_device() != kAudioObjectUnknown; }
+
+/* Send one HID command through the driver and get the box's reply, whatever its opcode. RH_OK
+   (reply_out holds the reply), RH_ERR_NOT_CONNECTED or RH_ERR_NO_REPLY. */
+static int hid_request(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *reply_out) {
+    /* No driver device (after waiting for one that is on its way) means no box; otherwise take the
+       lock so each command gets its own reply. */
+    AudioObjectID dev = ready_hal_device();
+    if (dev == kAudioObjectUnknown) return RH_ERR_NOT_CONNECTED;
+    pthread_mutex_lock(&g_cmd_lock);
+
+    /* Build the request: the driver sends it when it is written, and the next read returns the
+       reply with our tag. */
+    uint8_t req[HID_REPORT_LEN] = {0};
+    req[0] = cmd;
+    uint32_t seq = g_seq++;
+    memcpy(req + 1, &seq, 4);
+    if (args && nargs > 0) memcpy(req + 5, args, nargs > HID_MAX_ARGS ? HID_MAX_ARGS : nargs);
+    AudioObjectPropertyAddress a = { PROP_HID_COMMAND, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef in = CFDataCreate(kCFAllocatorDefault, req, HID_REPORT_LEN);
+    OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(CFDataRef), &in);
+    CFRelease(in);
+
+    /* Read the reply back (the driver keeps it even when the write failed, so always take it). */
+    int result = RH_ERR_NO_REPLY;
+    CFDataRef out = NULL;
+    UInt32 sz = sizeof(CFDataRef);
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &out) == noErr && out) {
+        /* Copy at most one report, and accept it only if the write succeeded and it carries our tag. */
+        uint8_t reply[HID_REPORT_LEN] = {0};
+        CFIndex n = CFDataGetLength(out);
+        memcpy(reply, CFDataGetBytePtr(out), (size_t)(n < HID_REPORT_LEN ? n : HID_REPORT_LEN));
+        CFRelease(out);
+        if (st == noErr && memcmp(reply + 1, req + 1, 4) == 0) {
+            if (reply_out) memcpy(reply_out, reply, HID_REPORT_LEN);
+            result = RH_OK;
+        }
+    }
+    pthread_mutex_unlock(&g_cmd_lock);
+    if (result == RH_OK && reply_out && reply_out[0] != cmd)
+        TRACE(": command 0x%02x answered 0x%02x", cmd, reply_out[0]);
+    return result;
+}
+
+/* As Rane's SendHidRequest: a reply with another opcode (0xFF, 0xFE, 0xFD) is RH_ERR_WRONG_REPLY. */
+static int hid_command(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t reply[HID_REPORT_LEN]) {
+    int e = hid_request(cmd, args, nargs, reply);
+    if (e) return e;
+    return reply[0] == cmd ? RH_OK : RH_ERR_WRONG_REPLY;
+}
+
+/* Ask the box which USB port this computer is on (0x45: [5] this port's index, 0 = A, 1 = B; [6] 1 = a computer is on the
+   other), as port numbers: 1 = A, 2 = B; the other's, or 0 for no computer there. As hid_command returns. */
+static int port_status_ask(int *this_port, int *other_port) {
+    uint8_t r[HID_REPORT_LEN];
+    int e = hid_command(CMD_PORT_STATUS, NULL, 0, r);
+    if (e) return e;
+    *this_port = r[5] ? 2 : 1;
+    *other_port = r[6] ? (r[5] ? 1 : 2) : 0;
+    return RH_OK;
+}
+
+/* The port-status callback of every handle that has one. */
+static void notify_port_status(int this_port, int other_port) {
+    TRACE(": port-status callback {%d, %d}", this_port, other_port);
+    int n;
+    Client *cs = clients_snapshot(&n);
+    for (int i = 0; i < n; i++) {
+        if (!cs[i].port) continue;
+        RH_usb_port_status_t ps = { this_port, other_port };
+        cs[i].port(&ps);
+    }
+    free(cs);
+}
+
+/* The box has become reachable (Rane's HandleDeviceConnected): learn this computer's port and tell the clients. Rane's
+   asks first whether the box is a boot device: some of its libraries ask the box (0x13, CMD_BOOT_DEVICE), others their
+   kernel extension. Here only a framework that defines CMD_BOOT_DEVICE asks; for the others the driver's having opened the
+   box says it runs its firmware (it never opens one in its loader). A box that refuses 0x13 (another opcode in reply) has
+   no loader to report, so a refusal is "not a boot device", not a failure: taken as one, every connect would report {0, 0},
+   which a client such as Serato reads as no box. A boot device is reported as port 1 without asking more; then 0x45 gives
+   this computer's port and whether a computer is on the other; a command that gets no reply reports {0, 0}. */
+static void device_connected(void) {
+#ifdef CMD_BOOT_DEVICE
+    /* Boot device or not: a refusal is not. */
+    uint8_t r[HID_REPORT_LEN];
+    if (hid_request(CMD_BOOT_DEVICE, NULL, 0, r) != RH_OK) {
+        g_this_port = 0;
+        notify_port_status(0, 0);
+        return;
+    }
+    if (r[0] == CMD_BOOT_DEVICE && r[5] != 0) {
+        g_this_port = 1;
+        notify_port_status(1, r[6] ? 2 : 0);
+        return;
+    }
+#endif
+    /* This computer's port (index 0/1 -> 1/2), and the other port's if a computer is there. */
+    int this_port, other_port;
+    if (port_status_ask(&this_port, &other_port) != RH_OK) {
+        g_this_port = 0;
+        notify_port_status(0, 0);
+        return;
+    }
+    g_this_port = this_port;
+    notify_port_status(this_port, other_port);
+}
+
+/* This process's queued reports, as a CFData of 64-byte reports (NULL if none). */
+static CFDataRef read_queue(AudioObjectID dev) {
+    AudioObjectPropertyAddress a = { PROP_UNSOL_QUEUE, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef d = NULL;
+    UInt32 sz = sizeof(d);
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) != noErr) return NULL;
+    return d;
+}
+
+/* Every 15 ms on g_poll_q: notice the box coming and going (the port-status callback: 0x13 and 0x45
+   when it appears, {0, 0} when it goes, as Rane's), then pass on this process's queued reports. */
+static void poll_driver(void) {
+    /* Connected or not. */
+    AudioObjectID dev = find_hal_device();
+    STATUS_T st;
+    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && st.connected;
+    /* The box went: tell the clients. */
+    if (!connected) {
+        if (g_was_connected) notify_port_status(0, 0);
+        g_was_connected = false;
+        return;
+    }
+    /* The box came (or this is the first poll since the first open): drop reports queued before,
+       which Rane's clients never see, then learn the port and tell the clients. */
+    if (!g_was_connected) {
+        g_was_connected = true;
+        CFDataRef old = read_queue(dev);
+        if (old) CFRelease(old);
+        device_connected();
+        return;
+    }
+
+    /* The reports since the last poll: a run of 64-byte reports, each passed on. */
+    CFDataRef d = read_queue(dev);
+    if (!d) return;
+    CFIndex len = CFDataGetLength(d);
+    const uint8_t *bytes = CFDataGetBytePtr(d);
+    for (CFIndex off = 0; off + HID_REPORT_LEN <= len; off += HID_REPORT_LEN) dispatch_report(bytes + off);
+    CFRelease(d);
+}
+
+/* Start polling (from the first open handle); closing the last handle stops it again. Called with
+   g_state_lock held. */
+static void poll_start_locked(void) {
+    /* Already polling: nothing to do. */
+    if (g_poll_timer) return;
+    /* Create the serial queue once; a new run of polls starts as Rane's new monitor thread does,
+       with the box not yet seen. */
+    if (!g_poll_q) g_poll_q = dispatch_queue_create(API_POLL_QUEUE, DISPATCH_QUEUE_SERIAL);
+    dispatch_async(g_poll_q, ^{ g_was_connected = false; });
+    /* Poll every 15 ms (5 ms leeway). The first poll comes 20 ms after the open, so a client that
+       sets its callbacks right after its open gets the port status at open, as with Rane's (whose
+       monitor thread takes about as long to open the box). */
+    g_poll_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, g_poll_q);
+    dispatch_source_set_timer(g_poll_timer, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
+                              15 * NSEC_PER_MSEC, 5 * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(g_poll_timer, ^{ poll_driver(); });
+    dispatch_resume(g_poll_timer);
+}
+
+static void poll_stop_locked(void) {
+    if (!g_poll_timer) return;
+    dispatch_source_cancel(g_poll_timer);
+    g_poll_timer = nil;
+}
+
+/* A new handle, as Rane's NewClientConnection: a counter from 1, with its own callbacks; the first one starts the polling.
+   bufferMs is RH_open_private's initial buffer size (0 = keep the current one). */
+static void *open_handle(int bufferMs) {
+    pthread_mutex_lock(&g_state_lock);
+    /* Make room for the new client. */
+    if (g_nclients == g_cap_clients) {
+        int cap = g_cap_clients ? g_cap_clients * 2 : 8;
+        Client *grown = realloc(g_clients, sizeof(Client) * (size_t)cap);
+        if (!grown) { pthread_mutex_unlock(&g_state_lock); return NULL; }
+        g_clients = grown;
+        g_cap_clients = cap;
+    }
+    /* Give it the next handle, with no callbacks. */
+    uintptr_t id = g_next_handle++;
+    g_clients[g_nclients++] = (Client){ .id = id };
+    g_ever_opened = true;
+    if (bufferMs >= 1 && bufferMs <= 50) g_buffer_ms = bufferMs;
+    TRACE(": handle %lu, open handles %d", (unsigned long)id, g_nclients);
+    /* Start polling the driver if this is the only handle. */
+    poll_start_locked();
+    pthread_mutex_unlock(&g_state_lock);
+    return (void *)id;
+}
+
+/* Set one of handle h's callbacks (a Client member): RH_OK, or RH_ERR_BAD_ARG for a handle that isn't open. */
+#define SET_CALLBACK(h, field, cb) ({                                   \
+        pthread_mutex_lock(&g_state_lock);                              \
+        Client *c_ = (h) ? client_locked(h) : NULL;                     \
+        if (c_) c_->field = (cb);                                       \
+        pthread_mutex_unlock(&g_state_lock);                            \
+        c_ ? RH_OK : RH_ERR_BAD_ARG; })
+
+/* Forget handle h (an unknown one is ignored, as Rane's), and stop polling with the last. True if it was open. */
+static bool close_handle(void *h) {
+    pthread_mutex_lock(&g_state_lock);
+    Client *c = client_locked(h);
+    if (c) {
+        *c = g_clients[--g_nclients];
+        if (g_nclients == 0) poll_stop_locked();
+    }
+    TRACE(": handle %lu %{public}s, open handles %d", (unsigned long)(uintptr_t)h, c ? "closed" : "unknown", g_nclients);
+    pthread_mutex_unlock(&g_state_lock);
+    return c != NULL;
+}

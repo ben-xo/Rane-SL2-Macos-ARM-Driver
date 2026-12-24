@@ -516,8 +516,15 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   `SL2_close`, `SL2_driver_timer` (its genuine-hardware check: `0x37` challenge and answer),
   `SL2_get_usb_port_status`, `SL2_get_all_controls` (the state dump), `SL2_send_hidimsg` (per-deck thru),
   `SL2_set_hidimsg_callback`.
-- Reports are polled from `sl2q` every 15 ms and passed to the client's callbacks on SL2Api's own queue.
-  SL2Api notices the box coming and going itself and calls the port-status callback with `{1, 0}` / `{0, 0}`.
+- Each `RH_open` gives a handle of its own, with its own callbacks (Rane's `NewClientConnection`), so Rane's control
+  panel and Serato in one process don't replace each other's. Reports are polled from `sl2q` every 15 ms and passed to
+  every handle's callbacks on SL2Api's own queue. When the box connects (the first poll after an open too), SL2Api asks
+  it `0x45`, as Rane's `HandleDeviceConnected` does, and calls the port-status callbacks with the answer, `{1, 0}`;
+  `{0, 0}` when it goes. `RH_get_usb_port_status` asks `0x45` too. It never sends `0x13`: Rane's SL2Api asked its kernel
+  extension whether the box was a boot device, and the driver never opens one in its bootloader.
+- The handles, the driver's device and status, commands, polling and that connect sequence are the shared Api core,
+  `tools/RaneApiCore.inc.m`, the same in the four drivers; `tools/SL2Api.m` keeps Rane's SL2Api exports and its report
+  dispatch. `make apicoretest` runs SL2Api on the core against a stand-in driver and box.
 - Firmware update and re-enumeration (`0x1a`) are deliberately not done: the update calls never send
   anything and return 12, and `RH_`/`SL2_set_alt_product_id` return 4, so no caller takes the box as
   updated (`RH_set_update_firmware_from_embedded` does nothing in Rane's either, and returns what Rane's
@@ -1565,6 +1572,24 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       four drivers' lifecycle comparison (SL 2, SL 4 and Sixty traces; lifecycle design C2).
     - Test: `make faulttest`: the stand-in's bcdDevice is set: 0x0100 is the firmware, 0x0000 the bootloader, 0x1234 and
       none are neither, and an arrival of one is left alone (on the code before, it was listed).
+
+119. **SL2Api gave every client one handle, and told no client the box's port when it opened.**
+    - Symptom: [read; no case seen] with Rane's SL 2 control panel and Serato DJ Pro 2.5.5 in one process, or any two
+      clients, a callback one set replaced the other's (one static handle and one set of callbacks), and closing one
+      handle counted for both. A client that opened with the box attached got no port-status callback until the box
+      went or came, where Rane's SL2Api calls it at connect with the box's answer to 0x45.
+    - Cause: SL2Api was written apart from the SL 4's and Sixty's, which follow Rane's design (a client per open, its
+      callbacks its own, 0x45 at connect); the SL 2's took the one-handle shortcut and a port status of its own,
+      `{1, 0}` without asking.
+    - Fix: SL2Api on the shared Api core (`tools/RaneApiCore.inc.m`): a handle per open (a counter from 1), callbacks
+      per handle, `0x45` at connect and in `RH_get_usb_port_status`, mapped as Rane's (`[5]` 0 is port 1, `[6]` set is
+      a computer on the other). The core asks `0x13` only for a framework whose Rane original does, and takes a refusal
+      as "not a boot device", not as a failure that reports `{0, 0}` (no box, to Serato). SL2Api's exported symbols are
+      unchanged. Found by the four drivers' commonality review (review 1, rows 37-40) and Rane's SL2Api disassembly.
+    - Test: `make apicoretest`: two handles get their callbacks apart; `{1, 0}` at connect after `0x45`, with no
+      `0x13`; `{1, 2}` with a computer on the other port; a report reaches each handle once; the box going and coming;
+      closing. Built with `CMD_BOOT_DEVICE`: a refused `0x13` still gives `{1, 0}` (with the refusal taken as a failure,
+      it fails). Serato DJ Pro 2.5.5 on the box: the 1 January sitting.
 
 ## Testing
 

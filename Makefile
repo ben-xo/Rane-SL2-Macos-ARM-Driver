@@ -70,7 +70,7 @@ controlpanel:
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
 # flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest paneltest controlpaneltest
+hosttests: mixtest flashargstest dumpargstest kittest reporttest faulttest apicoretest paneltest controlpaneltest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -119,6 +119,16 @@ controlpaneltest:
 
 # reporttest: what the driver does with the reports the box sends, on a stand-in for its HID interface: a note or a type it
 # doesn't know is logged once a connection, and a late reply isn't taken for one (tools/test-reports.m)
+# apicoretest: SL2Api on the shared Api core (tools/RaneApiCore.inc.m), against a stand-in driver and box: handles, the
+# port status at connect and asked, reports to each handle (tools/test-api-core.m). Built again with CMD_BOOT_DEVICE, for
+# the frameworks that ask the box 0x13: a refusal is not a boot device.
+apicoretest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-api-core.m -o build/test-api-core
+	build/test-api-core
+	$(CC) $(CFLAGS) -DCMD_BOOT_DEVICE=0x13 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-api-core.m -o build/test-api-core-0x13
+	build/test-api-core-0x13
+
 reporttest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
@@ -179,4 +189,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest paneltest controlpaneltest kittest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest

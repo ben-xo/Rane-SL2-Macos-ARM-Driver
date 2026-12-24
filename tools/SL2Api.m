@@ -15,14 +15,7 @@
  * serial queue, as Rane's are on its own monitor thread.
  */
 
-#import <Foundation/Foundation.h>
-#import <CoreAudio/CoreAudio.h>
-#import <IOKit/IOKitLib.h>
-#import <IOKit/usb/IOUSBLib.h>
-#import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
-#include <pthread.h>
-#include <stdatomic.h>
-#include <os/log.h>
+#include <stdint.h>
 
 #define VID 0x1cc5
 #define PID 0x0013
@@ -36,6 +29,7 @@ enum {
     RH_OK                = 0,
     RH_ERR_NO_REPLY      = 4,
     RH_ERR_BAD_ARG       = 8,
+    RH_ERR_WRONG_REPLY   = 11,   /* the reply's command is not the request's (Rane's SendHidRequestInternal) */
     RH_ERR_NOT_CONNECTED = 12,
 };
 
@@ -50,6 +44,7 @@ enum {
     SL2_CMD_GET_RATE       = 0x30,
     SL2_CMD_CHALLENGE      = 0x37,
     SL2_CMD_HIDI           = 0x41,
+    SL2_CMD_PORT_STATUS    = 0x45,   /* reply [5..6] 00 00: port A, nobody on another */
     SL2_REPORT_HIDI        = 0x40,
     SL2_REJECTED           = 0xFF,
     SL2_EVT_SAMPLE_RATE    = 0x4F,   /* the driver's own event: [5..7] rate, big-endian */
@@ -78,109 +73,25 @@ typedef struct {
     int sample_rate;
 } SL2_samplerate_t;
 
-static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;   /* one command at a time per process */
-static uint32_t g_seq = 1;
-static int g_handle = 0x52414E32;    /* the one handle RH_open gives out */
-static int g_open_count = 0;         /* RH_open calls not yet closed (under g_lock) */
-static int g_buffer_ms = 5;          /* Rane's control panel's latency slider value; see RH_set_buffer_millisecs */
+typedef void (*hidi_cb_t)(RH_hidimsg_data_t *);
+typedef void (*bridge_cb_t)(RH_bridgepacket_data_t *);
+typedef void (*port_cb_t)(RH_usb_port_status_t *);
+typedef void (*rate_cb_t)(SL2_samplerate_t *);
 
-/* Callbacks, set by the client, called on g_poll_q */
-static void (* _Atomic g_hidi_cb)(RH_hidimsg_data_t *) = NULL;
-static void (* _Atomic g_bridge_cb)(RH_bridgepacket_data_t *) = NULL;
-static void (* _Atomic g_port_cb)(RH_usb_port_status_t *) = NULL;
-static void (* _Atomic g_sr_cb)(SL2_samplerate_t *) = NULL;
-static dispatch_queue_t  g_poll_q;
-static dispatch_source_t g_poll_timer;
-static bool g_was_connected;         /* box connected at the last poll (g_poll_q) */
-static bool g_poll_primed;           /* the first poll only records the state (g_poll_q) */
-
-static bool handle_ok(void *h) { return h == &g_handle; }
-
-/* Every exported call is logged at debug level with its result, plus what was sent to and received
-   from the box, so a client's use of the API can be followed without a debugger:
-     log stream --level debug --predicate 'subsystem == "com.rane.sl2api"'
-   Debug-level messages cost almost nothing unless a log stream asks for them. The SL2_* functions
-   forward to RH_*, so they log under the RH_* name. */
-static os_log_t api_log(void) {
-    static os_log_t log;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ log = os_log_create("com.rane.sl2api", "api"); });
-    return log;
-}
-#define TRACE(fmt, ...) os_log_debug(api_log(), "%{public}s" fmt, __func__, ##__VA_ARGS__)
-#define RET(e) ({ int ret_ = (e); TRACE(" -> %d", ret_); ret_; })
-
-/* ============================================================================
- * The driver: its device, status and properties
- * ============================================================================ */
-
-/* The SL 2's CoreAudio device, cached; the cache is dropped whenever the system's device list
-   changes (the device only exists while a box is attached). */
-static _Atomic AudioObjectID g_dev = kAudioObjectUnknown;
-static OSStatus devices_changed(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *c) {
-    atomic_store(&g_dev, kAudioObjectUnknown);
-    return 0;
-}
-
-static AudioObjectID find_hal_device(void) {
-    /* Once per process: listen for changes to the device list, which drop the cache. */
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        AudioObjectPropertyAddress da = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-        AudioObjectAddPropertyListener(kAudioObjectSystemObject, &da, devices_changed, NULL);
-    });
-    /* Use the cached device while there is one. */
-    AudioObjectID dev = atomic_load(&g_dev);
-    if (dev != kAudioObjectUnknown) return dev;
-    /* Otherwise look it up by the HAL plug-in's device UID, and cache it. */
-    AudioObjectPropertyAddress a = {
-        kAudioHardwarePropertyTranslateUIDToDevice,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
-    CFStringRef uid = CFSTR("com.rane.sl2.hal.device");
-    UInt32 sz = sizeof(dev);
-    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev) != noErr) return kAudioObjectUnknown;
-    atomic_store(&g_dev, dev);
-    return dev;
-}
-
-static bool hal_get_status(SL2StatusPacket *outSt) {
-    /* Without the driver's device there is no status. */
-    AudioObjectID dev = find_hal_device();
-    if (dev == kAudioObjectUnknown) return false;
-    /* Read the status property, which the driver returns as a CFData. */
-    AudioObjectPropertyAddress a = { kSL2PropStatus, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFDataRef d = NULL;
-    UInt32 sz = sizeof(d);
-    bool ok = false;
-    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) == noErr && d) {
-        /* Copy what the driver sent (zero-filling the rest if it is shorter); it counts as a status
-           if it holds every field before boot_mode. */
-        memset(outSt, 0, sizeof *outSt);
-        CFIndex n = CFDataGetLength(d);
-        memcpy(outSt, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof *outSt ? n : (CFIndex)sizeof *outSt));
-        ok = n >= (CFIndex)offsetof(SL2StatusPacket, boot_mode);
-        CFRelease(d);
-    }
-    return ok;
-}
-
-/* A box with the SL 2's vendor and product IDs is in the USB registry. */
-static bool in_usb_registry(void) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (find_box_service) */
-    if (!m) return false;
-    int v = VID, p = PID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
-    CFRelease(vn); CFRelease(pn);
-    /* Any match means a box is attached. */
-    io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, m);
-    if (s) { IOObjectRelease(s); return true; }
-    return false;
-}
+/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, polling, the connect
+   sequence. Rane's SL2Api asks its kernel extension, not the box, whether the box is a boot device, so no CMD_BOOT_DEVICE. */
+#define API_SUBSYSTEM    "com.rane.sl2api"
+#define API_POLL_QUEUE   "com.rane.sl2api.poll"
+#define DEVICE_UID       "com.rane.sl2.hal.device"
+#define PLUGIN_BUNDLE    "io.github.pepeleedj.sl2device"
+#define PROP_HID_COMMAND kSL2PropHIDCommand
+#define PROP_STATUS      kSL2PropStatus
+#define PROP_UNSOL_QUEUE kSL2PropUnsolQueue
+#define STATUS_T         SL2StatusPacket
+#define CMD_PORT_STATUS  SL2_CMD_PORT_STATUS
+#define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port; rate_cb_t rate;
+static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);
+#include "RaneApiCore.inc.m"
 
 /* A box is attached: per the driver's status, or (without the driver) in the USB registry. */
 static bool is_usb_present(void) {
@@ -189,159 +100,29 @@ static bool is_usb_present(void) {
     return in_usb_registry();
 }
 
-/* The SL 2 HAL plug-in is loaded in coreaudiod. */
-static bool driver_loaded(void) {
-    AudioObjectPropertyAddress a = { kAudioHardwarePropertyTranslateBundleIDToPlugIn, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFStringRef bundle = CFSTR("io.github.pepeleedj.sl2device");
-    AudioObjectID plugin = kAudioObjectUnknown;
-    UInt32 sz = sizeof plugin;
-    return AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof bundle, &bundle, &sz, &plugin) == noErr &&
-           plugin != kAudioObjectUnknown;
-}
-
-/* The driver's device, ready for commands (it has opened the box). Just after the box is plugged
-   in, it is in the USB registry before the driver has opened it and listed its device: usually
-   tens of milliseconds, about a second if macOS refuses the first open. A client that watches USB
-   itself can call in that window (Serato DJ Pro 2.5.5 sends its hardware check about 25 ms after
-   the box appears, and does not retry), so while the box is in the registry and the driver is
-   loaded, wait for the device, up to READY_WAIT_MS. */
-#define READY_WAIT_MS 2000
-#define READY_POLL_MS 20
-static AudioObjectID ready_hal_device(void) {
-    for (int waited = 0; ; waited += READY_POLL_MS) {
-        /* Ready: the device is listed and the driver reports the box open. */
-        AudioObjectID dev = find_hal_device();
-        SL2StatusPacket st;
-        bool have_st = dev != kAudioObjectUnknown && hal_get_status(&st);
-        if (have_st && st.connected) return dev;
-        /* Not ready, and not about to be (no box, a box in its bootloader, which the driver never opens,
-           or no driver to open it), or waited long enough. */
-        if (waited >= READY_WAIT_MS || (have_st && st.boot_mode) || !in_usb_registry() || !driver_loaded())
-            return kAudioObjectUnknown;
-        if (waited == 0) TRACE(": the box is attached but the driver has not opened it yet: waiting");
-        usleep(READY_POLL_MS * 1000);
-    }
-}
-
-/* Send one HID command through the driver and get the box's reply. RH_OK (reply_out holds the
-   reply, which is SL2_REJECTED if the box refused the command), RH_ERR_NOT_CONNECTED or
-   RH_ERR_NO_REPLY. */
-static int hid_request(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *reply_out) {
-    /* No driver device (after waiting for one that is on its way) means no box; otherwise take the
-       lock so each command gets its own reply. */
-    AudioObjectID dev = ready_hal_device();
-    if (dev == kAudioObjectUnknown) return RH_ERR_NOT_CONNECTED;
-    pthread_mutex_lock(&g_lock);
-
-    /* Build the request: the driver sends it when it is written, and the next read returns the
-       reply with our tag. */
-    uint8_t req[HID_REPORT_LEN] = {0};
-    req[0] = cmd;
-    uint32_t seq = g_seq++;
-    memcpy(req + 1, &seq, 4);
-    if (args && nargs > 0) memcpy(req + 5, args, nargs > HID_MAX_ARGS ? HID_MAX_ARGS : nargs);
-    AudioObjectPropertyAddress a = { kSL2PropHIDCommand, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFDataRef in = CFDataCreate(kCFAllocatorDefault, req, HID_REPORT_LEN);
-    OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(CFDataRef), &in);
-    CFRelease(in);
-
-    /* Read the reply back (the driver keeps it even when the write failed, so always take it). */
-    int result = RH_ERR_NO_REPLY;
-    CFDataRef out = NULL;
-    UInt32 sz = sizeof(CFDataRef);
-    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &out) == noErr && out) {
-        /* Copy at most one report, and accept it only if the write succeeded and it carries our tag. */
-        uint8_t reply[HID_REPORT_LEN] = {0};
-        CFIndex n = CFDataGetLength(out);
-        memcpy(reply, CFDataGetBytePtr(out), (size_t)(n < HID_REPORT_LEN ? n : HID_REPORT_LEN));
-        CFRelease(out);
-        if (st == noErr && memcmp(reply + 1, req + 1, 4) == 0) {
-            if (reply_out) memcpy(reply_out, reply, HID_REPORT_LEN);
-            result = RH_OK;
-        }
-    }
-    pthread_mutex_unlock(&g_lock);
-    if (result == RH_OK && reply_out && reply_out[0] != cmd)
-        TRACE(": command 0x%02x answered 0x%02x", cmd, reply_out[0]);
-    return result;
-}
-
 /* ============================================================================
  * Reports and events, polled from the driver and passed to the client's callbacks
  * ============================================================================ */
 
+/* One report from 'sl2q' to the callbacks, as Rane's HandleUnsolicitedData: the box's Hidi report (thru, notes 0x5C/0x5D;
+   the LINE/PHONO switch, 0x61; 0x60) to the hidimsg callbacks, the driver's own sample-rate event to the rate ones. */
 static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
-    /* The box's Hidi report: thru (notes 0x5C/0x5D), the LINE/PHONO switch (0x61) and 0x60. */
-    void (*hidi)(RH_hidimsg_data_t *) = atomic_load(&g_hidi_cb);
-    if (pkt[0] == SL2_REPORT_HIDI && hidi) {
+    int n;
+    Client *cs = clients_snapshot(&n);
+    if (pkt[0] == SL2_REPORT_HIDI) {
         /* [5] = length of the messages (capped at what a report carries), [6..] = the messages. */
         RH_hidimsg_data_t m;
         memset(&m, 0, sizeof m);
         m.length = pkt[5] <= HIDI_MAX_LEN ? pkt[5] : HIDI_MAX_LEN;
         memcpy(m.data, pkt + 6, m.length);
         TRACE(": hidimsg callback %{public}.*P", (int)m.length, m.data);
-        hidi(&m);
-        return;
+        for (int i = 0; i < n; i++) if (cs[i].hidi) { RH_hidimsg_data_t c = m; cs[i].hidi(&c); }
+    } else if (pkt[0] == SL2_EVT_SAMPLE_RATE) {
+        SL2_samplerate_t sr = { .sample_rate = (pkt[5] << 16) | (pkt[6] << 8) | pkt[7] };
+        TRACE(": sample-rate callback %d", sr.sample_rate);
+        for (int i = 0; i < n; i++) if (cs[i].rate) { SL2_samplerate_t c = sr; cs[i].rate(&c); }
     }
-    /* The driver's own sample-rate event. */
-    void (*sr)(SL2_samplerate_t *) = atomic_load(&g_sr_cb);
-    if (pkt[0] == SL2_EVT_SAMPLE_RATE && sr) {
-        SL2_samplerate_t s = { .sample_rate = (pkt[5] << 16) | (pkt[6] << 8) | pkt[7] };
-        TRACE(": sample-rate callback %d", s.sample_rate);
-        sr(&s);
-    }
-}
-
-/* Every 15 ms on g_poll_q: notice the box coming and going (the port-status callback: {1, 0} when
-   it appears, {0, 0} when it goes, as Rane's sends), then pass on this process's queued reports. */
-static void poll_driver(void) {
-    /* Connected or not. */
-    AudioObjectID dev = find_hal_device();
-    SL2StatusPacket st;
-    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && st.connected;
-    /* Tell the client when that changes; the first poll after poll_start only records it. */
-    void (*port)(RH_usb_port_status_t *) = atomic_load(&g_port_cb);
-    if (!g_poll_primed) g_poll_primed = true;
-    else if (connected != g_was_connected && port) {
-        RH_usb_port_status_t ps = { connected ? 1 : 0, 0 };
-        TRACE(": port-status callback {%d, %d}", ps.this_port, ps.other_port);
-        port(&ps);
-    }
-    /* Remember the state for the next poll; without a box there are no reports to read. */
-    g_was_connected = connected;
-    if (!connected) return;
-
-    /* This process's reports since the last poll. */
-    AudioObjectPropertyAddress a = { kSL2PropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFDataRef d = NULL;
-    UInt32 sz = sizeof(d);
-    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) == noErr && d) {
-        CFIndex len = CFDataGetLength(d);
-        const uint8_t *bytes = CFDataGetBytePtr(d);
-        /* The queue is a run of 64-byte reports: pass each one on. */
-        for (CFIndex off = 0; off + HID_REPORT_LEN <= len; off += HID_REPORT_LEN) dispatch_report(bytes + off);
-        CFRelease(d);
-    }
-}
-
-/* Start polling (from the first RH_open); RH_close stops it again with the last handle. */
-static void poll_start(void) {
-    /* Already polling: nothing to do. */
-    if (g_poll_timer) return;
-    /* Create the serial queue once, and have the first poll only record the box's state. */
-    if (!g_poll_q) g_poll_q = dispatch_queue_create("com.rane.sl2api.poll", DISPATCH_QUEUE_SERIAL);
-    dispatch_async(g_poll_q, ^{ g_poll_primed = false; });
-    /* Poll every 15 ms (5 ms leeway), starting now. */
-    g_poll_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, g_poll_q);
-    dispatch_source_set_timer(g_poll_timer, DISPATCH_TIME_NOW, 15 * NSEC_PER_MSEC, 5 * NSEC_PER_MSEC);
-    dispatch_source_set_event_handler(g_poll_timer, ^{ poll_driver(); });
-    dispatch_resume(g_poll_timer);
-}
-
-static void poll_stop(void) {
-    if (!g_poll_timer) return;
-    dispatch_source_cancel(g_poll_timer);
-    g_poll_timer = nil;
+    free(cs);
 }
 
 /* ============================================================================
@@ -350,25 +131,11 @@ static void poll_stop(void) {
 
 #define EXPORT __attribute__((visibility("default")))
 
-EXPORT void *RH_open(void) {
-    pthread_mutex_lock(&g_lock);
-    g_open_count++;
-    TRACE(": open handles %d", g_open_count);
-    poll_start();
-    pthread_mutex_unlock(&g_lock);
-    return &g_handle;
-}
+EXPORT void *RH_open(void) { return open_handle(0); }
 EXPORT void *RH_open_private(int v) { (void)v; return RH_open(); }
 EXPORT int   RH_private_last_connection_error(void) { return RET(0); }
 
-EXPORT int RH_close(void *h) {
-    if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    pthread_mutex_lock(&g_lock);
-    if (g_open_count > 0 && --g_open_count == 0) poll_stop();
-    TRACE(": open handles %d", g_open_count);
-    pthread_mutex_unlock(&g_lock);
-    return RET(RH_OK);
-}
+EXPORT int RH_close(void *h) { return RET(close_handle(h) ? RH_OK : RH_ERR_BAD_ARG); }
 
 EXPORT int RH_get_vendor_id(void *h, int *v)  { if (!handle_ok(h) || !v) return RET(RH_ERR_BAD_ARG); *v = VID; return RET(RH_OK); }
 EXPORT int RH_get_product_id(void *h, int *p) { if (!handle_ok(h) || !p) return RET(RH_ERR_BAD_ARG); *p = PID; return RET(RH_OK); }
@@ -424,12 +191,12 @@ EXPORT int RH_get_buffer_millisecs(void *h, int *ms) {
     return RET(RH_OK);
 }
 
-/* {this port, other port}: the SL 2 has one USB port, so {1, 0} while connected. */
+/* {this port, other port}, asked from the box (0x45), as Rane's: the SL 2 answers 00 00, so {1, 0}. */
 EXPORT int RH_get_usb_port_status(void *h, int st[2]) {
     if (!handle_ok(h) || !st) return RET(RH_ERR_BAD_ARG);
-    if (!is_usb_present()) return RET(RH_ERR_NOT_CONNECTED);
-    st[0] = 1; st[1] = 0;
-    return RET(RH_OK);
+    int e = port_status_ask(&st[0], &st[1]);
+    if (e == RH_OK) TRACE(": {%d, %d}", st[0], st[1]);
+    return RET(e);
 }
 
 /* The box's USB link speed (0x0a): 0 unconfigured, 1 full speed (no audio), 2 high speed. */
@@ -560,8 +327,7 @@ EXPORT int RH_send_sys_ex(void *h, const uint8_t *d, uint8_t len) {
 
 EXPORT int RH_set_hidimsg_callback(void *h, void *cb) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    atomic_store(&g_hidi_cb, (void (*)(RH_hidimsg_data_t *))cb);
-    return RET(RH_OK);
+    return RET(SET_CALLBACK(h, hidi, (hidi_cb_t)cb));
 }
 
 /* Bridge packets: Rane's sends HID 0x42, which the SL 2's firmware does not implement, and the box
@@ -573,15 +339,13 @@ EXPORT int RH_send_bridge_packet(void *h, const RH_bridgepacket_data_t *d) {
 }
 EXPORT int RH_set_bridgepacket_callback(void *h, void *cb) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    atomic_store(&g_bridge_cb, (void (*)(RH_bridgepacket_data_t *))cb);
-    return RET(RH_OK);
+    return RET(SET_CALLBACK(h, bridge, (bridge_cb_t)cb));
 }
 
-/* Stored only, as Rane's: it is called when the box appears ({1, 0}) or goes ({0, 0}). */
+/* Stored only, as Rane's: it is called when the box appears (0x45's answer: {1, 0}) or goes ({0, 0}). */
 EXPORT int RH_set_usb_port_status_callback(void *h, void *cb) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    atomic_store(&g_port_cb, (void (*)(RH_usb_port_status_t *))cb);
-    return RET(RH_OK);
+    return RET(SET_CALLBACK(h, port, (port_cb_t)cb));
 }
 
 /* Firmware updates and re-enumeration are deliberately not done here: tools/firmware/sl2flash updates
@@ -688,20 +452,23 @@ EXPORT int SL2_get_sample_rate(void *h, int *rate) {
 
 /* Change the rate through CoreAudio: the HAL plug-in then changes the HAL's rate and the box's
    together (a rate set only on the box would leave the HAL rendering at the old one). */
-EXPORT int SL2_set_sample_rate(void *h, const int *rate) {
-    if (!handle_ok(h) || !rate || (*rate != 44100 && *rate != 48000)) return RET(RH_ERR_BAD_ARG);
+static int set_sample_rate(int rate) {
+    if (rate != 44100 && rate != 48000) return RH_ERR_BAD_ARG;
     AudioObjectID dev = find_hal_device();
-    if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
+    if (dev == kAudioObjectUnknown) return RH_ERR_NOT_CONNECTED;
     AudioObjectPropertyAddress a = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    Float64 fsr = (Float64)*rate;
-    return RET(AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(Float64), &fsr) == noErr ? RH_OK : RH_ERR_NO_REPLY);
+    Float64 fsr = (Float64)rate;
+    return AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(Float64), &fsr) == noErr ? RH_OK : RH_ERR_NO_REPLY;
+}
+EXPORT int SL2_set_sample_rate(void *h, const int *rate) {
+    if (!handle_ok(h) || !rate) return RET(RH_ERR_BAD_ARG);
+    return RET(set_sample_rate(*rate));
 }
 
 /* Not in Rane's API: this library's own callback for the driver's sample-rate event. */
 EXPORT int SL2_set_samplerate_callback(void *h, void *cb) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    atomic_store(&g_sr_cb, (void (*)(SL2_samplerate_t *))cb);
-    return RET(RH_OK);
+    return RET(SET_CALLBACK(h, rate, (rate_cb_t)cb));
 }
 
 /* C++ entry points Rane's framework also exports */
@@ -709,4 +476,4 @@ EXPORT void *_Z8RaneOpenv(void)                      { return RH_open(); }
 EXPORT void *_Z15RH_open_privatei(int v)             { return RH_open_private(v); }
 EXPORT void *_Z15RaneOpenPrivatei(int v)             { return RH_open_private(v); }
 EXPORT int   _Z32RH_private_last_connection_errorv(void) { return 0; }
-EXPORT int   _Z18SL2_set_sampleratei(int sr)         { return SL2_set_sample_rate(&g_handle, &sr); }
+EXPORT int   _Z18SL2_set_sampleratei(int sr)         { return RET(set_sample_rate(sr)); }   /* takes no handle */
