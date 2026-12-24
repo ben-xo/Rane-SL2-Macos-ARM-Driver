@@ -3,7 +3,8 @@
    tools/test-usb-faults.m defines DRIVER_SOURCE (its plug-in's source), DRIVER(fn) (its entry points' names),
    PROP_APP_DECKS and PROP_IN_SAFETY (its custom properties), declares box_cases (its own cases, run last), and includes
    this file. The driver's own source is built in, with the stand-in put where the opened device and interfaces go, and
-   no box is looked for (IOServiceMatching gives nothing), so it needs none and opens none. What it covers:
+   no box is looked for (IOServiceMatching gives nothing, unless a case says a device is attached), so it needs none and
+   opens none. What it covers:
      1. Each USB call the driver makes under g_mutex throws in turn, from each way in: the mutex is free afterwards, the
         caller is told, nothing of the box is still held, and the next stream starts.
      2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being
@@ -14,14 +15,25 @@
         a second app, a brief stop, a rate change, a replug. Serato's as it left them (PROP_APP_DECKS), over a restart of
         the Mac too, and over the openings Serato DJ Pro 2.5.5 makes.
      5. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
-     6. The USB clock from frame numbers: against the stand-in's own frames, whose start is known. */
+     6. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+     7. A removal arriving while the box closes: the box's identity (g_dev_regid) is gone before it is marked
+        disconnected. And a box that restarts while idle stays listed. */
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
 #include <stdio.h>
-#define IOServiceMatching(name) NULL
-static int services;   // how many the next iterator has
-static io_service_t next_service(io_iterator_t i) { return services > 0 ? services--, (io_service_t)1 : IO_OBJECT_NULL; }
+// A registry search finds nothing, unless a case says how many devices are attached (attached): then it gives them on an
+// iterator of its own (2), once (the search after it, for the box to open, finds none).
+static int attached;
+#define IOServiceMatching(name) (attached ? CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, \
+                                                                       &kCFTypeDictionaryValueCallBacks) : NULL)
+static kern_return_t matching_services(mach_port_t p, CFDictionaryRef m, io_iterator_t *it) { CFRelease(m); *it = 2; return KERN_SUCCESS; }
+#define IOServiceGetMatchingServices matching_services
+static int services;   // how many the next notification's iterator has
+static io_service_t next_service(io_iterator_t i) {
+    if (i == 2) return attached > 0 ? attached--, (io_service_t)1 : IO_OBJECT_NULL;
+    return services > 0 ? services--, (io_service_t)1 : IO_OBJECT_NULL;
+}
 #define IOIteratorNext next_service
 static uint64_t services_regid;   // the registry entry ID the iterator's services have (0: none to read)
 static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
@@ -32,7 +44,9 @@ static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
 #define IORegistryEntryGetRegistryEntryID service_regid
 static int services_bcd;   // the bcdDevice the iterator's services have (-1: none to read); main starts it at the firmware's
 static int services_vid, services_pid;   // their vendor and product IDs; main starts them at the box's
+static bool services_named;   // they have a USB Product Name, as a box running its firmware does; main starts it true
 static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
+    if (CFEqual(key, CFSTR("USB Product Name"))) return services_named ? CFRetain(CFSTR("stand-in")) : NULL;
     if (CFEqual(key, CFSTR("bcdDevice")) && services_bcd >= 0) return CFNumberCreate(NULL, kCFNumberIntType, &services_bcd);
     if (CFEqual(key, CFSTR("idVendor"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_vid);
     if (CFEqual(key, CFSTR("idProduct"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_pid);
@@ -40,6 +54,11 @@ static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllo
 }
 #define IORegistryEntryCreateCFProperty service_property
 #define IOObjectRelease(o) ((void)(o))
+// Every atomic_store the driver makes is seen first (at_store), so the test can look at the moment between two of them.
+#include <stdatomic.h>
+static void at_store(const volatile void *obj, bool zero);
+#undef atomic_store
+#define atomic_store(obj, v) (at_store((const volatile void *)(obj), (v) == 0), atomic_store_explicit((obj), (v), memory_order_seq_cst))
 #include DRIVER_SOURCE
 #undef IOServiceMatching
 
@@ -55,6 +74,7 @@ static Done pending;                // the driver's queued read on the box's rep
 static NSMutableData *pending_buf;  // its buffer
 static __weak id pending_pipe;      // the pipe that read is queued on: aborting another leaves it
 static bool other_port;             // the box says a computer is on its other USB port (0x45)
+static bool decks_lost;             // the box's next answer reports every deck on USB audio, as its state read would
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
@@ -123,6 +143,9 @@ static bool is_deck_cmd(const uint8_t *c) {
     if (cmds_sent < (int)sizeof cmd_log) { cmd_log[cmds_sent] = c[0]; cmd_deck[cmds_sent] = is_deck_cmd(c); }
     cmds_sent++;
     if (is_deck_cmd(c)) thru_sent++;
+#ifdef DECK_CMD
+    if (decks_lost) { decks_lost = false; for (int d = 0; d < NDECKS; d++) deck_reported(d, false); }
+#endif
     if (c[0] != CMD_PORT_STATUS) return NO;
     // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port. The reply comes on the
     // queued read, as the box's does; every other command is refused.
@@ -209,6 +232,17 @@ static const AudioServerPlugInHostInterface host = { .PropertiesChanged = host_c
                                                      .DeleteFromStorage = host_delete, .RequestDeviceConfigurationChange = host_request };
 
 static int failed;
+// The moment the box is marked disconnected, while probing: a removal arriving then, on the hot-plug queue, takes the
+// removed device for the open one if g_dev_regid still names it (on_usb_removed).
+static bool probing;
+static int marked_down, identity_left;
+static int present_cleared;   // stores of false to g_box_present
+static void at_store(const volatile void *obj, bool zero) {
+    if (obj == (const volatile void *)&g_box_present && zero) present_cleared++;
+    if (!probing || obj != (const volatile void *)&g_hw_connected || !zero) return;
+    marked_down++;
+    if (atomic_load(&g_dev_regid)) identity_left++;
+}
 static void check(bool ok, const char *what, const char *where) {
     printf("%s: %s%s%s\n", ok ? "PASS" : "FAIL", what, *where ? ": " : "", where);
     failed += !ok;
@@ -279,6 +313,7 @@ int main(void) { @autoreleasepool {
     mach_timebase_info(&g_tb);   /* as the driver's Initialize does */
     frame_zero = mach_absolute_time();
     services_vid = VID; services_pid = kModels[0].pid; services_bcd = kModels[0].audio_bcd;   // the box, running its firmware
+    services_named = true;
     g_hotplug_q = dispatch_queue_create("test.hotplug", DISPATCH_QUEUE_SERIAL);
     check(stream_runs(), "a stream starts and stops on the stand-in", "");
 
@@ -333,6 +368,21 @@ int main(void) { @autoreleasepool {
               "  and the HID read it had queued completes after it, harmlessly", idle[i]);
         check(stream_runs(), "  and the next stream starts", "");
     }
+
+    // A removal arriving while the box closes, by an unplug and after a fault: its identity is gone before it is marked
+    // disconnected, so on_usb_removed can't take a device for the one closing.
+    throw_at = "";
+    plug_in();
+    probing = true; marked_down = identity_left = 0;
+    pthread_mutex_lock(&g_mutex);
+    usb_ensure_hid();
+    usb_close_all();
+    pthread_mutex_unlock(&g_mutex);
+    plug_in();
+    usb_fault();
+    probing = false;
+    check(marked_down >= 2 && identity_left == 0, "a removal while the box closes can't be taken for it: its identity goes first", "");
+    check(stream_runs(), "  and the next stream starts", "");
 
     // A command to the box: that call alone fails.
     plug_in();
@@ -410,19 +460,28 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_boot_mode, false);
     unplug();
 
-    // What a device with the box's IDs is goes by its bcdDevice: its firmware's or its loader's (the table's audio_bcd and
-    // loader_bcd); any other, or none, is neither, and an arrival of one is left alone.
-    services_bcd = kModels[0].audio_bcd;  bool fw = svc_kind((io_service_t)1) == SVC_AUDIO;
-    services_bcd = kModels[0].loader_bcd; bool loader = svc_kind((io_service_t)1) == SVC_LOADER;
-    services_bcd = 0x1234; bool odd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
-    services_bcd = -1;     bool no_bcd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
-    unplug();
-    atomic_store(&g_box_present, false);
-    services_bcd = 0x1234; services = 1;
-    on_usb_added(NULL, 0);
-    bool left_alone = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode);
-    services_bcd = kModels[0].audio_bcd;
-    check(fw && loader && odd && no_bcd && left_alone, "a device with another bcdDevice, or none, is neither firmware nor loader: left alone", "");
+    // What a device with the box's IDs is goes by its bcdDevice, where the table has one: its firmware's or its loader's
+    // (audio_bcd and loader_bcd); any other, or none, is neither, and an arrival of one is left alone. Where the loader has
+    // the firmware's bcdDevice (loader_if_no_strings), by its product name: none, the loader.
+    if (kModels[0].audio_bcd >= 0) {
+        services_bcd = kModels[0].audio_bcd;  bool fw = svc_kind((io_service_t)1) == SVC_AUDIO;
+        services_bcd = kModels[0].loader_bcd; bool loader = svc_kind((io_service_t)1) == SVC_LOADER;
+        services_bcd = 0x1234; bool odd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
+        services_bcd = -1;     bool no_bcd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
+        unplug();
+        atomic_store(&g_box_present, false);
+        services_bcd = 0x1234; services = 1;
+        on_usb_added(NULL, 0);
+        bool left_alone = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode);
+        services_bcd = kModels[0].audio_bcd;
+        check(fw && loader && odd && no_bcd && left_alone, "a device with another bcdDevice, or none, is neither firmware nor loader: left alone", "");
+    }
+    if (kModels[0].loader_if_no_strings) {
+        bool fw = svc_kind((io_service_t)1) == SVC_AUDIO;
+        services_named = false; bool loader = svc_kind((io_service_t)1) == SVC_LOADER;
+        services_named = true;
+        check(fw && loader, "a device with the box's IDs and a product name runs its firmware; without one, its loader", "");
+    }
 
     // The box table (engine/models.inc.m): another product or vendor isn't a box. The row's own names and versions are the
     // driver's to check (box_cases).
@@ -446,7 +505,7 @@ int main(void) { @autoreleasepool {
     g_host = NULL;
 
     // A box that restarts: its new device arriving while the old one is open gets nothing, nor does the old one; the old one's
-    // removal opens the new one (that half needs a box: the stand-in can't report a device still attached).
+    // removal opens the new one (below).
     box_again();
     atomic_store(&g_dev_regid, 7);
     uint32_t gen_before = atomic_load(&g_conn_gen);
@@ -456,6 +515,28 @@ int main(void) { @autoreleasepool {
     check(cmds_sent == 0 && atomic_load(&g_conn_gen) == gen_before && atomic_load(&g_box_present),
           "a box's new device arriving while the old one is open: nothing sent, no new connection yet", "");
     services_regid = 0;
+    unplug();
+
+    // A box that restarts while idle: its new device is attached when the old one's removal runs. The removal closes the old
+    // one and opens the new one as a new connection, and the device stays listed throughout: the box is never marked gone,
+    // and the HAL is told nothing.
+    g_host = &host;
+    box_again();
+    hal_sync();
+    atomic_store(&g_dev_regid, 7);
+    uint32_t gen_old = atomic_load(&g_conn_gen);
+    atomic_store(&list_changes, 0);
+    present_cleared = 0;
+    services = 1; services_regid = 7;       // the removed device is the open one
+    attached = 1;                           // and a box running its firmware is still attached
+    on_usb_removed(NULL, 0);
+    services_regid = 0; attached = 0;
+    check(present_cleared == 0 && atomic_load(&list_changes) == 0 && device_published() && atomic_load(&g_conn_gen) == gen_old + 1
+          && atomic_load(&g_box_present),
+          "a box that restarts while idle stays listed: never marked gone, the HAL told nothing; its new device opened as a new connection", "");
+    atomic_fetch_add(&g_conn_gen, 1);      // the new connection's retries (the stand-in finds no box to open) stop
+    usleep(150 * 1000);
+    g_host = NULL;
     unplug();
 
     // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
@@ -874,10 +955,10 @@ int main(void) { @autoreleasepool {
 
     // The settle check puts back decks the box has lost: its dump reports them otherwise than the driver knows them.
     bool was_thru = DECKS(ALL);
+    decks_lost = true;   // the box's state, read by the check: every deck on USB audio, which nothing set
     settle_check("test", atomic_load(&g_conn_gen));
-    usleep(50 * 1000);
-    BY_HAND(0);   // the dump: every deck on USB audio, which nothing set
     usleep((SETTLE_STATE_MS + 200) * 1000);
+    decks_lost = false;
     bool all_known = true;
     for (int d = 0; d < NDECKS; d++) all_known = all_known && g_routing_known[d];
     check(was_thru && DECKS(ALL) && all_known, "the settle check puts back decks the box has lost", "");

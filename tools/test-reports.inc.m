@@ -19,7 +19,9 @@
 
 static int lines;          // lines logged about what the box sent: what the driver doesn't know, and KEEP_ALSO
 static char line[256];     // the last of them
+static int logged;         // every line logged
 static void keep(const char *fmt, ...) {
+    logged++;
     if (!strstr(fmt, "the driver doesn't know") && !(*KEEP_ALSO && strstr(fmt, KEEP_ALSO))) return;
     va_list a;
     va_start(a, fmt); vsnprintf(line, sizeof line, fmt, a); va_end(a);
@@ -32,6 +34,7 @@ static void keep(const char *fmt, ...) {
 typedef void (^Done)(IOReturn, NSUInteger);
 static bool box_answers;
 static uint8_t box_refuses;   // the box answers with this refusal (0: with the command)
+static uint8_t box_lacks;     // a command the box hasn't: it refuses it (0xFF) at once, as a firmware that doesn't know it does (0: none)
 static uint32_t box_rate;     // a box that owns its rate answers CMD_GET_RATE with this (0: zeros, as to any command)
 static uint8_t last_cmd[HID_REPORT_LEN];
 static Done pending;          // the read the driver keeps queued
@@ -66,6 +69,7 @@ static void box_sends(uint8_t type, const uint8_t *bytes, uint8_t n) {
         uint8_t r[HID_REPORT_LEN] = {0};
         memcpy(r, last_cmd, 5);
         if (box_refuses) r[0] = box_refuses;
+        if (box_lacks && last_cmd[0] == box_lacks) r[0] = 0xFF;
 #if RATE_BY_BOX
         if (r[0] == CMD_GET_RATE && box_rate) { r[5] = box_rate >> 16; r[6] = box_rate >> 8; r[7] = box_rate; }
 #endif
