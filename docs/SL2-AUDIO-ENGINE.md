@@ -1740,6 +1740,19 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       triggers counts for the decks' read-back.
     - Test: `make faulttest` (the SL 4's build): a computer gone from the other port unannounced is noticed by the settle
       check, and the decks go back on thru (fails before). The SL 2's code is unchanged (no second port).
+132. **Serato's stream starting more than 5 s after it asked for its decks got every deck on USB.**
+    - Symptom: none seen; the gap between Serato's asking and its stream isn't measured (a slow launch or library load).
+      The decks went back on thru after 5 s, Serato's claim was dropped, and its stream then put every deck on USB, the
+      Serato 2.5.5 inversion `app_decks` exists to prevent, for any deck Serato had left on thru.
+    - Cause: the claim lasted only the 5 s wait; the stream's start didn't know whose stream it was. Found by the decks
+      review (12-24, finding 6).
+    - Fix: the right hold is Serato's own stream. The driver keeps the device's clients with their processes
+      (AddDeviceClient, RemoveDeviceClient; `deck_client_added`), and the process that asked (`app_decks`, from the
+      property write's process ID). The decks still go back on thru after 5 s, so turntables reach the mixer while Serato
+      loads; when that process's stream starts, it gets its own decks, however late; another app's stream gets USB audio;
+      the claim ends with the process's last client.
+    - Test: `make faulttest`: Serato's stream starting long after it asked gets its own decks; another app's stream after the
+      same wait gets USB audio; once Serato's process has gone, nothing is kept (fails before).
 
 ## Testing
 

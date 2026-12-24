@@ -69,6 +69,33 @@ static uint8_t g_routing_known[NDECKS];     /* each deck's routing as the driver
                                                routing (DECK_REPORTS_KNOWN, or a computer on the other port), what the box
                                                reported. What the settle check puts back */
 
+/* The device's clients and their processes (the HAL's AddDeviceClient and RemoveDeviceClient), so a stream's start knows
+   whose it is: Serato's stream gets Serato's decks whenever it starts, however long after it asked. g_mutex. */
+#define DECK_CLIENTS 32
+static struct { UInt32 client; pid_t pid; } g_clients[DECK_CLIENTS];
+static pid_t  g_app_pid;          /* the process that asked for Serato's decks (app_decks), until its last client goes */
+static UInt32 g_starting_client;  /* the client whose StartIO is starting the stream (0: a restart, or none) */
+static void deck_client_added(UInt32 client, pid_t pid) {
+    pthread_mutex_lock(&g_mutex);
+    for (int i = 0; i < DECK_CLIENTS; i++)
+        if (!g_clients[i].client) { g_clients[i].client = client; g_clients[i].pid = pid; break; }
+    pthread_mutex_unlock(&g_mutex);
+}
+static void deck_client_removed(UInt32 client) {
+    pthread_mutex_lock(&g_mutex);
+    bool app_left = g_app_pid != 0;
+    for (int i = 0; i < DECK_CLIENTS; i++) {
+        if (g_clients[i].client == client) g_clients[i].client = 0;
+        else if (g_clients[i].client && g_clients[i].pid == g_app_pid) app_left = false;
+    }
+    if (app_left) g_app_pid = 0;
+    pthread_mutex_unlock(&g_mutex);
+}
+static pid_t client_pid(UInt32 client) {
+    for (int i = 0; client && i < DECK_CLIENTS; i++) if (g_clients[i].client == client) return g_clients[i].pid;
+    return 0;
+}
+
 /* The decks, for the log: "left thru, right USB". */
 static const char *deck_list(const uint8_t thru[NDECKS], char *buf, size_t size) {
     size_t at = 0;
@@ -263,10 +290,13 @@ static void decks_back_after(uint32_t ms, const char *why) {
 }
 static void thru_restore_later(void) { decks_back_after(STOP_WAIT_MS, "Analogue thru restored"); }
 
-/* Serato asks for its decks back (the app-decks property), before it asks the box how they are. Decks in use stay as they
-   are: those of an app that streams already, or of a stream that has only just stopped. */
-static void app_decks(void) {
+/* Serato asks for its decks back (the app-decks property; pid: its process), before it asks the box how they are. Decks in
+   use stay as they are: those of an app that streams already, or of a stream that has only just stopped. If its stream
+   doesn't start within RESUME_WAIT_MS the decks go back on thru, and its stream gets them when it does start
+   (decks_at_stream_start). */
+static void app_decks(pid_t pid) {
     pthread_mutex_lock(&g_mutex);
+    g_app_pid = pid;
     if (atomic_load(&g_box_present) && usb_ensure_hid() && !atomic_load(&g_loader_open)) {
         /* The decks count as set even if nothing was sent (a two-port box with no answer to 0x45, or a computer on its
            other port): Serato's stream start must not then put them all on USB over the decks it is owed. */
@@ -283,7 +313,8 @@ static void app_decks(void) {
     pthread_mutex_unlock(&g_mutex);
 }
 
-/* A stream starting (g_mutex held): the first stream takes the decks off thru; any other finds them in use and leaves them
+/* A stream starting (g_mutex held; g_starting_client: whose): the first stream takes the decks off thru (Serato's to its own
+   decks); any other finds them in use and leaves them
    (see g_decks_set). After a replug they are sent again, as the box may have started up since they were put back; and decks
    in use that the box didn't take (Serato's, asked for just before) are set now. */
 static void decks_at_stream_start(void) {
@@ -292,6 +323,11 @@ static void decks_at_stream_start(void) {
     if (g_resume_pending) {
         if (set_idle_routing()) LOG("Stream restarted after the replug: decks routed as before it");
         g_resume_pending = false;
+    } else if (!g_decks_set && g_app_pid && client_pid(g_starting_client) == g_app_pid) {
+        /* Serato's stream, starting after the decks went back on thru: its own decks, not USB audio over them. */
+        g_app_here = true;
+        char list[64];
+        if (set_thru(g_app_thru)) LOG("Serato's stream started: its decks as it left them: %{public}s", deck_list(g_app_thru, list, sizeof list));
     } else if (!g_decks_set) {
         set_usb_switches(true);
     } else if (g_decks_owed && set_thru(g_owed_thru)) {

@@ -972,6 +972,13 @@ int main(void) { @autoreleasepool {
     #define STOP(app) (DRIVER(StopIO)(NULL, kObjDevice, app), box_again())
     #define REST() usleep((STOP_WAIT_MS + 300) * 1000)
     enum { MUSIC = 8, OTHER = 9, SERATO = 7 };
+    // Each app's client of the device, with its process: Serato's is the process that asks for its decks (pid 1, as
+    // SERATO_ASKS gives it).
+    AudioServerPlugInClientInfo serato_ci = { .mClientID = SERATO, .mProcessID = 1 }, music_ci = { .mClientID = MUSIC, .mProcessID = 2 },
+                                other_ci = { .mClientID = OTHER, .mProcessID = 3 };
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &serato_ci);
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &music_ci);
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &other_ci);
     throw_at = "";
     g_host = &host;
     box_again();
@@ -1078,6 +1085,28 @@ int main(void) { @autoreleasepool {
           "owed decks: Serato's set as its stream starts; a stream's tried again within a second", "");
     STOP(MUSIC);
     REST();
+
+    // Serato's stream starting more than 5 s after it asked: the decks went back on thru meanwhile, and its stream gets its
+    // own decks, not USB audio; another app's stream, after the same wait, gets USB audio; and once Serato's process has
+    // gone, nothing is kept for it.
+    SERATO_ASKS();
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    bool waited_thru = DECKS(ALL);
+    bool late_own = START(SERATO) && DECKS(FIRST);
+    STOP(SERATO);
+    REST();
+    SERATO_ASKS();
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    bool other_usb = START(MUSIC) && DECKS(0);
+    STOP(MUSIC);
+    REST();
+    SERATO_ASKS();
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    DRIVER(RemoveDeviceClient)(NULL, kObjDevice, &serato_ci);
+    bool app_forgotten = g_app_pid == 0;
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &serato_ci);
+    check(waited_thru && late_own && other_usb && app_forgotten,
+          "Serato's stream starting long after it asked: its own decks; another app's then: USB audio; Serato gone: nothing kept", "");
 
     check(START(MUSIC) && DECKS(0), "Music first: USB audio", "");
     SERATO_ASKS();

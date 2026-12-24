@@ -2216,8 +2216,15 @@ static OSStatus SL2_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerP
 
 static OSStatus SL2_CreateDevice(AudioServerPlugInDriverRef d, CFDictionaryRef desc, const AudioServerPlugInClientInfo *ci, AudioObjectID *outID) { return kAudioHardwareUnsupportedOperationError; }
 static OSStatus SL2_DestroyDevice(AudioServerPlugInDriverRef d, AudioObjectID id) { return kAudioHardwareUnsupportedOperationError; }
-static OSStatus SL2_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
-static OSStatus SL2_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
+/* The device's clients, for the decks (deck_client_added): whose stream starts. */
+static OSStatus SL2_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) {
+    if (id == kObjDevice && ci) deck_client_added(ci->mClientID, ci->mProcessID);
+    return kAudioHardwareNoError;
+}
+static OSStatus SL2_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) {
+    if (id == kObjDevice && ci) deck_client_removed(ci->mClientID);
+    return kAudioHardwareNoError;
+}
 /* The HAL's configuration change: a new rate, or on trial a new input safety offset (config_change, engine/rate.inc.m). */
 static OSStatus SL2_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
     return config_change(id, action);
@@ -2906,7 +2913,7 @@ static OSStatus SL2_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
     /* 'sl2d': Serato asks for its decks back. The value says nothing more. */
     if (oid == kObjDevice && addr->mSelector == kSL2PropAppDecks) {
         if (inSize != sizeof(CFNumberRef) || !inData) return kAudioHardwareBadPropertySizeError;
-        app_decks();
+        app_decks(pid);
         return 0;
     }
     /* 'sl2h': a client's HID command for the box (a CFData report); its reply is kept for the
@@ -3000,7 +3007,10 @@ static OSStatus SL2_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UIn
     /* No IO is running yet, so a new stream starts at the current gain rather than ramping from
        the level the last one ended at. */
     if (g_io_clients == 0) vol_snap();
-    if (g_io_clients == 0 && !usb_open_all()) {
+    g_starting_client = cid;   /* for the decks: whose stream starts (decks_at_stream_start) */
+    bool opened = g_io_clients > 0 || usb_open_all();
+    g_starting_client = 0;
+    if (!opened) {
         pthread_mutex_unlock(&g_mutex);
         LOG("StartIO failed: the SL 2 could not be opened");
         return kAudioHardwareNotRunningError;
