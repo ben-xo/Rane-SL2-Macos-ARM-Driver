@@ -219,10 +219,14 @@ static void thru_restore_later(void) { decks_back_after(STOP_WAIT_MS, "Analogue 
 static void app_decks(void) {
     pthread_mutex_lock(&g_mutex);
     if (atomic_load(&g_box_present) && usb_ensure_hid() && !atomic_load(&g_loader_open)) {
-        if (!g_decks_set && set_thru(g_app_thru)) {
-            char list[64];
+        /* The decks count as set even if nothing was sent (a two-port box with no answer to 0x45, or a computer on its
+           other port): Serato's stream start must not then put them all on USB over the decks it is owed. */
+        if (!g_decks_set) {
+            if (set_thru(g_app_thru)) {
+                char list[64];
+                LOG("Serato's decks put back as it left them: %{public}s", deck_list(g_app_thru, list, sizeof list));
+            }
             g_decks_set = true;
-            LOG("Serato's decks put back as it left them: %{public}s", deck_list(g_app_thru, list, sizeof list));
         }
         g_app_here = true;
         if (!atomic_load(&g_io_running)) decks_back_after(RESUME_WAIT_MS, "No stream started within 5 s: decks back on thru");
@@ -233,13 +237,15 @@ static void app_decks(void) {
 /* A stream starting (g_mutex held): the first stream takes the decks off thru; any other finds them in use and leaves them
    (see g_decks_set). After a replug they are sent again, as the box may have started up since they were put back. */
 static void decks_at_stream_start(void) {
+    /* The decks are in use from here, whether or not anything was sent (a computer on a two-port box's other port): nothing
+       changes them while this stream runs. */
     if (g_resume_pending) {
-        set_idle_routing();
+        if (set_idle_routing()) LOG("Stream restarted after the replug: decks routed as before it");
         g_resume_pending = false;
-        LOG("Stream restarted after the replug: decks routed as before it");
     } else if (!g_decks_set) {
-        g_decks_set = set_usb_switches(true);
+        set_usb_switches(true);
     }
+    g_decks_set = true;
 }
 /* A stream stopping (g_mutex held): how Serato leaves its decks. */
 static void decks_at_stream_stop(void) {
