@@ -728,6 +728,36 @@ int main(void) { @autoreleasepool {
     // know it yet.
     check(atomic_load(&alive_unlisted) >= 1 && atomic_load(&alive_listed) == 0,
           "DeviceIsAlive sent as the device leaves the list, never while it is being added", "");
+
+    // A box unplugged while the device is being set up again: the HAL is told the device left once, as the relist takes it
+    // out; neither the removal nor the relist's end tells it again.
+    box_again();
+    hal_sync();
+    atomic_store(&list_changes, 0); atomic_store(&alive_unlisted, 0); atomic_store(&alive_listed, 0);
+    dispatch_sync(g_hotplug_q, ^{ relist_device(); });
+    services = 1;
+    dispatch_sync(g_hotplug_q, ^{ on_usb_removed(NULL, 0); });
+    usleep(700 * 1000);
+    check(atomic_load(&list_changes) == 1 && atomic_load(&alive_unlisted) == 1 && atomic_load(&alive_listed) == 0 &&
+          !device_published(), "a box unplugged during a relist: the HAL told once that the device left", "");
+    atomic_store(&g_box_present, true);
+
+    // A box that restarts while clients stream: their stream ended with the old device, so the device leaves the HAL's list at
+    // once and comes back half a second later (relist_device), and the clients are counted from zero.
+    box_again();
+    hal_sync();
+    bool was_streaming = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_dev_regid, 7);
+    atomic_store(&list_changes, 0);
+    services = 1; services_regid = 7;       // the removed device is the open one
+    attached = 1;                           // and a box running its firmware is still attached
+    dispatch_sync(g_hotplug_q, ^{ on_usb_removed(NULL, 0); });
+    services_regid = 0; attached = 0;
+    int left_at_once = atomic_load(&list_changes);
+    usleep(700 * 1000);
+    check(was_streaming && left_at_once == 1 && atomic_load(&list_changes) == 2 && g_io_clients == 0 && !atomic_load(&g_io_running)
+          && device_published(), "a box that restarts while streaming: the device set up again for its clients, half a second later", "");
+    atomic_fetch_add(&g_conn_gen, 1);      // the new connection's retries (the stand-in finds no box to open) stop
 #ifdef STOP_WAIT_MS
     // The same with a stream running when the box opens: the device can't be set up again then. A second after the stream stops it
     // is (the wait after a stop, a box with decks: decks_back_after).

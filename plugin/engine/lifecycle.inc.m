@@ -34,18 +34,18 @@ static void hal_sync(void) {
 /* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
    offsets at device setup; neither PropertiesChanged nor a configuration change that changes nothing has it
    read them again): take the device out of the device list and put it back half a second later. Only with nothing
-   streaming; on the hot-plug queue. */
+   streaming; on the hot-plug queue. A box unplugged meanwhile leaves the device out: the HAL is told nothing more. */
 static void relist_device(void) {
     if (atomic_load(&g_io_running) || !device_published()) return;
     if (relist_other_way()) return;
     if (atomic_exchange(&g_unlisted, true)) return;   /* already being set up again */
     notify_device_list_changed();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
-        in_safety_apply();
         atomic_store(&g_in_dropouts, 0);
         atomic_store(&g_unlisted, false);
-        notify_device_list_changed();
-        LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
+        hal_sync();
+        if (atomic_load(&g_hal_listed))
+            LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
     });
 }
 /* ... if the HAL last read another offset than the driver's choice: after every open of the box, as the HAL can set the
