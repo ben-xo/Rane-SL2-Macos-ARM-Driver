@@ -12,7 +12,6 @@ let boxModels = (0..<rane_model_count()).map { i in BoxModel(
     driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL2Device.driver", propertyPrefix: "sl2", vendorID: Int(SL2_VID),
     // Its bootloader has no firmware: a box there passes no audio until its firmware is written again.
     loaderTitle: "The SL 2's firmware isn't running", loaderText: "It passes no audio until its firmware is restored.",
-    called: ["the left deck", "the right deck"],
     reportNotice: nil) }
 
 extension PanelView {

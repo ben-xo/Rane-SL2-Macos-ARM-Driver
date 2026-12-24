@@ -147,7 +147,7 @@ enum ControlPanelTest {
         Standin.simulated = 0; wait(0.8)
         m.setThru(deck: 0, on: false); check("a deck switched", m.notice ?? "no notice", "no notice")
         Standin.answers = false; m.setThru(deck: 1, on: false)
-        check("a deck the box doesn't switch", m.notice ?? "no notice", "The right deck wasn't switched: the SL 2 didn't take the command.")
+        check("a deck the box doesn't switch", m.notice ?? "no notice", "\(thisBox.decks[1].name) wasn't switched: the \(thisBox.name) didn't take the command.")
         wait(5.5); check("the notice, 5 s later", m.notice ?? "no notice", "no notice")
         // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
         func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1) -> String {
@@ -156,7 +156,7 @@ enum ControlPanelTest {
             return PanelView.warnings(b).joined(separator: " | ")
         }
         check("input lost 3 times, and dropouts", said(3, 40),
-              "The Mac missed input from the SL 2 3 times since it was connected. Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+              "The Mac missed input from the SL 2 3 times since it was connected. Each time the \(thisBox.name)'s input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
         check("input lost once, with its time", String(said(1, 0, at: Date()).prefix(76)),
               "The Mac missed input from the SL 2 once since it was connected, last at \(Date().formatted(date: .omitted, time: .shortened).prefix(4))")
         check("dropouts only", String(said(0, 2).prefix(45)), "Input dropped out 2 times since the SL 2 was ")

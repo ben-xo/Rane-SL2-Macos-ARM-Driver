@@ -41,11 +41,10 @@ struct BoxModel {
     let latestFirmware: (major: Int, minor: Int)
     /// What the window says while the box is in its loader, with no firmware running.
     let loaderTitle: String, loaderText: String
-    /// Its decks, in the firmware's order: each one's name in the window, its input pair's ("Left Deck (1/2)"); what a
-    /// sentence calls it ("the left deck"); and the note that switches its thru, sent in a Hidi message (HID command 0x41:
-    /// Note On thru, Note Off USB audio).
+    /// Its decks, in the firmware's order: each one's name, its input pair's ("Left Deck (1/2)"); and the note that
+    /// switches its thru, sent in a Hidi message (HID command 0x41: Note On thru, Note Off USB audio).
     let decks: [Deck]
-    struct Deck { let name: String, called: String, thruNote: UInt8 }
+    struct Deck { let name: String, thruNote: UInt8 }
     /// Its stereo pairs from the computer's side, inputs and outputs apart, the decks' first: each named as the driver
     /// names its channels, less the side and " In" or " Out", and marked with its channels as on the box ("Left Deck (1/2)").
     let inPairs: [String], outPairs: [String]
@@ -62,6 +61,8 @@ struct BoxModel {
     let usbPorts: Int
     /// It reports whether its power supply is plugged in (the status's ext_power).
     let reportsPower: Bool
+    /// It presents a MIDI device beside its audio device (the row's midi_name).
+    let hasMIDI: Bool
     /// Its firmware has been written by the driver's tools on a box of its kind, so the panel offers the update.
     let flasherProven: Bool
     /// What the window says of a report of the box's own, read from the driver's queue with the other port's (only for a box
@@ -102,10 +103,9 @@ var thisBox: BoxModel { boxModels[Boxes.current] }
 
 extension BoxModel {
     /// A box from its driver's model row (plugin/RaneModel.h), with what the row doesn't hold: the driver's own names and
-    /// IDs (its device UIDs are driverID's, rane_device_uid), the loader's text, and what a sentence calls each deck
-    /// (`called`, in order).
+    /// IDs (its device UIDs are driverID's, rane_device_uid) and the loader's text.
     init(_ m: RaneModel, family: String, driverID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String,
-         vendorID: Int, loaderTitle: String, loaderText: String, called: [String],
+         vendorID: Int, loaderTitle: String, loaderText: String,
          reportNotice: (([UInt8]) -> String?)?, readOwn: ((AudioObjectID) -> [Int]?)? = nil, ownProperty: String? = nil,
          setThru: ((AudioObjectID, Int, Bool) -> Bool)? = nil) {
         // Each stereo pair's name: its left channel's, less " L" and then " In" or " Out", marked with its channels as on
@@ -129,10 +129,10 @@ extension BoxModel {
                   latestFirmware: (major: Int(m.fw_maj), minor: Int(m.fw_min)),
                   loaderTitle: loaderTitle, loaderText: loaderText,
                   decks: (0..<thru).map { d in
-                      Deck(name: inPairs[d], called: called[d], thruNote: UInt8(Int(m.thru_base) + d * Int(m.thru_stride))) },
+                      Deck(name: inPairs[d], thruNote: UInt8(Int(m.thru_base) + d * Int(m.thru_stride))) },
                   inPairs: inPairs, outPairs: outPairs, phonoSwitches: Int(m.phono_switches),
                   rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateOwner: m.rate_owner == RANE_RATE_BOX ? .box : m.rate_owner == RANE_RATE_FIXED ? .fixed : .host,
-                  usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, flasherProven: m.flasher_proven,
+                  usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, hasMIDI: m.midi_name != nil, flasherProven: m.flasher_proven,
                   reportNotice: reportNotice, overloadFlags: Int(m.overload_flags),
                   readOwn: readOwn, ownProperty: ownProperty, setThru: setThru)
     }
@@ -683,8 +683,7 @@ final class PanelModel: ObservableObject {
     func setThru(deck: Int, on: Bool) {
         guard let dev = device else { return }
         if !Driver.setThru(dev, deck: deck, on: on) {
-            let called = thisBox.decks[deck].called
-            show("\(called.prefix(1).uppercased() + called.dropFirst()) wasn't switched: the \(thisBox.name) didn't take the command.")
+            show("\(thisBox.decks[deck].name) wasn't switched: the \(thisBox.name) didn't take the command.")
         }
         // The box reports the change within a few milliseconds; the driver keeps it in its status.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
@@ -1168,6 +1167,9 @@ struct PanelView: View {
             }
             LabeledRow("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
             LabeledRow("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
+            if Self.showsChannels {
+                LabeledRow("Channels", value: "\(2 * thisBox.inPairs.count) in, \(2 * thisBox.outPairs.count) out")
+            }
             if let input = box.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0) })) {
@@ -1180,7 +1182,7 @@ struct PanelView: View {
         } header: {
             Text("Audio")
         } footer: {
-            Text(Self.rateNote + "Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
+            Text(Self.rateNote + Self.midiNote + "Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
                 .foregroundStyle(.secondary)
         }
         boxSections(box)
@@ -1206,6 +1208,14 @@ struct PanelView: View {
                 .foregroundStyle(.secondary)
         }
     }
+
+    /// The Audio section's Channels row: where the box has more inputs than outputs, or fewer, so the meters' two lists
+    /// differ.
+    static var showsChannels: Bool { thisBox.inPairs.count != thisBox.outPairs.count }
+
+    /// Where the box presents a MIDI device, the Audio section's footer says so: "Audio MIDI Setup shows its audio device
+    /// and its MIDI device. "
+    static var midiNote: String { thisBox.hasMIDI ? "Audio MIDI Setup shows its audio device and its MIDI device. " : "" }
 
     /// Where the box reports overload flags, the Inputs section's footer ends by saying how many: " The overload flags are
     /// the six the box reports."
@@ -1265,7 +1275,7 @@ struct PanelView: View {
         if input.lost > 0 {
             let times = input.lost == 1 ? "once" : "\(input.lost) times"
             let at = input.lostAt.map { ", last at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
-            w.append("The Mac missed input from the \(thisBox.name) \(times) since it was connected\(at). Each time the decks' input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+            w.append("The Mac missed input from the \(thisBox.name) \(times) since it was connected\(at). Each time the \(thisBox.name)'s input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
         } else if input.dropouts > 0 {
             let times = input.dropouts == 1 ? "once" : "\(input.dropouts) times"
             w.append("Input dropped out \(times) since the \(thisBox.name) was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
@@ -1273,8 +1283,10 @@ struct PanelView: View {
         return w
     }
 
-    /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found).
-    private var outputsFooter: AttributedString {
+    /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found); where the driver
+    /// has no volume, that the box sets the level.
+    private func outputsFooter(_ box: BoxState) -> AttributedString {
+        guard box.volume != nil else { return AttributedString("The driver adds no volume: the level is set on the \(thisBox.name).") }
         var text = AttributedString("The volume applies to everything the \(thisBox.name) plays, Serato's decks included, like the volume keys. Set each output channel's own volume in ")
         var app = AttributedString("Audio MIDI Setup")
         if let url = Driver.audioMIDISetup { app.link = url }
@@ -1330,7 +1342,7 @@ struct PanelView: View {
         } header: {
             Text("Inputs")
         } footer: {
-            Text((thisBox.inPairs.count == thisBox.decks.count ? "The level of each deck's input, left and right," : "The level of each input channel") + " while an app is using the \(thisBox.name) (as its input or output device). With nothing using it the decks are on thru, and the box sends the computer no audio." + Self.overloadNote)
+            Text((thisBox.inPairs.count == thisBox.decks.count ? "The level of each deck's input, left and right," : "The level of each input channel") + " while an app is using the \(thisBox.name) (as its input or output device). With nothing using it " + (thisBox.decks.isEmpty ? "the box" : "the decks are on thru, and the box") + " sends the computer no audio." + Self.overloadNote)
                 .foregroundStyle(.secondary)
         }
         PanelSection {
@@ -1356,7 +1368,7 @@ struct PanelView: View {
         } header: {
             Text("Outputs")
         } footer: {
-            Text(outputsFooter)
+            Text(outputsFooter(box))
                 .foregroundStyle(.secondary)
                 // The link is the app's bundle: launch it (the default handler does nothing with an .app).
                 .environment(\.openURL, OpenURLAction { url in
