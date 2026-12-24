@@ -237,9 +237,10 @@ fixed when the driver is built, so the IO thread makes no call or branch for it.
     cores busy, and `log show` run over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5
     GB/s) gave about 2 brief glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the
     glitches come from rare long stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in
-    REL hears such a glitch as a dropout and a small lasting slip (the DVS test on the same Air). The user docs therefore say:
-    memory-heavy work on an older Mac causes brief input dropouts; close it while playing. Not measured: Serato itself under these
-    loads.
+    REL hears such a glitch as a dropout and a small lasting slip (the DVS test on the same Air). The user docs therefore say only
+    what was measured: heavy background work on an older Mac can cause brief input dropouts; close other apps while playing. Not
+    measured: Serato itself under these loads, and any other kind of load (disk, other USB traffic, graphics), so the user docs give
+    no examples of one.
   - Why no early read: at 48 kHz about 70% of the frames it placed were wrong, and waiting longer after a packet's microframe (2 to
     8) placed fewer without getting them right. The cause isn't known. At 44.1 kHz none was wrong, but it placed
     under 1%.
