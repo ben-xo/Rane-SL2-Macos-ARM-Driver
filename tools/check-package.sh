@@ -305,6 +305,7 @@ for k in $STUB_KEXTS; do check_stub_kext "$k.10.9.kext"; done
 # any double quote there (comment lines aside), which bash 3.2 reads as an opening quote. Each $(...) on a line
 # (the innermost first, to the outermost) stands as $_ first: bash 3.2 reads a quote inside one right.
 quote_in_expansion() {
+    # shellcheck disable=SC2016  # the $ is text matched or written, not expanded
     sed -E -e ':a' -e 's/\$\([^()]*\)/$_/' -e 'ta' "$1" |
         grep -nE "\\\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=?+][^}\"]*'" | grep -vE '^[0-9]+:[[:space:]]*#'
 }
@@ -323,6 +324,7 @@ check_scripts_parse() {
     # The stand-in: lines 2, 3 and 9 must be found; a double-quoted word, a comment, a word with no quote, and quotes
     # inside a $(...) in the word (nested too, and line 10, a record line from the SL 3's kit) must not.
     q="'"
+    # shellcheck disable=SC2016  # the stand-in script's own lines, not expanded
     printf '%s\n' '#!/bin/bash' ": \"\${X?it${q}s gone}\"" "echo \"\${y:-the box${q}s}\"" "r=\${r:-\"it isn${q}t\"}" \
         "# \"\${X?it${q}s}\" in a comment" 'echo "${y:+fine}"' \
         "echo \"\${a:-\$(printf ${q}%s${q} \"\$b\")}\"" "x=\${a:-\${b:-\$(echo \$(printf ${q}%s${q} deep))}}" \
@@ -355,6 +357,7 @@ check_tools_zip() {
         case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
         [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
     done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
+    # shellcheck disable=SC2086  # BIN_TOOLS: the tools' names, one argument each
     if [ "$FAILS" = "$mark" ]; then pass "$(commas $BIN_TOOLS) are in /usr/local/bin; the zip's $(commas "${ZIP_SCRIPTS[@]##*/}") have their version and no firmware tool in them, with the repository's tools/device.sh; no firmware image"; fi
 }
 check_tools_zip
@@ -425,6 +428,7 @@ EOF
             | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
         bad=$(grep -nE '^[[:space:]]*(echo|printf)([[:space:]]|$)' "$WORK/logical" \
               | grep -vE '^[0-9]+:[[:space:]]*echo([[:space:]]+"[=[:space:]]*")?[[:space:]]*$' || true)
+        # shellcheck disable=SC2016  # the $ is text matched or written, not expanded
         bad+=$(grep -nE '(^|[[:space:]])read[[:space:]].*-p[[:space:]]' "$WORK/logical" | grep -v '"\$(msg ' || true)
         [ -z "$bad" ] || fail "$name prints text not through msg: $(printf '%s' "$bad" | tr '\n' ' ')"
         calls=$({ grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
@@ -492,17 +496,20 @@ check_lifecycle_prompts() {
     grep -nE '>>>' "$L" | grep -vE "$other" >/dev/null && fail "lifecycle.sh prints a '>>>' line outside act(): $(grep -nE '>>>' "$L" | grep -vE "$other" | head -1)"
     calls=$(grep -oE '^ *act "?[^ "]+' "$L" | awk '{ print $2 }' | tr -d '"' || true)
     [ -n "$calls" ] || fail "lifecycle.sh calls act() nowhere"
+    # shellcheck disable=SC2016  # the $ is text matched or written, not expanded
     printf '%s\n' "$calls" | sed 's/\${SLUGS\[i\]}/slug/; s/\$step/step/' | grep -vE '^[a-z0-9._-]+$' >/dev/null && fail "lifecycle.sh has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | head -1)"
+    # shellcheck disable=SC2016  # the $ is text matched or written, not expanded
     grep -E '^ *act ' "$L" | grep -v '"\$WAIT"$' >/dev/null && fail "lifecycle.sh has a prompt whose wait isn't \$WAIT: $(grep -E '^ *act ' "$L" | grep -v '"\$WAIT"$' | head -1)"
-    for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$L"); do
+    while read -r w; do
         [ "$w" -ge 300 ] || fail "lifecycle.sh waits $w s for a person: under 300 s"
-    done
+    done < <(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$L")
 }
 
 # 11. hwtest's prompts: the shared format (docs/TEST-DESIGN.md, goals 2, 5 to 7), from its one helper, and no wait
 # for a person shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
 check_hwtest_prompts() {
     local mark=$FAILS H="$ROOT/tools/hwtest.sh" out body n w calls old
+    # shellcheck disable=SC2034  # WAIT_S: read by the act() eval'd here
     out=$(WAIT_S=300; eval "$(sed -n '/^act() {/,/^}/p' "$H")"; act phys.check "Do a step." 900; act phys.check.default "Do another step.")
     n=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
     [ "$n" = 4 ] || fail "hwtest's act() printed $n lines for two prompts, not 4"
@@ -518,6 +525,7 @@ check_hwtest_prompts() {
     # Nothing else prints a '>>>' line but the one that ends the steps at the box, which waits for nothing.
     local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the \\\$UNIT\.\"$"
     grep -nE '>>>' "$H" | grep -vE "$other" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "$other" | head -1)"
+    # shellcheck disable=SC2016  # the $ is text matched or written, not expanded
     [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the \$UNIT\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the \$UNIT.' line"
     # No up-front list and no Return gate (goal 2): the first step's own wait is the gate.
     old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
@@ -540,7 +548,8 @@ check_hwtest_prompts() {
     printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' >/dev/null &&
         fail "hwtest has a divider that isn't '  == Step N. <name> (<time>)' or '  == summary (...)': $(printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' | head -1)"
     steps=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+' | grep -oE '[0-9]+$' | tr '\n' ' ')
-    [ "$steps" = "$(seq 1 $(printf '%s' "$steps" | wc -w) | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
+    [ "$steps" = "$(seq 1 "$(printf '%s' "$steps" | wc -w)" | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
+    # shellcheck disable=SC2016  # the $ is text matched or written, not expanded
     atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the \$UNIT' | grep -oE '[0-9]+' || true)
     if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the \$UNIT' divider"
     else
@@ -553,6 +562,7 @@ check_hwtest_prompts() {
     if [ -n "$KIT_SH" ]; then
         kits=" and the kit's"
         for lang in en es; do
+            # shellcheck disable=SC2034  # UI_LANG: read by the act() eval'd here
             out=$(UI_LANG=$lang; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
                   act kit.check 300 change "Do a step." "Haz un paso."; act kit.ask 300 answer "Answer." "Responde.")
             if [ $lang = en ]; then
@@ -593,6 +603,7 @@ hwtest_record_names() {
     # The literal names, and the variables.
     grep -v '^left_undone() {' "$h" | grep -oE '(^|[^[:alnum:]_])(record (PASS|FAIL|SKIP)|left_undone) "[^"]*"' | sed -E 's/.*(record (PASS|FAIL|SKIP)|left_undone) "//; s/"$//' |
         while IFS= read -r n; do
+            # shellcheck disable=SC2016  # the names as hwtest writes them: $t and $name are text
             case "$n" in
                 '$t'|'$name') ;;
                 *'$'*) printf '?%s\n' "$n" ;;
@@ -620,9 +631,11 @@ check_hwtest_record_names() {
     [ -z "$bad" ] || fail "hwtest records a name tools/hwtest-tests.txt doesn't list: $(printf '%s\n' "$bad" | tr '\n' '|' | sed 's/|$//')"
     n=$(hwtest_record_names "$H" | sort -u | wc -l | tr -d ' ')
     # A stand-in: a literal, a looped and an assigned name that aren't listed must each be found.
+    # shellcheck disable=SC2016  # the stand-in hwtest's own lines, not expanded
     printf '%s\n' 'record PASS "status"' 'record FAIL "a stand-in name"' 'for t in "status" "a looped stand-in"; do' \
         '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' 'left_undone "an undone stand-in" "x"' > "$WORK/hwtest-standin.sh"
     bad=$(hwtest_record_names "$WORK/hwtest-standin.sh" | sort -u | grep -vxF -f <(printf '%s\n' "$names") | tr '\n' '|')
+    # shellcheck disable=SC2016  # the names found, a $ among them as text
     [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|an undone stand-in|' ] ||
         fail "check 11's record-name rule misses an unlisted name in a stand-in hwtest: found '$bad'"
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's $n record names are all in tools/hwtest-tests.txt ($(printf '%s\n' "$names" | wc -l | tr -d ' ') shared names, each with a defined capability); a stand-in's unlisted names are found"; fi
@@ -633,6 +646,7 @@ check_hwtest_record_names
 check_recorders() {
     local mark=$FAILS out want tmp kits=""
     tmp=$(mktemp -d)
+    # shellcheck disable=SC2034,SC2329,SC2015  # the names and tm() are for the record() eval'd here; A && record PASS || record FAIL is the pattern under test
     out=$(RESULTS=(); T_MARK=0; RUN_LABEL=; RUN_END=; tm() { :; }
           eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/tools/hwtest.sh")"
           { true && record PASS a || record FAIL a
@@ -643,12 +657,14 @@ check_recorders() {
     [ "$out" = "$want" ] || fail "hwtest's record() doesn't return 0, so 'cond && record PASS || record FAIL' records twice: $(printf '%s' "$out" | tr '\n' ' ')"
     if [ -n "$KIT_SH" ]; then
         kits=", the kit's record()"
+        # shellcheck disable=SC2034,SC2015  # the names are for the record() eval'd here; A && record PASS || record FAIL is the pattern under test
         out=$(RES=$tmp/results.txt; OUT=$tmp; T_MARK=$(date +%s); PROMPTED=0; AT_BOX_T0=; AT_BOX_T1=
               eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/$KIT_SH")"
               { true && record DONE k.a - x || record FAIL k.a - x; } >/dev/null
               cut -f1,2 "$tmp/results.txt" | tr '\t' '|')
         [ "$out" = "DONE|k.a" ] || fail "the kit's record() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
     fi
+    # shellcheck disable=SC2015  # A && result PASS || result FAIL is the pattern under test
     out=$(RESULTS=(); US=$'\x1f'
           eval "$(sed -n '/^result() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           { true && result PASS v || result FAIL v; } >/dev/null
@@ -658,6 +674,7 @@ check_recorders() {
     # detail longer than a line, wrapped onto an indented line, not cut.
     printf '%s\n' "FAIL|check while unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
+    # shellcheck disable=SC2034,SC2016  # the names are for validate's summary code eval'd here; the sed range is text
     out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato
           RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
           eval "$(sed -n '/^no_home() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
@@ -765,6 +782,7 @@ check_layout() {
             && [ "$(sed -n 3p "$f")" = "UI_LANG=es exec /bin/bash \"\$(cd \"\$(dirname \"\$0\")/..\" && pwd)/$en.command\"" ] \
             || fail "$ES/$es.command isn't its shebang, one comment and UI_LANG=es exec /bin/bash on ../$en.command"
         cp "$f" "$d/$ES/"
+        # shellcheck disable=SC2016  # the stand-in command's own line, not expanded
         printf '#!/bin/bash\necho "ran $0 UI_LANG=$UI_LANG"\n' > "$d/$en.command"
         out=$(cd / && env -u UI_LANG /bin/bash "$d/$ES/$es.command" 2>&1 </dev/null || true)
         [ "$out" = "ran $d/$en.command UI_LANG=es" ] || fail "$ES/$es.command, run, gives '$out', not 'ran $d/$en.command UI_LANG=es'"
@@ -777,6 +795,7 @@ if [ -f "$ZIP" ]; then check_layout; fi
 # PHRASES_WRAPPED: an awk program printing file:line for each retired phrase (the file PF, one a line) that
 # starts on a line and ends on the next. The next line's indent and comment marker (#, //, *, <!--, >) are
 # dropped and the two joined with a space, case ignored; a phrase whole on either line is left to grep.
+# shellcheck disable=SC2016  # an awk program: its $ are awk's
 PHRASES_WRAPPED='BEGIN { while ((getline l < PF) > 0) p[++n] = tolower(l) }
     FNR == 1 { prev = "" }
     { cur = tolower($0); sub(/^[ \t]*(#+|\/\/+|\*|<!--|>)?[ \t]*/, "", cur)
@@ -928,8 +947,9 @@ check_shared() {
     printf '%s\n' 'Shared, but other.' '<!-- per-device { -->' 'gh repo fork a/b' '<!-- } -->' 'Shared too.' > "$WORK/marked-c"
     sa=$(shared_md5 marked "$WORK/marked-a"); sb=$(shared_md5 marked "$WORK/marked-b"); sc=$(shared_md5 marked "$WORK/marked-c")
     printf '%s\n' 'Shared.' '<!-- per-device { -->' 'never closed' > "$WORK/marked-d"
-    [ "$sa" = "$sb" ] && [ "$sa" != "$sc" ] && ! shared_md5 marked "$WORK/marked-d" >/dev/null ||
+    if ! { [ "$sa" = "$sb" ] && [ "$sa" != "$sc" ] && ! shared_md5 marked "$WORK/marked-d" >/dev/null; }; then
         fail "check 16's marked kind gets its stand-ins wrong: $sa, $sb, $sc"
+    fi
     # The sections a hardware run can be narrowed to: docs/TEST-DESIGN.md has the list as tools/sections.sh prints it.
     cmp -s <(bash "$ROOT/tools/sections.sh") <(sed -n '/^<!-- sections -->$/,/^<!-- \/sections -->$/p' "$ROOT/docs/TEST-DESIGN.md" | sed '1d;$d') ||
         fail "docs/TEST-DESIGN.md's table of sections isn't what tools/sections.sh prints"
@@ -947,7 +967,7 @@ check_shared
 # "line(s) N of/in" then the name; or "(:N)". Case ignored.
 LINE_CITE_EXT='(m|mm|h|c|cc|cpp|swift|s|sh|command|py|md|txt|strings|plist|html|json|ya?ml|mk)'
 LINE_CITE_NAME="([A-Za-z0-9_][A-Za-z0-9_./-]*\.$LINE_CITE_EXT|Makefile)"
-LINE_CITE_RE="$LINE_CITE_NAME(:[0-9]+|#L[0-9]+)|$LINE_CITE_NAME[\`\"')]*,? lines? [0-9]|lines? [0-9]+((-|–)[0-9]+)? (of|in) [\`\"]*$LINE_CITE_NAME|\(:[0-9]+\)"
+LINE_CITE_RE="$LINE_CITE_NAME(:[0-9]+|#L[0-9]+)|${LINE_CITE_NAME}[\`\"')]*,? lines? [0-9]|lines? [0-9]+((-|–)[0-9]+)? (of|in) [\`\"]*$LINE_CITE_NAME|\(:[0-9]+\)"
 # LINE_CITE_ALLOW: <path> <text>, one a line: a line of that file holding that text is test data, not a citation.
 LINE_CITE_ALLOW='tools/check-package.sh (stand-in)
 tools/check-package.sh stand-in.txt:'
