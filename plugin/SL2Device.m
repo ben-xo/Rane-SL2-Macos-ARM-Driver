@@ -43,8 +43,9 @@
 #ifndef SL2_VERSION
 #error "SL2_VERSION is set by the Makefile, from VERSION"
 #endif
-#define VID          0x1cc5
-#define PID          0x0013
+#include "SL2Models.h"   /* the box's facts: its IDs, names, channels, rates, decks (plugin/RaneModel.h) */
+#define VID          SL2_VID
+#define PID          SL2_PID
 #define BCD_LOADER   0x0000  /* USB bootloader: EEPROM has no bootable firmware ("Unnamed Device") */
 #define SL2_BOOTSTRAP_VERSION 0x0102  /* 0x01's reply from Rane's RAM-loaded EEPROM writer (1.02): no audio */
 #define SL2_BOOTSTRAP_STAMP 0x4D252003u   /* and the build stamp beside it (docs/SL2-COMMANDS.md, "0x01 version") */
@@ -57,10 +58,10 @@
 #define EP_HID_OUT   0x01
 #define EP_HID_IN    0x81
 
-#define NCH          4
-#define FRAME_BYTES  16      /* 4 ch * 4 bytes (24-bit left-justified in 32-bit int) */
+#define NCH          SL2_NCH
+#define FRAME_BYTES  SL2_FRAME_BYTES   /* 4 ch * 4 bytes (24-bit left-justified in 32-bit int) */
 _Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per channel");
-#define PKT_MAX      112     /* wMaxPacketSize of EP 0x06/0x82: 7 frames * 16 bytes per microframe */
+#define PKT_MAX      SL2_PKT_MAX   /* wMaxPacketSize of EP 0x06/0x82: 7 frames * 16 bytes per microframe */
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      256     /* capture transfers kept queued: a completion stall up to about 250 ms loses no input [inferred: #59's
                                 gaps of 5 to 108 ms under load came from stalls of about 60 to 170 ms]. On EHCI too [measured: the 2010
@@ -69,14 +70,6 @@ _Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per chann
 #define PLAY_PKTS    8       /* 1 ms per transfer */
 #define RING_FRAMES  65536   /* ~1.36s @ 48kHz */
 #define RING_MASK    (RING_FRAMES - 1)
-
-/* Custom CoreAudio Property Selectors */
-#define kSL2PropHIDCommand  'sl2h'   /* CFDataRef (64B cmd in -> 64B reply out) */
-#define kSL2PropStatus      'sl2s'   /* CFDataRef (RaneStatusPacket out) */
-#define kSL2PropUnsolQueue  'sl2q'   /* CFDataRef (this client's queued 64B reports, oldest first) */
-#define kSL2PropMeters      'sl2m'   /* CFDataRef (8 Float32: peak level of inputs 1-4, then outputs 1-4) */
-#define kSL2PropAppDecks    'sl2d'   /* CFNumberRef: set by SL2Api inside Serato, which expects its decks back (app_decks); reads 1 from then until they go on thru */
-#define kSL2PropInSafety    'sl2i'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
 
 /* The box's HID protocol (docs/SL2-COMMANDS.md). Every command and reply is one 64-byte report:
    [0] = command, [1..4] = tag (echoed in the reply), [5..] = arguments / results. */
@@ -95,8 +88,8 @@ enum {
     SL2_CMD_PORT_STATUS    = 0x45,   /* reply [5..6], always 00 00 on the SL 2 */
     SL2_REPORT_HIDI        = 0x40,   /* the box's only unsolicited report: [5] length, [6..] messages */
     SL2_REJECTED           = 0xFF,   /* reply to a command the box refuses */
-    SL2_NOTE_THRU_DECK1    = 0x5C,   /* Note On = analogue thru, Note Off = USB audio */
-    SL2_NOTE_THRU_DECK2    = 0x5D,
+    SL2_NOTE_THRU_DECK1    = SL2_THRU_BASE,                     /* 0x5C: Note On = analogue thru, Note Off = USB audio */
+    SL2_NOTE_THRU_DECK2    = SL2_THRU_BASE + SL2_THRU_STRIDE,   /* 0x5D */
     SL2_NOTE_INPUT_OVERRUN = 0x00,   /* firmware 2.00: the box's input wasn't collected (input_overrun_note) */
     SL2_NOTE_PC7           = 0x60,   /* board input PC7: on with the power supply in (BOX-01) */
     SL2_NOTE_LINE_PHONO    = 0x61,   /* the one LINE/PHONO switch: On = phono (reported only) */
@@ -136,7 +129,7 @@ enum {
 
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SL2] " fmt, ##__VA_ARGS__)
-#define LOG_BOX(fmt, ...) LOG("Rane SL 2" fmt, ##__VA_ARGS__)   /* a line that starts with the box's name (fmt continues it) */
+#define LOG_BOX(fmt, ...) LOG(SL2_PRODUCT fmt, ##__VA_ARGS__)   /* a line that starts with the box's name (fmt continues it) */
 #define LOG_ERR(fmt, ...) os_log_error(g_log, "[SL2] " fmt, ##__VA_ARGS__)
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
@@ -149,7 +142,7 @@ static os_log_t g_log;
 /* The same switch under a name every Rane driver defines, which the engine (plugin/engine/ and the code that is the
    same in the four drivers) tests; and the driver's reverse-DNS name, for its log subsystem and queue labels. */
 #define ENGINE_DEBUG SL2_DEBUG
-#define DRIVER_ID "com.rane.sl2"
+#define DRIVER_ID SL2_DRIVER_ID
 #if ENGINE_DEBUG
 #define DBG_LOG(fmt, ...) LOG(fmt, ##__VA_ARGS__)
 #define DBG_DO(stmt)      do { stmt; } while (0)
@@ -231,7 +224,7 @@ static pthread_mutex_t g_unsol_mtx = PTHREAD_MUTEX_INITIALIZER;
    it at every connect. The choice is kept in the plug-in's storage (rate_load / rate_save): the HAL
    keeps a device's controls but not its rate. */
 #define RATE_STORAGE_KEY CFSTR("sample rate")
-static Float64  g_sr = 44100.0;
+static Float64  g_sr = SL2_RATE_1;   /* the rate the box powers up at */
 static UInt32   g_io_clients = 0;
 #define IO_CLIENTS_MAX 64
 static UInt32   g_io_cids[IO_CLIENTS_MAX];   /* the client IDs counted in g_io_clients (g_mutex); cleared with
@@ -1740,7 +1733,7 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
         atomic_store(&g_late_input, ehci);
         if (ehci) atomic_store(&g_early_state, EARLY_NONE);   /* known now: nothing to judge on this controller */
         atomic_store(&g_hub_depth, hubs);
-        if (hubs) LOG("Rane SL 2 is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
+        if (hubs) LOG(SL2_PRODUCT " is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
         if (ehci) LOG("The SL 2 is on a USB 2 (EHCI) controller, where input can't be read early: input safety offset %.1f ms",
                       in_safety_setting() / 1000.0);
         IOObjectRelease(svc);
@@ -1947,14 +1940,14 @@ static void usb_release_audio(void) {
 
 /* The rate, made to agree between the device and the box (engine/rate.inc.m): the host owns it on the SL 2, which has
    44.1 and 48 kHz, read with 0x30 (2 bytes) and set with 0x31; the box powers up at 44.1 kHz. */
-#define RATE_FIXED       0
-#define RATE_BY_BOX      0
-#define RATES            44100.0, 48000.0
+#define RATE_FIXED       (SL2_RATE_OWNER == RANE_RATE_FIXED)
+#define RATE_BY_BOX      (SL2_RATE_OWNER == RANE_RATE_BOX)
+#define RATES            SL2_RATE_1, SL2_RATE_2
 #define CMD_GET_RATE     SL2_CMD_GET_RATE
 #define RATE_GET_BYTES   2
 #define CMD_SET_RATE     SL2_CMD_SET_RATE
 #define EVT_SAMPLE_RATE  SL2_EVT_SAMPLE_RATE
-#define BOX_NAME         "the SL 2"
+#define BOX_NAME         "the " SL2_NAME
 #if ENGINE_DEBUG
 #define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
 #endif
@@ -2067,7 +2060,7 @@ static bool usb_open_all_do(void) {
     g_cap_far_logged = false;
     for (int i = 0; i < g_cap_nxf; i++) cap_submit(i, gen);
 
-    LOG("Streaming started on Rane SL 2 (%.0f Hz)", g_sr);
+    LOG("Streaming started on " SL2_PRODUCT " (%.0f Hz)", g_sr);
     return true;
 }
 static bool usb_open_all(void) {
@@ -2150,7 +2143,7 @@ static void usb_stop_streaming(bool box_attached) {
    only one with the audio interfaces; any other is neither, and left alone. Rane's bootstrap (the RAM-loaded EEPROM
    writer sl2flash and Rane's updater load into a box in its bootloader) enumerates exactly as the firmware does, and
    answers 1.02 to 0x01, with its own build stamp: that box has no audio. */
-#define MODEL_ROWS { .pid = PID, .product = "Rane SL 2", .loader_bcd = BCD_LOADER, .audio_bcd = BCD_AUDIO, \
+#define MODEL_ROWS { .pid = PID, .product = SL2_PRODUCT, .loader_bcd = BCD_LOADER, .audio_bcd = BCD_AUDIO, \
                      .bootstrap_version = SL2_BOOTSTRAP_VERSION, .bootstrap_stamp = SL2_BOOTSTRAP_STAMP, \
                      .loader_log = "is in USB bootloader mode (bcdDevice 0x0000): no firmware loaded, so no audio until the " \
                                    "box's firmware is restored." }
@@ -2162,7 +2155,7 @@ static bool box_arrivals_held(io_iterator_t iter) { return false; }
 /* The decks' analogue thru (engine/deck.inc.m). The SL 2 has two, each set with a Hidi Note On (thru) or Note Off (USB
    audio) of its note, 0x5C or 0x5D, through 0x41; it has one USB port, and reports each deck in its own note. */
 static dispatch_queue_t g_hotplug_q;
-#define NDECKS               2
+#define NDECKS               SL2_THRU_PAIRS
 #define DECK_NAMES           "left", "right"
 #define DECK_CMD             SL2_CMD_HIDI
 #define DECK_LEN             4
@@ -2176,7 +2169,7 @@ static dispatch_queue_t g_hotplug_q;
 #define DECK_RANGE           0
 #define DECK_REPORTS_KNOWN   1    /* a deck's note comes only when it is changed */
 #define SETTLE_STATE_MS      200  /* the state dump's reports arrive within it */
-#define TWO_PORTS            0
+#define TWO_PORTS            (SL2_USB_PORTS == 2)
 #define DECK_REPORT_ALL      0
 #define APP_THRU_STORAGE_KEY CFSTR("decks as serato left them")
 #include "engine/deck.inc.m"
@@ -2282,8 +2275,7 @@ static const AudioObjectID kControlObjs[VOL_NCONTROLS] = { kObjVolume, kObjVolCh
 static pthread_mutex_t g_vol_mtx = PTHREAD_MUTEX_INITIALIZER;
 /* The volume controls' names: [0] the master, [1..NCH] each output channel, as printed on the box. */
 static CFStringRef const kVolNames[1 + NCH] = {
-    CFSTR("Output Volume"), CFSTR("Left Deck Out L"), CFSTR("Left Deck Out R"),
-    CFSTR("Right Deck Out L"), CFSTR("Right Deck Out R")
+    CFSTR("Output Volume"), SL2_OUT_NAMES(RANE_CFSTR)
 };
 
 /* The output volume and mute (vol_*), shared with the other SL drivers. */
@@ -2569,7 +2561,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             case kAudioPlugInPropertyTranslateUIDToDevice: {
                 CFStringRef u = (qd && qsz >= sizeof(CFStringRef)) ? *(CFStringRef*)qd : NULL;
-                *(AudioObjectID*)outData = (device_published() && u && CFEqual(u, CFSTR("com.rane.sl2.hal.device")))
+                *(AudioObjectID*)outData = (device_published() && u && CFEqual(u, CFSTR(SL2_DEVICE_UID)))
                                          ? kObjDevice : kAudioObjectUnknown;
                 *outSize = sizeof(AudioObjectID);
                 return 0;
@@ -2583,11 +2575,11 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyBaseClass: *(AudioClassID*)outData = kAudioObjectClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyClass: *(AudioClassID*)outData = kAudioDeviceClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjPlugIn; *outSize = sizeof(AudioObjectID); return 0;
-            case kAudioObjectPropertyName: *(CFStringRef*)outData = CFSTR("SL 2"); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioObjectPropertyName: *(CFStringRef*)outData = CFSTR(SL2_NAME); *outSize = sizeof(CFStringRef); return 0;
             case kAudioObjectPropertyManufacturer: *(CFStringRef*)outData = CFSTR("Rane Corporation"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioObjectPropertyModelName: *(CFStringRef*)outData = CFSTR("Rane SL 2"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = CFSTR("com.rane.sl2.hal.device"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioDevicePropertyModelUID: *(CFStringRef*)outData = CFSTR("com.rane.sl2.hal.model"); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioObjectPropertyModelName: *(CFStringRef*)outData = CFSTR(SL2_PRODUCT); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = CFSTR(SL2_DEVICE_UID); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioDevicePropertyModelUID: *(CFStringRef*)outData = CFSTR(SL2_MODEL_UID); *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyTransportType: *(UInt32*)outData = kAudioDeviceTransportTypeUSB; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyRelatedDevices: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
             case kAudioDevicePropertyClockDomain: *(UInt32*)outData = 0x52414E32; *outSize = sizeof(UInt32); return 0;
@@ -2628,8 +2620,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioDevicePropertyNominalSampleRate: *(Float64*)outData = g_sr; *outSize = sizeof(Float64); return 0;
             case kAudioDevicePropertyAvailableNominalSampleRates: {
                 AudioValueRange *r = (AudioValueRange*)outData;
-                r[0].mMinimum = 44100.0; r[0].mMaximum = 44100.0;
-                r[1].mMinimum = 48000.0; r[1].mMaximum = 48000.0;
+                r[0].mMinimum = SL2_RATE_1; r[0].mMaximum = SL2_RATE_1;
+                r[1].mMinimum = SL2_RATE_2; r[1].mMaximum = SL2_RATE_2;
                 *outSize = 2 * sizeof(AudioValueRange);
                 return 0;
             }
@@ -2649,14 +2641,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyElementName: {
-                static CFStringRef const inNames[4] = {
-                    CFSTR("Left Deck In L"), CFSTR("Left Deck In R"),
-                    CFSTR("Right Deck In L"), CFSTR("Right Deck In R")
-                };
-                static CFStringRef const outNames[4] = {
-                    CFSTR("Left Deck Out L"), CFSTR("Left Deck Out R"),
-                    CFSTR("Right Deck Out L"), CFSTR("Right Deck Out R")
-                };
+                static CFStringRef const inNames[NCH] = { SL2_IN_NAMES(RANE_CFSTR) };
+                static CFStringRef const outNames[NCH] = { SL2_OUT_NAMES(RANE_CFSTR) };
                 UInt32 el = addr->mElement;
                 if (el >= 1 && el <= NCH) {
                     CFStringRef nm = (sc == kAudioObjectPropertyScopeInput) ? inNames[el-1] : outNames[el-1];
@@ -2770,7 +2756,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyClass: *(AudioClassID*)outData = kAudioStreamClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
             case kAudioObjectPropertyName:
-                *(CFStringRef*)outData = (oid == kObjStreamIn) ? CFSTR("SL 2 Input Stream") : CFSTR("SL 2 Output Stream");
+                *(CFStringRef*)outData = (oid == kObjStreamIn) ? CFSTR(SL2_NAME " Input Stream") : CFSTR(SL2_NAME " Output Stream");
                 *outSize = sizeof(CFStringRef); return 0;
             case kAudioStreamPropertyIsActive: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyDirection: *(UInt32*)outData = (oid == kObjStreamIn) ? 1 : 0; *outSize = sizeof(UInt32); return 0;
@@ -2789,10 +2775,10 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioStreamPropertyAvailableVirtualFormats:
             case kAudioStreamPropertyAvailablePhysicalFormats: {
                 AudioStreamRangedDescription *rd = (AudioStreamRangedDescription*)outData;
-                fill_asbd(&rd[0].mFormat, 44100.0);
-                rd[0].mSampleRateRange.mMinimum = 44100.0; rd[0].mSampleRateRange.mMaximum = 44100.0;
-                fill_asbd(&rd[1].mFormat, 48000.0);
-                rd[1].mSampleRateRange.mMinimum = 48000.0; rd[1].mSampleRateRange.mMaximum = 48000.0;
+                fill_asbd(&rd[0].mFormat, SL2_RATE_1);
+                rd[0].mSampleRateRange.mMinimum = SL2_RATE_1; rd[0].mSampleRateRange.mMaximum = SL2_RATE_1;
+                fill_asbd(&rd[1].mFormat, SL2_RATE_2);
+                rd[1].mSampleRateRange.mMinimum = SL2_RATE_2; rd[1].mSampleRateRange.mMaximum = SL2_RATE_2;
                 *outSize = 2 * sizeof(AudioStreamRangedDescription);
                 return 0;
             }
@@ -2972,7 +2958,7 @@ static OSStatus SL2_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
                change together; the client gets the box's usual reply. Anything else, including the
                current rate or an invalid one (which the box rejects), goes to the box now. */
             int sr = (req[5] << 8) | req[6];
-            if (req[0] == SL2_CMD_SET_RATE && (sr == 44100 || sr == 48000) && (Float64)sr != g_sr && g_host) {
+            if (req[0] == SL2_CMD_SET_RATE && (sr == SL2_RATE_1 || sr == SL2_RATE_2) && (Float64)sr != g_sr && g_host) {
                 OSStatus st = g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, (UInt64)sr, NULL);
                 if (st) return st;
                 reply[0] = SL2_CMD_SET_RATE;
