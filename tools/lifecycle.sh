@@ -105,21 +105,23 @@ cables() {
 them() { if [ $# = 1 ]; then echo it; else echo them; fi; }
 # The USB socket each box's cable is in, as printed on the box, where it has two: its panel's status gives an "Other Port"
 # line only for a box with two, and "USB Port" says which this Mac is on (A or B). read_sockets reads them before an
-# unplug; into <box>... is what a plug prompt adds: ", to the SL 4's USB A socket", or nothing.
+# unplug; into <box>... is what a plug prompt adds: for one box ", to the SL 4's USB A socket"; for several, each socket
+# against its box, so it can't read as every cable's: " (the SL 4's to its USB A socket)"; or nothing.
 read_sockets() {
     local i p
     for i in "${BOXES[@]}"; do
         SOCKS[i]=""
         status "$i" | grep -q '^  Other Port *:' || continue
         p=$(status "$i" | sed -nE 's/^  USB Port *: *([AB])([^A-Za-z].*)?$/\1/p' | head -1)
-        [ -z "$p" ] || SOCKS[i]="the ${DEVS[i]}'s USB $p socket"
+        [ -z "$p" ] || SOCKS[i]=$p
     done
 }
 into() {
     local w=() i
-    for i in "$@"; do [ -z "${SOCKS[i]:-}" ] || w+=("${SOCKS[i]}"); done
-    [ ${#w[@]} = 0 ] || echo ", to $(list "${w[@]}")"
-}   # <box>...: what a prompt calls the cables after naming them
+    if [ $# = 1 ]; then [ -z "${SOCKS[$1]:-}" ] || echo ", to the ${DEVS[$1]}'s USB ${SOCKS[$1]} socket"; return; fi
+    for i in "$@"; do [ -z "${SOCKS[i]:-}" ] || w+=("the ${DEVS[i]}'s to its USB ${SOCKS[i]} socket"); done
+    [ ${#w[@]} = 0 ] || echo " ($(list "${w[@]}"))"
+}   # <box>...: what a plug prompt adds after naming the cables
 # The box on USB with its firmware running, from the USB registry, without the driver: as hwtest's on_usb.
 on_usb() {   # <box>
     ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="${IDS[$1]}" -v fw="${FWS[$1]}" -v boot="${BOOTS[$1]}" '
