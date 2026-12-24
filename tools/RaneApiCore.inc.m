@@ -24,6 +24,8 @@
      STATUS_CONNECTED(st)            whether status st says its box is open (default: st.connected; a driver that
                                      drives several models checks the model too)
      EXTRA_CONNECT(dev)              more to read from the driver at the box's connect, before the port status
+     EXTRA_LISTEN(dev, add)          more of the driver's properties to listen to: called on the event queue as the core
+                                     adds its listeners to the device (add true) and removes them (false)
    and declares `static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);`, which passes one queued report to its
    clients' callbacks. State is file-static, with no Objective-C classes: each framework has its own copy. */
 
@@ -423,11 +425,17 @@ static void ev_listen_device(void) {
     if (g_listened != kAudioObjectUnknown) {
         AudioObjectRemovePropertyListener(g_listened, &q, ev_property, NULL);
         AudioObjectRemovePropertyListener(g_listened, &st, ev_property, NULL);
+#ifdef EXTRA_LISTEN
+        EXTRA_LISTEN(g_listened, false);
+#endif
     }
     g_listened = find_hal_device();
     if (g_listened == kAudioObjectUnknown) return;
     AudioObjectAddPropertyListener(g_listened, &q, ev_property, NULL);
     AudioObjectAddPropertyListener(g_listened, &st, ev_property, NULL);
+#ifdef EXTRA_LISTEN
+    EXTRA_LISTEN(g_listened, true);
+#endif
     ev_read_queue();
 }
 

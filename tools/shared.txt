@@ -101,7 +101,7 @@ plugin/engine/deck.inc.m                           whole    747f550f6be3c98de2fd
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 tools/test-faults.inc.m                            whole    e588f1c0f8d07822bb8697f38d7c0f57 all
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
-tools/RaneApiCore.inc.m                            whole    954414553e1da58957b2ab2e583a1710 all
+tools/RaneApiCore.inc.m                            whole    c4d7fabda95e239c3fd7e30bdf1e260d all
 tools/test-api-core.inc.m                          whole    d6326aa9c2d7e94d6f5d1b0e11d4e0c5 all
 tools/check-api-exports.sh                         whole    8a5f07fb074252fec915189c6a63a4e7 all
 tools/firmware/fx2flash.inc.m                      whole    c3155c699c2907b08800126eec3d7565 sl2,sl3
