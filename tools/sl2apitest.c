@@ -23,7 +23,7 @@ enum { NOTE_THRU_1 = 0x5C, NOTE_THRU_2 = 0x5D, NOTE_LINE_PHONO = 0x61 };
 typedef struct { uint8_t length; uint8_t data[59]; } RH_hidimsg_data_t;
 
 static void *(*SL2_open)(void);
-static int (*SL2_close)(void *);
+static void (*SL2_close)(void *);   /* returns nothing, as Rane's */
 static int (*SL2_driver_timer)(void *, const uint8_t *, uint32_t, uint8_t *, uint32_t);
 static int (*SL2_get_usb_port_status)(void *, int *);
 static int (*SL2_get_all_controls)(void *);
@@ -161,7 +161,8 @@ int main(int argc, char **argv) {
     check_thru(h, NOTE_THRU_2, 2);
 
     // Close.
-    check(SL2_close(h) == RH_OK, "SL2_close");
+    SL2_close(h);
+    check(SL2_driver_timer(h, c1, 8, a1, 8) == RH_ERR_BAD_ARG, "SL2_close: the handle is closed (8 after it)");
     printf("%s\n", g_failed ? "FAIL" : "PASS: all checks");
     return g_failed;
 }

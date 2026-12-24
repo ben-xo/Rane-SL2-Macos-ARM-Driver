@@ -519,7 +519,8 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
 - A replacement for Rane's `SL2Api.framework`, the library Serato DJ Pro 2.5.5 and Rane's "SL 2 Audio Control
   Panel" load. Newer Serato versions don't load it.
 - Every exported function matches Rane's (compared with its disassembly) in arguments, results and return
-  codes (12 not connected, 8 bad handle or argument, 4 no reply). Serato 2.5.5 imports seven: `SL2_open`,
+  codes (12 not connected, 8 bad handle or argument, 4 no reply, 11 a reply of another command, such as the box's
+  refusal); `RH_close` and `SL2_close` return nothing. Serato 2.5.5 imports seven: `SL2_open`,
   `SL2_close`, `SL2_driver_timer` (its genuine-hardware check: `0x37` challenge and answer),
   `SL2_get_usb_port_status`, `SL2_get_all_controls` (the state dump), `SL2_send_hidimsg` (per-deck thru),
   `SL2_set_hidimsg_callback`.
@@ -1765,6 +1766,20 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       (`pthread_self`), and as a macro, not a function returning a block (that would need `objc_retainBlock`).
     - Test: `make apicoretest`: a handle closed while another's callback runs gets none of its callbacks once its close has
       returned (fails before).
+134. **SL2Api's return codes for a refused reply, `RH_is_boot_device` and `RH_close` differed from Rane's.**
+    - Symptom: none seen; Serato DJ Pro 2.5.5 checks `SL2_driver_timer` only for non-zero and imports none of the others.
+      The docs said every export matched Rane's in its return codes, which wasn't true.
+    - Cause: `RH_driver_timer`, `RH_get_port_speed`, `RH_get_firmware_version` and `SL2_get_sample_rate` checked the reply's
+      command themselves and returned 4 on a mismatch, where Rane's `SendHidRequestInternal` gives 11;
+      `RH_is_boot_device` answered 0 with "not a boot device", where Rane's asks 0x13, which the SL 2 refuses (11); and
+      `RH_close` returned 8 for an unknown handle, where Rane's returns nothing. Found by the Api core review (12-24,
+      finding 3), from Rane's disassembly.
+    - Fix: the four go through `hid_command` (11 for a reply of another command); `RH_is_boot_device` returns 11 without
+      sending 0x13; `RH_close` and `SL2_close` are void. `RH_send_hidimsg` keeps 4: Rane's sends it to its kernel extension
+      and never compares the reply's command.
+    - Test: `make apicoretest`: a refused reply is 11 for the four, and `RH_is_boot_device` is 11 with nothing sent (fails
+      before); closing is checked by the handle's calls being refused after it. `sl2apitest` (with a box) checks
+      `SL2_close` the same way.
 
 ## Testing
 

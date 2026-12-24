@@ -125,7 +125,8 @@ EXPORT void *RH_open(void) { return open_handle(0); }
 /* Rane's exports these two only by their C++ names (below). */
 static void *RH_open_private(int v) { (void)v; return RH_open(); }
 
-EXPORT int RH_close(void *h) { return RET(close_handle(h) ? RH_OK : RH_ERR_BAD_ARG); }
+/* Rane's returns nothing [read: SL2Api 2.0.1f2 _RH_close, a tail call]. */
+EXPORT void RH_close(void *h) { close_handle(h); }
 
 EXPORT int RH_get_vendor_id(void *h, int *v)  { if (!handle_ok(h) || !v) return RET(RH_ERR_BAD_ARG); *v = VID; return RET(RH_OK); }
 EXPORT int RH_get_product_id(void *h, int *p) { if (!handle_ok(h) || !p) return RET(RH_ERR_BAD_ARG); *p = PID; return RET(RH_OK); }
@@ -193,9 +194,8 @@ EXPORT int RH_get_usb_port_status(void *h, int st[2]) {
 EXPORT int RH_get_port_speed(void *h, int *speed) {
     if (!handle_ok(h) || !speed) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = hid_request(SL2_CMD_PORT_SPEED, NULL, 0, r);
+    int e = hid_command(SL2_CMD_PORT_SPEED, NULL, 0, r);
     if (e) return RET(e);
-    if (r[0] != SL2_CMD_PORT_SPEED) return RET(RH_ERR_NO_REPLY);
     *speed = r[5];
     return RET(RH_OK);
 }
@@ -214,9 +214,8 @@ EXPORT int RH_driver_timer(void *h, const uint8_t *in, uint32_t inlen, uint8_t *
     TRACE(": challenge %{public}.*P (%u bytes, answer buffer %u)", in && inlen <= HID_MAX_ARGS ? (int)inlen : 0, in, inlen, outlen);
     if (!handle_ok(h) || !in || !out || inlen != 8 || outlen != 8) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = hid_request(SL2_CMD_CHALLENGE, in, 8, r);
+    int e = hid_command(SL2_CMD_CHALLENGE, in, 8, r);
     if (e) return RET(e);
-    if (r[0] != SL2_CMD_CHALLENGE) return RET(RH_ERR_NO_REPLY);
     memcpy(out, r + 5, 8);
     TRACE(": answer %{public}.*P", 8, out);
     return RET(RH_OK);
@@ -227,9 +226,8 @@ EXPORT int RH_driver_timer(void *h, const uint8_t *in, uint32_t inlen, uint8_t *
 EXPORT int RH_get_firmware_version(void *h, uint32_t v[4]) {
     if (!handle_ok(h) || !v) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = hid_request(SL2_CMD_VERSION, NULL, 0, r);
+    int e = hid_command(SL2_CMD_VERSION, NULL, 0, r);
     if (e) return RET(e);
-    if (r[0] != SL2_CMD_VERSION) return RET(RH_ERR_NO_REPLY);
     v[0] = r[5];
     v[1] = r[6];
     v[2] = 0;
@@ -364,12 +362,12 @@ EXPORT int RH_set_alt_product_id(void *h, int pid) {
     return RET(RH_ERR_NO_REPLY);
 }
 
-/* Rane's asks the box (0x13), which the SL 2 rejects: never a boot device by that test. */
+/* Rane's asks the box (0x13), which the SL 2 rejects, so its answer is the wrong reply (11), *b unset: the same here,
+   without sending it [read: SL2Api 2.0.1f2 _RH_is_boot_device]. */
 EXPORT int RH_is_boot_device(void *h, int *b) {
     if (!handle_ok(h) || !b) return RET(RH_ERR_BAD_ARG);
     if (!is_usb_present()) return RET(RH_ERR_NOT_CONNECTED);
-    *b = 0;
-    return RET(RH_OK);
+    return RET(RH_ERR_WRONG_REPLY);
 }
 
 /* MIDI channels belonged to Rane's kernel extension; the SL 2 has no MIDI ports. */
@@ -390,7 +388,7 @@ EXPORT int RH_flush_hidi_queue(void *h) { return RET(handle_ok(h) ? RH_OK : RH_E
  * ============================================================================ */
 
 EXPORT void *SL2_open(void)                                   { return RH_open(); }
-EXPORT int SL2_close(void *h)                                 { return RH_close(h); }
+EXPORT void SL2_close(void *h)                                { RH_close(h); }
 EXPORT int SL2_get_vendor_id(void *h, int *v)                 { return RH_get_vendor_id(h, v); }
 EXPORT int SL2_get_product_id(void *h, int *p)                { return RH_get_product_id(h, p); }
 EXPORT int SL2_get_api_version(uint32_t v[4])                 { return RH_get_api_version(v); }
@@ -430,9 +428,8 @@ EXPORT int SL2_is_C0_device(void *h, int *b) {
 EXPORT int SL2_get_sample_rate(void *h, int *rate) {
     if (!handle_ok(h) || !rate) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
-    int e = hid_request(SL2_CMD_GET_RATE, NULL, 0, r);
+    int e = hid_command(SL2_CMD_GET_RATE, NULL, 0, r);
     if (e) return RET(e);
-    if (r[0] != SL2_CMD_GET_RATE) return RET(RH_ERR_NO_REPLY);
     *rate = (r[5] << 8) | r[6];
     return RET(RH_OK);
 }

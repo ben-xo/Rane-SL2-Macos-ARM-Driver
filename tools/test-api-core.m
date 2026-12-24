@@ -12,6 +12,7 @@ static _Atomic int box_attached = 1;        // the driver has the box open
 static uint8_t boot_reply = 0x13;           // what the box answers 0x13 with: 0x13 itself, or a refusal (0xFF)
 static uint8_t boot_device;                 // 0x13's [5]: 1 = in its loader
 static uint8_t other_computer;              // 0x45's [6]
+static uint8_t refused;                     // a command the box refuses (0xFF in [0]), or 0
 static _Atomic int asked_0x13, asked_0x45;
 static uint8_t req[64], reply[64];
 static NSMutableData *queue;                // reports for 'sl2q'
@@ -64,6 +65,7 @@ static OSStatus stub_set(AudioObjectID o, const AudioObjectPropertyAddress *a, U
     memcpy(reply, req, 5);
     if (req[0] == 0x13) { atomic_fetch_add(&asked_0x13, 1); reply[0] = boot_reply; reply[5] = boot_device; }
     if (req[0] == 0x45) { atomic_fetch_add(&asked_0x45, 1); reply[5] = 0; reply[6] = other_computer; }
+    if (refused && req[0] == refused) reply[0] = 0xFF;
     return 0;
 }
 
@@ -143,13 +145,28 @@ int main(void) { @autoreleasepool {
     settle();
     check("the box goes ({0, 0}) and comes back ({1, 0}), to each handle",
           went && port_calls[0] == 3 && port_this[0] == 1 && port_calls[1] == 3);
-    // Closing: a handle that isn't open is refused; one closed takes its callbacks with it.
-    check("a handle that isn't open is refused (8)", RH_close((void *)999) == RH_ERR_BAD_ARG);
-    check("one closes", RH_close(a) == RH_OK && RH_set_hidimsg_callback(a, (void *)hidi_a) == RH_ERR_BAD_ARG);
+    // Rane's return codes: a reply the box refuses (0xFF) is the wrong reply (11), as Rane's SendHidRequestInternal gives it;
+    // RH_is_boot_device is 11 without asking (Rane's asks 0x13, which the SL 2 refuses).
+    uint32_t v4[4]; int n1 = 0; uint8_t c8[8] = {0}, a8[8];
+    refused = 0x01; int ver = RH_get_firmware_version(a, v4);
+    refused = 0x0a; int speed = RH_get_port_speed(a, &n1);
+    refused = 0x37; int timer = RH_driver_timer(a, c8, 8, a8, 8);
+    refused = 0x30; int rate = SL2_get_sample_rate(a, &n1);
+    refused = 0;
+    int asked_before = atomic_load(&asked_0x13), boot = RH_is_boot_device(a, &n1);
+    check("a refused reply is 11, as Rane's: version, port speed, driver timer, sample rate; is_boot_device 11, not sent",
+          ver == RH_ERR_WRONG_REPLY && speed == RH_ERR_WRONG_REPLY && timer == RH_ERR_WRONG_REPLY && rate == RH_ERR_WRONG_REPLY &&
+          boot == RH_ERR_WRONG_REPLY && atomic_load(&asked_0x13) == asked_before);
+    // Closing (it returns nothing, as Rane's): a handle that isn't open is ignored; one closed takes its callbacks with it.
+    RH_close((void *)999);
+    check("a handle that isn't open is ignored", RH_set_hidimsg_callback(b, (void *)hidi_b) == RH_OK);
+    RH_close(a);
+    check("one closes", RH_set_hidimsg_callback(a, (void *)hidi_a) == RH_ERR_BAD_ARG);
     @synchronized (queue) { [queue appendBytes:r length:sizeof r]; }
     settle();
     check("  and only the other gets the next report", hidi_calls[0] == 1 && hidi_calls[1] == 2);
-    check("the last closes", RH_close(b) == RH_OK);
+    RH_close(b);
+    check("the last closes", RH_set_hidimsg_callback(b, (void *)hidi_b) == RH_ERR_BAD_ARG);
     // A handle closed while another's callback is running: none of its callbacks runs once its close has returned.
     a = RH_open(); b = RH_open();
     RH_set_hidimsg_callback(a, (void *)hidi_a);
