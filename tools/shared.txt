@@ -98,7 +98,7 @@ plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0d
 tools/test-faults.inc.m                            whole    622cc70794631e4ec43989a514173430 all
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
 tools/RaneApiCore.inc.m                            whole    552807e924f2dac0a5f76551eae7f711 all
-tools/test-api-core.inc.m                          whole    ab3bf0edbd7ca71431551eed71f8cecf all
+tools/test-api-core.inc.m                          whole    3e0e694177cf36ac1aa1f24531d411e7 all
 tools/check-api-exports.sh                         whole    8a5f07fb074252fec915189c6a63a4e7 all
 tools/firmware/fx2flash.inc.m                      whole    c3155c699c2907b08800126eec3d7565 sl2,sl3
 tools/mark-old-releases.sh                         whole    91a2e8ed48f4d3883bf62455b312f6da all

@@ -154,13 +154,15 @@ int main(void) { @autoreleasepool {
     settle();
     check("the box goes ({0, 0}) and comes back ({1, 0}), to each handle",
           went && port_calls[0] == 3 && port_this[0] == 1 && port_calls[1] == 3);
-    // Rane's return codes: a reply the box refuses (0xFF) is the wrong reply (11), as Rane's SendHidRequestInternal gives it.
+    // Rane's return codes: a reply the box refuses (0xFF) gets Rane's wrong-reply code (RH_ERR_WRONG_REPLY: 11 in the RH_
+    // frameworks, as Rane's SendHidRequestInternal gives it; each framework maps it to its own Rane original's).
     // (The frameworks type the version's and the port status's buffers differently, with the same layout: void * here.)
     uint32_t v4[4]; uint8_t c8[8] = {0}, a8[8];
     refused = 0x01; int ver = RH_get_firmware_version(a, (void *)v4);
     refused = 0x37; int timer = RH_driver_timer(a, c8, 8, a8, 8);
     refused = 0;
-    check("a refused reply is 11, as Rane's: the firmware version, the driver timer", ver == RH_ERR_WRONG_REPLY && timer == RH_ERR_WRONG_REPLY);
+    check("a refused reply gets Rane's wrong-reply code: the firmware version, the driver timer",
+          ver == RH_ERR_WRONG_REPLY && timer == RH_ERR_WRONG_REPLY);
     // Closing (it returns nothing, as Rane's): a handle that isn't open is ignored; one closed takes its callbacks with it.
     RH_close((void *)999);
     check("a handle that isn't open is ignored", SET_REPORT_CALLBACK(b, (void *)hidi_b) == RH_OK);
