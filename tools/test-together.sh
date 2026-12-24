@@ -19,9 +19,11 @@
 # out, or did only in part); what it asked for, and how often it called the person; and the events: no stream at the
 # same time as an install, installs one at a time, a loaded test with no other box streaming and no build, a sleep with
 # nothing streaming, one approval and sudo dropped at the end (or none, and no install, where nothing is installed),
-# Serato DJ Pro with only its box on USB, and no VIOLATION. A case that needs a box with a power supply step, or every
-# box with a Serato DJ Pro step, is left out where there's none, and says so.
-# Prints PASS or FAIL for each check, then "test-together: PASS" or "FAIL (<n>)". Each case's run is kept in
+# Serato DJ Pro with only its box on USB, and no VIOLATION; and in validate-together's own decisions, each turn given to
+# one box at a time. A case that needs a box with a power supply step, or every box with a Serato DJ Pro step, is left
+# out where there's none: a SKIP line saying why.
+# Prints PASS or FAIL for each check, SKIP for each case left out, then "test-together: PASS" or "FAIL", with the counts
+# ("<n> PASS, <m> FAIL, <k> SKIP"). Each case's run is kept in
 # build/togethertest-<date>-<time>/<case>/. Exit 0 or 1. It takes about 20 minutes, up to five cases side by side.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -296,7 +298,7 @@ sys.exit(os.WEXITSTATUS(st) if os.WIFEXITED(st) else 128+os.WTERMSIG(st))'
 # ---------------------------------------------------------------------------------------------------- the judging
 # judge <dir>: from the Mac's events, nothing at the same time that mustn't be; one line a check.
 JUDGE='
-import sys
+import sys,glob,re
 ev=[]
 for l in open(sys.argv[1]+"/mac/events"):
     p=(l.rstrip("\n").split(" ",3)+["",""])[:4]
@@ -323,6 +325,20 @@ x=over(inst,inst); say(not x,"installs one at a time"+ex(x))
 x=over(mem,streams,True); say(not x,f"{len(mem)} loaded tests, no other box streaming"+ex(x))
 x=over(mem,builds,True); say(not x,"loaded tests with no build under way"+ex(x))
 x=over(slp,streams); say(not x,f"{len(slp)} sleeps with nothing streaming"+ex(x))
+# validate-together'"'"'s own decisions, in their order: a turn goes to one box at a time, held until its turn_done or
+# the end of its run (ended, or stopped by validate-together).
+held=None; bad=[]; turns=0; logs=glob.glob(sys.argv[1]+"/*/build/together-*/decisions.txt")
+for d in logs:
+    for l in open(d):
+        m=re.match(r"\S+\s+(.+?): (turn \S+|turn_done -): go$",l) or re.match(r"\S+\s+(.+?): (ended), exit",l) or re.match(r"\S+\s+(.+?): (stopped)$",l)
+        if not m: continue
+        b,k=m[1],m[2]
+        if k.startswith("turn ") and k!="turn_done -":
+            turns+=1
+            if held and held!=b: bad.append(b+" "+k+" while "+held+" held one")
+            held=b
+        elif held==b: held=None
+say(len(logs)==1 and not bad,f"{turns} turns, one box at a time"+("" if len(logs)==1 else f": {len(logs)} decisions logs, wanted 1")+("" if not bad else ": "+"; ".join(bad[:3])))
 for t,b,k,w in ev:
     if k=="begin" and w.startswith("serato"):
         on=w.split()[1:]; say(len(on)==1,"Serato DJ Pro with only its box on USB"+("" if len(on)==1 else ": "+(" ".join(on) or "none")))
@@ -374,13 +390,13 @@ case_ absent; c_absent() { STANDIN_ABSENT=$LAST together absent; verdicts "$(all
 # skiplast: someone skips the second box's turn at the last steps: PASS, saying what was done only in part.
 case_ skiplast; c_skiplast() { STANDIN_S=usb.only.2 together skiplast; verdicts "$(all_p)" 0; has "only in part (not a full validation)"; judged; }
 # flatpower: a power reading that never changes, the person typing y: PASS, saying the reading stayed.
-[ $POWER = no ] || case_ flatpower; c_flatpower() { STANDIN_FLAT=1 together flatpower; verdicts "$(all_p)" 0; has "supply plugged in, the reading stayed"; judged; }
+case_ flatpower; c_flatpower() { STANDIN_FLAT=1 together flatpower; verdicts "$(all_p)" 0; has "supply plugged in, the reading stayed"; judged; }
 # nopower: no power supply, said at the start: the power step left out, never a plain PASS.
-[ $POWER = no ] || case_ nopower; c_nopower() { STANDIN_SETUP_KEY=n together nopower; verdicts "$(all_p)" 0; last "PASS, but power wasn't done (not a full validation)"; judged; }
+case_ nopower; c_nopower() { STANDIN_SETUP_KEY=n together nopower; verdicts "$(all_p)" 0; last "PASS, but power wasn't done (not a full validation)"; judged; }
 # rane-only: the Mac's sound goes to a box, and it has no speakers: nothing said out loud.
 case_ rane-only; c_rane_only() { STANDIN_SOUND=rane-only together rane-only; verdicts "$(all_p)" 0; called 0; has "Not said out loud"; judged; }
 # only-serato: one section: only it runs, and nothing is installed.
-[ $SERATO = no ] || case_ only-serato; c_only_serato() { together only-serato --only-serato; verdicts "$(all_p)" 0; last "PASS, only serato (not a full validation)"; judged 0; }
+case_ only-serato; c_only_serato() { together only-serato --only-serato; verdicts "$(all_p)" 0; last "PASS, only serato (not a full validation)"; judged 0; }
 # no-audio: all but one section.
 case_ no-audio; c_no_audio() { together no-audio --no-audio; verdicts "$(all_p)" 0; last "PASS, all but audio (not a full validation)"; no_event "begin stream sinetest 30"; judged; }
 # ctrlc: stopped with ^C while the debug builds are tested: every run stopped, exit 130.
@@ -395,11 +411,17 @@ case_ ctrlc; c_ctrlc() {
 case_ noapproval; c_noapproval() { STANDIN_NO_SUDO=1 together noapproval; verdicts - 2; has "not run: sudo is needed"; judged -; no_event "install"; }
 
 want() { [ -z "$ONLY" ] || case " $ONLY " in *" $1 "*) ;; *) return 1 ;; esac; }
-for c in $ONLY; do printf '%s\n' "${CASES[@]}" | grep -qxF "$c" || echo "FAIL  $c: no such case, or left out here" > "$D/$c.none"; done
-[ $POWER = yes ] || echo "(flatpower and nopower left out: no box has a power supply step)"
-[ $SERATO = yes ] || echo "(only-serato left out: not every box has a Serato DJ Pro step)"
+# Why a case can't run with these boxes, if it can't.
+why_left() {
+    case $1 in
+        flatpower | nopower) [ $POWER = yes ] || echo "no box has a power supply step" ;;
+        only-serato) [ $SERATO = yes ] || echo "not every box has a Serato DJ Pro step" ;;
+    esac
+}
+for c in $ONLY; do printf '%s\n' "${CASES[@]}" | grep -qxF "$c" || echo "FAIL  $c: no such case" > "$D/$c.none"; done
 for c in "${CASES[@]}"; do
     want "$c" || continue
+    why=$(why_left "$c"); [ -z "$why" ] || { echo "SKIP  $c: $why" > "$D/$c.res"; continue; }
     while [ "$(jobs -rp | wc -l)" -ge 5 ]; do /bin/sleep 1; done
     ( CASE=$c O=$D/$c; "c_${c//-/_}" > "$D/$c.res" 2>&1 ) &
 done
@@ -407,10 +429,12 @@ wait
 for c in "${CASES[@]}"; do
     want "$c" || continue
     grep -q . "$D/$c.res" || echo "FAIL  $c: no check made" >> "$D/$c.res"
-    stray=$(grep -vE '^(PASS|FAIL)  ' "$D/$c.res" | sed "s/^/FAIL  $c: not a check: /")
+    stray=$(grep -vE '^(PASS|FAIL|SKIP)  ' "$D/$c.res" | sed "s/^/FAIL  $c: not a check: /")
     [ -z "$stray" ] || printf '%s\n' "$stray" >> "$D/$c.res"
-    grep -E '^(PASS|FAIL)  ' "$D/$c.res"
+    grep -E '^(PASS|FAIL|SKIP)  ' "$D/$c.res"
 done
 cat "$D"/*.none 2>/dev/null
-fails=$(cat "$D"/*.res "$D"/*.none 2>/dev/null | grep -c '^FAIL')
-if [ "$fails" = 0 ]; then echo "test-together: PASS (runs in ${KEEP#"$ROOT"/})"; else echo "test-together: FAIL ($fails) (runs in ${KEEP#"$ROOT"/})"; exit 1; fi
+all=$(cat "$D"/*.res "$D"/*.none 2>/dev/null)
+n() { printf '%s\n' "$all" | grep -c "^$1  "; }
+fails=$(n FAIL); counts="$(n PASS) PASS, $fails FAIL$([ "$(n SKIP)" = 0 ] || echo ", $(n SKIP) SKIP")"
+if [ "$fails" = 0 ]; then echo "test-together: PASS ($counts; runs in ${KEEP#"$ROOT"/})"; else echo "test-together: FAIL ($counts; runs in ${KEEP#"$ROOT"/})"; exit 1; fi
