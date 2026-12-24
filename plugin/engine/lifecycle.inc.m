@@ -287,8 +287,10 @@ static void usb_log_visible(void) {
     io_service_t s;
     while ((s = IOIteratorNext(it))) {
         if (svc_int(s, CFSTR(kUSBVendorID)) == VID) {
-            LOG("USB at start: sees %{public}s (%04x:%04x), bcdDevice 0x%04x", svc_name(s), VID,
-                svc_int(s, CFSTR(kUSBProductID)) & 0xffff, svc_bcd(s) & 0xffff);
+            /* ", in its loader" says what bcdDevice alone may not (a box whose loader and firmware have one). */
+            LOG("USB at start: sees %{public}s (%04x:%04x), bcdDevice 0x%04x%{public}s", svc_name(s), VID,
+                svc_int(s, CFSTR(kUSBProductID)) & 0xffff, svc_bcd(s) & 0xffff,
+                svc_kind(s) == SVC_LOADER ? ", in its loader" : "");
             n++;
         }
         IOObjectRelease(s);

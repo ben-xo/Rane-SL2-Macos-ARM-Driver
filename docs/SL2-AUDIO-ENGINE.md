@@ -427,7 +427,7 @@ version once it is open (`version_is_loader`: Rane's bootstrap, the RAM-loaded E
 like the firmware and answers 1.02; `g_loader_open`). The hot-plug notifications, the scan of what is attached and the
 search for the box to open all use one matching dictionary (`usb_matching`: the SL 2's vendor and product IDs); as it
 starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL 2 (1cc5:0013), bcdDevice
-0x0100"), or that it finds none.
+0x0100", with ", in its loader" after a box in bootloader mode), or that it finds none.
 
 - **The device is listed only while a box is attached, once its first open has settled.** The plug-in's device
   list, owned objects and UID lookup include the device only then: once `connect_box` has opened the box, or tried
