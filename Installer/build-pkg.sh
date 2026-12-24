@@ -144,7 +144,7 @@ done
 sed -i '' "s/@TITLE@/$(sed_text "$TITLE")/" "$WORK/resources/en.lproj/Localizable.strings"
 sed -i '' "s/@TITLE@/$(sed_text "$TITLE_ES")/" "$WORK/resources/es.lproj/Localizable.strings"
 resources_more "$WORK/resources"
-swiftc -O tools/controlpanel/make-icon.swift -o "$WORK/make-icon"
+swiftc -O -warnings-as-errors tools/controlpanel/make-icon.swift -o "$WORK/make-icon"
 "$WORK/make-icon" --installer-background "$WORK/resources/background.png"
 mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
