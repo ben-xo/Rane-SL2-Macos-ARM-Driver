@@ -3,7 +3,7 @@
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
 AGENTS.md                                          marked   3e2af2d4806a9b5bd35e4bc94cb5c9f4 all
-CONTRIBUTING.md                                    marked   56bd0d45cc9050521bc6acd46a074224 all
+CONTRIBUTING.md                                    marked   dcb4756e9100281ff3789ee43e033b04 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   a4709afa105525591faf158153e33c8d all
 docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
@@ -41,8 +41,9 @@ tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e
 tools/lifecycle.sh                                 whole    b1a4c6d4d50b634ca7d289cb303702e8 all
 tools/test-lifecycle.sh                            whole    82139ecbbc16f3517524725bd3da92b1 all
 tools/test-hwtest.sh                               body     94922e56f51663194fbc626643586176 all
-tools/standin-box.sh                               whole    347393ab7aa75a3a97de5717222c6c77 all
-tools/validate-together.sh                         whole    29ddcce03968d7b97aa2a728f45b9122 all
+tools/standin-box.sh                               whole    4e1b32119687f52dbfcd018b92fe081e all
+tools/test-together.sh                             whole    37fdf0e98882983db3ee2f11f25abda3 all
+tools/validate-together.sh                         whole    8014ca71ef99d6d055fc2933718569fb all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all

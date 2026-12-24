@@ -91,6 +91,10 @@ It checks the package, the download zip, the end-user scripts, hwtest's prompts 
 static analyzer (`make analyze`) and shellcheck on every shell script. Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).
 
+A change to `tools/validate.sh`, `tools/validate-together.sh`, `tools/together.sh` or `tools/hwtest.sh` also needs
+`make togethertest WITH="<checkout>..."`, given another Rane driver's checkout or more: `make validate-together`'s
+whole run on stand-ins, case by case, about 20 minutes. It ends with `test-together: PASS`.
+
 What `make package` builds stays in `build/`. Don't commit it, and don't copy it over the committed
 installers: only a release does that.
 

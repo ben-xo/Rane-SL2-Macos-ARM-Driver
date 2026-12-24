@@ -14,9 +14,12 @@
 #
 # The box's state is a folder, $S: usb (1 or 0), rate (the driver's), boxrate (the box's own), safety, early (the early
 # read's judgement), vol (main then each channel, in dB) and mute, power (yes or no, where it reports one), log (its
-# driver's log lines, as the system log gives them), streaming (the stream running, if one is), and its block's own.
-# The hooks a test may define after the library, to watch what happens: box_ev <begin|end|at> <what> (a stream, a
-# loaded test), and drv_alive (0 while a stream may go on: a test that restarts coreaudiod ends it there).
+# driver's log lines, as the system log gives them), streaming (the stream running, if one is, and streaming_what what
+# its events call it), and its block's own.
+# The hooks a test may define after the library: box_ev <begin|end|at> <what> (a stream, a loaded test), to watch what
+# happens; drv_alive (0 while a stream may go on: a test that restarts coreaudiod ends it there); drv_debug (0 where the
+# driver is a debug build: by default, unless STANDIN_DBG_RC is set); drv_down (0 while the driver has lost the box
+# although it's on USB, as while coreaudiod restarts: by default never).
 
 # ---------------------------------------------------------------------------------------------------- the library
 # box_lib <checkout> <library>
@@ -41,20 +44,25 @@ box_lib() {
         H_APITEST=${APITEST##*/} H_FLASH_NOBOX=$FLASH_NOBOX H_LOOP_CH=$LOOP_CH H_LOOP_IN=${LOOP_IN_CH:-$LOOP_CH}
         H_NDECKS_THRU=$NDECKS_THRU H_BOX_RATE_FIELD=$BOX_RATE_FIELD H_LOG_DISCONNECT_STOP=$LOG_DISCONNECT_STOP
         H_LOG_WOKE=$LOG_WOKE H_PANEL_STREAM=$PANEL_STREAM
+        # validate'"'"'s device block, in a subshell of its own: whether the box has a Serato DJ Pro step.
+        V_SERATO=$(eval "$(sed -n "/^# =\{20,\}/,/^# =\{20,\}/p" "$r/tools/validate.sh")" >/dev/null 2>&1
+                   [ -n "${SERATO+x}" ] && printf "%s" "${SERATO:-none}")
+        [ -n "$V_SERATO" ] || { echo "unset: SERATO"; exit 1; }
         std_facts
         declare -p DEV SLUG SUBSYS LOG_TAG DRIVER DRIVER_BUNDLE PANEL_NAME FLASHER USB_VID USB_PID USB_FIRMWARE REPORTS_POWER \
             H_RATES H_RATE_CONTROL H_NCH_IN H_NCH_OUT H_DBG H_APITEST H_FLASH_NOBOX H_LOOP_CH H_LOOP_IN H_NDECKS_THRU \
-            H_BOX_RATE_FIELD H_LOG_DISCONNECT_STOP H_LOG_WOKE H_PANEL_STREAM' _ "$r")
+            H_BOX_RATE_FIELD H_LOG_DISCONNECT_STOP H_LOG_WOKE H_PANEL_STREAM V_SERATO' _ "$r")
     case $facts in "" | "unset: "*) echo "$r: hwtest's device block doesn't set every fact it needs (${facts:-none read})"; return 1 ;; esac
     { printf '%s\n' "$facts"
-      declare -f std_head std_tail played drv_log drv_start drv_stop drv_stream drv_unplug drv_plug vol_get vol_level box_ev drv_alive
+      declare -f std_head std_tail played drv_log drv_start drv_stop drv_stream drv_unplug drv_plug vol_get vol_level box_ev drv_alive \
+          drv_debug drv_down
       sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/test-hwtest.sh"; } > "$lib"
 }
 
 # std_head and std_tail: the status fields every driver's status tool gives, before and after its decks; the power
 # supply's where the box reports one.
 std_head() {
-    printf '  USB Connected : YES\n  Driver Build  : %s\n  Streaming I/O : IDLE\n' "$([ "${STANDIN_DBG_RC:-0}" = 0 ] && echo DEBUG || echo release)"
+    printf '  USB Connected : YES\n  Driver Build  : %s\n  Streaming I/O : IDLE\n' "$(drv_debug && echo DEBUG || echo release)"
     printf '  Sample Rate   : %s Hz\n' "$(cat "$S/rate")"
     [ -z "$H_BOX_RATE_FIELD" ] || printf '  %-13s : %s Hz\n' "$H_BOX_RATE_FIELD" "$(cat "$S/boxrate")"
     printf '  Firmware Ver  : %s\n  USB Link      : high speed\n  Serial Number : STANDIN.01\n' "$FW_VER"
@@ -64,9 +72,11 @@ std_tail() {
     printf '  USB Hubs      : 0 (connected directly)\n'
     [ "$REPORTS_POWER" != yes ] || printf '  Ext. Power    : %s\n' "$(cat "$S/power")"
 }
-# The hooks, as nothing.
+# The hooks, as they are with no test watching.
 box_ev() { :; }
 drv_alive() { :; }
+drv_debug() { [ "${STANDIN_DBG_RC:-0}" = 0 ]; }
+drv_down() { return 1; }
 # drv_log <message>: a line in the driver's log, as the system log gives it.
 drv_log() { printf '%s.000000+0000 0x1 Default 0x0 99 0 coreaudiod: [%s:HAL] [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SUBSYS" "$LOG_TAG" "$1" >> "$S/log"; }
 # played: something was played to the loopback (a latency tool that plays through it ran).
@@ -75,7 +85,7 @@ played() { touch "$S/played"; }
 # go to USB audio at the start; at the stop, 1 s later, back to thru, unless another stream has started (as the driver's
 # pending restore). A debug driver logs its capture counters at the stop.
 drv_start() {
-    echo "$1" > "$S/streaming"
+    echo "$1" > "$S/streaming"; echo "$2" > "$S/streaming_what"
     # The early read judged afresh: not working while the debug tool has it off.
     if [ -e "$S/noearly" ]; then echo "NOT WORKING (use an input safety offset of 8 ms)" > "$S/early"
     elif [ "$(cat "$S/early")" = "not judged yet" ]; then echo working > "$S/early"; fi
@@ -88,7 +98,7 @@ drv_stop() {
     [ -n "$1" ] && [ "$(cat "$S/streaming" 2>/dev/null)" = "$1" ] || return 0
     rm -f "$S/streaming"
     box_ev end stream "$2"
-    if [ "${STANDIN_DBG_RC:-0}" = 0 ]; then
+    if drv_debug; then
         r=$(cat "$S/rate"); f=$((r / 8000)); lo="$f:$((r / 1000))"
         [ $((r % 8000)) = 0 ] || lo="$f:$(( (8000 - (r % 8000)) * 8 / 1000 )) $((f + 1)):$(( (r % 8000) * 8 / 1000 ))"
         drv_log "DBG capture packet sizes (frames:packets): $lo | not live: 0 | pad byte not 0: 0 of $((r * 2)) samples"
@@ -121,7 +131,7 @@ drv_unplug() {
     # The stream ended first, so a client stopping it once the box is seen gone finds it ended.
     if [ -e "$S/streaming" ]; then
         rm -f "$S/streaming"; touch "$S/was_streaming"
-        box_ev end stream unplugged
+        box_ev end stream "$(cat "$S/streaming_what")"
         drv_log "$(printf '%s' "${H_LOG_DISCONNECT_STOP:-Streaming stopped}" | sed 's/\\//g')"
     fi
     echo 0 > "$S/usb"
@@ -173,7 +183,7 @@ box_tools() {
     sa() { printf '#!/bin/bash\nS=%q\n. %q\n%s\n' "$S" "$LIB" "$2" > "$1"; chmod +x "$1"; }
     # shellcheck disable=SC2016  # the stand-ins' own scripts, from here to the end of box_tools: not expanded here
     {
-    sa "$R/$PANEL_NAME" '[ "$(cat "$S/usb")" = 1 ] || { std_gone; exit 0; }
+    sa "$R/$PANEL_NAME" '[ "$(cat "$S/usb")" = 1 ] && ! drv_down || { std_gone; exit 0; }
 case ${1:-status} in
     status) std_status ;;
     safety) if [ -n "${2:-}" ]; then echo "$2" > "$S/safety"; echo "not judged yet" > "$S/early"; else echo "Input safety offset: $(cat "$S/safety") ms"; fi ;;
@@ -183,7 +193,7 @@ case ${1:-status} in
 esac'
     sa "$R/$H_APITEST" 'exit 0'
     [ -z "$FLASHER" ] || sa "$R/$FLASHER" 'if [ "$(cat "$S/usb")" = 1 ]; then echo "nothing to do (--force rewrites it anyway)"; else echo "$H_FLASH_NOBOX"; fi'
-    sa "$B/$H_DBG" '[ "${STANDIN_DBG_RC:-0}" = 0 ] || exit 1
+    sa "$B/$H_DBG" 'drv_debug || exit 1
 case $1 in
     stall) [ "$2" -ge 100 ] && drv_log "Capture: $2 ms not captured: silence in its place" ;;
     errpkts) drv_log "$2 capture packets treated as errored" ;;

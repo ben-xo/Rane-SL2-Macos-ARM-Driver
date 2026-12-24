@@ -29,7 +29,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 STUCK_S=${TOGETHER_STUCK:-1200}          # a run with nothing happening for this long is stopped
 FIRST_WAIT=${HWTEST_GATE_WAIT:-900}      # how long the first step at the boxes waits for someone to come
 NEXT_WAIT=${HWTEST_WAIT:-300}            # how long each later one waits
-BACK_WAIT=60                             # how long to wait for every box after an install
+BACK_WAIT=${TOGETHER_BACK_WAIT:-60}      # how long to wait for every box after an install
 
 . "$ROOT/tools/sections.sh"
 sections_for validate-together
@@ -363,7 +363,7 @@ next_meet() {
     if ! { [ "$low" -ge 0 ] && all_reached "$low"; }; then UNPLUG_T0=""; return 0; fi
     # The checks while unplugged want every Rane device off USB: one whose run has ended too.
     if [ "$low" = "$S_UNPLUGGED" ] && [ -n "$(rane_products)" ]; then
-        : "${UNPLUG_T0:=$SECONDS}"; [ $((SECONDS - UNPLUG_T0)) -ge $BACK_WAIT ] || return 0
+        : "${UNPLUG_T0:=$SECONDS}"; [ $((SECONDS - UNPLUG_T0)) -ge "$BACK_WAIT" ] || return 0
     fi
     [ "$low" = "$(stage package-installed)" ] && drop_sudo
     # A cable put back into another of the box's sockets.
@@ -394,7 +394,7 @@ next_turn() {
         [ "$TURN_FOR" = "$i ${NAME[$i]}" ] || { TURN_FOR="$i ${NAME[$i]}"; TURN_T0=$SECONDS; TURN_ASKED=""; }
         case ${NAME[$i]} in
             # Every box back from the install before.
-            debug-install | package-install) all_back || [ $((SECONDS - TURN_T0)) -ge $BACK_WAIT ] || return 0 ;;
+            debug-install | package-install) all_back || [ $((SECONDS - TURN_T0)) -ge "$BACK_WAIT" ] || return 0 ;;
             at-the-box) case $SOMEONE in yes) said=$NEXT_WAIT ;; no) said=nobody ;; *) said=$FIRST_WAIT ;; esac ;;
             # The last steps: this box the only one on USB.
             last)
