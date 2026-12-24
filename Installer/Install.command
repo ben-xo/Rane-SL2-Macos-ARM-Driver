@@ -125,5 +125,9 @@ else
     msg " - No restart needed." \
         " - No hace falta reiniciar el Mac."
 fi
+# The last step: the control panel, where the box's firmware and settings are.
+msg " - Opening the Control Panel." \
+    " - Abriendo el Panel de Control."
+open "$APP_PATH" 2>/dev/null || true
 echo ""
 read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

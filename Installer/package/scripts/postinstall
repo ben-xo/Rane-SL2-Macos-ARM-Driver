@@ -34,4 +34,15 @@ killall -9 AirPlayXPCHelper 2>/dev/null || true
 # driver loaded. launchd starts it again when an app next uses MIDI.
 [ -z "$MIDI_DRIVER" ] || killall MIDIServer 2>/dev/null || true
 
+# A double-click install, in Installer.app, ends with the control panel open: the box's firmware and settings are
+# there. The installer command (in a terminal, from Install.command, which opens the panel itself, or for a managed
+# install) sets COMMAND_LINE_INSTALL, and a managed install that doesn't use it has no Installer.app running: neither
+# opens it. Opened as the user at the Mac's screen, as this script runs as root.
+if [ -z "${COMMAND_LINE_INSTALL:-}" ] && pgrep -qx Installer; then
+    user=$(stat -f %Su /dev/console)
+    if [ -n "$user" ] && [ "$user" != root ]; then
+        launchctl asuser "$(id -u "$user")" sudo -u "$user" open "$APP_PATH" 2>/dev/null || true
+    fi
+fi
+
 exit 0
