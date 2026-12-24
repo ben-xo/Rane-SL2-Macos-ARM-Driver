@@ -113,9 +113,11 @@ drv_stop() {
 # it's stopped, the box leaves USB, or drv_alive says it ends. A rate set at the box meanwhile is the HAL's stop and
 # restart, the decks left on USB audio.
 drv_stream() {
-    local id=$$.$RANDOM end b0 b
-    drv_start "$id" "$2"
-    trap 'drv_stop "$id" "$2"; exit 0' TERM INT
+    # what: the stream's name, kept for the trap, which runs in whatever function the loop is in when the signal comes
+    # (drv_alive's, say), where $2 is that function's.
+    local id=$$.$RANDOM what=$2 end b0 b
+    drv_start "$id" "$what"
+    trap 'drv_stop "$id" "$what"; exit 0' TERM INT
     b0=$(cat "$S/boxrate"); end=$((SECONDS + $1))
     while [ $SECONDS -lt $end ]; do
         sleep 0.1 & wait $!
@@ -123,7 +125,7 @@ drv_stream() {
         b=$(cat "$S/boxrate"); [ "$b" = "$b0" ] && continue
         b0=$b; drv_log 'Streaming stopped'; drv_log "Sample rate changed to $b Hz"; drv_log 'Streaming started'
     done
-    drv_stop "$id" "$2"
+    drv_stop "$id" "$what"
 }
 # drv_unplug and drv_plug: the box leaves USB and comes back. A stream running then ends as the driver logs it; back on
 # USB, the decks are routed as before, then put on thru when no client has started a stream again.
