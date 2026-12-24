@@ -8,10 +8,11 @@ ROOT=$(cd "$HERE/../.." && pwd)
 . "$ROOT/tools/device.sh"
 
 # ============================================================================================================
-# The device, each path from the repository's top. STATUS_HEADER: the driver's status layout, which the app imports.
+# The device, each path from the repository's top. STATUS_HEADER: the C the app imports (the driver's status layout and
+# the box's model row).
 # SOURCES: the app's Swift sources. EXEC: its binary, Info.plist's CFBundleExecutable. FIRMWARE_FILES: what the app's
 # firmware update runs, copied into its Resources/Firmware; "": none.
-STATUS_HEADER=plugin/RaneStatus.h
+STATUS_HEADER=tools/controlpanel/SL2Panel-Bridging.h
 SOURCES="tools/controlpanel/RanePanel.swift tools/controlpanel/SL2Panel.swift"
 EXEC=SL2ControlPanel
 FIRMWARE_FILES="Installer/Update-Firmware.command tools/firmware/extract-sl2-firmware.py tools/firmware/sl2-firmware-install.sh tools/device.sh"

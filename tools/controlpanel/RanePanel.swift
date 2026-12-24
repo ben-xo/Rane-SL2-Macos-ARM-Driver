@@ -17,9 +17,10 @@ import SwiftUI
 
 // MARK: - The box, as its own file describes it
 
-/// What the panel needs to know of a box. Its file (<Box>Panel.swift) sets `let thisBox = BoxModel(...)`, stating every
-/// field, and gives the Decks section its own rows (PanelView.boxDeckRows) and the end of its footer
-/// (PanelView.decksFooterNote).
+/// What the panel needs to know of a box. Its file (<Box>Panel.swift) sets `let thisBox`, from the driver's model row
+/// (BoxModel(_:...), below: the box's facts, read through its bridging header) with what the row doesn't hold (the
+/// driver's own names, the panel's wording), and gives the Decks section its own rows (PanelView.boxDeckRows) and the end
+/// of its footer (PanelView.decksFooterNote).
 struct BoxModel {
     /// Its name as printed on it ("SL 2"), in the window's text; with the maker's ("Rane SL 2"), the first section's title.
     let name: String, fullName: String
@@ -28,6 +29,9 @@ struct BoxModel {
     let deviceUID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String
     /// Its USB IDs: the vendor's, and every product ID it has, running its firmware or in its loader.
     let vendorID: Int, productIDs: [Int]
+    /// The product IDs it reconnects with after HID command 0x1a, until it is power-cycled, which the driver doesn't open:
+    /// the box is on USB, but not for the driver.
+    var altProductIDs: [Int] = []
     /// The newest firmware known for it: the one its firmware update installs.
     let latestFirmware: (major: Int, minor: Int)
     /// What the window says while the box is in its loader, with no firmware running.
@@ -61,6 +65,30 @@ struct BoxModel {
     var meterChannels: Int { 4 * pairNames.count }
     /// The app's name, and its window's title.
     var appName: String { "\(name) Control Panel" }
+}
+
+extension BoxModel {
+    /// A box from its driver's model row (plugin/RaneModel.h), with what the row doesn't hold: the driver's own names and
+    /// IDs, the loader's text, and what a sentence calls each deck (`called`, in order).
+    init(_ m: RaneModel, deviceUID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String,
+         vendorID: Int, loaderTitle: String, loaderText: String, called: [String],
+         reportNotice: (([UInt8]) -> String?)?) {
+        // Each stereo pair's name, marked with its channels as on the box ("Left deck (1/2)").
+        let pairs = (0..<Int(m.nch_out) / 2).map { p in "\(String(cString: m.pair_names[p]!)) (\(2 * p + 1)/\(2 * p + 2))" }
+        let thru = Int(m.thru_pairs)
+        self.init(name: String(cString: m.title), fullName: String(cString: m.product),
+                  deviceUID: deviceUID, pluginBundleID: pluginBundleID, driverBundlePath: driverBundlePath,
+                  propertyPrefix: propertyPrefix, vendorID: vendorID, productIDs: [Int(m.pid)],
+                  altProductIDs: m.alt_pid == 0 ? [] : [Int(m.alt_pid)],
+                  latestFirmware: (major: Int(m.fw_maj), minor: Int(m.fw_min)),
+                  loaderTitle: loaderTitle, loaderText: loaderText,
+                  decks: (0..<thru).map { d in
+                      Deck(name: pairs[d], called: called[d], thruNote: UInt8(Int(m.thru_base) + d * Int(m.thru_stride))) },
+                  otherPairs: Array(pairs[thru...]), phonoSwitches: Int(m.phono_switches),
+                  rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateSetOnBox: m.rate_owner == RANE_RATE_BOX,
+                  usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, flasherProven: m.flasher_proven,
+                  reportNotice: reportNotice)
+    }
 }
 
 // MARK: - The driver, through CoreAudio
@@ -120,7 +148,7 @@ enum Driver {
     /// A box in the USB registry, by any of its product IDs, with or without the driver. Only the registry is read: nothing
     /// is opened. A variable only so that controlpaneltest can put a stand-in box in its place.
     static var boxOnUSB: () -> Bool = {
-        thisBox.productIDs.contains { pid in
+        (thisBox.productIDs + thisBox.altProductIDs).contains { pid in
             guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
             match["idVendor"] = thisBox.vendorID
             match["idProduct"] = pid

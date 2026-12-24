@@ -28,6 +28,8 @@ int main(void) {
     printf("products");
     for (size_t i = 0; i < NMODELS; i++) printf(" 0x%04x", kModels[i].pid);
     printf("\n");
+    // ... and the one it reconnects with after HID 0x1a, which the driver doesn't open (plugin/SL2Models.h).
+    printf("alt products 0x%04x\n", SL2_ALT_PID);
     // The decks and their thru notes, the channels metered (each deck's input and output, left and right), the rates.
     printf("decks %d\n", NDECKS);
     printf("thru notes");

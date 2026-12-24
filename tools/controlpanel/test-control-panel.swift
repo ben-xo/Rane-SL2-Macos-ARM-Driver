@@ -297,6 +297,7 @@ enum ControlPanelTest {
         print("property prefix \(b.propertyPrefix)")
         print(String(format: "vendor 0x%04x", b.vendorID))
         print("products" + b.productIDs.map { String(format: " 0x%04x", $0) }.joined())
+        print("alt products" + b.altProductIDs.map { String(format: " 0x%04x", $0) }.joined())
         print("decks \(b.decks.count)")
         print("thru notes" + b.decks.map { String(format: " 0x%02x", $0.thruNote) }.joined())
         print("meter channels \(b.meterChannels)")

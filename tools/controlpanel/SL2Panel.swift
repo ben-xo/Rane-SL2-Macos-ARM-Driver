@@ -3,32 +3,16 @@
 
 import SwiftUI
 
-/// Written by hand, until it is built from the driver's model row: it must match the box's facts (plugin/SL2Models.h: the
-/// product IDs, the full name, VID, the device's name and UID, the 'sl2' properties, the thru notes, the channels, the
-/// rates), tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID). controlpaneltest compares
-/// them (driver-facts.m). The newest firmware, the PHONO/CD switches and the loader's text are the panel's own.
+/// From the driver's model row (plugin/SL2Models.h, through SL2Panel-Bridging.h), with the driver's own names, which
+/// tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
+/// controlpaneltest compares the result with what the driver serves (driver-facts.m).
 let thisBox = BoxModel(
-    name: "SL 2", fullName: "Rane SL 2",
-    deviceUID: "com.rane.sl2.hal.device", pluginBundleID: "io.github.pepeleedj.sl2device",
-    driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL2Device.driver", propertyPrefix: "sl2",
-    // One product ID, running its firmware and in its bootloader alike.
-    vendorID: 0x1cc5, productIDs: [0x0013],
-    // 2.00, the image in Rane's last driver (SL2Api 2.0.1f2); sl2flash installs it (tools/firmware/README.md). Rane's
-    // earlier drivers carry 1.10.
-    latestFirmware: (major: 2, minor: 0),
+    rane_model_at(0).pointee,
+    deviceUID: String(cString: kDeviceUID), pluginBundleID: "io.github.pepeleedj.sl2device",
+    driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL2Device.driver", propertyPrefix: "sl2", vendorID: Int(SL2_VID),
     // Its bootloader has no firmware: a box there passes no audio until its firmware is written again.
     loaderTitle: "The SL 2's firmware isn't running", loaderText: "It passes no audio until its firmware is restored.",
-    // The decks as the box marks them: the left deck is channels 1/2 (the firmware's deck 1, thru note 0x5C), the right
-    // deck channels 3/4 (deck 2, 0x5D), for inputs and outputs alike (docs/SL2-COMMANDS.md).
-    decks: [BoxModel.Deck(name: "Left deck (1/2)", called: "the left deck", thruNote: 0x5C),
-            BoxModel.Deck(name: "Right deck (3/4)", called: "the right deck", thruNote: 0x5D)],
-    otherPairs: [],
-    // One CD/PHONO switch, for both decks (the box's note 0x61).
-    phonoSwitches: 1,
-    // Set by the computer, through CoreAudio; the driver sets the box's with it.
-    rates: [44100, 48000], rateSetOnBox: false,
-    // One USB port; the power supply reported (note 0x60); firmware written by sl2flash on SL 2s (tools/firmware).
-    usbPorts: 1, reportsPower: true, flasherProven: true,
+    called: ["the left deck", "the right deck"],
     reportNotice: nil)
 
 extension PanelView {

@@ -6,7 +6,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # The test has the program's entry point, so the app's goes.
 sed 's/^@main$//' "$HERE/RanePanel.swift" > "$TMP/RanePanel.swift"
-swiftc -O -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos12.0" -import-objc-header "$HERE/../../plugin/RaneStatus.h" \
+swiftc -O -warnings-as-errors -parse-as-library -target "$(uname -m)-apple-macos12.0" -import-objc-header "$HERE/SL2Panel-Bridging.h" \
     "$TMP/RanePanel.swift" "$HERE/SL2Panel.swift" "$HERE/test-control-panel.swift" -o "$TMP/test"
 # The BoxModel against the driver (driver-facts.m, built with its source), tools/device.sh and the plug-in's Info.plist: the
 # panel's copy of what they say of the box, which mustn't drift from them.
