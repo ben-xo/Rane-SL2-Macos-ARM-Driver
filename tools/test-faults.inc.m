@@ -542,6 +542,39 @@ int main(void) { @autoreleasepool {
     services_regid = 0;
     unplug();
 
+    // A HAL thread asking for the box before its arrival has run (the passthrough, a rate or a configuration change) opens
+    // nothing: no search is made for it until the arrival begins its connection. Had it opened the box, the arrival would
+    // have waited for that device's removal as for an old one's, and no box would have been connected again.
+    atomic_store(&g_box_present, false);
+    attached = 1;
+    pthread_mutex_lock(&g_mutex);
+    bool too_soon = usb_ensure_hid();
+    pthread_mutex_unlock(&g_mutex);
+    check(!too_soon && attached == 1 && !g_dev && atomic_load(&g_dev_regid) == 0,
+          "a box asked for before its arrival has run: not searched for, not opened", "");
+    attached = 0;
+    atomic_store(&g_box_present, true);
+
+    // The arrival of the device that is open: connected, if it isn't yet; left alone if it is (the old one's removal came
+    // first and opened it).
+    plug_in();
+    atomic_store(&g_box_present, false);
+    atomic_store(&g_dev_regid, 9);
+    gen_before = atomic_load(&g_conn_gen);
+    services = 1; services_regid = 9;
+    on_usb_added(NULL, 0);
+    bool connected = atomic_load(&g_box_present) && atomic_load(&g_conn_gen) == gen_before + 1;
+    atomic_fetch_add(&g_conn_gen, 1);      // its connection's retries stop
+    gen_before = atomic_load(&g_conn_gen);
+    cmds_sent = 0;
+    services = 1; services_regid = 9;
+    on_usb_added(NULL, 0);
+    check(connected && atomic_load(&g_conn_gen) == gen_before && cmds_sent == 0,
+          "the arrival of the device that is open: connected if it wasn't, left alone if it was", "");
+    services_regid = 0;
+    usleep(150 * 1000);
+    unplug();
+
     // A box that restarts while idle: its new device is attached when the old one's removal runs. The removal closes the old
     // one and opens the new one as a new connection, and the device stays listed throughout: the box is never marked gone,
     // and the HAL is told nothing.

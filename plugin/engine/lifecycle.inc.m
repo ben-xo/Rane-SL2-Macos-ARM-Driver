@@ -133,9 +133,11 @@ static uint32_t connection_begin(void) {
 /* Hot-plug: the box's USB devices appeared (on the hot-plug queue). */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
     if (box_arrivals_held(iter)) return;
-    /* Which kinds arrived: running firmware and/or bootloader (draining also re-arms the iterator). */
+    /* Which kinds arrived: running firmware and/or bootloader (draining also re-arms the iterator); and whether the device
+       the driver has open is among them, by its registry entry ID (g_dev_regid). */
     io_service_t s;
-    bool audio = false, bootloader = false;
+    bool audio = false, bootloader = false, open_arrived = false;
+    uint64_t open_id = atomic_load(&g_dev_regid);
     while ((s = IOIteratorNext(iter))) {
         box_adopt(s, !audio && !bootloader);
         SvcKind k = svc_kind(s);
@@ -148,18 +150,23 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
             bool loader = k == SVC_LOADER;
             bootloader |= loader;
             audio |= !loader;
+            uint64_t rid = 0;
+            if (!loader && open_id && IORegistryEntryGetRegistryEntryID(s, &rid) == KERN_SUCCESS && rid == open_id)
+                open_arrived = true;
         }
         IOObjectRelease(s);
     }
     if (!audio && !bootloader) return;
 
-    /* A box with firmware while one is open: a box that restarted, whose new device arrived before the old one's removal.
-       Nothing goes to either until that removal, which closes the old one and opens this one (on_usb_removed). */
-    if (audio && atomic_load(&g_dev_regid)) {
+    /* A box with firmware while another device is open: a box that restarted, whose new device arrived before the old
+       one's removal. Nothing goes to either until that removal, which closes the old one and opens this one
+       (on_usb_removed). */
+    if (audio && open_id && !open_arrived) {
         LOG_BOX(": a new USB device arrived while the old one is open: it is opened once the old one has gone");
     }
-    /* A box with firmware: open it (connect_box lists the device once that has settled). */
-    else if (audio) {
+    /* A box with firmware: open it (connect_box lists the device once that has settled), unless it is the device already
+       open and connected (the old one's removal came first, and opened it). */
+    else if (audio && !(open_arrived && atomic_load(&g_box_present))) {
         /* (Boot mode stays: a box in its bootloader may still be attached. Each removal works it out again from what is
            left.) */
         uint32_t gen = connection_begin();

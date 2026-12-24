@@ -1635,6 +1635,20 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       and stamp both match. It makes the update path's own recognition exact.
     - Test: `make faulttest`, the SL 2's row: 1.02 with the stamp is the bootstrap; 1.02 with the firmware's stamp, or
       none, isn't; 1.10 and 2.00 aren't.
+123. **A box opened by a HAL thread before its arrival ran was never connected, nor any box after it.**
+    - Symptom: none seen; the window is narrow. With a box's arrival held up on the hot-plug queue, a client's
+      passthrough command (Serato, the panel, the flasher's version poll), a rate change or a configuration change opened
+      the box from a HAL thread. Its arrival then waited for that device's removal as for an old one's: the device was
+      never listed, and after the unplug every later arrival waited the same way, until coreaudiod restarted.
+    - Cause: the open searched for a box whenever none was open, whether or not the hot-plug queue had begun a
+      connection; and `on_usb_added` deferred on any open device, without comparing its registry entry ID with the
+      arriving one's, as the lifecycle design has it. Found by the lifecycle bug review (12-24, L1), with a probe.
+    - Fix: `find_box_service` returns nothing until the hot-plug queue has begun a connection (`g_box_present`), so only
+      it starts one; `on_usb_added` defers only for another device than the open one, and leaves the open one alone when
+      it is already connected (the old one's removal came first and opened it).
+    - Test: `make faulttest`: a box asked for before its arrival is neither searched for nor opened; the arrival of the
+      device that is open connects it if it wasn't, and does nothing if it was. Both fail before. The "new device while
+      the old one is open" case now tests the comparison (its two IDs differ).
 
 ## Testing
 

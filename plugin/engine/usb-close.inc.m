@@ -115,8 +115,12 @@ static CFMutableDictionaryRef usb_matching(void) {
 }
 
 /* The attached box running its firmware (svc_kind: SVC_AUDIO), the first the search finds (the caller releases it), or
-   IO_OBJECT_NULL. Nothing else is opened: a box in its bootloader stays untouched, so the firmware tools can reach it. */
+   IO_OBJECT_NULL. Nothing else is opened: a box in its bootloader stays untouched, so the firmware tools can reach it.
+   Only for a connection the hot-plug queue has begun (g_box_present): a HAL thread (the passthrough, a rate or
+   configuration change) can ask for the box before its arrival has run, and a device opened then would have the arrival
+   wait for its removal as for an old device's. */
 static io_service_t find_box_service(void) {
+    if (!atomic_load(&g_box_present)) return IO_OBJECT_NULL;
     CFMutableDictionaryRef m = usb_matching();
     if (!m) return IO_OBJECT_NULL;
     io_iterator_t it = 0;
