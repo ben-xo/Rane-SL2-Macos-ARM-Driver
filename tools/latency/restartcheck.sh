@@ -46,12 +46,12 @@ echo "$log" | grep -qE 'Failed to claim|enqueue refused for frame' && { echo "FA
 # The driver's host survived the three streams.
 if [ -n "$host" ]; then
     host2=$("$S/driver-host.sh" "$BUNDLE" 2>/dev/null)
-    [ "$host2" = "$host" ] && echo "driver host pid $host kept" \
-        || { echo "FAIL: the driver's host process restarted (pid $host -> ${host2:-gone})"; fail=1; }
+    if [ "$host2" = "$host" ]; then echo "driver host pid $host kept"
+    else echo "FAIL: the driver's host process restarted (pid $host -> ${host2:-gone})"; fail=1; fi
 fi
 # What each stop left behind, by tools/stoplog.sh's rule (validate's driver-log check uses the same): no
 # failed abort with the device attached, and every transfer still queued after the second abort completed within
 # 30 ms of the release. A release build logs only failed aborts here.
-stops=$(echo "$all" | "$S/../stoplog.sh") && echo "$stops" || { echo "FAIL: $stops"; fail=1; }
+if stops=$(echo "$all" | "$S/../stoplog.sh"); then echo "$stops"; else echo "FAIL: $stops"; fail=1; fi
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $fail

@@ -23,7 +23,7 @@ done
 if [ -z "${PKG_FILE:-}" ]; then
     msg "Error: tools/device.sh isn't here. Run this from the download's folder, as it came." \
         "Error: No se encuentra tools/device.sh. Ejecútalo desde la carpeta de la descarga, tal como venía."
-    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")" || true
+    read -r -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")" || true
     exit 1
 fi
 # The names in capitals, for the title lines.
@@ -80,4 +80,4 @@ echo ""
 msg "The Rane $PRODUCT driver has been uninstalled." \
     "Driver Rane $PRODUCT_ES desinstalado correctamente."
 echo ""
-read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true
+read -r -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

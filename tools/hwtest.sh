@@ -1811,6 +1811,6 @@ echo "Configuration: $CONFIG"
 echo "Log: $LOG"
 echo "Driver log: $DRVLOG"
 echo "Timings: $TIMINGS"
-if nothing_ran; then echo "not run: nothing of $(sec_list $SEC_ON) was tested"; exit 2; fi
+if nothing_ran; then echo "not run: nothing of $(sec_of "$SEC_ON") was tested"; exit 2; fi
 [ $fail = 0 ] && echo "PASS$(narrowed PASS)" || echo "FAIL$(narrowed FAIL)"
 exit $([ $fail = 0 ] && echo 0 || echo 1)

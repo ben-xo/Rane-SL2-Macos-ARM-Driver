@@ -28,6 +28,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # Compile each architecture, then join them.
 for arch in arm64 x86_64; do
+    # shellcheck disable=SC2086  # SOURCES: the files, one argument each
     (cd "$ROOT" && swiftc -O -warnings-as-errors -parse-as-library -target "$arch-apple-macos12.0" \
         -import-objc-header "$STATUS_HEADER" $SOURCES -o "$TMP/$EXEC-$arch")
 done
@@ -48,6 +49,7 @@ cp "$TMP/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 # The firmware update the app offers: the installer's script and the tools it runs.
 if [ -n "$FIRMWARE_FILES" ]; then
     mkdir -p "$APP/Contents/Resources/Firmware"
+    # shellcheck disable=SC2086  # FIRMWARE_FILES: the files, one argument each
     (cd "$ROOT" && cp $FIRMWARE_FILES "$APP/Contents/Resources/Firmware/")
 fi
 codesign --force --sign - "$APP"

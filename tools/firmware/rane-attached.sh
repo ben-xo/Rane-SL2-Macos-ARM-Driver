@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck shell=bash
 # rane-attached.sh: sourced by scripts that exercise more of the real flasher than its read-only --check, before
 # they build or run anything: they refuse while a box is attached (AGENTS.md, "Safety first").
 # no_rane_attached returns 0 only when the USB device tree was read and holds no Rane device. It fails

@@ -24,7 +24,7 @@ done
 if [ -z "${PKG_FILE:-}" ]; then
     msg "Error: tools/device.sh isn't here. Run this from the download's folder, as it came." \
         "Error: No se encuentra tools/device.sh. Ejecútalo desde la carpeta de la descarga, tal como venía."
-    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")" || true
+    read -r -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")" || true
     exit 1
 fi
 # The names in capitals, for the title lines.
@@ -68,7 +68,7 @@ notice
 if [ ! -f "$PKG" ]; then
     msg "Error: $PKG isn't in this folder." \
         "Error: No se encuentra $PKG en esta carpeta."
-    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")"
+    read -r -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")"
     exit 1
 fi
 
@@ -130,4 +130,4 @@ msg " - Opening the Control Panel." \
     " - Abriendo el Panel de Control."
 open "$APP_PATH" 2>/dev/null || true
 echo ""
-read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true
+read -r -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

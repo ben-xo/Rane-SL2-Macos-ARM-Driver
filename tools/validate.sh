@@ -563,7 +563,7 @@ echo "Run folder: $RUN"
 K=$((1 + ${#PRE_CHECKS[@]} + 1 + 2 + 1 + ${#EXTRA_CHECKS[@]} + (${#PACKAGE} > 0 ? 0 : 1) + 3 + 1))
 echo
 if [ -n "$(not_asked_for)" ]; then
-    echo "Chosen: $(sec_list $SEC_ON). Not a full validation: $(not_asked_for) left out."
+    echo "Chosen: $(sec_of "$SEC_ON"). Not a full validation: $(not_asked_for) left out."
     echo "After Return below, it asks for administrator approval if anything has to be installed, then works by itself$([ $PHYSICAL = 0 ] && echo . || echo ,)"
     [ $PHYSICAL = 0 ] || echo "until the steps at the $UNIT, which come last."
 elif [ -n "$RUN_MIN" ]; then
@@ -740,7 +740,7 @@ fi
 { echo "Driver log: $RUN/driver.log"; echo "Run folder: $RUN"; } | no_home
 tell ran "$(for s in $SEC_RAN; do echo "ran $s"; done; for s in $SEC_UNDONE $(missed); do echo "undone $s"; done; for s in $SEC_ABSENT; do echo "absent $s"; done)"
 if [ $fail = 0 ] && ! grep -q '^FAIL|' "$H" 2>/dev/null; then
-    if nothing_ran; then echo "not run: nothing of $(sec_list $SEC_ON) was tested"; exit 2; fi
+    if nothing_ran; then echo "not run: nothing of $(sec_of "$SEC_ON") was tested"; exit 2; fi
     echo "PASS$(narrowed PASS)"; exit 0
 fi
 [ -n "$RESTORE" ] && echo "To put the released driver back: $RESTORE"

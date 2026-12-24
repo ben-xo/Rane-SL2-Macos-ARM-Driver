@@ -37,15 +37,15 @@ tools/hwtest-tests.txt                             whole    a0e46e566c13a58b76d0
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
-tools/sections.sh                                  whole    0604d3dc63df5d1f8d6398565e9653b8 all
+tools/sections.sh                                  whole    26a4b78ce91f78ae6ed65f3008a2606f all
 tools/lifecycle.sh                                 whole    f627ed156002de8dca9ea9ab4a57311b all
 tools/test-lifecycle.sh                            whole    7f9f2bbbb510b71de0924c82a3a8eb16 all
-tools/validate-together.sh                         whole    d01642d1522edd9d4b6f8a85fbc74456 all
-tools/timings.sh                                   whole    45c773b92b340ac2aab02dc6356948e9 all
+tools/validate-together.sh                         whole    a66e6632775e52d88b767c6bcd411748 all
+tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all
 tools/latency/stopstress.sh                        whole    32b3940793050e04d356624730f2ecdc all
-tools/latency/ratechange-thru.sh                   whole    3d49148c66b300c27a0b7645e674b208 sl2,sl3
+tools/latency/ratechange-thru.sh                   whole    d100432ed1ce7b5f74a91698339758e5 sl2,sl3
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
 tools/latency/memload.c                            whole    b1e14416933077875145918b38706bdc all
@@ -58,7 +58,7 @@ tools/latency/sinetest.c                           whole    49d19e3de24ac2411c0c
 tools/latency/dptest.sh                            whole    b24f41ac1a331cd14db3f79d5e9b7fb5 all
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
 tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
-tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb548991795939ef92 all
+tools/firmware/rane-attached.sh                    whole    f4467a4cc6e6eba33589ef2a625b8c1d all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 # tools/latency/volctl.c: the SL drivers only: it sets the device's volume, which the Sixty-series driver has none of.
@@ -67,7 +67,7 @@ tools/latency/rtlat.c                              whole    fd6cd354640cb0ed03cb
 tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b all
 tools/latency/meters.c                             whole    30be3d5bd38dde20cfec436b8ab7f5d0 all
 tools/latency/setrate.c                            whole    1be3c266305a52e272dd2fbfe2578152 all
-tools/latency/restartcheck.sh                      whole    867937873fd7ed0f42f48b31ac1e1911 all
+tools/latency/restartcheck.sh                      whole    bcbda26a13fd31841cff6c9a48e53004 all
 tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all
 tools/check-macos-calls.sh                         whole    c8358573dbee68c2775342db6abb2c48                                all
@@ -78,9 +78,9 @@ Installer/Español/Instalar.command                whole    61419cfb31a5c0f0d34b
 Installer/Español/Panel-de-Control.command        whole    adad3ae15f44c26ec1511f53de9543aa all
 Installer/Español/Pruebas.command                 whole    2b5ae9ea040c64222910c7b33ee14458 all
 Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efddca2909afac25 sl2,sl3
-Installer/Install.command                          body     d6475e6f493cb233540f86584a328954 all
-Installer/Uninstall.command                        body     d9debb97e1a6a5bd00692d04f9081754 all
-Installer/Control-Panel.command                    body     f9e980191ebefc6ffef0b4e4a94a563c all
+Installer/Install.command                          body     3b35fb4f1d738634d0863885dcf3b95c all
+Installer/Uninstall.command                        body     71c09fc768a576a2b0ea139186b7d6f7 all
+Installer/Control-Panel.command                    body     f1a82e42193fec52d400ae257c74ed82 all
 Installer/Update-Firmware.command                  body     7920d49471ed7b5024f664ac8822edbd sl2,sl3
 Installer/package/scripts/preinstall               body     743464a133efdce9939a84bd3cb37304 all
 Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b71a4cc1d2361f all
@@ -111,26 +111,26 @@ tools/test-panel-peaks.inc.m                       whole    15f103db14faec0e4868
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
 tools/RaneApiCore.inc.m                            whole    7961948795cfa8feb3b18c74114d227e all
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all
-tools/check-api-exports.sh                         whole    8a5f07fb074252fec915189c6a63a4e7 all
+tools/check-api-exports.sh                         whole    99b863d319b425bf7d8fce0d2e1a6f05 all
 tools/firmware/fx2flash.inc.m                      whole    013041e15137fec1ebfb55a8be7cbc71 sl2,sl3
 tools/firmware/RECOVERY.md                         marked   b6cd9d210032243168705b4a73db0928 sl2,sl3
 tools/firmware/pi/pi-eeprom.py                     body     fa422485cfc9b961e3cd99be81dd3e92 sl2,sl3
 tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf47719c4f6bd562b4 sl2,sl3
-tools/mark-old-releases.sh                         whole    91a2e8ed48f4d3883bf62455b312f6da all
+tools/mark-old-releases.sh                         whole    4ca05e684fa8c2b9157056e3a806e906 all
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
-tools/controlpanel/build-app.sh                    body     bb3cd8eea4c7a16f17ed168873f25ed0 all
+tools/controlpanel/build-app.sh                    body     9f5457eb524998e863331b7d099e9d46 all
 tools/controlpanel/RanePanel.swift                 whole    b709ce03aeb3febf0668a567cb19bd0b all
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     b7f6cededc0af6a400fa42ca82b55e50 all
-tools/hwtest.sh                                    body     87b3e90ea0eb619fbbdfcc641040e80c all
+tools/validate.sh                                  body     d09cdfb41344d0dbb7da9cabad12075e all
+tools/hwtest.sh                                    body     1a96f40ca39ff6ac164f7ed15a7bb69c all
 tools/kit/BOXkit.sh                                body     77e42e44da019434e9e106564e73612f sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     3b7acd86cdd5750cf2bbdfeda7e6e1a1 all
-tools/device.sh                                    body     1560d44a1b5d83af7cf73d31c27b6245 all
+tools/device.sh                                    body     aa28f87095a1084e86f9d57819c3f710 all
 tools/check-package.sh                             body     9b4da9470f94357bb4a74334db9dc70c all
 tools/kit/kittest.sh                               whole    c5f18ede24f587fe42e260ec07906dc2 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS

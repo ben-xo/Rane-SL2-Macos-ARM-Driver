@@ -35,6 +35,9 @@
 #   MIDI_DRIVER    the MIDI driver, installed as /Library/Audio/MIDI Drivers/<MIDI_DRIVER>.plugin; "": none
 #   BIN_TOOLS      the Terminal tools the package installs in /usr/local/bin
 
+# Sourced by bash and sh scripts alike, so checked as sh; every name here is for the scripts that source it.
+# shellcheck shell=sh disable=SC2034
+
 # ============================================================================================================
 # The device: everything here is particular to the SL 2.
 DEV="SL 2"

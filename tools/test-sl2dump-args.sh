@@ -42,4 +42,4 @@ case_ 0 "verify 0; file a.bin"              a.bin
 case_ 0 "verify 1; file a.bin"              --verify a.bin
 case_ 0 "verify 1; file a.bin"              a.bin --verify
 
-[ $fails = 0 ] && echo "test-sl2dump-args: PASS" || { echo "test-sl2dump-args: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-sl2dump-args: PASS"; else echo "test-sl2dump-args: FAIL ($fails)"; exit 1; fi

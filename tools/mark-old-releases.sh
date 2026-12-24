@@ -47,4 +47,4 @@ sys.exit(0 if (json.load(open(sys.argv[1]))["body"] or "") == open(sys.argv[2]).
 EOF
     then echo "mark  $t"; else echo "FAIL: $t's notes didn't read back as written"; fail=1; fi
 done
-[ $fail = 0 ] && echo "mark-old-releases: PASS" || { echo "mark-old-releases: FAIL"; exit 1; }
+if [ $fail = 0 ]; then echo "mark-old-releases: PASS"; else echo "mark-old-releases: FAIL"; exit 1; fi

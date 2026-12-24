@@ -20,6 +20,7 @@ also_rane="__Z8RaneOpenv __Z15RaneOpenPrivatei"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-api-exports.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
 grep -v '^#' "$list" | grep -v '^$' | sort -u > "$tmp/want"
+# shellcheck disable=SC2086  # the names, one a line
 printf '%s\n' $also_rane | sort -u > "$tmp/allowed"
 cat "$tmp/want" "$tmp/allowed" | sort -u > "$tmp/ok"
 
@@ -39,5 +40,5 @@ for arch in $archs; do
         status=1
     fi
 done
-[ $status = 0 ] && echo "check-api-exports: $(basename "$bin") exports Rane's $(wc -l < "$tmp/want" | tr -d ' ') names ($(echo $archs | tr ' ' ','))"
+[ $status = 0 ] && echo "check-api-exports: $(basename "$bin") exports Rane's $(wc -l < "$tmp/want" | tr -d ' ') names ($(echo "$archs" | tr ' ' ','))"
 exit $status

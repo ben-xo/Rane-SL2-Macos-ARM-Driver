@@ -152,7 +152,7 @@ validate_report() {
             SERATO_MIN) w="the Serato step" ;;
             RUN_MIN) w="the whole run, without the Serato step and the wait for someone to reach the box" ;;
             AT_BOX_WAIT_S) printf '  the wait for someone to reach the box, in none of these times: %s s\n' "$m"; continue ;;
-            AT_BOX_NOBODY_S) set -- $m; printf '  the steps at the box: nobody came within %s s; that wait, %s s, is in none of these times\n' "$2" "$1"; continue ;;
+            AT_BOX_NOBODY_S) read -r wait_s came_s <<< "$m"; printf '  the steps at the box: nobody came within %s s; that wait, %s s, is in none of these times\n' "$came_s" "$wait_s"; continue ;;
             RUN_WAITED_MIN) printf '  the whole run without the Serato step, that wait included: %s min\n' "$m"; continue ;;
         esac
         printf '  %s: %s min (%s)   [%s=%s]\n' "$w" "$m" "$(about "$m")" "$k" "$m"

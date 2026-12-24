@@ -40,4 +40,4 @@ else
         "El kit de pruebas no está aquí: deja este comando en la carpeta de la descarga, junto a su carpeta tools."
 fi
 echo ""
-read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true
+read -r -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

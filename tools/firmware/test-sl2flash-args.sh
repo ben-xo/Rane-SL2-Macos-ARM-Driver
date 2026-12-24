@@ -55,4 +55,4 @@ case_ 0 "action check"                           --dry-run
 case_ 0 "action backup-only; force 0; yes 1"     --backup-only --yes
 case_ 0 "firmware /x; wait 5; blank-fx2 1"       --update --firmware /x --wait 5 --blank-fx2
 
-[ $fails = 0 ] && echo "test-sl2flash-args: PASS" || { echo "test-sl2flash-args: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-sl2flash-args: PASS"; else echo "test-sl2flash-args: FAIL ($fails)"; exit 1; fi

@@ -20,4 +20,5 @@ for f in "$@"; do cp "$f" "$FW/"; done
 chown -R root:wheel "$FW"
 chmod 755 "$FW"; chmod 644 "$FW"/*
 xattr -cr "$FW"
+# shellcheck disable=SC2012  # a listing for a person to read
 echo "installed in $FW: $(ls "$FW" | tr '\n' ' ')"

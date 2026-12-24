@@ -44,7 +44,7 @@ n=$(grep -c . "$TMP/samples"); on_thru=$(grep -vc '^0$' "$TMP/samples")
 # The rate back with nothing streaming, and thru within 5 s.
 "$B/setrate" "$DEV" "$rate" >/dev/null 2>&1
 back=1
-for i in $(seq 10); do [ "$(thru_count)" = "$NDECKS_THRU" ] && { back=0; break; }; sleep 0.5; done
+for _ in $(seq 10); do [ "$(thru_count)" = "$NDECKS_THRU" ] && { back=0; break; }; sleep 0.5; done
 
 # The driver's log since the start: the stream started again after the change, both rate changes, and one thru
 # restore, after the stream's last stop (the stop before it was within the wait). Counted from the stream's own

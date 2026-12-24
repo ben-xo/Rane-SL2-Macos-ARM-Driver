@@ -467,7 +467,7 @@ if [ $BOXES = 1 ]; then
         others=(); for j in $ALL; do [ $j = $i ] || others+=("${DEVS[$j]}"); done
         # The sections chosen, of those this device has: one with no Serato step has no serato.
         args=$(section_flags debug basics audio switches sleep replug $(grep -q '^SERATO=""' "${ROOTS[$i]}/tools/validate.sh" || echo serato) kit $(grep -qs 'Ext\. Power' "${ROOTS[$i]}"/tools/*panel.m && echo power))
-        [ -z "$SEC_ONLY" ] || [ -n "$args" ] || { echo "not run: there is nothing for $(sec_list $SEC_ON) on the ${DEVS[$i]}"; exit 2; }
+        [ -z "$SEC_ONLY" ] || [ -n "$args" ] || { echo "not run: there is nothing for $(sec_of "$SEC_ON") on the ${DEVS[$i]}"; exit 2; }
         env -u SL_LOOP_CH -u SL_LOOP_OUT -u SL_LOOP_IN -u SL_DEVICE -u SL_LOG_SUBSYSTEM -u SL_DRIVER_BUNDLE \
             RANE_TOGETHER="$T" RANE_TOGETHER_BOX="${SLUGS[$i]}" RANE_TOGETHER_WITH="$(list ${others[@]+"${others[@]}"})" \
             /bin/bash "${ROOTS[$i]}/tools/validate.sh" $args > "$d/out" 2>&1 < /dev/null 3<&- &

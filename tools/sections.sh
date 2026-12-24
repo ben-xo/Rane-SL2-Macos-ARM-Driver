@@ -50,6 +50,9 @@ sec_list() {   # <word>...: "a", "a and b", "a, b and c"
     for w in "$@"; do i=$((i + 1)); if [ $i = 1 ]; then out=$w; elif [ $i = "$n" ]; then out="$out and $w"; else out="$out, $w"; fi; done
     echo "$out"
 }
+# sec_of <list>: sec_list of one of the lists here (SEC_HAVE, SEC_ON and the others), which are strings of names.
+# shellcheck disable=SC2086  # the list's names, one argument each
+sec_of() { sec_list $1; }
 sections_for() {
     local s; SEC_SCRIPT=$1; shift; SEC_LACK="$*"
     for s in "${SECTIONS[@]}"; do
@@ -66,11 +69,11 @@ section_option() {
     esac
 }
 sections_set() {
-    local s on="" have in; have=$(sec_list $SEC_HAVE)
+    local s on="" have in; have=$(sec_of "$SEC_HAVE")
     for s in $SEC_ONLY $SEC_NO; do
         sec_in "$s" "$SEC_HAVE" && continue
         if sec_in "$s" "$SEC_LACK"; then echo "There is nothing for $s on this device. The sections: $have."
-        elif in=$(sec_part "$s" 2) && [ -n "$in" ]; then echo "$SEC_SCRIPT has no section $s: it's in $(sec_list $in). Its sections: $have."
+        elif in=$(sec_part "$s" 2) && [ -n "$in" ]; then echo "$SEC_SCRIPT has no section $s: it's in $(sec_of "$in"). Its sections: $have."
         else echo "There is no section $s. The sections: $have."; fi
         return 1
     done
@@ -105,17 +108,17 @@ section_flags() {
     done
     echo "${f# }"
 }
-not_asked_for() { local s out=""; for s in $SEC_HAVE; do asked "$s" || out="$out $s"; done; sec_list $out; }
+not_asked_for() { local s out=""; for s in $SEC_HAVE; do asked "$s" || out="$out $s"; done; sec_of "$out"; }
 narrowed() {
     local s did="" base="" not part but=""
     not=$(missed); part=$(in_part)
     if [ -n "$SEC_ONLY" ] && [ -n "$(not_asked_for)" ]; then
         for s in $SEC_ON; do sec_in "$s" "$SEC_RAN" && did="$did $s"; done
-        base=", only $([ -n "$did" ] && sec_list $did || echo "what prepares them")"
+        base=", only $([ -n "$did" ] && sec_of "$did" || echo "what prepares them")"
     elif [ -n "$(not_asked_for)" ]; then base=", all but $(not_asked_for)"; fi
     if [ "$1" = PASS ]; then
-        [ -z "$not" ] || { but="$(sec_list $not) $(case "$not" in (*' '* | switches) echo "weren't" ;; (*) echo "wasn't" ;; esac) done"; }
-        [ -z "$part" ] || but="$but${but:+, and }$(sec_list $part) $([ -n "$but" ] || case "$part" in (*' '* | switches) echo "were done " ;; (*) echo "was done " ;; esac)only in part"
+        [ -z "$not" ] || { but="$(sec_of "$not") $(case "$not" in (*' '* | switches) echo "weren't" ;; (*) echo "wasn't" ;; esac) done"; }
+        [ -z "$part" ] || but="$but${but:+, and }$(sec_of "$part") $([ -n "$but" ] || case "$part" in (*' '* | switches) echo "were done " ;; (*) echo "was done " ;; esac)only in part"
     fi
     if [ -n "$base" ]; then but=${but:+; $but}; else but=${but:+, but $but}; fi
     [ -z "$base$but" ] || echo "$base$but (not a full validation)"
