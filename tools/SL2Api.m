@@ -47,7 +47,6 @@ enum {
     SL2_CMD_PORT_STATUS    = 0x45,   /* reply [5..6] 00 00: port A, nobody on another */
     SL2_REPORT_HIDI        = 0x40,
     SL2_REJECTED           = 0xFF,
-    SL2_EVT_SAMPLE_RATE    = 0x4F,   /* the driver's own event: [5..7] rate, big-endian */
 };
 
 /* The driver's status ('sl2s'), defined once in plugin/SL2Status.h */
@@ -69,14 +68,9 @@ typedef struct {
     int other_port;
 } RH_usb_port_status_t;
 
-typedef struct {
-    int sample_rate;
-} SL2_samplerate_t;
-
 typedef void (*hidi_cb_t)(RH_hidimsg_data_t *);
 typedef void (*bridge_cb_t)(RH_bridgepacket_data_t *);
 typedef void (*port_cb_t)(RH_usb_port_status_t *);
-typedef void (*rate_cb_t)(SL2_samplerate_t *);
 
 /* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, polling, the connect
    sequence. Rane's SL2Api asks its kernel extension, not the box, whether the box is a boot device, so no CMD_BOOT_DEVICE. */
@@ -89,7 +83,7 @@ typedef void (*rate_cb_t)(SL2_samplerate_t *);
 #define PROP_UNSOL_QUEUE kSL2PropUnsolQueue
 #define STATUS_T         SL2StatusPacket
 #define CMD_PORT_STATUS  SL2_CMD_PORT_STATUS
-#define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port; rate_cb_t rate;
+#define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port;
 static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);
 #include "RaneApiCore.inc.m"
 
@@ -105,7 +99,7 @@ static bool is_usb_present(void) {
  * ============================================================================ */
 
 /* One report from 'sl2q' to the callbacks, as Rane's HandleUnsolicitedData: the box's Hidi report (thru, notes 0x5C/0x5D;
-   the LINE/PHONO switch, 0x61; 0x60) to the hidimsg callbacks, the driver's own sample-rate event to the rate ones. */
+   the LINE/PHONO switch, 0x61; 0x60) to the hidimsg callbacks. */
 static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
     int n;
     Client *cs = clients_snapshot(&n);
@@ -117,10 +111,6 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
         memcpy(m.data, pkt + 6, m.length);
         TRACE(": hidimsg callback %{public}.*P", (int)m.length, m.data);
         for (int i = 0; i < n; i++) if (cs[i].hidi) { RH_hidimsg_data_t c = m; cs[i].hidi(&c); }
-    } else if (pkt[0] == SL2_EVT_SAMPLE_RATE) {
-        SL2_samplerate_t sr = { .sample_rate = (pkt[5] << 16) | (pkt[6] << 8) | pkt[7] };
-        TRACE(": sample-rate callback %d", sr.sample_rate);
-        for (int i = 0; i < n; i++) if (cs[i].rate) { SL2_samplerate_t c = sr; cs[i].rate(&c); }
     }
     free(cs);
 }
@@ -132,8 +122,8 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
 #define EXPORT __attribute__((visibility("default")))
 
 EXPORT void *RH_open(void) { return open_handle(0); }
-EXPORT void *RH_open_private(int v) { (void)v; return RH_open(); }
-EXPORT int   RH_private_last_connection_error(void) { return RET(0); }
+/* Rane's exports these two only by their C++ names (below). */
+static void *RH_open_private(int v) { (void)v; return RH_open(); }
 
 EXPORT int RH_close(void *h) { return RET(close_handle(h) ? RH_OK : RH_ERR_BAD_ARG); }
 
@@ -420,13 +410,10 @@ EXPORT int SL2_send_note_on(void *h, uint8_t note, uint8_t vel)      { return RH
 EXPORT int SL2_send_note_off(void *h, uint8_t note)                  { return RH_send_note_off(h, note); }
 EXPORT int SL2_send_sys_ex(void *h, const uint8_t *d, uint8_t len)   { return RH_send_sys_ex(h, d, len); }
 EXPORT int SL2_set_hidimsg_callback(void *h, void *cb)               { return RH_set_hidimsg_callback(h, cb); }
-EXPORT int SL2_send_bridge_packet(void *h, const RH_bridgepacket_data_t *d) { return RH_send_bridge_packet(h, d); }
-EXPORT int SL2_set_bridgepacket_callback(void *h, void *cb)          { return RH_set_bridgepacket_callback(h, cb); }
 EXPORT int SL2_set_usb_port_status_callback(void *h, void *cb)       { return RH_set_usb_port_status_callback(h, cb); }
 EXPORT int SL2_set_update_firmware(void *h, const void *d, int len, void *cb) { return RH_set_update_firmware(h, d, len, cb); }
 EXPORT int SL2_set_update_firmware_from_embedded(void *h, void *cb)  { return RH_set_update_firmware(h, NULL, 0, cb); }   /* updates the box in Rane's */
 EXPORT int SL2_set_alt_product_id(void *h, int pid)                  { return RH_set_alt_product_id(h, pid); }
-EXPORT int SL2_is_boot_device(void *h, int *b)                       { return RH_is_boot_device(h, b); }
 EXPORT int SL2_flush_hidi_queue(void *h)                             { return RH_flush_hidi_queue(h); }
 
 /* Whether the box is in its bootloader (Rane's asked its kernel extension). Always 0: reporting 1
@@ -452,28 +439,18 @@ EXPORT int SL2_get_sample_rate(void *h, int *rate) {
 
 /* Change the rate through CoreAudio: the HAL plug-in then changes the HAL's rate and the box's
    together (a rate set only on the box would leave the HAL rendering at the old one). */
-static int set_sample_rate(int rate) {
-    if (rate != 44100 && rate != 48000) return RH_ERR_BAD_ARG;
-    AudioObjectID dev = find_hal_device();
-    if (dev == kAudioObjectUnknown) return RH_ERR_NOT_CONNECTED;
-    AudioObjectPropertyAddress a = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    Float64 fsr = (Float64)rate;
-    return AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(Float64), &fsr) == noErr ? RH_OK : RH_ERR_NO_REPLY;
-}
 EXPORT int SL2_set_sample_rate(void *h, const int *rate) {
     if (!handle_ok(h) || !rate) return RET(RH_ERR_BAD_ARG);
-    return RET(set_sample_rate(*rate));
-}
-
-/* Not in Rane's API: this library's own callback for the driver's sample-rate event. */
-EXPORT int SL2_set_samplerate_callback(void *h, void *cb) {
-    if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    return RET(SET_CALLBACK(h, rate, (rate_cb_t)cb));
+    if (*rate != 44100 && *rate != 48000) return RET(RH_ERR_BAD_ARG);
+    AudioObjectID dev = find_hal_device();
+    if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
+    AudioObjectPropertyAddress a = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    Float64 fsr = (Float64)*rate;
+    return RET(AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(Float64), &fsr) == noErr ? RH_OK : RH_ERR_NO_REPLY);
 }
 
 /* C++ entry points Rane's framework also exports */
 EXPORT void *_Z8RaneOpenv(void)                      { return RH_open(); }
 EXPORT void *_Z15RH_open_privatei(int v)             { return RH_open_private(v); }
 EXPORT void *_Z15RaneOpenPrivatei(int v)             { return RH_open_private(v); }
-EXPORT int   _Z32RH_private_last_connection_errorv(void) { return 0; }
-EXPORT int   _Z18SL2_set_sampleratei(int sr)         { return RET(set_sample_rate(sr)); }   /* takes no handle */
+EXPORT int   _Z32RH_private_last_connection_errorv(void) { return RET(0); }

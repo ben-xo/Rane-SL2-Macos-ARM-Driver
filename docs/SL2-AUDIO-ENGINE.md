@@ -525,6 +525,8 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
 - The handles, the driver's device and status, commands, polling and that connect sequence are the shared Api core,
   `tools/RaneApiCore.inc.m`, the same in the four drivers; `tools/SL2Api.m` keeps Rane's SL2Api exports and its report
   dispatch. `make apicoretest` runs SL2Api on the core against a stand-in driver and box.
+- It exports Rane's 2.0.1f2 names and no others: `make api` checks each slice against `tools/api-exports/SL2Api.txt`
+  (`tools/check-api-exports.sh`).
 - Firmware update and re-enumeration (`0x1a`) are deliberately not done: the update calls never send
   anything and return 12, and `RH_`/`SL2_set_alt_product_id` return 4, so no caller takes the box as
   updated (`RH_set_update_firmware_from_embedded` does nothing in Rane's either, and returns what Rane's
@@ -1585,11 +1587,26 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       per handle, `0x45` at connect and in `RH_get_usb_port_status`, mapped as Rane's (`[5]` 0 is port 1, `[6]` set is
       a computer on the other). The core asks `0x13` only for a framework whose Rane original does (the SL 4's and the
       Sixty's), as Rane's does there; SL2Api never sends it, as Rane's SL2Api never did, so the SL 2's refusal of `0x13`
-      can't turn into `{0, 0}`, which Serato reads as no box. SL2Api's exported symbols are unchanged. Found by the four drivers' commonality review (review 1, rows 37-40) and Rane's SL2Api disassembly.
+      can't turn into `{0, 0}`, which Serato reads as no box. SL2Api's exported symbols are unchanged. Found by the
+      four drivers' commonality review (review 1, rows 37-40) and Rane's SL2Api disassembly.
     - Test: `make apicoretest`: two handles get their callbacks apart; `{1, 0}` at connect after `0x45`, with no
       `0x13`; `{1, 2}` with a computer on the other port; a report reaches each handle once; the box going and coming;
       closing. Built with `CMD_BOOT_DEVICE`, as the frameworks that ask it: `0x13` answered gives `0x45`'s `{1, 0}`,
       a boot device port 1, and a refusal `{0, 0}`, as Rane's. Serato DJ Pro 2.5.5 on the box: the 1 January sitting.
+120. **SL2Api exported seven functions no Rane SL2Api has.**
+    - Symptom: none seen. SL2Api exported `RH_open_private` and `RH_private_last_connection_error` by C names (Rane's
+      exports them only by their C++ names), `SL2_is_boot_device`, `SL2_send_bridge_packet`,
+      `SL2_set_bridgepacket_callback`, `SL2_set_samplerate_callback` (a sample-rate callback of its own) and
+      `SL2_set_samplerate(int)` by its C++ name, all beside Rane's 63. A name Rane's doesn't export can also be exported
+      by another framework in the same process.
+    - Cause: SL2Api had them from its first version, and nothing called them: no Rane SL2Api, 1.0.1f4
+      to 2.0.1f2, exports them [read: `nm -gU`], Serato DJ Pro 2.5.5 looks up seven others, and none of this
+      driver's tools uses them.
+    - Fix: they and the sample-rate callback are gone. `make api` checks every slice's exports against Rane's 2.0.1f2
+      (`tools/api-exports/SL2Api.txt`, `tools/check-api-exports.sh`, the Sixty's check, now shared): each of Rane's
+      names, and no other. The driver's `0x4F` rate event stays: `sl2panel` reads it.
+    - Test: `make api` ends "SL2Api exports Rane's 63 names (x86_64,arm64)"; with a name left out of the list, it
+      fails on that name. `make apicoretest` PASS.
 
 ## Testing
 

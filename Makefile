@@ -52,6 +52,7 @@ install: plugin
 
 api:
 	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SL2Api.framework/Versions/A/SL2Api -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SL2Api.m -o SL2Api
+	tools/check-api-exports.sh SL2Api tools/api-exports/SL2Api.txt
 	tools/check-macos-calls.sh SL2Api
 
 panel:

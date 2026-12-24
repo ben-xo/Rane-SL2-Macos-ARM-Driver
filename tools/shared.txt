@@ -96,6 +96,7 @@ plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0d
 tools/test-faults.inc.m                            whole    8bb74884bb870c4601b644e3b3ff51e2 all
 tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
 tools/RaneApiCore.inc.m                            whole    2c008776b6bb1e5ac6c7e86a39c84144 all
+tools/check-api-exports.sh                         whole    8a5f07fb074252fec915189c6a63a4e7 all
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
