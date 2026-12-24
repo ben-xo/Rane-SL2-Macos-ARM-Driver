@@ -1694,6 +1694,18 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest`: a client's deck change the box doesn't report is kept as Serato's and put back after a
       replug (fails before, on the SL 2 and the SL 3). The deck cases' "the DJ sets the decks" step is now a client's
       command through the driver, then the box's report.
+128. **The driver noted decks as set that the box hadn't taken.**
+    - Symptom: none seen. A deck command that timed out or was refused (the SL 4's `0xFE` with its Hidi queue full, a box
+      still starting up) was noted as done: the status showed a routing the box never confirmed, the log said "Analogue
+      thru restored" or "Serato's decks put back", and Serato's kept decks and a replug's resume copied it.
+    - Cause: `deck_write` ignored `hid_cmd`'s result, and `set_thru` returned true whatever happened. Found by the decks
+      review (12-24, finding 7).
+    - Fix: `deck_write` returns whether the box took the deck; `set_thru` notes only the decks it took, and if any wasn't,
+      returns false and marks the decks owed. Owed decks, the two-port box's unanswered `0x45` until now, are kept on every
+      box, and the settle check sets them.
+    - Test: `make faulttest`: deck commands the box doesn't take leave the known routing and the status as they were, are
+      owed, and are set by the settle check (fails before). The fault harness's stand-in now takes deck commands as the box
+      does (their tag back), and refuses them on request (`decks_refused`).
 
 ## Testing
 

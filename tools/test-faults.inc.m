@@ -93,6 +93,7 @@ static __weak id pending_pipe;      // the pipe that read is queued on: aborting
 static bool other_port;             // the box says a computer is on its other USB port (0x45)
 static bool port_silent;            // the box doesn't answer who is on its ports (0x45)
 static bool decks_lost;             // the box's next answer reports every deck on USB audio, as its state read would
+static bool decks_refused;          // the box refuses deck commands (no answer); it takes them otherwise
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
@@ -164,11 +165,13 @@ static bool is_deck_cmd(const uint8_t *c) {
 #ifdef DECK_CMD
     if (decks_lost) { decks_lost = false; for (int d = 0; d < NDECKS; d++) deck_reported(d, false); }
 #endif
-    if (c[0] != CMD_PORT_STATUS || port_silent) return NO;
-    // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port. The reply comes on the
-    // queued read, as the box's does; every other command is refused.
+    bool deck = is_deck_cmd(c) && !decks_refused;
+    if ((c[0] != CMD_PORT_STATUS || port_silent) && !deck) return NO;
+    // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port; or a deck taken (its tag
+    // back). The reply comes on the queued read, as the box's does; every other command is refused.
     uint8_t r[HID_REPORT_LEN] = {0};
-    memcpy(r, c, 5); r[5] = 0; r[6] = other_port;
+    memcpy(r, c, 5);
+    if (!deck) { r[5] = 0; r[6] = other_port; }
     NSData *d = [NSData dataWithBytes:r length:sizeof r];
     dispatch_async(g_q, ^{
         Done h = pending; pending = nil;
@@ -1028,6 +1031,21 @@ int main(void) { @autoreleasepool {
     box_again();
     set_idle_routing();
     stored = FIRST; APP_THRU(FIRST);
+
+    // Deck commands the box doesn't take: neither the routing the driver knows nor the status changes, and the decks are
+    // owed; the settle check sets them once the box takes them.
+    box_again();
+    set_usb_switches(true);
+    decks_refused = true;
+    bool refused_set = set_usb_switches(false);
+    unsigned known_now = 0;
+    for (int d = 0; d < NDECKS; d++) if (g_routing_known[d]) known_now |= 1u << d;
+    bool unchanged = DECKS(0) && known_now == 0 && g_decks_owed;
+    decks_refused = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    check(!refused_set && unchanged && DECKS(ALL) && !g_decks_owed,
+          "deck commands the box doesn't take: nothing noted as set, the decks owed, and set by the settle check", "");
+    usleep((SETTLE_STATE_MS + 100) * 1000);
 
     check(START(MUSIC) && DECKS(0), "Music first: USB audio", "");
     SERATO_ASKS();

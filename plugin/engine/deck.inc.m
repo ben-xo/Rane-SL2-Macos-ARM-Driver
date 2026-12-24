@@ -79,12 +79,12 @@ static const char *deck_list(const uint8_t thru[NDECKS], char *buf, size_t size)
 }
 
 /* Set deck d to analogue thru or USB audio: one command, which leaves the other decks and controls alone. The box confirms
-   it with a report of its own, which reaches clients. */
-static void deck_write(int d, bool thru) {
+   it with a report of its own, which reaches clients. True if the box answered and took it. */
+static bool deck_write(int d, bool thru) {
     uint8_t pl[DECK_LEN] = DECK_TEMPLATE;
     pl[DECK_AT] = (uint8_t)(DECK_BASE + DECK_STRIDE * d);
     pl[DECK_VALUE_AT] = thru ? DECK_THRU_VALUE : DECK_USB_VALUE;
-    hid_cmd(DECK_CMD, pl, DECK_LEN, NULL, NULL);
+    return hid_cmd(DECK_CMD, pl, DECK_LEN, NULL, NULL);
 }
 
 #if DECK_REPORT_ALL
@@ -102,15 +102,14 @@ static bool report_for_clients(const uint8_t *b) {
 }
 #endif
 
-#if TWO_PORTS
-static bool    g_decks_owed;              /* not set only because the box didn't answer: the settle check tries again (g_mutex) */
+static bool    g_decks_owed;              /* not set only because the box didn't answer, or didn't take a deck: the settle
+                                             check tries again (g_mutex) */
 static uint8_t g_owed_thru[NDECKS];       /* ... these, if a stream is running by then */
-#endif
 
-/* Set every deck (1 = analogue thru), and the status with it. True if the decks were set. On a box with two ports, with a
-   computer on each the driver sets nothing: the box has one set of thru switches for both, and the DJs set them. A
-   client's own commands don't come through here. The box is asked each time, as a report can be missed; no answer counts
-   as a computer being there. */
+/* Set every deck (1 = analogue thru), and the status with it. True if every deck was set. A deck the box didn't take keeps
+   the routing the driver knew, and the decks are owed. On a box with two ports, with a computer on each the driver sets
+   nothing: the box has one set of thru switches for both, and the DJs set them. A client's own commands don't come
+   through here. The box is asked each time, as a report can be missed; no answer counts as a computer being there. */
 static bool set_thru(const uint8_t thru[NDECKS]) {
 #if TWO_PORTS
     uint8_t r[HID_REPORT_LEN];
@@ -134,14 +133,20 @@ static bool set_thru(const uint8_t thru[NDECKS]) {
     for (int d = 0; d < NDECKS; d++) target |= (thru[d] ? 0 : 1) << d;
     atomic_store(&g_decks_target, target);
 #endif
+    bool all = true;
     for (int d = 0; d < NDECKS; d++) {
-        deck_write(d, thru[d]);
+        if (!deck_write(d, thru[d])) { all = false; continue; }
         ST_LOCK(); g_st.thru[d] = g_routing_known[d] = thru[d] ? 1 : 0; ST_UNLOCK();
     }
 #if DECK_REPORT_ALL
     atomic_store(&g_decks_target, -1);
 #endif
-    return true;
+    g_decks_owed = !all;
+    if (!all) {
+        memcpy(g_owed_thru, thru, sizeof g_owed_thru);
+        LOG("The box didn't take every deck's routing: tried again by the settle check");
+    }
+    return all;
 }
 static bool set_usb_switches(bool usb_mode) {
     uint8_t thru[NDECKS];
@@ -158,9 +163,7 @@ static bool set_idle_routing(void) {
     g_app_here = g_resume_pending && (g_resume_app || g_app_here);
     if (!g_resume_pending) return set_usb_switches(false);
     if (set_thru(g_resume_thru)) return true;
-#if TWO_PORTS
     if (!g_decks_owed) g_resume_pending = g_decks_set = g_app_here = false;
-#endif
     return false;
 }
 
@@ -297,7 +300,7 @@ static void deck_catch(const uint8_t *req) {
 /* The settle check (engine/lifecycle.inc.m) for connection gen: what the box was set to can be lost after it was set (it
    finishes starting up after it is configured, and is suspended and resumed when the Mac sleeps). On the box open now,
    not one running Rane's bootstrap:
-   - decks a two-port box didn't answer about at connect: set now;
+   - decks the box didn't answer about, or didn't take, when they were set (g_decks_owed): set now;
    - the rate (rate_reconcile);
    - the box's reports on again, streaming or not: if the try at connect was lost, this Mac would get none until the box
      connected again. It touches neither the decks nor the audio;
@@ -310,12 +313,10 @@ static void settle_box(const char *why, uint32_t gen) {
     bool idle = false;
     uint32_t seen = 0, sets = 0, known = 0;   /* known: the routing the driver knows, bit d = deck d on thru */
     if (atomic_load(&g_hw_connected) && !atomic_load(&g_loader_open)) {
-#if TWO_PORTS
         if (g_decks_owed) {
             if (!atomic_load(&g_io_running)) set_idle_routing();
             else if (set_thru(g_owed_thru)) LOG("%{public}s: the decks the box didn't answer about are set now", why);
         }
-#endif
         seen = atomic_load(&g_thru_reports); sets = atomic_load(&g_thru_sets);
         ST_LOCK(); for (int d = 0; d < NDECKS; d++) known |= (uint32_t)(g_routing_known[d] != 0) << d; ST_UNLOCK();
         rate_reconcile(why);
