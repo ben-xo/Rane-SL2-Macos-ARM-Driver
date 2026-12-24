@@ -104,7 +104,7 @@ plugin/engine/rate.inc.m                           whole    3a39faa64aadead15aaa
 plugin/engine/deck.inc.m                           whole    747f550f6be3c98de2fda2b38fcff195 sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    8c6f3d08f783ca6fc163b2530a4decbb all
+tools/test-faults.inc.m                            whole    4768b067d453d760d1dcf999f8733351 all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/test-panel-commands.inc.m                    whole    522197315d13fac19660e42baac80566 all
 tools/test-panel-peaks.inc.m                       whole    15f103db14faec0e486817c91774b939 sl2,sl3,sl4

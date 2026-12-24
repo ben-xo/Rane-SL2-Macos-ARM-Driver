@@ -45,7 +45,9 @@ static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
 static int services_bcd;   // the bcdDevice the iterator's services have (-1: none to read); main starts it at the firmware's
 static int services_vid, services_pid;   // their vendor and product IDs; main starts them at the box's
 static bool services_named;   // they have a USB Product Name, as a box running its firmware does; main starts it true
-static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
+/* A property the caller owns, as IORegistryEntryCreateCFProperty's: CF_RETURNS_RETAINED tells the static analyzer, as this
+   name, without Create, doesn't. */
+static CF_RETURNS_RETAINED CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
     if (CFEqual(key, CFSTR("USB Product Name"))) return services_named ? CFRetain(CFSTR("stand-in")) : NULL;
     if (CFEqual(key, CFSTR("bcdDevice")) && services_bcd >= 0) return CFNumberCreate(NULL, kCFNumberIntType, &services_bcd);
     if (CFEqual(key, CFSTR("idVendor"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_vid);
