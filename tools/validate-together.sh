@@ -176,9 +176,10 @@ others_on_usb() {
 only_on_usb() { on_usb "$1" && [ "$(rane_products | wc -l | tr -d ' ')" = 1 ]; }
 all_back() { local i; for i in $ALL; do live $i || continue; "${PANELS[$i]}" status 2>/dev/null | grep -q 'USB Connected : YES' || return 1; done; }
 # Where the spoken call goes: "default"; the Mac's own speakers, by name, where the Mac's sound goes to a Rane box, or
-# to several devices joined, which may have one in it; "" where it has no speakers of its own then.
+# to several devices joined, which may have one in it; "" where it has no speakers of its own then. A Rane box's device is
+# one whose UID starts with com.rane. (devlist, which `make latency` builds before the run): its name can be its model's.
 voice() {
-    system_profiler SPAudioDataType 2>/dev/null | awk -v boxes="$(printf '|%s' "${DEVS[@]}")|" '
+    system_profiler SPAudioDataType 2>/dev/null | awk -v boxes="$("$ROOT/tools/latency/bin/devlist" com.rane. | cut -f2 | awk '{ printf "|%s", $0 } END { print "|" }')" '
         function done_() { if (n == "") return; if (def) { d = n; agg = (tr ~ /Aggregate/) } if (out && tr == "Built-in" && own == "") own = n }
         /^        [^ ].*:$/ { done_(); n = $0; sub(/^ +/, "", n); sub(/:$/, "", n); def = 0; out = 0; tr = "" }
         /^ +Default Output Device: Yes/ { def = 1 } /^ +Output Channels: / { out = 1 } /^ +Transport: / { tr = $0; sub(/^ +Transport: /, "", tr) }
