@@ -8,5 +8,5 @@
 /* The table's rows, which Swift can't count itself in a C array. */
 static inline size_t rane_model_count(void) { return RANE_NMODELS; }
 static inline const RaneModel *rane_model_at(size_t i) { return &kRaneModels[i]; }
-/* The device's UID, as a string Swift can take (the macro is two string literals joined). */
-static const char *const kDeviceUID = SL2_DEVICE_UID;
+/* The driver's ID, which its models' device UIDs start with (rane_device_uid). */
+static const char *const kDriverID = SL2_DRIVER_ID;
