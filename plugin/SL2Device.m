@@ -680,6 +680,7 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
         } else {
             accepted = false;
             if (reply_out) memset(reply_out, 0, HID_REPORT_LEN);
+            DBG_LOG("HID command 0x%02x: no reply within 150 ms", cmd);   /* (tools/lifecycle.sh counts these) */
         }
     } else if (reply_out) {
         /* A command the box never answers: report a reply of its own command and tag. */

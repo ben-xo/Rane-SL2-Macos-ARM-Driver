@@ -88,7 +88,7 @@ plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a5
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
 plugin/engine/usb-close.inc.m                      whole    5712edbb216dd942f28373d2c1b196b5 all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
-plugin/engine/lifecycle.inc.m                      whole    2ad805af45a2d778a08940ce5331f321 all
+plugin/engine/lifecycle.inc.m                      whole    7f84f36785c558ff49289b2d674af820 all
 plugin/engine/hw-status.inc.m                      whole    654085efa6012f8e431035f90678b587 all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
 plugin/engine/rate.inc.m                           whole    da591f71de9a62c54ecccdc63a373d2d all

@@ -78,6 +78,8 @@ static void relist_if_safety_changed(void) {
 static void settle_check(const char *why, uint32_t gen) {
     /* Not after an unplug, not for an earlier connection, and not on a box that isn't open: the check doesn't open one. */
     if (!atomic_load(&g_box_present) || gen != atomic_load(&g_conn_gen) || !atomic_load(&g_hw_connected)) return;
+    /* (Counted by tools/lifecycle.sh: one check for each connection that lasts.) */
+    DBG_LOG("%{public}s: settle check, connection %u", why, gen);
     settle_box(why, gen);
 }
 
