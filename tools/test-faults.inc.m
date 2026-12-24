@@ -537,8 +537,13 @@ int main(void) { @autoreleasepool {
     cmds_sent = 0;
     services = 1; services_regid = 9;
     on_usb_added(NULL, 0);
-    check(cmds_sent == 0 && atomic_load(&g_conn_gen) == gen_before && atomic_load(&g_box_present),
-          "a box's new device arriving while the old one is open: nothing sent, no new connection yet", "");
+    check(cmds_sent == 0 && atomic_load(&g_conn_gen) == gen_before + 1 && atomic_load(&g_box_present) &&
+          atomic_load(&g_dev_regid) == 7,
+          "a box's new device arriving while the old one is open: nothing sent, the old connection's work ended, the new one not opened yet", "");
+    // The old connection's queued work ends there: its settle check sends nothing to the old device.
+    cmds_sent = 0;
+    settle_check("After connecting", gen_before);
+    check(cmds_sent == 0, "  the old connection's settle check sends nothing to the old device", "");
     services_regid = 0;
     unplug();
 

@@ -160,9 +160,10 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
 
     /* A box with firmware while another device is open: a box that restarted, whose new device arrived before the old
        one's removal. Nothing goes to either until that removal, which closes the old one and opens this one
-       (on_usb_removed). */
+       (on_usb_removed): the old connection's queued work (its settle check) ends here. */
     if (audio && open_id && !open_arrived) {
         LOG_BOX(": a new USB device arrived while the old one is open: it is opened once the old one has gone");
+        atomic_fetch_add(&g_conn_gen, 1);
     }
     /* A box with firmware: open it (connect_box lists the device once that has settled), unless it is the device already
        open and connected (the old one's removal came first, and opened it). */

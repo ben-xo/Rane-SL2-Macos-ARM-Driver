@@ -1660,6 +1660,16 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       it lists the device), and logs "set up again" only if the device is listed.
     - Test: `make faulttest`: a box unplugged during a relist, the HAL told once (fails before); and a box that restarts
       while streaming, the device out at once and back half a second later, its clients counted from zero.
+125. **While a restarted box's new device waited, the old connection's settle check still talked to the old device.**
+    - Symptom: none seen. With the new device's arrival first and the old one's removal later, a settle check queued at
+      the old connect (+2 s) or at a wake (+4 s) falling between them sent HID commands to the dead device, each waiting
+      out its timeout under `g_mutex` on the hot-plug queue, which delayed the removal and with it the new device's open.
+    - Cause: the arrival that defers didn't end the old connection, so its queued work still passed the connection
+      number check. Found by the lifecycle bug review (12-24, L4), with a probe.
+    - Fix: the deferral moves `g_conn_gen` on, which ends the old connection's queued work; the removal starts the next
+      connection as before. Commands from HAL threads (the passthrough) can still reach the old device until its removal;
+      they are bounded by their timeouts.
+    - Test: `make faulttest`: the old connection's settle check sends nothing once the new device waits (fails before).
 
 ## Testing
 
