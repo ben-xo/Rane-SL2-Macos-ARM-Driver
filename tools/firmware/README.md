@@ -29,8 +29,9 @@ extracted images out of the repo:
 over-USB flow (download → extract → install → check → flash, asking before it writes). It
 downloads Rane's 2.0.1f2 zip from the Internet Archive, or says where to get it when it can't, and
 writes only firmware 2.00. The SL 2 Control Panel app carries it and runs it in Terminal from
-its "Update Firmware…" button (shown when the box's firmware is older than 2.00) and "Restore
-Firmware…" (a box in bootloader mode). It also runs from the download, with the `sl2flash` the
+its "Update Firmware…" button and "Restore Firmware…" (a box in bootloader mode). A box on firmware
+older than 2.00 opens the panel on the update, in a view the size of its notices; audio keeps
+working, and "Not Now" shows the full panel, whose firmware row, in red, keeps the button. It also runs from the download, with the `sl2flash` the
 driver package installs, or from a checkout, with `./sl2flash` if built.
 
 ## Writing it over USB, with `sl2flash`

@@ -8,6 +8,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.
 
 ### Changed
+- The SL 2 Control Panel shows a box on firmware older than 2.00 the update first, in a view the size of its "No SL 2 connected" notice: the box's firmware, the one recommended, and "Update Firmware…"; "Not Now" shows the full panel. Audio keeps working meanwhile.
 - A double-click install ends with the SL 2 Control Panel open (`Install.command`, or the package opened in Installer); an install from the command line, or a managed one, opens nothing.
 - `sl2panel status` flags firmware older than 2.00, in red on a terminal, and names what updates it, as `sl4panel` and `sixtypanel` flag theirs.
 - `sl2flash` writes firmware older than 2.00, Rane's last, only with `--force`, and `Update-Firmware.command` writes only 2.00: it no longer falls back to Scratch Live's 1.10, and says where to get Rane's 2.0.1f2 zip when it can't download it.

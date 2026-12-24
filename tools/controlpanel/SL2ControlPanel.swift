@@ -190,8 +190,8 @@ enum SL2Driver {
 
     /// Update-Firmware.command, in the app's resources with the tools it runs: it gets Rane's newest
     /// firmware, installs it for sl2flash and writes it to the box, asking before it writes.
-    static let firmwareScript = Bundle.main.url(forResource: "Update-Firmware", withExtension: "command",
-                                                subdirectory: "Firmware")
+    static var firmwareScript = Bundle.main.url(forResource: "Update-Firmware", withExtension: "command",
+                                                subdirectory: "Firmware")   // var: the panel's test stands one in
 
     /// Run the firmware script in Terminal, where it asks for administrator approval and for
     /// confirmation before writing.
@@ -307,6 +307,8 @@ final class PanelModel: ObservableObject {
     /// renders itself again each time [measured: on a 2010 MacBook Air with macOS 12.7.6, the window's updates and layout took
     /// most of the panel's 39% of a core, 2026-12-17].
     var state: PanelState = .noBox { willSet { if newValue != state { objectWillChange.send() } } }
+    /// "Not Now" in the firmware update view: the full panel, until the app quits.
+    var updateLater = false { willSet { if newValue != updateLater { objectWillChange.send() } } }
     var driverVersion: String? { willSet { if newValue != driverVersion { objectWillChange.send() } } }
     /// A short-lived message about something the user just tried (shown with the warnings).
     @Published var notice: String?
@@ -757,7 +759,13 @@ struct PanelView: View {
                     }
                 }
             case .connected(let box):
-                connected(box)
+                // A box on older firmware: first the update, in a view the size of the notices above, so it is what the
+                // owner sees. Audio keeps working meanwhile; "Not Now" shows the panel, whose firmware row keeps the button.
+                if Self.showsFirmwareUpdate(box, later: model.updateLater) {
+                    firmwareUpdate(box)
+                } else {
+                    connected(box)
+                }
             }
         }
         // Every piece of text can be selected and copied (a serial number, a warning to paste into a
@@ -788,6 +796,29 @@ struct PanelView: View {
     /// The decks as the box marks them: the left deck is channels 1/2 (the firmware's deck 1, thru note
     /// 0x5C), the right deck channels 3/4 (deck 2, 0x5D), for inputs and outputs alike.
     static let deckNames = ["Left deck (1/2)", "Right deck (3/4)"]
+
+    /// The update view takes the window while the box's firmware is older than the newest known, until "Not Now".
+    static func showsFirmwareUpdate(_ box: BoxState, later: Bool) -> Bool { box.firmwareOutdated && !later }
+
+    /// The firmware update view: the box's firmware, the one recommended, and the update, its one button. "Not Now", a
+    /// small link in the corner, shows the panel.
+    private func firmwareUpdate(_ box: BoxState) -> some View {
+        let latest = String(format: "%d.%02d", SL2Driver.latestFirmware.major, SL2Driver.latestFirmware.minor)
+        return Message(symbol: "arrow.down.circle", title: "Update the SL 2's firmware",
+                       text: "This device runs firmware \(box.firmware) but \(latest) is recommended for this driver. " +
+                             "Firmware updates are extracted from the official Rane drivers on archive.org.") {
+            Button("Update Firmware…") { SL2Driver.updateFirmware() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(SL2Driver.firmwareScript == nil)
+                .padding(.top, 4)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button("Not Now") { model.updateLater = true }
+                .buttonStyle(.link)
+                .font(.caption)
+                .padding(12)
+        }
+    }
 
     @ViewBuilder
     private func connected(_ box: BoxState) -> some View {

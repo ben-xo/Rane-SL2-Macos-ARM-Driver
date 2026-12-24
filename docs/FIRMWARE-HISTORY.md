@@ -80,6 +80,7 @@ ASIO 1.0.3f2, carries 1.10, so an SL 2 that has only met Windows and Rane's own 
   found in its bootloader was updated without a click. Driver 1.0.x's panel offered 1.10; 2.0.1f2's offered 2.00.
 - **Serato DJ and Serato DJ Pro (to 2.5.5):** never offered firmware: they load none of Rane's firmware
   functions. They showed driver notices, and a button that opened Rane's control panel.
-- **This driver:** the SL 2 Control Panel and `sl2panel status` flag a box on firmware older than 2.00, and the
-  update writes 2.00 from Rane's 2.0.1f2 package (`tools/firmware/README.md`).
+- **This driver:** the SL 2 Control Panel opens on the update for a box on firmware older than 2.00, and opens at
+  the end of a double-click install; `sl2panel status` flags such a box too. The update writes 2.00 from Rane's
+  2.0.1f2 package (`tools/firmware/README.md`).
 <!-- } -->
