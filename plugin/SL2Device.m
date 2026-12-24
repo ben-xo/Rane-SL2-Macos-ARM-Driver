@@ -1180,6 +1180,15 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
 #define CAP_MAP_N      512         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
 #define CAP_FAR        64          /* a request refused for a frame further ahead than this was too far ahead, not too late */
+/* The frames at the start of packet slot p that have arrived, counted by their marks (CAP_MARK). A frame counts only
+   once the pad bytes of its first and last samples both read 0: the controller writes a packet in order, so the frame
+   has then arrived up to its last sample, whose three audio bytes come in the same aligned 32-bit word as its pad byte.
+   (c.f. the SL 3, whose packed 24-bit samples have no pad byte to mark.) */
+static inline int cap_marked_frames(const volatile uint8_t *p) {
+    int n = 0;
+    while (n < PKT_MAX / FRAME_BYTES && p[n * FRAME_BYTES] == 0x00 && p[n * FRAME_BYTES + (NCH - 1) * 4] == 0x00) n++;
+    return n;
+}
 static int  g_cap_nxf = CAP_NXF;   /* this stream's capture transfers: CAP_NXF, or a debug hook's (cap_alloc) */
 static bool g_cap_far_logged;      /* a request too far ahead was logged this stream (g_q) */
 static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
@@ -1291,16 +1300,10 @@ static void cap_read_early(void) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_errored, 1, memory_order_relaxed));
             break;
         }
-        /* Count the frames that arrived by their marks; none means missing or errored. A frame counts
-           only once the pad bytes of its first and last samples both read 0: the controller writes a
-           packet in order, so the frame has then arrived up to its last sample, whose three audio bytes
-           come in the same aligned 32-bit word as its pad byte. (c.f. the SL 3, whose packed 24-bit
-           samples have no pad byte to mark.) The settle time (CAP_SETTLE_UF) keeps the early reader
-           clear of a packet still being written. */
+        /* Count the frames that arrived by their marks; none means missing or errored. The settle time
+           (CAP_SETTLE_UF) keeps the early reader clear of a packet still being written. */
         const volatile uint8_t *p = g_cap_bytes[idx] + k * PKT_MAX;
-        int n = 0;
-        while (n < PKT_MAX / FRAME_BYTES && p[n * FRAME_BYTES] == 0x00 &&
-               p[n * FRAME_BYTES + (NCH - 1) * 4] == 0x00) n++;
+        int n = cap_marked_frames(p);
         if (n == 0) break;
         /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
         if (!cap_bytes_live((uint32_t)n * FRAME_BYTES)) break;
