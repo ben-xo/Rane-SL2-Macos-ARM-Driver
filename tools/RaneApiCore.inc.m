@@ -18,8 +18,17 @@
      RH_ERR_NOT_CONNECTED
      port_cb_t                       its port-status callback type, taking an RH_usb_port_status_t {this_port, other_port}
      CLIENT_CALLBACKS                its callbacks' members of a Client, including `port_cb_t port;`
+   and, if it needs them:
+     STATUS_CONNECTED(st)            whether status st says its box is open (default: st.connected; a driver that
+                                     drives several models checks the model too)
+     POLL_EXTRA(dev, connecting)     more to read from the driver at each poll: at the box's connect (connecting true,
+                                     before the port status), then at each poll while it stays (false)
    and declares `static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);`, which passes one queued report to its
    clients' callbacks. State is file-static, with no Objective-C classes: each framework has its own copy. */
+
+#ifndef STATUS_CONNECTED
+#define STATUS_CONNECTED(st) ((st).connected)
+#endif
 
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>
@@ -200,7 +209,7 @@ static AudioObjectID ready_hal_device(void) {
         AudioObjectID dev = find_hal_device();
         STATUS_T st;
         bool have_st = dev != kAudioObjectUnknown && hal_get_status(&st);
-        if (have_st && st.connected) return dev;
+        if (have_st && STATUS_CONNECTED(st)) return dev;
         /* Not ready, and not about to be (no box, a box in boot mode, which the driver never opens,
            or no driver to open it), or waited long enough. */
         if (waited >= READY_WAIT_MS || (have_st && st.boot_mode) || !in_usb_registry() || !driver_loaded())
@@ -333,7 +342,7 @@ static void poll_driver(void) {
     /* Connected or not. */
     AudioObjectID dev = find_hal_device();
     STATUS_T st;
-    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && st.connected;
+    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && STATUS_CONNECTED(st);
     /* The box went: tell the clients. */
     if (!connected) {
         if (g_was_connected) notify_port_status(0, 0);
@@ -346,9 +355,15 @@ static void poll_driver(void) {
         g_was_connected = true;
         CFDataRef old = read_queue(dev);
         if (old) CFRelease(old);
+#ifdef POLL_EXTRA
+        POLL_EXTRA(dev, true);
+#endif
         device_connected();
         return;
     }
+#ifdef POLL_EXTRA
+    POLL_EXTRA(dev, false);
+#endif
 
     /* The reports since the last poll: a run of 64-byte reports, each passed on. */
     CFDataRef d = read_queue(dev);
