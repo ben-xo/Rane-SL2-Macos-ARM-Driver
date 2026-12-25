@@ -124,7 +124,7 @@ extension BoxModel {
         var uid = [CChar](repeating: 0, count: 256)
         var row = m
         _ = rane_device_uid(&uid, uid.count, driverID, &row)
-        self.init(name: String(cString: m.title), fullName: String(cString: m.product), family: family,
+        self.init(name: String(cString: m.title), fullName: "Rane " + String(cString: m.title), family: family,
                   deviceUID: String(cString: uid), pluginBundleID: pluginBundleID, driverBundlePath: driverBundlePath,
                   propertyPrefix: propertyPrefix, vendorID: vendorID, productIDs: [Int(m.pid)],
                   altProductIDs: m.alt_pid == 0 ? [] : [Int(m.alt_pid)],
@@ -1359,7 +1359,7 @@ struct PanelView: View {
         } header: {
             Text("Inputs")
         } footer: {
-            Text((thisBox.inPairs.count == thisBox.decks.count ? "The level of each deck's input, left and right," : "The level of each input channel") + " while an app is using the \(thisBox.name) (as its input or output device). With nothing using it " + (thisBox.decks.isEmpty ? "the box" : "the decks are on thru, and the box") + " sends the computer no audio." + Self.overloadNote)
+            Text((thisBox.inPairs.count == thisBox.decks.count ? "The level of each deck's input, left and right," : "The level of each input channel") + " while an app is using the \(thisBox.name) (as its input or output device). With nothing using it " + (thisBox.decks.isEmpty ? "the \(thisBox.name)" : "the decks are on thru, and the box") + " sends the computer no audio." + Self.overloadNote)
                 .foregroundStyle(.secondary)
         }
         PanelSection {
