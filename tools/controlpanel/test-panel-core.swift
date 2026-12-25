@@ -24,9 +24,9 @@ enum Standin {
     static var attached = true          // the box on USB: the driver lists its device only then
     static var loaded = true            // the driver's plug-in loaded in coreaudiod
     static var onUSB: Bool?             // the box in the USB registry; nil: as attached (a box the driver lists is on USB)
-    static var answers = true           // the box answers: it takes a deck set through the driver's thru property; and
-                                        // what else that means is the box's (BoxStandin: its own properties, and what
-                                        // its status says of what it has reported)
+    // The box answers: it takes a deck set through the driver's thru property; and what else that means is the box's
+    // (BoxStandin: its own properties, and what its status says of what it has reported).
+    static var answers = true
     static var thru: [UInt8] = [1, 1, 1, 1]               // each deck's thru, as the status gives it (1 analogue thru)
     static var thruSet: [(deck: Int, on: Bool)] = []      // the decks the app set through the driver's thru property
     static var commands = 0                               // the commands the app sent the box: none (the HID passthrough)
@@ -35,9 +35,9 @@ enum Standin {
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static var simulated: UInt32 = 0                      // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
     static var model = 0                                  // which of Boxes.all is attached: the driver lists its UID only
-    static var listeners: [AudioObjectPropertySelector: AudioObjectPropertyListenerBlock] = [:]   // the app's, by property,
-                                                          // for a box's check to call one as the HAL would
-    static var listenedOn: [AudioObjectPropertySelector: AudioObjectID] = [:]   // ... and the device each is on
+    // The app's listeners, by property, for a box's check to call one as the HAL would.
+    static var listeners: [AudioObjectPropertySelector: AudioObjectPropertyListenerBlock] = [:]
+    static var listenedOn: [AudioObjectPropertySelector: AudioObjectID] = [:]   // the device each of those is on
 
     static func unplug() { attached = false }
     /// Back on USB: the driver's device is a new one.

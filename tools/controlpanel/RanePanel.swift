@@ -399,8 +399,8 @@ struct BoxState: Equatable {
         let safetyAutoUs: Int    // what the driver chooses with no setting, for this USB controller; 0 from an older driver
         let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
         let hubs: Int            // USB hubs between the box and the Mac
-        let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the box connected
-                                 // or the input safety offset changed
+        // IO cycles in which input wasn't captured in time, since the box connected or the input safety offset changed
+        let dropouts: UInt64
         let lost: Int            // times the Mac missed input from the box altogether, since it connected
         let lostAt: Date?        // the last of them
         /// These, with the counts of another.
@@ -571,8 +571,8 @@ final class PanelModel: ObservableObject {
             sampleRate: Int(s.sample_rate),
             boxRate: Int(s.box_rate),
             firmware: s.version_maj == 0 && s.version_min == 0 ? "—" : String(format: "%u.%02u", s.version_maj, s.version_min),
-            firmwareOutdated: (s.version_maj != 0 || s.version_min != 0) &&
-                (Int(s.version_maj), Int(s.version_min)) < thisBox.latestFirmware,
+            firmwareOutdated: (s.version_maj != 0 || s.version_min != 0)
+                && (Int(s.version_maj), Int(s.version_min)) < thisBox.latestFirmware,
             serial: serial.isEmpty ? "—" : serial,
             phono: withUnsafeBytes(of: s.phono) { $0.prefix(thisBox.phonoSwitches).map { $0 != 0 } },
             thru: withUnsafeBytes(of: s.thru) { $0.prefix(thisBox.decks.count).map { $0 != 0 } },
@@ -1007,8 +1007,8 @@ struct PanelView: View {
             switch model.state {
             case .driverMissing(let onUSB):
                 Message(symbol: "exclamationmark.triangle", title: "\(thisBox.family) driver not loaded",
-                        text: (onUSB ? "The \(thisBox.name) is connected, but the driver isn't loaded. " : "") +
-                              "Install the Rane \(thisBox.family) driver package, then open this app again.")
+                        text: (onUSB ? "The \(thisBox.name) is connected, but the driver isn't loaded. " : "")
+                              + "Install the Rane \(thisBox.family) driver package, then open this app again.")
             case .noBox:
                 Message(symbol: "cable.connector", title: "No \(thisBox.family) connected",
                         text: "Connect \(Boxes.anyOne) by USB.")
@@ -1067,8 +1067,8 @@ struct PanelView: View {
     private func firmwareUpdate(_ box: BoxState) -> some View {
         let latest = String(format: "%d.%02d", thisBox.latestFirmware.major, thisBox.latestFirmware.minor)
         return Message(symbol: "arrow.down.circle", title: "Update the \(thisBox.name)'s firmware",
-                       text: "This device runs firmware \(box.firmware) but \(latest) is recommended for this driver. " +
-                             "Firmware updates are extracted from the official Rane drivers.",
+                       text: "This device runs firmware \(box.firmware) but \(latest) is recommended for this driver. "
+                             + "Firmware updates are extracted from the official Rane drivers.",
                        textWidth: 330) {
             Button("Update Firmware…") { Driver.updateFirmware() }
                 .keyboardShortcut(.defaultAction)
@@ -1119,8 +1119,8 @@ struct PanelView: View {
             LabeledRow("Serial number", value: box.serial)
             LabeledRow("Driver", value: model.driverVersion ?? "—")
             if let input = box.input {
-                LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
-                                             input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
+                LabeledRow("USB", value: input.hubs == 0 ? "Connected directly"
+                                             : input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
             if thisBox.reportsPower {
                 LabeledRow("On External Power", value: box.externalPower.map { $0 ? "Yes" : "No" } ?? "—")
@@ -1129,8 +1129,8 @@ struct PanelView: View {
         if thisBox.usbPorts > 1 {
             PanelSection {
                 LabeledRow("This Mac", value: box.port == 0 ? "—" : "Port \(portName(box.port))")
-                LabeledRow("Other port", value: box.otherPort == 0 ? "No computer" :
-                                                    "A computer is connected (port \(portName(box.otherPort)))")
+                LabeledRow("Other port", value: box.otherPort == 0 ? "No computer"
+                                                    : "A computer is connected (port \(portName(box.otherPort)))")
             } header: {
                 Text("USB ports")
             } footer: {
