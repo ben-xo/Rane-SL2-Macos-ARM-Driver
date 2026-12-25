@@ -50,8 +50,6 @@ typedef struct {
     uint8_t rate_owner;             /* RANE_RATE_HOST, RANE_RATE_BOX or RANE_RATE_FIXED */
     uint8_t thru_pairs;             /* the stereo pairs, from the first, with an analogue thru (a deck's input straight to
                                        its output); 0: none */
-    uint8_t thru_base, thru_stride; /* the Hidi note that sets the first such pair's thru, and the step to the next
-                                       pair's; 0, 0 where thru is set otherwise (the driver's own deck code) */
     uint8_t phono_switches;         /* the LINE / PHONO switches the box reports (RaneStatusPacket.phono) */
     bool reports_power;             /* whether the box reports its power supply (RaneStatusPacket.ext_power) */
     uint8_t overload_flags;         /* the overload flags the box reports (RaneStatusPacket.overload); 0: none */

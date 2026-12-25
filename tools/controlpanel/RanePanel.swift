@@ -44,10 +44,9 @@ struct BoxModel {
     let latestFirmware: (major: Int, minor: Int)
     /// What the window says while the box is in its loader, with no firmware running.
     let loaderTitle: String, loaderText: String
-    /// Its decks, in the firmware's order: each one's name, its input pair's ("Left Deck (1/2)"); and the note that
-    /// switches its thru, sent in a Hidi message (HID command 0x41: Note On thru, Note Off USB audio).
-    let decks: [Deck]
-    struct Deck { let name: String, thruNote: UInt8 }
+    /// Its decks, in the firmware's order, each named as its input pair ("Left Deck (1/2)"): the driver switches their thru
+    /// ('<prefix>t').
+    let decks: [String]
     /// Its stereo pairs from the computer's side, inputs and outputs apart, the decks' first: each named as the driver
     /// names its channels, less the side and " In" or " Out", and marked with its channels as on the box ("Left Deck (1/2)").
     let inPairs: [String], outPairs: [String]
@@ -81,9 +80,6 @@ struct BoxModel {
     /// the driver announces: the panel reads them again then. nil: the driver has none, so a change made elsewhere shows
     /// at the next connection.
     var ownProperty: String? = nil
-    /// How the box's file switches a deck's thru (device, deck, on: true if the box took it), for a box whose thru isn't a
-    /// note in a Hidi message (the SL 3's, a control byte); nil: the deck's thruNote.
-    var setThru: ((AudioObjectID, Int, Bool) -> Bool)? = nil
     /// The channels the driver meters: each input, then each output.
     var meterChannels: Int { 2 * (inPairs.count + outPairs.count) }
     /// The app's name, and its window's title.
@@ -111,8 +107,7 @@ extension BoxModel {
     /// IDs (its device UIDs are driverID's, rane_device_uid) and the loader's text.
     init(_ m: RaneModel, family: String, driverID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String,
          vendorID: Int, loaderTitle: String, loaderText: String,
-         reportNotice: (([UInt8]) -> String?)?, readOwn: ((AudioObjectID) -> [Int]?)? = nil, ownProperty: String? = nil,
-         setThru: ((AudioObjectID, Int, Bool) -> Bool)? = nil) {
+         reportNotice: (([UInt8]) -> String?)?, readOwn: ((AudioObjectID) -> [Int]?)? = nil, ownProperty: String? = nil) {
         // Each stereo pair's name: its left channel's, less " L" and then " In" or " Out", marked with its channels as on
         // the box ("Left Deck In L" -> "Left Deck (1/2)").
         func pairs(_ names: UnsafePointer<UnsafePointer<CChar>?>, _ count: UInt8) -> [String] {
@@ -133,13 +128,12 @@ extension BoxModel {
                   altProductIDs: m.alt_pid == 0 ? [] : [Int(m.alt_pid)],
                   latestFirmware: (major: Int(m.fw_maj), minor: Int(m.fw_min)),
                   loaderTitle: loaderTitle, loaderText: loaderText,
-                  decks: (0..<thru).map { d in
-                      Deck(name: inPairs[d], thruNote: UInt8(Int(m.thru_base) + d * Int(m.thru_stride))) },
+                  decks: Array(inPairs.prefix(thru)),
                   inPairs: inPairs, outPairs: outPairs, phonoSwitches: Int(m.phono_switches),
                   rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateOwner: m.rate_owner == RANE_RATE_BOX ? .box : m.rate_owner == RANE_RATE_FIXED ? .fixed : .host,
                   usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, hasMIDI: m.midi_name != nil, flasherProven: m.flasher_proven,
                   reportNotice: reportNotice, overloadFlags: Int(m.overload_flags),
-                  readOwn: readOwn, ownProperty: ownProperty, setThru: setThru)
+                  readOwn: readOwn, ownProperty: ownProperty)
     }
 }
 
@@ -149,11 +143,8 @@ extension BoxModel {
 enum Legacy { static var views = false }
 
 enum Driver {
-    // HID: a report of 64 bytes; command 0x41 carries a MIDI-style message (Hidi), whose Note On and Note Off of a deck's
-    // thru note switch it to thru and to USB audio.
+    // HID: a report of 64 bytes.
     static let reportLength = 64
-    static let cmdHidi: UInt8 = 0x41
-    static let midiNoteOn: UInt8 = 0x90, midiNoteOff: UInt8 = 0x80
 
     static func fourCC(_ s: String) -> AudioObjectPropertySelector {
         s.utf8.reduce(0) { $0 << 8 | AudioObjectPropertySelector($1) }
@@ -162,6 +153,7 @@ enum Driver {
     static let propHID = fourCC(thisBox.propertyPrefix + "h")
     static let propInSafety = fourCC(thisBox.propertyPrefix + "i")
     static let propQueue = fourCC(thisBox.propertyPrefix + "q")
+    static let propThru = fourCC(thisBox.propertyPrefix + "t")
     // The box's reports of the other USB port, on a box with two: [5] the port's index.
     static let reportOtherGone: UInt8 = 0x46      // its computer disconnected
     static let reportOtherCame: UInt8 = 0x49      // a computer connected there
@@ -282,11 +274,15 @@ enum Driver {
         return bytes[0] == cmd && Array(bytes[1...4]) == Array(request[1...4]) ? bytes : nil
     }
 
-    /// Switch a deck's thru: the box's file's way where it has one (BoxModel.setThru), else its note's Note On for thru,
-    /// Note Off for USB audio, in a Hidi message ([5] its length). True if the box took it.
+    /// Switch a deck's thru through the driver ('<prefix>t': [deck, 1 thru or 0 USB audio]), which sets it as by hand,
+    /// whatever the box's own command is. True if the box took it.
     static func setThru(_ dev: AudioObjectID, deck: Int, on: Bool) -> Bool {
-        if let own = thisBox.setThru { return own(dev, deck, on) }
-        return command(dev, cmdHidi, [3, on ? midiNoteOn : midiNoteOff, thisBox.decks[deck].thruNote, 0]) != nil
+        var addr = address(propThru)
+        let cfIn = Data([UInt8(deck), on ? 1 : 0]) as CFData
+        var ref = Unmanaged.passUnretained(cfIn)   // the property's value is the CFDataRef itself
+        return withExtendedLifetime(cfIn) {
+            AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<Unmanaged<CFData>>.size), &ref)
+        } == noErr
     }
 
     static let propMeters = fourCC(thisBox.propertyPrefix + "m")
@@ -497,16 +493,13 @@ final class PanelModel: ObservableObject {
     private var ownRead = false
     /// Whether a window can be seen (controlpaneltest sets its own).
     var visible: () -> Bool = windowVisible
-    /// The device whose volume and mute changes we are told of, and the listener that hears them.
+    /// The device whose changes we are told of, and each property heard on it with its listener (watch).
     private var watched: AudioObjectID?
-    private lazy var volumeListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+    private var heard: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    /// Show the status again; or read the box's own values again, then show them.
+    private lazy var refreshListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
         Task { @MainActor in self?.refresh() }
     }
-    private static let watchedProperties = [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute].map {
-        Driver.address($0, kAudioObjectPropertyScopeOutput)
-    }
-    /// ... and the box's own values' (BoxModel.ownProperty), read again when the driver says they changed.
-    private var ownWatched: AudioObjectPropertyAddress?
     private lazy var ownListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
         Task { @MainActor in self?.readOwnAgain() }
     }
@@ -519,26 +512,29 @@ final class PanelModel: ObservableObject {
         timer = repeatingTimer(every: 0.5) { [weak self] in self?.refresh() }
     }
 
-    /// Be told when the device's main volume or mute changes (the menu bar, the volume keys, Audio
-    /// MIDI Setup), so the slider follows at once rather than at the next status read; and when the box's own values
-    /// change (Serato, another app), where the driver has a property for them.
+    /// Be told, so the window follows at once rather than at the next status read, when the device's main volume or mute
+    /// changes (the menu bar, the volume keys, Audio MIDI Setup), when a deck's thru changes (Serato or another app:
+    /// '<prefix>t'), and when the box's own values change (Serato, another app), where the driver has a property for them. Moved to each new device, as the old one's properties go with it.
     private func watch(_ dev: AudioObjectID?) {
         guard dev != watched else { return }
         if let old = watched {
-            for var addr in Self.watchedProperties {
-                AudioObjectRemovePropertyListenerBlock(old, &addr, DispatchQueue.main, volumeListener)
+            for (address, listener) in heard {
+                var addr = address
+                AudioObjectRemovePropertyListenerBlock(old, &addr, DispatchQueue.main, listener)
             }
-            if var addr = ownWatched { AudioObjectRemovePropertyListenerBlock(old, &addr, DispatchQueue.main, ownListener) }
         }
-        ownWatched = nil
+        heard = []
         if let new = dev {
-            for var addr in Self.watchedProperties {
-                AudioObjectAddPropertyListenerBlock(new, &addr, DispatchQueue.main, volumeListener)
+            heard = [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute].map {
+                (Driver.address($0, kAudioObjectPropertyScopeOutput), refreshListener)
             }
+            if !thisBox.decks.isEmpty { heard.append((Driver.address(Driver.propThru), refreshListener)) }
             if let letter = thisBox.ownProperty {
-                var addr = Driver.address(Driver.fourCC(thisBox.propertyPrefix + letter))
-                AudioObjectAddPropertyListenerBlock(new, &addr, DispatchQueue.main, ownListener)
-                ownWatched = addr
+                heard.append((Driver.address(Driver.fourCC(thisBox.propertyPrefix + letter)), ownListener))
+            }
+            for (address, listener) in heard {
+                var addr = address
+                AudioObjectAddPropertyListenerBlock(new, &addr, DispatchQueue.main, listener)
             }
         }
         watched = dev
@@ -690,7 +686,7 @@ final class PanelModel: ObservableObject {
     func setThru(deck: Int, on: Bool) {
         guard let dev = device else { return }
         if !Driver.setThru(dev, deck: deck, on: on) {
-            show("\(thisBox.decks[deck].name) wasn't switched: the \(thisBox.name) didn't take the command.")
+            show("\(thisBox.decks[deck]) wasn't switched: the \(thisBox.name) didn't take the command.")
         }
         // The box reports the change within a few milliseconds; the driver keeps it in its status.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
@@ -1214,7 +1210,7 @@ struct PanelView: View {
         PanelSection {
             if switches {
                 ForEach(thisBox.decks.indices, id: \.self) { deck in
-                    SwitchRow("\(thisBox.decks[deck].name) analogue thru", isOn: Binding(get: { box.thru[deck] },
+                    SwitchRow("\(thisBox.decks[deck]) analogue thru", isOn: Binding(get: { box.thru[deck] },
                                                                                  set: { model.setThru(deck: deck, on: $0) }))
                 }
             }

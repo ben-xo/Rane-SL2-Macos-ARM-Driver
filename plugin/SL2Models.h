@@ -72,7 +72,7 @@ static const RaneModel kRaneModels[] = {
       .name = SL2_NAME, .product = SL2_PRODUCT, .uid = NULL, .out_names = kSL2OutNames, .in_names = kSL2InNames,
       .usb_ports = SL2_USB_PORTS, .fw_maj = SL2_FW_LATEST_MAJ, .fw_min = SL2_FW_LATEST_MIN,
       .title = SL2_NAME, .rates = kSL2Rates, .nrates = sizeof kSL2Rates / sizeof *kSL2Rates, .rate_owner = SL2_RATE_OWNER,
-      .thru_pairs = SL2_THRU_PAIRS, .thru_base = SL2_THRU_BASE, .thru_stride = SL2_THRU_STRIDE,
+      .thru_pairs = SL2_THRU_PAIRS,
       .phono_switches = SL2_PHONO_SWITCHES, .reports_power = SL2_REPORTS_POWER, .overload_flags = SL2_OVERLOAD_FLAGS,
       .flasher_proven = SL2_FLASHER_PROVEN },
 };

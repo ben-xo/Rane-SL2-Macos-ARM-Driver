@@ -9,6 +9,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.
 
 ### Changed
+- The SL 2 Control Panel switches a deck's thru through the driver (`sl2t`) instead of sending the SL 2 a command of its own, and its switches follow a change Serato or `sl2panel` makes at once, not up to half a second later.
 - The SL 2 Control Panel shows the box's channels in its Audio section: "4 in, 4 out".
 - The SL 2 Control Panel names each pair of channels as the driver names them in Audio MIDI Setup: "Left Deck (1/2)" and "Right Deck (3/4)", in its meters and thru switches alike.
 - The EEPROM recovery's Raspberry Pi script is now `tools/firmware/pi/pi-eeprom.py` (was `pi-eeprom-24lc512.py`), shared with the SL 3 driver: its device block gives the box's chip size, image length and write page, and it writes and verifies only the image's bytes; `make pitest` checks it against a simulated chip.

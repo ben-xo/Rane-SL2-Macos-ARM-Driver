@@ -24,8 +24,12 @@ enum Standin {
     static var attached = true          // the box on USB: the driver lists its device only then
     static var loaded = true            // the driver's plug-in loaded in coreaudiod
     static var onUSB: Bool?             // the box in the USB registry; nil: as attached (a box the driver lists is on USB)
-    static var answers = true           // the box answers: what that means is the box's (BoxStandin: its commands, and
-                                        // what its status says of what it has reported)
+    static var answers = true           // the box answers: it takes a deck set through the driver's thru property; and
+                                        // what else that means is the box's (BoxStandin: its commands, and what its
+                                        // status says of what it has reported)
+    static var thru: [UInt8] = [1, 1, 1, 1]               // each deck's thru, as the status gives it (1 analogue thru)
+    static var thruSet: [(deck: Int, on: Bool)] = []      // the decks the app set through the driver's thru property
+    static var commands = 0                               // the commands the app sent the box (the HID passthrough)
     static var firmware = (major: 0, minor: 0)            // the box's firmware: thisBox.latestFirmware until set
     static var deviceID = AudioObjectID(77)
     static var reply: [UInt8]?          // the box's reply to the last command, for the app to read back
@@ -34,6 +38,7 @@ enum Standin {
     static var model = 0                                  // which of Boxes.all is attached: the driver lists its UID only
     static var listeners: [AudioObjectPropertySelector: AudioObjectPropertyListenerBlock] = [:]   // the app's, by property,
                                                           // for a box's check to call one as the HAL would
+    static var listenedOn: [AudioObjectPropertySelector: AudioObjectID] = [:]   // ... and the device each is on
 
     static func unplug() { attached = false }
     /// Back on USB: the driver's device is a new one.
@@ -44,6 +49,7 @@ enum Standin {
     @MainActor static func reset() {
         Boxes.all = boxModels; Boxes.current = 0; model = 0
         loaded = true; onUSB = nil; answers = true; reply = nil; simulated = 0; dropouts = 0; lost = 0
+        thru = [1, 1, 1, 1]; thruSet = []; commands = 0
         PanelModel.countsEveryForTest = nil
         firmware = thisBox.latestFirmware
         BoxStandin.plug(power: false)
@@ -70,13 +76,14 @@ enum Standin {
         case kAudioDevicePropertySafetyOffset: return give(UInt32(72), size, out)
         case kAudioDevicePropertyStreams: return give(AudioObjectID(6), size, out)
         case Driver.propStatus:
-            // What every driver's status has; then the box's own part (firmware, thru, power supply, serial...).
+            // What every driver's status has, the decks' thru included; then the box's own part (power supply, serial...).
             var p = RaneStatusPacket()
             p.connected = 1; p.sample_rate = 48000; p.usb_link = 2; p.simulated = simulated
             if firmware == (0, 0) { firmware = thisBox.latestFirmware }
             p.version_maj = UInt32(firmware.major); p.version_min = UInt32(firmware.minor)
             p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
             p.in_lost_at = lost > 0 ? 1797500000 : 0
+            p.thru = (thru[0], thru[1], thru[2], thru[3])
             BoxStandin.status(&p)
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
         case Driver.propHID:
@@ -90,10 +97,19 @@ enum Standin {
             return give(data(bytes), size, out)
         }
     }
-    /// A property the app writes: a command to the box; one the box's driver has of its own (BoxStandin.set); any other
-    /// (the volume, the input safety offset), taken.
+    /// A property the app writes: a deck set through the driver's thru property ([deck, 1 thru or 0 USB audio], taken
+    /// while the box answers, and then in the status, as the box's report puts it there); a command to the box; one the box's driver has of its own (BoxStandin.set); any other (the
+    /// volume, the input safety offset), taken.
     static func set(_ s: AudioObjectPropertySelector, _ value: UnsafeRawPointer) -> OSStatus {
+        if s == Driver.propThru {
+            let v = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
+            guard answers else { return kAudioHardwareUnspecifiedError }
+            thruSet.append((deck: Int(v[0]), on: v[1] == 1))
+            thru[Int(v[0])] = v[1]
+            return noErr
+        }
         guard s == Driver.propHID else { return BoxStandin.set(s, value) ?? noErr }
+        commands += 1
         let command = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
         guard let r = BoxStandin.command(command) else { return kAudioHardwareUnspecifiedError }
         reply = r
@@ -109,12 +125,12 @@ func AudioObjectSetPropertyData(_ o: AudioObjectID, _ a: UnsafePointer<AudioObje
 @discardableResult
 func AudioObjectAddPropertyListenerBlock(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: DispatchQueue?,
                                          _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus {
-    Standin.listeners[a.pointee.mSelector] = b; return noErr
+    Standin.listeners[a.pointee.mSelector] = b; Standin.listenedOn[a.pointee.mSelector] = o; return noErr
 }
 @discardableResult
 func AudioObjectRemovePropertyListenerBlock(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: DispatchQueue?,
                                             _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus {
-    Standin.listeners[a.pointee.mSelector] = nil; return noErr
+    Standin.listeners[a.pointee.mSelector] = nil; Standin.listenedOn[a.pointee.mSelector] = nil; return noErr
 }
 
 /// A check's result: PASS or FAIL, what it got, and what it wanted.
@@ -173,7 +189,22 @@ enum ControlPanelTest {
         Standin.simulated = UInt32(RANE_SIMULATED); wait(0.8); check("the driver's simulator", simulated(), "simulated")
         Standin.simulated = UInt32(RANE_SIMULATED_REPLAY); wait(0.8); check("  replaying", simulated(), "replay")
         Standin.simulated = 0; wait(0.8)
-        if !thisBox.decks.isEmpty { m.setThru(deck: 0, on: false); check("a deck switched", m.notice ?? "no notice", "no notice") }
+        // A deck switched: through the driver's thru property, as [deck, on], with no command of the app's own; and a deck
+        // changed elsewhere (Serato, another app) shown when the driver says so, on the device the window shows.
+        if !thisBox.decks.isEmpty {
+            let sent = Standin.commands
+            m.setThru(deck: 0, on: false); check("a deck switched", m.notice ?? "no notice", "no notice")
+            check("  through the driver's thru property, no command", "\(Standin.thruSet.map { [$0.deck, $0.on ? 1 : 0] }), \(Standin.commands - sent) commands",
+                  "[[0, 0]], 0 commands")
+            check("  the thru property heard on the device shown", "\(Standin.listenedOn[Driver.propThru].map { "\($0)" } ?? "none")",
+                  "\(Standin.deviceID)")
+            func firstDeck() -> String { guard case .connected(let b) = m.state else { return "no box" }; return b.thru[0] ? "thru" : "USB" }
+            wait(0.1)
+            Standin.thru[0] = 1
+            var addr = Driver.address(Driver.propThru)
+            Standin.listeners[Driver.propThru]?(1, &addr); wait(0.05)
+            check("  a deck changed elsewhere, told by the driver: shown at once", firstDeck(), "thru")
+        }
         // Another model of the driver attached, with more channels, then the first again, the window laid out each time:
         // the meters sized for the model shown (a meter past the end of its levels traps). The window goes at the end of
         // the pool: kept (as an autoreleased object is, until this function returns), it would draw every meter again in
@@ -190,11 +221,16 @@ enum ControlPanelTest {
             check("  then the first again", swapTo(0), "\(Boxes.all[0].name), \(Boxes.all[0].meterChannels) levels")
             Boxes.all = boxModels
         }
+        // After another model and back, the thru property heard on the new device.
+        if !thisBox.decks.isEmpty {
+            check("  the thru property heard on the new device", "\(Standin.listenedOn[Driver.propThru].map { "\($0)" } ?? "none")",
+                  "\(Standin.deviceID)")
+        }
         // A deck the box doesn't switch: each says so, by its name, for 5 s.
         Standin.answers = false
         for deck in thisBox.decks.indices {
             m.setThru(deck: deck, on: true)
-            check("deck \(deck + 1) not switched", m.notice ?? "no notice", "\(thisBox.decks[deck].name) wasn't switched: the \(thisBox.name) didn't take the command.")
+            check("deck \(deck + 1) not switched", m.notice ?? "no notice", "\(thisBox.decks[deck]) wasn't switched: the \(thisBox.name) didn't take the command.")
         }
         // A newer notice keeps its own 5 s; then it goes.
         if !thisBox.decks.isEmpty {
@@ -367,7 +403,6 @@ enum ControlPanelTest {
         print("products" + b.productIDs.map { String(format: " 0x%04x", $0) }.joined())
         print("alt products" + b.altProductIDs.map { String(format: " 0x%04x", $0) }.joined())
         print("decks \(b.decks.count)")
-        print(BoxTest.thruFact)
         print("meter channels \(b.meterChannels)")
         print("rates" + b.rates.map { " \($0)" }.joined())
         print("app name \(b.appName)")

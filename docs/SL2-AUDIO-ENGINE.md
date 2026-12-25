@@ -524,7 +524,9 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   THRU rules let either DJ set a deck. The status waits for the box's report. The driver tells the HAL when a deck's
   value changes (`deck_status`): the box's report, the driver's own setting. Refusals: no box or Rane's loader open
   (not running), a value not 2 bytes (bad size), a deck or value out of range (illegal), not taken (unspecified).
-  Serato and `sl2panel` send their own commands over `sl2h`, as with Rane's driver.
+  The SL 2 Control Panel switches a deck through it, and listens to it so its switches follow a change made elsewhere at
+  once; it reads the decks from the status. Serato and `sl2panel` send their own commands over `sl2h`, as with Rane's
+  driver.
 - **`sl2m`:** level meters for the control panel: the peak level (0–1) of each input channel as captured and
   each output channel as sent (after the volume) since the last read, which resets them. The driver
   measures only while some client has read them in the last second, so they cost nothing otherwise. There

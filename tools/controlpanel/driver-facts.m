@@ -30,11 +30,8 @@ int main(void) {
     printf("\n");
     // ... and the one it reconnects with after HID 0x1a, which the driver doesn't open (plugin/SL2Models.h).
     printf("alt products 0x%04x\n", SL2_ALT_PID);
-    // The decks and their thru notes, the channels metered (each deck's input and output, left and right), the rates.
+    // The decks, the channels metered (each deck's input and output, left and right), the rates.
     printf("decks %d\n", NDECKS);
-    printf("thru notes");
-    for (int d = 0; d < NDECKS; d++) printf(" 0x%02x", DECK_BASE + d * DECK_STRIDE);
-    printf("\n");
     printf("meter channels %d\n", 2 * NCH);
     static const Float64 rates[] = { RATES };
     printf("rates");
