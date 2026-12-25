@@ -9,7 +9,7 @@
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 . "$S/../device.sh"                          # the device's facts: SUBSYS, LOG_TAG, DRIVER_BUNDLE, UNIT
-. "$S/../facts.sh"                           # ... and from its model table: DEV
+. "$S/../facts.sh"                           # ... and from its model table: DEV where it has one model
 # The loop: hwtest sets it. By itself, the output is hwtest's device block's LOOP_CH, and the input its LOOP_IN_CH
 # where the loop comes back on another channel (the block sets it only then), else the same channel.
 LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")

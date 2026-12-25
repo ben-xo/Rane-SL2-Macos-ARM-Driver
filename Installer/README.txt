@@ -113,6 +113,8 @@ https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues
                                   Test-Kit.command and
                                   Diagnostic-Capture.command run.
 - tools/device.sh              -> The SL2's details, which they read.
+- tools/facts.sh               -> More of them, from the driver's
+                                  table of models.
 
 
 3. HOW TO INSTALL IT ON ANY MAC

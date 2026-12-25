@@ -10,7 +10,7 @@
 S=$(cd "$(dirname "$0")" && pwd)
 B="$S/bin"                                   # built by: make latency
 . "$S/../device.sh"                          # the device's facts: UNIT, SLUG, DRIVER_BUNDLE
-. "$S/../facts.sh"                           # ... and from its model table: DEV
+. "$S/../facts.sh"                           # ... and from its model table: DEV where it has one model
 DBG="$B/${SLUG}dbg"                          # the debug build's test-hook tool
 N=${1:-50}
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

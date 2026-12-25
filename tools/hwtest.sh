@@ -57,8 +57,9 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/tools/latency/bin"
-# The device's facts: its log subsystem, driver, panel and flasher (device.sh); its name, USB identity, rates, channels,
-# decks and switches (facts.sh, from its model table).
+# The device's facts: its log subsystem, driver, panel and flasher (device.sh); its USB identity, rates, decks and switches,
+# and for a driver with one model its name and channels (facts.sh, from its model table; for one with several, device.sh
+# and the device block set those).
 [ -r "$ROOT/tools/device.sh" ] && [ -r "$ROOT/tools/facts.sh" ] || { echo "not run: no tools/device.sh or tools/facts.sh (the device's facts); run it from a checkout"; exit 2; }
 . "$ROOT/tools/device.sh"
 . "$ROOT/tools/facts.sh"

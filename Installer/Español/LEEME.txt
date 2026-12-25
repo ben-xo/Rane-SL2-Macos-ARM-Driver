@@ -126,6 +126,8 @@ En la carpeta de arriba:
                                   ejecutan Pruebas.command y
                                   Diagnostic-Capture.command.
 - tools/device.sh              -> Los datos de la SL2 que leen.
+- tools/facts.sh               -> Más datos, de la tabla de modelos
+                                  del driver.
 
 
 3. CÓMO INSTALARLO EN CUALQUIER MAC

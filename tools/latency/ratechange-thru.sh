@@ -12,7 +12,7 @@
 S=$(cd "$(dirname "$0")" && pwd)
 B="$S/bin"                                   # built by: make latency
 . "$S/../device.sh"                          # the device's facts: UNIT, SUBSYS, LOG_TAG, PANEL_NAME
-. "$S/../facts.sh"                           # ... and from its model table: DEV, RATES, NDECKS_THRU
+. "$S/../facts.sh"                           # ... from its model table: RATES, NDECKS_THRU; DEV where it has one model
 PANEL="$S/../../$PANEL_NAME"                 # the status tool (make panel)
 # A status line of a deck on thru (THRU_RE, grep -E): from hwtest's device block, which declares it, so it has one value.
 eval "$(sed -n '/^# =====/,/^# =====/p' "$S/../hwtest.sh" | grep -E '^THRU_RE=')"
