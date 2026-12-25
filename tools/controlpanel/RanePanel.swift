@@ -2,13 +2,15 @@
 // the box's state: connection, firmware and driver versions, sample rate, latency, each deck's analogue thru, the decks'
 // input and output levels, and the output volume. The box's own file, tools/controlpanel/<Box>Panel.swift, says what the
 // box is (boxModels, a BoxModel for each of the driver's models) and adds its own rows. It talks to the driver's HAL
-// plug-in through CoreAudio, as the box's command-line panel does, by its custom properties, each named by the box's
-// prefix:
+// plug-in through CoreAudio by its custom properties, each named by the box's prefix, and sends the box no command of its
+// own:
 //   '<prefix>s'  the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
-//   '<prefix>h'  a 64-byte HID command to the box; reading it back returns the box's reply
+//   '<prefix>t'  each deck's thru; written [deck, 1 or 0], that deck set as by hand; announced when one changes
+//   '<prefix>q'  the box's reports the driver has queued for the app (a box with two USB ports)
 //   '<prefix>m'  the peak level of each input and output channel since the last read
 //   '<prefix>i'  the input safety offset setting, in microseconds (set with nothing streaming)
-// and the device's standard output volume.
+//   and the box's own values, where its driver has a property for them (BoxModel.ownProperty)
+// and the device's standard output volume and mute.
 // Built by tools/controlpanel/build-app.sh (make controlpanel).
 
 import AppKit
@@ -72,8 +74,8 @@ struct BoxModel {
     let reportNotice: (([UInt8]) -> String?)?
     /// The overload flags it reports (the status's overload[]), shown as lights under the input meters; 0: none.
     var overloadFlags = 0
-    /// Values the box's file reads from the box itself (the SL 3's phono sensitivities), into BoxState.own: nil until the
-    /// box answers. PanelModel reads them once a connection, when the driver's status first says the box is connected,
+    /// Values of the box's own that the box's file reads through its driver (the SL 3's phono sensitivities), into
+    /// BoxState.own: nil until the driver has them. PanelModel reads them once a connection, when the driver's status first says the box is connected,
     /// after the box's file sets one (readOwnAgain), and when the driver says they changed (ownProperty); nil: none.
     var readOwn: ((AudioObjectID) -> [Int]?)? = nil
     /// The driver's custom property that holds them, by the letter after its prefix ("c": '<prefix>c'), whose change
@@ -143,14 +145,13 @@ extension BoxModel {
 enum Legacy { static var views = false }
 
 enum Driver {
-    // HID: a report of 64 bytes.
+    // The box's reports, as the driver queues them: 64 bytes each.
     static let reportLength = 64
 
     static func fourCC(_ s: String) -> AudioObjectPropertySelector {
         s.utf8.reduce(0) { $0 << 8 | AudioObjectPropertySelector($1) }
     }
     static let propStatus = fourCC(thisBox.propertyPrefix + "s")
-    static let propHID = fourCC(thisBox.propertyPrefix + "h")
     static let propInSafety = fourCC(thisBox.propertyPrefix + "i")
     static let propQueue = fourCC(thisBox.propertyPrefix + "q")
     static let propThru = fourCC(thisBox.propertyPrefix + "t")
@@ -243,35 +244,6 @@ enum Driver {
         return stride(from: 0, to: bytes.count - reportLength + 1, by: reportLength).map {
             [UInt8](bytes[bytes.startIndex + $0 ..< bytes.startIndex + $0 + reportLength])
         }
-    }
-
-    /// The tag of the last command: each command gets a new one, so its reply is told from any other.
-    private static var lastTag: UInt32 = 0
-
-    /// Send one command to the box and wait for its reply: the reply, or nil if it wasn't sent or the box didn't take it.
-    static func command(_ dev: AudioObjectID, _ cmd: UInt8, _ args: [UInt8] = []) -> [UInt8]? {
-        // Build the report: [0] the command, [1..4] a new tag, [5...] the arguments.
-        lastTag = lastTag == UInt32.max ? 1 : lastTag + 1
-        var request = [UInt8](repeating: 0, count: reportLength)
-        request[0] = cmd
-        withUnsafeBytes(of: lastTag) { request.replaceSubrange(1...4, with: $0) }
-        request.replaceSubrange(5..<(5 + args.count), with: args)
-        // Writing '<prefix>h' sends it.
-        var addr = address(propHID)
-        let cfIn = Data(request) as CFData
-        var ref = Unmanaged.passUnretained(cfIn)   // the property's value is the CFDataRef itself
-        let sent = withExtendedLifetime(cfIn) {
-            AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<Unmanaged<CFData>>.size), &ref)
-        }
-        guard sent == noErr else { return nil }
-        // Reading '<prefix>h' returns the box's reply: the same command and tag if it took the command (a refusal is 0xFD to
-        // 0xFF in its place).
-        var reply: Unmanaged<CFData>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
-        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &reply) == noErr,
-              let out = reply?.takeRetainedValue() as Data?, out.count >= 5 else { return nil }
-        let bytes = [UInt8](out)
-        return bytes[0] == cmd && Array(bytes[1...4]) == Array(request[1...4]) ? bytes : nil
     }
 
     /// Switch a deck's thru through the driver ('<prefix>t': [deck, 1 thru or 0 USB audio]), which sets it as by hand,

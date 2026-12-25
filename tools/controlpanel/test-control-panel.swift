@@ -15,8 +15,6 @@ enum BoxStandin {
         p.ext_power = Standin.attached && Standin.answers ? (power ? 2 : 1) : 0
         withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("SL2.01.00".utf8)) }
     }
-    /// A command from the app: none is sent, and some of this box's commands write to it.
-    static func command(_ c: [UInt8]) -> [UInt8]? { fatalError("sent the box command \(c[0])") }
     /// Another of the driver's properties: the SL 2's has none the app reads beyond the shared ones.
     static func property(_ s: AudioObjectPropertySelector) -> [UInt8]? { nil }
     /// ... nor any the app writes.

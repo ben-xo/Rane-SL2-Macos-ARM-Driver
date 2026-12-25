@@ -5,7 +5,7 @@
 // views, and why it has no box (the driver, the USB registry). No box and no CoreAudio: test-control-panel.sh builds it
 // with the app's own source and the box's test file (test-control-panel.swift), where the functions below take the place
 // of CoreAudio's, as a module's own do over an imported one's.
-// The box's test file gives BoxStandin (its box: its part of the driver's status, its answers to the app's commands, its
+// The box's test file gives BoxStandin (its box: its part of the driver's status, its driver's
 // own properties, read and written, whether its driver has a volume, its power supply, its older firmware) and BoxTest (its
 // own checks, its meters' CPU limit).
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
@@ -25,14 +25,13 @@ enum Standin {
     static var loaded = true            // the driver's plug-in loaded in coreaudiod
     static var onUSB: Bool?             // the box in the USB registry; nil: as attached (a box the driver lists is on USB)
     static var answers = true           // the box answers: it takes a deck set through the driver's thru property; and
-                                        // what else that means is the box's (BoxStandin: its commands, and what its
-                                        // status says of what it has reported)
+                                        // what else that means is the box's (BoxStandin: its own properties, and what
+                                        // its status says of what it has reported)
     static var thru: [UInt8] = [1, 1, 1, 1]               // each deck's thru, as the status gives it (1 analogue thru)
     static var thruSet: [(deck: Int, on: Bool)] = []      // the decks the app set through the driver's thru property
-    static var commands = 0                               // the commands the app sent the box (the HID passthrough)
+    static var commands = 0                               // the commands the app sent the box: none (the HID passthrough)
     static var firmware = (major: 0, minor: 0)            // the box's firmware: thisBox.latestFirmware until set
     static var deviceID = AudioObjectID(77)
-    static var reply: [UInt8]?          // the box's reply to the last command, for the app to read back
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static var simulated: UInt32 = 0                      // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
     static var model = 0                                  // which of Boxes.all is attached: the driver lists its UID only
@@ -44,11 +43,11 @@ enum Standin {
     /// Back on USB: the driver's device is a new one.
     static func plugged() { attached = true; deviceID += 1 }
     /// Everything as at the start, for the shared checks after the box's own: the first model attached and answering,
-    /// on its newest firmware, nothing simulated, no input counts, no reply waiting; then the box's own connect, with its
+    /// on its newest firmware, nothing simulated, no input counts; then the box's own connect, with its
     /// supply out.
     @MainActor static func reset() {
         Boxes.all = boxModels; Boxes.current = 0; model = 0
-        loaded = true; onUSB = nil; answers = true; reply = nil; simulated = 0; dropouts = 0; lost = 0
+        loaded = true; onUSB = nil; answers = true; simulated = 0; dropouts = 0; lost = 0
         thru = [1, 1, 1, 1]; thruSet = []; commands = 0
         PanelModel.countsEveryForTest = nil
         firmware = thisBox.latestFirmware
@@ -86,9 +85,6 @@ enum Standin {
             p.thru = (thru[0], thru[1], thru[2], thru[3])
             BoxStandin.status(&p)
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
-        case Driver.propHID:
-            guard let r = reply else { return kAudioHardwareUnspecifiedError }
-            reply = nil; return give(data(r), size, out)
         // The box's reports the driver has queued for the app (read for a box with two USB ports): none.
         case Driver.propQueue: return give(data([]), size, out)
         // A property the box's driver has of its own (BoxStandin.property).
@@ -98,8 +94,9 @@ enum Standin {
         }
     }
     /// A property the app writes: a deck set through the driver's thru property ([deck, 1 thru or 0 USB audio], taken
-    /// while the box answers, and then in the status, as the box's report puts it there); a command to the box; one the box's driver has of its own (BoxStandin.set); any other (the
-    /// volume, the input safety offset), taken.
+    /// while the box answers, and then in the status, as the box's report puts it there); one the box's driver has of its
+    /// own (BoxStandin.set); a command to the box through the driver's passthrough ('<prefix>h'), which the app never
+    /// sends: counted and refused; any other (the volume, the input safety offset), taken.
     static func set(_ s: AudioObjectPropertySelector, _ value: UnsafeRawPointer) -> OSStatus {
         if s == Driver.propThru {
             let v = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
@@ -108,12 +105,8 @@ enum Standin {
             thru[Int(v[0])] = v[1]
             return noErr
         }
-        guard s == Driver.propHID else { return BoxStandin.set(s, value) ?? noErr }
-        commands += 1
-        let command = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
-        guard let r = BoxStandin.command(command) else { return kAudioHardwareUnspecifiedError }
-        reply = r
-        return noErr
+        if s == Driver.fourCC(thisBox.propertyPrefix + "h") { commands += 1; return kAudioHardwareUnknownPropertyError }
+        return BoxStandin.set(s, value) ?? noErr
     }
 }
 
