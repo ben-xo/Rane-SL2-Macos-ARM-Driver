@@ -6,7 +6,8 @@
 // with the app's own source and the box's test file (test-control-panel.swift), where the functions below take the place
 // of CoreAudio's, as a module's own do over an imported one's.
 // The box's test file gives BoxStandin (its box: its part of the driver's status, its answers to the app's commands, its
-// own properties, its power supply, its older firmware) and BoxTest (its own checks, its meters' CPU limit, its thru fact).
+// own properties, read and written, whether its driver has a volume, its power supply, its older firmware) and BoxTest (its
+// own checks, its meters' CPU limit, its thru fact).
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
 //   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
 //   --picture update|nobox|simulated <png> the firmware update view (a box on older firmware), the notice with no box, or
@@ -31,6 +32,8 @@ enum Standin {
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static var simulated: UInt32 = 0                      // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
     static var model = 0                                  // which of Boxes.all is attached: the driver lists its UID only
+    static var listeners: [AudioObjectPropertySelector: AudioObjectPropertyListenerBlock] = [:]   // the app's, by property,
+                                                          // for a box's check to call one as the HAL would
 
     static func unplug() { attached = false }
     /// Back on USB: the driver's device is a new one.
@@ -57,10 +60,13 @@ enum Standin {
             let uid = q.map { $0.load(as: CFString.self) as String }
             return give(attached && loaded && uid == Boxes.all[model].deviceUID ? deviceID : 0, size, out)
         case kAudioHardwarePropertyTranslateBundleIDToPlugIn: return give(AudioObjectID(loaded ? 5 : 0), size, out)
-        case kAudioDevicePropertyVolumeScalar: return give(Float32(1), size, out)
-        case kAudioDevicePropertyVolumeDecibels: return give(Float32(0), size, out)
-        case kAudioDevicePropertyMute, kAudioStreamPropertyLatency: return give(UInt32(0), size, out)
-        case kAudioDevicePropertyLatency: return give(UInt32(60), size, out)
+        // The output's main volume and mute, where the box's driver has them (BoxStandin.volume).
+        case kAudioDevicePropertyVolumeScalar where BoxStandin.volume: return give(Float32(1), size, out)
+        case kAudioDevicePropertyVolumeDecibels where BoxStandin.volume: return give(Float32(0), size, out)
+        case kAudioDevicePropertyMute where BoxStandin.volume: return give(UInt32(0), size, out)
+        // The latency: the device's and each stream's are both 'ltnc' (kAudioDevicePropertyLatency and
+        // kAudioStreamPropertyLatency), so one answer, 0, for both.
+        case kAudioDevicePropertyLatency: return give(UInt32(0), size, out)
         case kAudioDevicePropertySafetyOffset: return give(UInt32(72), size, out)
         case kAudioDevicePropertyStreams: return give(AudioObjectID(6), size, out)
         case Driver.propStatus:
@@ -84,8 +90,10 @@ enum Standin {
             return give(data(bytes), size, out)
         }
     }
+    /// A property the app writes: a command to the box; one the box's driver has of its own (BoxStandin.set); any other
+    /// (the volume, the input safety offset), taken.
     static func set(_ s: AudioObjectPropertySelector, _ value: UnsafeRawPointer) -> OSStatus {
-        guard s == Driver.propHID else { return noErr }
+        guard s == Driver.propHID else { return BoxStandin.set(s, value) ?? noErr }
         let command = [UInt8](value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data)
         guard let r = BoxStandin.command(command) else { return kAudioHardwareUnspecifiedError }
         reply = r
@@ -100,10 +108,14 @@ func AudioObjectSetPropertyData(_ o: AudioObjectID, _ a: UnsafePointer<AudioObje
                                 _ size: UInt32, _ value: UnsafeRawPointer) -> OSStatus { Standin.set(a.pointee.mSelector, value) }
 @discardableResult
 func AudioObjectAddPropertyListenerBlock(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: DispatchQueue?,
-                                         _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus { noErr }
+                                         _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus {
+    Standin.listeners[a.pointee.mSelector] = b; return noErr
+}
 @discardableResult
 func AudioObjectRemovePropertyListenerBlock(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: DispatchQueue?,
-                                            _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus { noErr }
+                                            _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus {
+    Standin.listeners[a.pointee.mSelector] = nil; return noErr
+}
 
 /// A check's result: PASS or FAIL, what it got, and what it wanted.
 typealias Check = (_ what: String, _ got: String, _ want: String) -> Void
