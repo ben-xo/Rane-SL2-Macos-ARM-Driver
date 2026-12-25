@@ -1184,9 +1184,7 @@ struct PanelView: View {
             }
             LabeledRow("Output latency", value: String(format: "%.1f ms", box.outputLatencyMs))
             LabeledRow("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
-            if Self.showsChannels {
-                LabeledRow("Channels", value: "\(2 * thisBox.inPairs.count) in, \(2 * thisBox.outPairs.count) out")
-            }
+            LabeledRow("Channels", value: "\(2 * thisBox.inPairs.count) in, \(2 * thisBox.outPairs.count) out")
             if let input = box.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0) })) {
@@ -1225,10 +1223,6 @@ struct PanelView: View {
                 .foregroundStyle(.secondary)
         }
     }
-
-    /// The Audio section's Channels row: where the box has more inputs than outputs, or fewer, so the meters' two lists
-    /// differ.
-    static var showsChannels: Bool { thisBox.inPairs.count != thisBox.outPairs.count }
 
     /// Where the box presents a MIDI device, the Audio section's footer says so: "Audio MIDI Setup shows its audio device
     /// and its MIDI device. "
