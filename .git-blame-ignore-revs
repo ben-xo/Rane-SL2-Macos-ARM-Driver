@@ -1,0 +1,6 @@
+# The commits that only lay code out, for git blame to look past: this repository's own list. GitHub reads it by itself;
+# a clone does after `git config blame.ignoreRevsFile .git-blame-ignore-revs`. Only a commit that `make format` made goes
+# here, and none with a change made by hand (docs/MAINTAINING.md, "Format the Swift").
+
+# The Swift formatted: make format, nothing else
+0b41d80d449e04febf24da73db413ed2b6377ad0
