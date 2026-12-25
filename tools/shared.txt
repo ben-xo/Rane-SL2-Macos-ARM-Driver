@@ -125,7 +125,7 @@ plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba07
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
 tools/controlpanel/build-app.sh                    body     9f5457eb524998e863331b7d099e9d46 all
-tools/controlpanel/RanePanel.swift                 whole    37306b5168f16bd6388c6367cfffea75 all
+tools/controlpanel/RanePanel.swift                 whole    e903a855ab1855480b9a5ada74690187 all
 tools/controlpanel/test-panel-core.swift           whole    6c955782b00842789ad768c50f51c516 all
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 

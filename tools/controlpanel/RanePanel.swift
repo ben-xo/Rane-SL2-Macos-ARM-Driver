@@ -22,7 +22,10 @@ import SwiftUI
 /// model rows (BoxModel(_:...), below: the box's facts, read through its bridging header) with what the rows don't hold
 /// (the driver's own names, the panel's wording), and draws its own sections at the end of the left column (PanelView's
 /// boxSections, an instance method, so they can use the model): the Decks section (decksSection) for a box with thru,
-/// and any others. The window shows one model at a time: thisBox, the one attached (Boxes).
+/// and any others. Each such section holds at least one row: macOS 12's layout draws an empty section as an empty box.
+/// The shared sections always have rows (Audio and Inputs their own, Outputs its meters, Decks a thru switch for each
+/// deck); a box's own section with nothing to show says what isn't known, as the Sixty's MIDI section's "Settings —" does
+/// where the driver has no settings. The window shows one model at a time: thisBox, the one attached (Boxes).
 struct BoxModel {
     /// Its name as printed on it ("SL 2"), in the window's text; with the maker's ("Rane SL 2"), the first section's title.
     let name: String, fullName: String
