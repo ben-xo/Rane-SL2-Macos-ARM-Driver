@@ -126,15 +126,17 @@ The diagnostic and the one-click test kit follow the same rules with the same co
 
 ## 5. The control panel app
 
-Not localised; it is English. Doing it would be small but not trivial [read: the Sixty Control Panel's
-`SixtyControlPanel.swift`, 914 lines, ported from the SL 4's]:
-- about 70 user-visible strings, in one Swift file;
-- 16 are literals in `Text`, `Picker`, `Toggle` or `Button`, which SwiftUI looks up in the app's
+Not localised; it is English. Doing it would be small but not trivial [read: the Sixty Control Panel's sources,
+`tools/controlpanel/RanePanel.swift`, the panel the four drivers share, 1466 lines, and its own `SixtyPanel.swift`,
+145 lines]:
+- about 120 pieces of user-visible text, nearly all in the shared `RanePanel.swift` (each box's own file adds a few:
+  the Sixty's 17, its MIDI section's among them);
+- 16 are literals in `Text`, `Picker` or `Button` (and one `accessibilityLabel`), which SwiftUI looks up in the app's
   `Localizable.strings` with no code change (3 of them interpolate, so their keys take `%@`);
-- 13 more are literal titles of the panel's own `LabeledRow`, which takes a `String`: typing its title
-  `LocalizedStringKey` localises them all;
-- the rest are built as `String` (status messages, channel and port names, notes, `String(format:)`
-  values) and each needs `String(localized:)`;
+- 19 more are literal titles of the panel's own `LabeledRow` and `SwitchRow`, which take a `String`: typing their
+  title `LocalizedStringKey` localises them all (one interpolates);
+- the rest, about 90, are built as `String` (notices, warnings, notes joined from sentences, values, channel and port
+  names, `String(format:)` values, VoiceOver labels) and each needs `String(localized:)`; about 40 interpolate;
 - `build-app.sh` builds with `swiftc`, not Xcode, so a String Catalog (`.xcstrings`) isn't compiled: it
   would copy a hand-written `es.lproj/Localizable.strings` into `Contents/Resources`;
 - a check that both `.lproj` folders give every key.
