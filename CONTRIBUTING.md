@@ -86,9 +86,10 @@ make package          # make hosttests, then the installer package and zip, into
 <!-- } -->
 
 `make package` must end with `check-package: PASS`. With a Rane device attached the flasher's stand-in test doesn't run,
-and the line says `PASS (not run: ...)`: unplug the box and run it again before you push.
+and the line says `PASS (not run: ...)`: unplug the box and run it again before you push. If what it names is check 23,
+the Swift's layout, this Mac has another version of swift-format: leave that to the maintainers.
 It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG, and runs the
-static analyzer (`make analyze`) and shellcheck on every shell script. Read that
+static analyzer (`make analyze`), shellcheck on every shell script, and the Swift's layout. Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).
 
 A change to `tools/validate.sh`, `tools/validate-together.sh`, `tools/together.sh` or `tools/hwtest.sh` also needs

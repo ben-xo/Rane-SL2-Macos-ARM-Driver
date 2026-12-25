@@ -121,6 +121,9 @@
 #      in: tools/device.sh is beside the scripts in the download). Each finding meant is told so at its line, with its
 #      reason. A stand-in's unquoted expansion must be found. With no shellcheck on this Mac it fails, saying how to
 #      install it.
+#  23. Every Swift file git tracks, or would add, is laid out as `make format` lays it out (tools/format.sh --check, which
+#      has the one version of swift-format used). A badly laid out stand-in must be found, and two statements on a line,
+#      which are allowed, not. On a Mac with another version, or none, it is a SKIP, and the last line says so.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -1161,10 +1164,33 @@ check_shellcheck() {
 }
 check_shellcheck
 
+# 23. The Swift's layout.
+FORMAT_NOT_RUN=""
+check_format() {
+    local out rc=0 tmp a b
+    out=$("$ROOT/tools/format.sh" --check 2>&1) || rc=$?
+    if [ "$rc" = 2 ]; then echo "SKIP: check 23: $out"; FORMAT_NOT_RUN="check 23, $out"; return; fi
+    # The stand-ins: a line badly laid out, and two statements on one, well laid out.
+    tmp=$(mktemp -d)
+    printf 'let a  =  1\n' > "$tmp/bad.swift"
+    printf 'let a = 1; let b = 2\n' > "$tmp/good.swift"
+    a=0; "$ROOT/tools/format.sh" --check "$tmp/bad.swift" >/dev/null 2>&1 || a=$?
+    b=0; "$ROOT/tools/format.sh" --check "$tmp/good.swift" >/dev/null 2>&1 || b=$?
+    rm -rf "$tmp"
+    if [ "$a$b" != 10 ]; then fail "check 23 gets its stand-ins wrong: exit $a for a line badly laid out (1), $b for one well laid out (0)"; return; fi
+    if [ "$rc" = 0 ]; then
+        pass "the Swift is laid out as make format does it; a stand-in badly laid out is found"
+    else
+        fail "the Swift isn't as make format lays it out (run make format): $(printf '%s\n' "$out" | head -n 10 | tr '\n' ' ')"
+    fi
+}
+check_format
+
 # The device's own checks.
 dev_checks
 
-# A host test that refused to run here (not_run_here, tools/firmware/rane-attached.sh) is named: never a plain PASS without it.
-NOT_RUN=""
-[ ! -s "$ROOT/build/hosttests-not-run.txt" ] || NOT_RUN=" (not run: $(paste -sd';' - < "$ROOT/build/hosttests-not-run.txt" | sed 's/;/; /g'))"
+# What didn't run here is named, never a plain PASS without it: a host test that refused (not_run_here,
+# tools/firmware/rane-attached.sh), and check 23 without its swift-format.
+NOT_RUN=$( { cat "$ROOT/build/hosttests-not-run.txt" 2>/dev/null || true; [ -z "$FORMAT_NOT_RUN" ] || echo "$FORMAT_NOT_RUN"; } | paste -sd';' - | sed 's/;/; /g')
+[ -z "$NOT_RUN" ] || NOT_RUN=" (not run: $NOT_RUN)"
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS$NOT_RUN"; else echo "check-package: FAIL ($FAILS)$NOT_RUN"; exit 1; fi
