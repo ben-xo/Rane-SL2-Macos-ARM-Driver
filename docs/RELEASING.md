@@ -25,8 +25,11 @@ Info.plists they install or package; the repo copies (`plugin/Device-Info.plist`
 
 ```bash
 echo X.Y.Z > VERSION
-git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
+git grep -nF 'OLD' -- ':!CHANGELOG.md' ':!docs'
 ```
+
+The search should find nothing that gives the version. What it may find, and leaves: a comment naming the version a
+measurement was taken on, and a line a later step changes.
 
 In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — unreleased`, and put a new, empty
 `## [Unreleased]` above it. The date goes in just before the merge (step 4). Commit this on its own
