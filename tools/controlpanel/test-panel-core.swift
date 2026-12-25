@@ -7,7 +7,7 @@
 // of CoreAudio's, as a module's own do over an imported one's.
 // The box's test file gives BoxStandin (its box: its part of the driver's status, its answers to the app's commands, its
 // own properties, read and written, whether its driver has a volume, its power supply, its older firmware) and BoxTest (its
-// own checks, its meters' CPU limit, its thru fact).
+// own checks, its meters' CPU limit).
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
 //   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
 //   --picture update|nobox|simulated <png> the firmware update view (a box on older firmware), the notice with no box, or
