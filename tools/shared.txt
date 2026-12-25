@@ -43,7 +43,7 @@ tools/test-lifecycle.sh                            whole    82139ecbbc16f3517524
 tools/test-hwtest.sh                               body     94922e56f51663194fbc626643586176 all
 tools/standin-box.sh                               whole    cf34640373a3147bd99089f0e208c745 all
 tools/test-together.sh                             whole    10d4df27e1ad1b4dfff71724b218e8c3 all
-tools/validate-together.sh                         whole    8014ca71ef99d6d055fc2933718569fb all
+tools/validate-together.sh                         whole    fd43724bd660b01da15bfc1f1a182429 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all

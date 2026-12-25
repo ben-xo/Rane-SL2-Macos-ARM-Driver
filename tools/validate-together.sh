@@ -380,6 +380,9 @@ next_meet() {
 TURN_NAME=""; TURN_FOR=""; TURN_T0=0; UNPLUG_T0=""
 next_turn() {
     local i j k said="" who text
+    # One turn at a time. In today's flow the wait below for the boxes before and the meet between any two turns of
+    # a box already keep turns apart, so no case can see this line go; it keeps the promise if a flow ever puts two
+    # turns with no meet between them (two installs would restart coreaudiod at once).
     [ "$TURN" = -1 ] || return 0
     for i in $ALL; do
         live "$i" && [ "${KIND[$i]}" = turn ] || continue
