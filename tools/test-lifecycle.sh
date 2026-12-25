@@ -27,20 +27,19 @@ ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2${3:+: $3}"; fa
 ROOTS=("$ROOT"); for a in "$@"; do r=$(cd "$a" 2>/dev/null && pwd) || { echo "test-lifecycle: no folder $a"; exit 1; }; ROOTS+=("$r"); done
 SLUGS=(); DEVS=()
 for r in "${ROOTS[@]}"; do
-    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s|%s\n' "$DEV" "$SLUG" "$SUBSYS" "$PANEL_NAME" "$USB_ID")
-    IFS='|' read -r dev slug sub panel ids <<< "$f"
+    f=$(. "$r/tools/device.sh"; . "$r/tools/facts.sh"
+        printf '%s|%s|%s|%s|%s|%s|%s\n' "$DEV" "$SLUG" "$SUBSYS" "$PANEL_NAME" "$USB_ID" "$RATES" "$RATE_CONTROL")
+    IFS='|' read -r dev slug sub panel ids rates rctl <<< "$f"
     blk=$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/hwtest.sh")
-    rv=$(eval "$(echo "$blk" | grep -E '^(RATES|RATE_CONTROL)=')"; printf '%s|%s\n' "${RATES:-48000}" "${RATE_CONTROL:-host}")
-    IFS='|' read -r rates rctl <<< "$rv"
     # Two USB ports where the block's usb_socket does something (a box with one has `usb_socket() { :; }`).
     ports=2; echo "$blk" | grep -qE '^usb_socket\(\) \{ :; \}' && ports=1
     mkdir -p "$D/state/$slug" "$D/co/$slug/tools/latency/bin"
     read -r vid pid _ <<< "$ids"   # the first pair, where device.sh lists several
     printf 'DEV=%q\nSUBSYS=%q\nPANEL=%q\nVID=%q\nPID=%q\nRATES=%q\nRATE_CONTROL=%q\nPORTS=%q\n' \
         "$dev" "$sub" "$panel" "$vid" "$pid" "$rates" "$rctl" "$ports" > "$D/state/$slug/facts"
-    echo "${rates%% *}" > "$D/state/$slug/rate"
+    echo "${rates%% *}" > "$D/state/$slug/rate"   # the stand-in box starts at one of its rates: the first will do
     : > "$D/state/$slug/notes"
-    cp "$r/tools/device.sh" "$r/tools/hwtest.sh" "$D/co/$slug/tools/"
+    cp "$r/tools/device.sh" "$r/tools/facts.sh" "$r/tools/hwtest.sh" "$D/co/$slug/tools/"
     SLUGS+=("$slug"); DEVS+=("$dev")
 done
 : > "$D/log.txt"
@@ -140,7 +139,7 @@ sleep 2.5
                 phys.double) all out; sleep 0.3; all in; sleep 0.5; all out; sleep 0.3; all in ;;
                 phys.listen.rate.*)
                     s=${id#phys.listen.rate.}; r=$(cat "$D/state/$s/rate")
-                    # shellcheck source=/dev/null  # a stand-in box's facts, written above
+                    # shellcheck source=/dev/null disable=SC2031  # a stand-in box's facts, written above: RATES set here
                     o=$(. "$D/state/$s/facts"; for x in $RATES; do [ "$x" = "$r" ] || echo "$x"; done | head -1)
                     echo "$o" > "$D/state/$s/rate"; echo "$(date +%s).000 queue" >> "$D/state/$s/notes"; sleep 1
                     echo "$r" > "$D/state/$s/rate"; echo "$(date +%s).000 queue" >> "$D/state/$s/notes" ;;

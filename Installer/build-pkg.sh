@@ -3,7 +3,7 @@
 # the names tools/device.sh gives them:
 #   build/<PKG_FILE>   what Install.command installs
 #   build/<ZIP_FILE>   one folder, <ZIP_TOP>: the commands, the instructions, the package, Español/,
-#                      tools/device.sh and what the device block's zip_more adds, as published
+#                      tools/device.sh, tools/facts.sh and what the device block's zip_more adds, as published
 # Nothing committed is touched: copy the results over Installer/<PKG_FILE> and <ZIP_FILE> to publish them.
 # Run by `make package` (VERSION=x.y.z). An option is the device block's (dev_option); it may build another package
 # into another folder.
@@ -152,13 +152,13 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
 
 # The download zip, one folder, ZIP_TOP (tools/check-package.sh, check 14, checks its layout): at its top the English
 # commands, README.txt and the new package; Español/, the Spanish instructions (LEEME.txt) and the Spanish commands,
-# each of which runs its English twin in Spanish; tools/device.sh, the device's names, which the commands read, as
-# it is in the repository; and the device's own files (zip_more).
+# each of which runs its English twin in Spanish; tools/device.sh and tools/facts.sh, the device's names and facts,
+# which the commands read, as they are in the repository; and the device's own files (zip_more).
 T="$WORK/zip/$ZIP_TOP"
 mkdir -p "$T/Español" "$T/tools"
 cp Installer/*.command Installer/README.txt "$OUT/$PKG_FILE" "$T/"
 cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
-cp tools/device.sh "$T/tools/"
+cp tools/device.sh tools/facts.sh "$T/tools/"
 zip_more "$T"
 rm -f "$OUT/$ZIPNAME"
 (cd "$WORK/zip" && zip -qry "$OUT/$ZIPNAME" "$ZIP_TOP")

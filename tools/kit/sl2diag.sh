@@ -37,12 +37,13 @@ msg() {
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 # The device's facts, one folder up, in the download and in a checkout: its name, driver, panel, USB identity.
-[ -r "$HERE/../device.sh" ] || {
-    msg "${0##*/}: no tools/device.sh (the device's facts): run it from the download's folder, or from a checkout." \
-        "${0##*/}: falta tools/device.sh (los datos del dispositivo): ejecútalo desde la carpeta de la descarga o desde un checkout."
+[ -r "$HERE/../device.sh" ] && [ -r "$HERE/../facts.sh" ] || {
+    msg "${0##*/}: no tools/device.sh or tools/facts.sh (the device's facts): run it from the download's folder, or from a checkout." \
+        "${0##*/}: falta tools/device.sh o tools/facts.sh (los datos del dispositivo): ejecútalo desde la carpeta de la descarga o desde un checkout."
     exit 2
 }
 . "$HERE/../device.sh"
+. "$HERE/../facts.sh"
 
 # ============================================================================================================
 # The device: everything here is particular to the SL 2, with its facts in tools/device.sh.

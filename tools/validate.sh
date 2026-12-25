@@ -36,8 +36,9 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # The device's facts: its name, log subsystem, driver, panel, USB identity, repository and package.
-[ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
+[ -r "$ROOT/tools/device.sh" ] && [ -r "$ROOT/tools/facts.sh" ] || { echo "not run: no tools/device.sh or tools/facts.sh (the device's facts); run it from a checkout"; exit 2; }
 . "$ROOT/tools/device.sh"
+. "$ROOT/tools/facts.sh"
 . "$ROOT/tools/together.sh"                   # where this run waits for other boxes' runs, if it isn't by itself
 . "$ROOT/tools/sections.sh"                   # the sections, and the options that choose them
 PANEL=./$PANEL_NAME                          # the status tool (make panel): "Driver Build : release|DEBUG"

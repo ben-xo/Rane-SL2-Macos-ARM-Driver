@@ -9,7 +9,8 @@
 # Exit status 0 = pass, 1 = fail, 2 = not run. The same in every Rane driver (tools/shared.txt).
 S=$(cd "$(dirname "$0")" && pwd)
 B="$S/bin"                                   # built by: make latency
-. "$S/../device.sh"                          # the device's facts: DEV, UNIT, SLUG, DRIVER_BUNDLE
+. "$S/../device.sh"                          # the device's facts: UNIT, SLUG, DRIVER_BUNDLE
+. "$S/../facts.sh"                           # ... and from its model table: DEV
 DBG="$B/${SLUG}dbg"                          # the debug build's test-hook tool
 N=${1:-50}
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

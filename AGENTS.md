@@ -26,7 +26,8 @@ copy changes to another one or suggest it.
 | `tools/kit/` | The community test kit and diagnostic, in the download for SL 2 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
 | `tools/validate.sh` | A whole validation pass in one run (`make validate`): builds, installs, hwtest at each rate, one summary |
-| `tools/device.sh` | The device's facts, one name each (its CoreAudio name, log subsystem, tools, package), for the scripts that source it |
+| `tools/device.sh` | The device's facts, one name each (its log subsystem, tools, package), for the scripts that source it |
+| `tools/facts.sh` | The facts the model table (`plugin/SL2Models.h`) holds, for the same scripts: the device's name, USB IDs, rates, channels, decks and switches. `make facts` writes it from the table; commit it with the table, as `make factstest` fails until it matches |
 | `tools/sl2apitest.c` | SL2Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
 | `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |

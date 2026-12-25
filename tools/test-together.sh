@@ -49,8 +49,8 @@ SLUGS=(); DEVS=(); POWER=no; SERATO=yes
 for i in $(seq 0 $((N - 1))); do
     r=${ROOTS[$i]}
     box_lib "$r" "$D/lib-$i.sh" || exit 1
-    # shellcheck source=/dev/null  # the library just made
-    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s|' "$SLUG" "$DEV" "$PKG_FILE" "$PKG_ID"; . "$D/lib-$i.sh"; printf '%s|%s' "$REPORTS_POWER" "$V_SERATO")
+    # shellcheck source=/dev/null disable=SC2153  # the library just made; DEV: set by the checkout's facts.sh
+    f=$(. "$r/tools/device.sh"; . "$r/tools/facts.sh"; printf '%s|%s|%s|%s|' "$SLUG" "$DEV" "$PKG_FILE" "$PKG_ID"; . "$D/lib-$i.sh"; printf '%s|%s' "$REPORTS_POWER" "$V_SERATO")
     IFS='|' read -r slug dev pkg pid power serato <<< "$f"
     [ "$power" != yes ] || POWER=yes; [ "$serato" != none ] || SERATO=no
     SLUGS+=("$slug"); DEVS+=("$dev"); printf '%s %s %s\n' "$pkg" "$pid" "$slug" >> "$D/packages"
@@ -201,7 +201,7 @@ else echo "RESULT: 0 glitches, 0 level drops"; fi'
         grep -q /usr/bin/log "$R"/tools/*.sh "$R/tools/latency/dptest.sh"; then
         echo "test-together: $r's scripts don't take the stand-in Mac's paths"; return 1
     fi
-    for f in together.sh sections.sh timings.sh stoplog.sh firmware/rane-attached.sh; do [ ! -f "$r/tools/$f" ] || cp "$r/tools/$f" "$R/tools/$f"; done
+    for f in facts.sh together.sh sections.sh timings.sh stoplog.sh firmware/rane-attached.sh; do [ ! -f "$r/tools/$f" ] || cp "$r/tools/$f" "$R/tools/$f"; done
     cp "$r/VERSION" "$R/"; ( . "$R/tools/device.sh"; echo "$ZIP_TOP" > "$R/.ziptop" )
     # The Makefile's flashers' stand-in tests, the ones validate-together runs.
     grep -oE '^(flashstandintest|flashimagetest):' "$r/Makefile" > "$R/Makefile"

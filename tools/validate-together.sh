@@ -44,20 +44,20 @@ done
 [ ${#ROOTS[@]} -ge 1 ] || { echo "not run: give a checkout or more (make validate-together WITH=\"<checkout> <checkout>\")"; exit 2; }
 
 sections_set || exit 2
-# The boxes' facts, from each checkout's tools/device.sh, and whether it has a Serato step (SERATO, in its validate.sh's
+# The boxes' facts, from each checkout's tools/device.sh and tools/facts.sh (its model table's), and whether it has a
+# Serato step (SERATO, in its validate.sh's
 # device block, read as validate reads it: in a shell of its own, after device.sh); every checkout with the same hooks
 # as this one.
 DEVS=(); SLUGS=(); USB_IDS=(); PANELS=(); POWERS=(); SERATOS=()
 for r in "${ROOTS[@]}"; do
-    [ -r "$r/tools/device.sh" ] || { echo "not run: $r has no tools/device.sh"; exit 2; }
+    [ -r "$r/tools/device.sh" ] && [ -r "$r/tools/facts.sh" ] || { echo "not run: $r has no tools/device.sh or tools/facts.sh: copy the shared files first (docs/MAINTAINING.md, section 3)"; exit 2; }
     for s in together sections; do
         cmp -s "$ROOT/tools/$s.sh" "$r/tools/$s.sh" || { echo "not run: $r/tools/$s.sh isn't the same as this checkout's: copy the shared files first (docs/MAINTAINING.md, section 3)"; exit 2; }
     done
     # shellcheck disable=SC2153  # SERATO: set by the device block eval'd here
-    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s|%s|' "$DEV" "$SLUG" "$USB_ID_ALL" "$PANEL_NAME" "${REPORTS_POWER-unset}"
+    f=$(. "$r/tools/device.sh"; . "$r/tools/facts.sh"; printf '%s|%s|%s|%s|%s|' "$DEV" "$SLUG" "$USB_ID_ALL" "$PANEL_NAME" "$REPORTS_POWER"
         set +u; eval "$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/validate.sh")" >/dev/null 2>&1; printf '%s\n' "$SERATO")
     IFS='|' read -r dev slug ids panel power serato <<< "$f"
-    [ "$power" != unset ] || { echo "not run: $r/tools/device.sh has no REPORTS_POWER: copy the shared files first (docs/MAINTAINING.md, section 3)"; exit 2; }
     for s in ${SLUGS[@]+"${SLUGS[@]}"}; do [ "$s" != "$slug" ] || { echo "not run: two checkouts for the $dev"; exit 2; }; done
     DEVS+=("$dev"); SLUGS+=("$slug"); USB_IDS+=("$ids"); PANELS+=("$r/$panel"); POWERS+=("$power"); SERATOS+=("$serato")
 done

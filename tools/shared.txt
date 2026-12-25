@@ -9,7 +9,7 @@ docs/RELEASING.md                                  marked   8ee6f992db2498f0c8ed
 docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
 docs/COMMUNITY-TESTING.md                          marked   bcfd985d7a5c7cbf9ecdc8f78e1313ae all
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
-tools/latency/README.md                            marked   318cd208fb9ffc8f387f98a520fd6a82 all
+tools/latency/README.md                            marked   5281d95709f233cebf4f766e69103da8 all
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
@@ -38,17 +38,17 @@ tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
 tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e4157d60a0652 all
-tools/lifecycle.sh                                 whole    b1a4c6d4d50b634ca7d289cb303702e8 all
-tools/test-lifecycle.sh                            whole    82139ecbbc16f3517524725bd3da92b1 all
-tools/test-hwtest.sh                               body     94922e56f51663194fbc626643586176 all
-tools/standin-box.sh                               whole    cf34640373a3147bd99089f0e208c745 all
-tools/test-together.sh                             whole    10d4df27e1ad1b4dfff71724b218e8c3 all
-tools/validate-together.sh                         whole    fd43724bd660b01da15bfc1f1a182429 all
+tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
+tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
+tools/test-hwtest.sh                               body     f3bf87d30ee954bc287ac0f287f50594 all
+tools/standin-box.sh                               whole    db6354fb223dff46ee0671049cc86c76 all
+tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
+tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
 tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all
-tools/latency/stopstress.sh                        whole    32b3940793050e04d356624730f2ecdc all
-tools/latency/ratechange-thru.sh                   whole    d100432ed1ce7b5f74a91698339758e5 sl2,sl3
+tools/latency/stopstress.sh                        whole    300cdfc7f5d87d6fa605071f5f104b2f all
+tools/latency/ratechange-thru.sh                   whole    7677f54305d8cc1197de0484bf2d278f sl2,sl3
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
 tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
 tools/latency/memload.c                            whole    b1e14416933077875145918b38706bdc all
@@ -58,9 +58,9 @@ tools/latency/run.h                                whole    5b2b7939026bc5bac1cc
 tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
 tools/latency/startcheck.c                         whole    5545541093d6374d77af54f58a6627bc all
 tools/latency/sinetest.c                           whole    49d19e3de24ac2411c0c20d2396a6dfc all
-tools/latency/dptest.sh                            whole    b24f41ac1a331cd14db3f79d5e9b7fb5 all
+tools/latency/dptest.sh                            whole    fa145e7e014c956bdbddce1ac53efc5d all
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
-tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
+tools/latency/logq.sh                              whole    2269da339a9867a08e6d55c16b4ad086 all
 tools/firmware/rane-attached.sh                    whole    13fb01763308cb968cdf9519da6ab0f0 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
@@ -70,7 +70,7 @@ tools/latency/rtlat.c                              whole    fd6cd354640cb0ed03cb
 tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b all
 tools/latency/meters.c                             whole    30be3d5bd38dde20cfec436b8ab7f5d0 all
 tools/latency/setrate.c                            whole    1be3c266305a52e272dd2fbfe2578152 all
-tools/latency/restartcheck.sh                      whole    bcbda26a13fd31841cff6c9a48e53004 all
+tools/latency/restartcheck.sh                      whole    1da4cd065577ff226751e07a1745515f all
 tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all
 tools/check-macos-calls.sh                         whole    c8358573dbee68c2775342db6abb2c48                                all
@@ -90,7 +90,7 @@ Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b7
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
 Installer/package/resources/en.lproj/Localizable.strings whole    8571a4574c459b629c4aec1eef0da499 all
 Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1e9fa1082c7f532ad9f all
-Installer/build-pkg.sh                             body     8febb09f94c9ad00364c7d1560d5685f all
+Installer/build-pkg.sh                             body     5dfb68ee97ef9cd114be32cb3523911f all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
@@ -109,6 +109,8 @@ plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e3
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 tools/test-faults.inc.m                            whole    4768b067d453d760d1dcf999f8733351 all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
+tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
+tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all
 tools/test-panel-commands.inc.m                    whole    522197315d13fac19660e42baac80566 all
 tools/test-panel-peaks.inc.m                       whole    15f103db14faec0e486817c91774b939 sl2,sl3,sl4
 tools/test-reports.inc.m                           whole    37f123dec3ac21a47e8ee787e87c9037 all
@@ -130,15 +132,15 @@ tools/controlpanel/test-panel-core.swift           whole    d3f9425da2bb544945c4
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     280a7c3fafdbb82f4e46f47680c3944d all
-tools/hwtest.sh                                    body     004233dfd3d112bebc5e89add42ef382 all
-tools/kit/BOXkit.sh                                body     8d870e28d874375b9303e35ad8417301 sl2,sl3,sl4
-tools/kit/BOXdiag.sh                               body     5c717e262aa146b4a1e88ee6e1334219 all
-tools/device.sh                                    body     4c745fba176d4fbd47d950dd0b7d8d44 all
-tools/check-package.sh                             body     52bb0d3830e587184cc8f471a778b345 all
-tools/kit/kittest.sh                               whole    462cb27eb387b6e9b01ba27581826159 sl2,sl3,sl4
+tools/validate.sh                                  body     1d541aafdcdf927e789bafad54cbfce2 all
+tools/hwtest.sh                                    body     25b1c545f178e267947ccf037510073a all
+tools/kit/BOXkit.sh                                body     93177314abe8fd2aa88d70d842c340f4 sl2,sl3,sl4
+tools/kit/BOXdiag.sh                               body     4e38dd40f4a126ed06a8a28ff3bc2066 all
+tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
+tools/check-package.sh                             body     3d4d72ed6a53aa57cdbbd75be2269f4b all
+tools/kit/kittest.sh                               whole    cdd12b92c9978d79ab51909602132d28 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
-keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
+keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/test-hwtest.sh all FW_VER std_cases() std_facts() std_gone() std_init() std_mode() std_panel() std_status() std_step() std_tools() STD_BY_DESIGN
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh all OURS RANES dev_head() dev_sections()
@@ -150,6 +152,7 @@ keys Installer/Update-Firmware.command sl2,sl3 FW_BOOT FW_FINAL FW_PKG FW_SHA FW
 keys Installer/package/scripts/preinstall all rane_daemon() rane_files()
 keys Installer/build-pkg.sh all dev_option() make_parts() resources_more() stage_more() stage_tools() TITLE TITLE_ES zip_more()
 keys tools/controlpanel/build-app.sh all EXEC FIRMWARE_FILES SOURCES STATUS_HEADER
-keys tools/device.sh all API_FRAMEWORKS APP_NAME BIN_TOOLS DEV DRIVER FLASHER LOG_TAG MIDI_DRIVER PANEL_NAME PKG_FILE PKG_ID PRODUCT PRODUCT_ES RANE_KEXTS REPORTS_POWER REPO SERIAL_ALL SLUG STUB_KEXTS SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE USB_ID USB_ID_ALL ZIP_FILE ZIP_TOP
-keys tools/device.sh sixty ZIP_FILE_SIM
+keys tools/device.sh all API_FRAMEWORKS APP_NAME BIN_TOOLS DRIVER FLASHER LOG_TAG MIDI_DRIVER PANEL_NAME PKG_FILE PKG_ID PRODUCT PRODUCT_ES RANE_KEXTS REPO SERIAL_ALL SLUG STUB_KEXTS SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE ZIP_FILE ZIP_TOP
+keys tools/device.sh sixty DEV ZIP_FILE_SIM
+keys tools/hwtest.sh sixty NCH_IN NCH_OUT
 keys tools/check-package.sh all dev_checks() dev_option() ES_COMMANDS FIRMWARE_WORDS KIT_SH VERSION_BINS VERSION_BUNDLES ZIP_FILES ZIP_SCRIPTS ZIP_TREES

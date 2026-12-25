@@ -25,13 +25,15 @@
 # box_lib <checkout> <library>
 box_lib() {
     local r=$1 lib=$2 facts
-    # hwtest's device block, read in a subshell: the facts it states (of the tools it names, only their names are taken,
+    # The device's facts (device.sh, and facts.sh from its model table), then hwtest's device block, read in a subshell:
+    # the facts it states (of the tools it names, only their names are taken,
     # so the folders it puts them in, which hwtest sets before it, may be unset here; a block that asks the status tool
     # asks one that fails, and std_facts gives those facts). Each must be set: a name the block no longer sets stops it.
     # shellcheck disable=SC2016  # the subshell's own script, run by bash -c
     facts=$(bash -c '
         set +u; r=$1
         . "$r/tools/device.sh"
+        . "$r/tools/facts.sh"
         eval "$(sed -n "/^# =\{20,\}/,/^# =\{20,\}/p" "$r/tools/test-hwtest.sh")"
         PANEL=/usr/bin/false
         eval "$(sed -n "/^# =\{20,\}/,/^# =\{20,\}/p" "$r/tools/hwtest.sh")" >/dev/null 2>&1

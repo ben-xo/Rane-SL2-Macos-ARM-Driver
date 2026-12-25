@@ -63,22 +63,24 @@ STEPS=${ONLY:-$ALL_STEPS}; STEPS=${STEPS# }
 asked() { case " $STEPS " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # ---------------------------------------------------------------------------------------------------- the boxes
-# By box number, from each checkout's tools/device.sh: its name, slug, log subsystem and tag, status tool, USB
-# identity, and driver bundle.
+# By box number, from each checkout's tools/device.sh and tools/facts.sh (its model table's): its name, slug, log
+# subsystem and tag, status tool, USB identity, and driver bundle.
 SOCKS=(); DEVS=(); SLUGS=(); SUBS=(); PANELS=(); IDS=(); FWS=(); BOOTS=(); BUNDLES=(); UNITS=()
-RCTLS=(); RSWS=(); RSWWS=(); RATESS=()   # from each checkout's hwtest.sh device block: who sets the rate, its switch, where, the rates
+RCTLS=(); RSWS=(); RSWWS=(); RATESS=()   # who sets the rate and the rates (facts.sh); the rate switch and where (hwtest's block)
 for r in "${ROOTS[@]}"; do
-    [ -r "$r/tools/device.sh" ] || { echo "not run: $r has no tools/device.sh"; exit 2; }
+    [ -r "$r/tools/device.sh" ] && [ -r "$r/tools/facts.sh" ] || { echo "not run: $r has no tools/device.sh or tools/facts.sh"; exit 2; }
     # shellcheck source=/dev/null disable=SC2153
-    f=$(. "$r/tools/device.sh"; printf '%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$DEV" "$SLUG" "$SUBSYS" "$PANEL_NAME" "$USB_ID" \
+    f=$(. "$r/tools/device.sh"; . "$r/tools/facts.sh"; printf '%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$DEV" "$SLUG" "$SUBSYS" "$PANEL_NAME" "$USB_ID" \
         "$USB_FIRMWARE" "$USB_BOOT_BCD" "$DRIVER_BUNDLE" "$UNIT")
     IFS='|' read -r dev slug sub panel ids fw boot bundle unit <<< "$f"
     for s in ${SLUGS[@]+"${SLUGS[@]}"}; do [ "$s" != "$slug" ] || { echo "not run: two checkouts for the $dev"; exit 2; }; done
     UNITS+=("$unit"); DEVS+=("$dev"); SLUGS+=("$slug"); SUBS+=("$sub"); PANELS+=("/usr/local/bin/$panel"); IDS+=("$ids"); FWS+=("$fw")
     BOOTS+=("$boot"); BUNDLES+=("$bundle")
-    # The rate keys of hwtest's device block (between its "# ====" lines: plain assignments, check 16's keys).
-    f=$(eval "$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/hwtest.sh" 2>/dev/null | grep -E '^(RATES|RATE_CONTROL|RATE_SWITCH|RATE_SWITCH_WHERE)=')"
-        printf '%s|%s|%s|%s\n' "${RATE_CONTROL:-host}" "${RATE_SWITCH:-}" "${RATE_SWITCH_WHERE:-}" "${RATES:-}")
+    # Who sets the rate and the rates (facts.sh); the rate switch and where it is, from hwtest's device block (between its
+    # "# ====" lines: plain assignments, check 16's keys).
+    # shellcheck source=/dev/null disable=SC2153  # RATES: set by the checkout's facts.sh, sourced here
+    f=$(. "$r/tools/facts.sh"; eval "$(sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/hwtest.sh" 2>/dev/null | grep -E '^(RATE_SWITCH|RATE_SWITCH_WHERE)=')"
+        printf '%s|%s|%s|%s\n' "$RATE_CONTROL" "${RATE_SWITCH:-}" "${RATE_SWITCH_WHERE:-}" "$RATES")
     IFS='|' read -r rctl rsw rsww rates <<< "$f"
     RCTLS+=("$rctl"); RSWS+=("$rsw"); RSWWS+=("$rsww"); RATESS+=("$rates")
 done

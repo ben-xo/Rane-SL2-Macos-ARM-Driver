@@ -1,6 +1,7 @@
 #!/bin/bash
 # usage: logq.sh [minutes] [lines]
-. "$(dirname "$0")/../device.sh"             # the device's facts: DEV, LOG_TAG, SUBSYS
+. "$(dirname "$0")/../device.sh"             # the device's facts: LOG_TAG, SUBSYS
+. "$(dirname "$0")/../facts.sh"              # ... and from its model table: DEV
 M=${1:-30}; N=${2:-300}
 # The driver's log, coreaudiod lines naming the device or the driver (LOG_TAG, in both its names) or an error, and
 # Audio MIDI Setup.

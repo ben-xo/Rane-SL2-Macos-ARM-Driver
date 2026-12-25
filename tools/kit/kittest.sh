@@ -11,8 +11,9 @@
 # a test's status to ok() on purpose (SC2319): both throughout.
 # shellcheck disable=SC2329,SC2319
 R=$(cd "$(dirname "$0")/../.." && pwd)
-[ -r "$R/tools/device.sh" ] || { echo "kittest: no tools/device.sh"; exit 1; }
+[ -r "$R/tools/device.sh" ] && [ -r "$R/tools/facts.sh" ] || { echo "kittest: no tools/device.sh or tools/facts.sh"; exit 1; }
 . "$R/tools/device.sh"
+. "$R/tools/facts.sh"
 KIT=$R/tools/kit/${SLUG}kit.sh; DIAG=$R/tools/kit/${SLUG}diag.sh; V=$R/tools/validate.sh; H=$R/tools/hwtest.sh
 for f in "$KIT" "$DIAG" "$V" "$H"; do [ -f "$f" ] || { echo "kittest: no $f"; exit 1; }; done
 # The fixtures live in a .noindex folder, so Spotlight never indexes their bundles (a tester's kit on this Mac
@@ -216,17 +217,19 @@ N='2026-12-16 10:00:00.000 Df helper[1:2] [x:HAL] [SL2]'
 # hwtest's volume test (volume_check), on a stand-in volctl that keeps the volumes and refuses a channel that isn't a number,
 # as the real one does, and a stand-in rtlat whose clicks come back at the level they give: with the loop's output a number,
 # PASS, the deck's other channel set by its number; given by name, the main volume never set to -20 dB but by the
-# volume keys' step (volctl with no channel), and the other channel said to be not checked.
+# volume keys' step (volctl with no channel), and the other channel said to be not checked. The box's output channels are
+# its own (facts.sh's NCH_OUT).
 # shellcheck disable=SC2034  # the names are for the code eval'd here
 volume_of() {   # <LOOP_OUT> <OTHER>: the volctl calls, then the record
-    ( VD=$D/vol; rm -rf "$VD"; mkdir -p "$VD/bin"; B=$VD/bin LOOP_OUT=$1 LOOP_IN=$1 OTHER=$2 NCH_OUT=4 T_VOLUME=
-      printf '0\n' > "$VD/main"; printf '0 0 0 0\n' > "$VD/ch"; printf '0\n' > "$VD/mute"
+    ( VD=$D/vol; rm -rf "$VD"; mkdir -p "$VD/bin"; B=$VD/bin LOOP_OUT=$1 LOOP_IN=$1 OTHER=$2 T_VOLUME=
+      zeros=$(printf '0 %.0s' $(seq "$NCH_OUT")); zeros=${zeros% }
+      printf '0\n' > "$VD/main"; printf '%s\n' "$zeros" > "$VD/ch"; printf '0\n' > "$VD/mute"
       cat > "$VD/bin/volctl" <<'VOL'
 #!/bin/bash
 V=$(dirname "$0")/..; echo "volctl ${*:2}" >> "$V/calls"
 case $2 in
     mute) echo 1 > "$V/mute" ;; unmute) echo 0 > "$V/mute" ;;
-    main) echo -20 > "$V/main"; echo "volume -20 dB, channels 0 0 0 0 dB, mute 0"; exit 0 ;;
+    main) echo -20 > "$V/main"; echo "volume -20 dB, channels $(cat "$V/ch") dB, mute 0"; exit 0 ;;
     *) if [ $# -gt 2 ]; then
            case $3 in *[!0-9]* | '') echo "no volume control on output channel $3" >&2; exit 2 ;; esac
            awk -v c="$3" -v v="$2" '{ $c = v; print }' "$V/ch" > "$V/ch2" && mv "$V/ch2" "$V/ch"
@@ -240,7 +243,7 @@ if [ "$(cat "$V/mute")" = 1 ]; then for _ in 1 2 3; do echo "click not found"; d
 awk -v m="$(cat "$V/main")" -v c="$c" '{ printf "(3/3 clicks) peak %.6f\n", 0.5 * 10 ^ ((m + $c) / 20) }' "$V/ch"
 RT
       chmod +x "$VD/bin/volctl" "$VD/bin/rtlat"
-      running() { :; }; about() { :; }; neutral_volume() { echo 0 > "$VD/main"; echo '0 0 0 0' > "$VD/ch"; echo 0 > "$VD/mute"; }
+      running() { :; }; about() { :; }; neutral_volume() { echo 0 > "$VD/main"; echo "$zeros" > "$VD/ch"; echo 0 > "$VD/mute"; }
       record() { echo "RECORD $1 | $3"; }
       eval "$(sed -n '/^volume_check() {/,/^}/p' "$H")"
       volume_check > "$VD/out"; cat "$VD/calls" "$VD/out" )
@@ -430,7 +433,7 @@ facts() {
 }
 grep -q '^# -*- helpers$' "$KIT"; ok $? "kit: its helpers start at a \"helpers\" rule, where the cases below cut it"
 for d in "checkout" "the download/$ZIP_TOP"; do
-    mkdir -p "$D/$d/tools/kit"; cp "$R/tools/device.sh" "$D/$d/tools/"
+    mkdir -p "$D/$d/tools/kit"; cp "$R/tools/device.sh" "$R/tools/facts.sh" "$D/$d/tools/"
     out=$(UI_LANG=en facts "$D/$d")
     printf '%s\n' "$out" | grep -qF "kit: $DEV|$SLUG|$PANEL_INSTALLED|$USB_ID_ALL|rane-$SLUG-results-" &&
         printf '%s\n' "$out" | grep -qF "usage: ${SLUG}diag.sh " && ! printf '%s\n' "$out" | grep -qF 'no tools/device.sh'

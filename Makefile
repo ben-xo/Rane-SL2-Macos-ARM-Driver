@@ -103,10 +103,11 @@ controlpanel:
 
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
 # hosttests: every test that needs no box and is safe with one attached (the driver's code on stand-ins, the panels, the kit, the
-# flasher's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+# flasher's arguments), each ending PASS or FAIL; factstest first, as the scripts the others test read tools/facts.sh. make
+# package runs them first, so no package is built from a tree that fails one.
 # flashstandintest refuses while a Rane device is attached: then it says so, and check-package's last line names it
 # ("PASS (not run: ...)"), from build/hosttests-not-run.txt, which hosttests empties first.
-hosttests: hosttests-begin flashstandintest mixtest flashargstest dumpargstest kittest reporttest faulttest apicoretest paneltest controlpaneltest pitest uidtest lifecycletest hwtesttest
+hosttests: hosttests-begin factstest flashstandintest mixtest flashargstest dumpargstest kittest reporttest faulttest apicoretest paneltest controlpaneltest pitest uidtest lifecycletest hwtesttest
 
 hosttests-begin:
 	@rm -f build/hosttests-not-run.txt
@@ -137,6 +138,23 @@ uidtest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Iplugin -Itools tools/test-model-uids.c -o build/test-model-uids
 	build/test-model-uids
+
+# facts: tools/facts.sh, the box's facts for the shell tools, written from the model table (plugin/SL2Models.h, through
+# tools/facts.c). Run it after changing the table, and commit the file with it: factstest fails until then.
+facts:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/facts.c -o build/facts
+	build/facts > tools/facts.sh
+
+# factstest: tools/facts.inc.c on stand-in tables (tools/test-facts.c), and the committed tools/facts.sh what make facts
+# writes from the table now
+factstest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/test-facts.c -o build/test-facts
+	build/test-facts 2> /dev/null
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/facts.c -o build/facts
+	@build/facts > build/facts.sh && cmp -s build/facts.sh tools/facts.sh && echo "PASS  tools/facts.sh is what make facts writes from the table" || \
+	  { echo "FAIL  tools/facts.sh isn't what make facts writes from plugin/SL2Models.h: run make facts, and commit tools/facts.sh"; exit 1; }
 
 # pitest: the EEPROM recovery's Pi script (tools/firmware/pi/pi-eeprom.py): read, verify, write and its refusals, against
 # a simulated 24-series chip: no Pi, no box (tools/firmware/pi/test-pi-eeprom.py)
@@ -268,4 +286,4 @@ clean:
 	rm -f SL2Device SL2Api sl2panel sl2dump sl2flash sl2apitest
 	rm -rf tools/latency/bin "SL 2 Control Panel.app" build
 
-.PHONY: hosttests-begin analyze hwtesttest togethertest lifecycletest uidtest pitest dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest
+.PHONY: facts factstest hosttests-begin analyze hwtesttest togethertest lifecycletest uidtest pitest dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install api panel dump flash controlpanel package apitest latency hwtest validate validate-together lifecycle clean flashargstest flashstandintest mixtest reporttest faulttest apicoretest paneltest controlpaneltest kittest

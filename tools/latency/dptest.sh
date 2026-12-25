@@ -8,7 +8,8 @@
 # Exit status 0 = no glitches in either run and counters present.
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
-. "$S/../device.sh"                          # the device's facts: DEV, SUBSYS, LOG_TAG
+. "$S/../device.sh"                          # the device's facts: SUBSYS, LOG_TAG
+. "$S/../facts.sh"                           # ... and from its model table: DEV
 # The loop: hwtest sets it. By itself, the output is hwtest's device block's LOOP_CH, and the input its LOOP_IN_CH
 # where the loop comes back on another channel (the block sets it only then), else the same channel.
 LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")

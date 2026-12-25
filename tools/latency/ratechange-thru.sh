@@ -11,11 +11,11 @@
 # Rane driver whose rate the Mac sets and whose decks have thru (tools/shared.txt).
 S=$(cd "$(dirname "$0")" && pwd)
 B="$S/bin"                                   # built by: make latency
-. "$S/../device.sh"                          # the device's facts: DEV, UNIT, SUBSYS, LOG_TAG, PANEL_NAME
+. "$S/../device.sh"                          # the device's facts: UNIT, SUBSYS, LOG_TAG, PANEL_NAME
+. "$S/../facts.sh"                           # ... and from its model table: DEV, RATES, NDECKS_THRU
 PANEL="$S/../../$PANEL_NAME"                 # the status tool (make panel)
-# The rates, how many decks have thru, and a status line of one on it (THRU_RE, grep -E): from hwtest's device
-# block, which declares them, so each has one value.
-eval "$(sed -n '/^# =====/,/^# =====/p' "$S/../hwtest.sh" | grep -E '^(RATES|NDECKS_THRU|THRU_RE)=')"
+# A status line of a deck on thru (THRU_RE, grep -E): from hwtest's device block, which declares it, so it has one value.
+eval "$(sed -n '/^# =====/,/^# =====/p' "$S/../hwtest.sh" | grep -E '^THRU_RE=')"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 
 # The device and its rate, read once; the other rate.

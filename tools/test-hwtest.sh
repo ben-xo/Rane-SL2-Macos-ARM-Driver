@@ -16,7 +16,7 @@
 #
 # The stand-ins' settings, each off unless set:
 #   STANDIN_DBG_RC=1        the debug tool refuses, as a release build's does
-#   STANDIN_RATE=<hz>       the driver's rate at the start (default the first of the block's RATES)
+#   STANDIN_RATE=<hz>       the stand-in device's rate at the start (default the first of facts.sh's RATES)
 #   STANDIN_NOTHRU=1        the status shows no thru
 #   STANDIN_USB_STUCK=1     the last deck stays on thru when the status tool's usb is asked
 #   STANDIN_PEAKS_LOW=1     the status tool's stream hears nothing back
@@ -26,7 +26,7 @@
 #   STANDIN_PREVENT_SLEEP=1 something holds PreventSystemSleep
 #   STANDIN_SKIP=<ids>      the person doesn't do these steps (space-separated step IDs; "all": none)
 #   STANDIN_OTHER_RANE=1    another Rane device on USB as well
-#   STANDIN_USB_PID=<n>     the box's USB product ID, decimal (default device.sh's first, or the device block's)
+#   STANDIN_USB_PID=<n>     the box's USB product ID, decimal (default facts.sh's first, or the device block's)
 set -u
 ONLY="$*"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -104,7 +104,7 @@ make_case() {
     grep -q "^DRIVER_PATH=$O/HAL/" "$R/tools/device.sh" || { echo "FAIL  $CASE: device.sh's DRIVER_PATH line not found, so not stood in for"; return 1; }
     mkdir -p "$O/HAL/$DRIVER_BUNDLE/Contents/MacOS" "$O/HAL/${DRIVER_BUNDLE%.driver}.firmware"
     echo "the driver doesn't know: " > "$O/HAL/$DRIVER_BUNDLE/Contents/MacOS/$DRIVER"
-    cp "$ROOT/tools/sections.sh" "$R/tools/"
+    cp "$ROOT/tools/facts.sh" "$ROOT/tools/sections.sh" "$R/tools/"
     [ -f "$ROOT/tools/together.sh" ] && cp "$ROOT/tools/together.sh" "$R/tools/"
     cp "$ROOT/tools/firmware/rane-attached.sh" "$R/tools/firmware/"
     # The box's stand-ins in the checkout, and dptest (whose glitch tests the cases leave to sinetest's).

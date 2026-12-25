@@ -6,7 +6,6 @@
 # export. A value may use only names set above it. Bash 3.2 and sh both read it.
 #
 # The names the device block sets:
-#   DEV            the CoreAudio device's name, as the latency tools find it; and the name in texts
 #   PRODUCT        what the end-user commands call the driver's device after "Rane": "Rane <PRODUCT> driver"
 #   PRODUCT_ES     the same in Spanish, for "Driver Rane <PRODUCT_ES>"
 #   UNIT           what texts call it: box or mixer
@@ -16,12 +15,8 @@
 #   DRIVER         the driver's binary, in <DRIVER>.driver; it logs "<DRIVER> <version> (release) ..."
 #   PANEL_NAME     the status tool (make panel), installed in /usr/local/bin
 #   FLASHER        the firmware flasher, at the repository's top (make flash); "": none
-#   USB_ID         the vendor and product IDs the driver opens, decimal, "<vendor> <product>"
-#   USB_ID_ALL     every identity the device can show on USB, as USB_ID, for the kit's and the diagnostic's reports
 #   USB_FIRMWARE   how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
 #   USB_BOOT_BCD   a bcdDevice meaning no firmware (an updater's), decimal, if not 0; "": none
-#   REPORTS_POWER  yes where the box reports its power supply (the model row's reports_power), so validate has a power
-#                  step; "": it doesn't (check-package's check 23 holds the two to each other)
 #   SERIAL_ALL     the USB serial-number string every unit reports
 #   REPO           the repository on GitHub, <owner>/<name>
 #   PKG_ID         the installer package's receipt
@@ -37,12 +32,16 @@
 #   MIDI_DRIVER    the MIDI driver, installed as /Library/Audio/MIDI Drivers/<MIDI_DRIVER>.plugin; "": none
 #   BIN_TOOLS      the Terminal tools the package installs in /usr/local/bin
 
+# The facts the model table holds (the USB IDs, the power supply, the rates, the decks and switches, and for a driver with
+# one model its device's name and channels) are in tools/facts.sh, written from the table by make facts: a script that
+# needs one sources that file next. A driver with several models sets here, in its block, what differs between them:
+#   DEV            the CoreAudio device's name, as the latency tools find it; and the name in texts
+#
 # Sourced by bash and sh scripts alike, so checked as sh; every name here is for the scripts that source it.
 # shellcheck shell=sh disable=SC2034
 
 # ============================================================================================================
 # The device: everything here is particular to the SL 2.
-DEV="SL 2"
 PRODUCT="SL 2"
 PRODUCT_ES="$PRODUCT"
 UNIT=box
@@ -52,11 +51,8 @@ LOG_TAG=SL2
 DRIVER=SL2Device
 PANEL_NAME=sl2panel
 FLASHER=sl2flash
-USB_ID="7365 19"
-USB_ID_ALL="$USB_ID"
 USB_FIRMWARE=bcdDevice
 USB_BOOT_BCD=""
-REPORTS_POWER=yes
 SERIAL_ALL=SL2.01.00
 REPO=pepeleedj/Rane-SL2-Macos-ARM-Driver
 PKG_ID=com.pepelee.ranesl2.driver
