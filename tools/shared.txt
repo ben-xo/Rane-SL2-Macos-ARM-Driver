@@ -3,7 +3,7 @@
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
 AGENTS.md                                          marked   3e2af2d4806a9b5bd35e4bc94cb5c9f4 all
-CONTRIBUTING.md                                    marked   dcb4756e9100281ff3789ee43e033b04 all
+CONTRIBUTING.md                                    marked   30fa2d6a9fa54752ea9dc00335e7f3f6 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   8ee6f992db2498f0c8edf6a20ae1db79 all
 docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
@@ -23,17 +23,19 @@ tools/latency/README.md                            marked   4b0bfec3f3940e74446c
 #   name(), as a function.
 
 # The texts.
+.swift-format                                      whole    94c82a2e7afd112b37296e27896a1dd1 all
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    c42aa06a6d109de0dbd80d80bb615145 all
-docs/MAINTAINING.md                                whole    3f02488746426e241d8ddc84f7a3f99c all
+docs/MAINTAINING.md                                whole    2538981935e8d2ff594e09af2d04a71f all
 docs/PHRASES.md                                    whole    85da33144694a873ce21640ebb0a5a76 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    bddd1053f65b659e4b54bcf60dae362c all
 tools/hwtest-tests.txt                             whole    a0e46e566c13a58b76d01155b0df1eec all
+tools/format.sh                                    whole    ff958a7c0c0ac880d0e7f2bd08393ee0 all
 tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d4e01357542c3 all
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all

@@ -7,6 +7,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ### Added
 - The driver's thru property (`sl2t`): a deck set through it as by hand, and each change of a deck's thru announced, so a client listening to it sees a change at once.
 - `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.
+- For developers: `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
 
 ### Changed
 - The test tools and the download's test kit take the SL 2's facts that its model table holds (its name, USB IDs, rates, channels, decks and switches) from `tools/facts.sh`, which `make facts` writes from the table, instead of keeping copies; the kit and the diagnostic now also recognise an SL 2 at its alternate USB ID (`0x0014`).

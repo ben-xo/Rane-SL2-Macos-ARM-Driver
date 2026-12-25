@@ -1,0 +1,19 @@
+{
+    // swift-format's settings for the Swift here (make format). It changes only the layout, and one thing more: an array
+    // or a dictionary over several lines gets a comma after its last element. A setting not listed has swift-format's
+    // default.
+    "version": 1,   // of this file's format: the only one there is
+
+    // The code's own indentation; the default is 2.
+    "indentation": { "spaces": 4 },
+
+    // In effect no limit: a line breaks where its writer broke it. The default, 100, would break many more.
+    "lineLength": 1000,
+
+    // Before a comment at the end of a line, as most of the code has it; the default is 2.
+    "spacesBeforeEndOfLineComments": 3,
+
+    // None. The rules rewrite code (one statement a line, no semicolons), and left out they'd have their defaults,
+    // many of them on.
+    "rules": {}
+}

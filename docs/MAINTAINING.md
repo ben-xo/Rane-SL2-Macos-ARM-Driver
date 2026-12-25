@@ -57,6 +57,19 @@ was found.
 
 Finish a round before starting the next. Several changes can share one.
 
+### Format the Swift
+
+`make format` lays out every Swift file with swift-format. The settings are in `.swift-format`, each with its reason.
+The C and Objective-C are laid out by hand, like the code around them.
+
+- **A shared Swift file is formatted in the SL 2,** before its md5 goes in `tools/shared.txt`, and copied as it is.
+- **Every Mac uses one version,** `WANT` in `tools/format.sh`: another can lay out the same code differently. On a Mac
+  with another, `make format` changes nothing. To move to a new one, change `WANT` in the SL 2, run `make format`, and commit
+  what it changes in the same commit, with nothing else in it; then finish the round.
+- **A commit that only formats goes in `.git-blame-ignore-revs`,** each repository's own list, so that `git blame`
+  looks past it. GitHub reads the list by itself; a clone does after
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+
 ## 4. When a contributor changed a shared file
 
 Their pull request changes the file in one repository only, and their `make package` printed a `NOTE`. That's
