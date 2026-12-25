@@ -671,13 +671,14 @@ final class PanelModel: ObservableObject {
         Driver.setMuted(dev, muted)
     }
 
-    /// Show a notice for 5 s, or until the next one.
+    /// Show a notice for 5 s, or until the next one. (This and the refreshes below hold the panel weakly, as its timer and
+    /// listeners do: a panel let go of stops listening then, not when its last notice or refresh is due.)
     func show(_ text: String) {
         notice = text
         noticeGeneration += 1
         let generation = noticeGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            if self.noticeGeneration == generation { self.notice = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if let self, self.noticeGeneration == generation { self.notice = nil }
         }
     }
 
@@ -689,7 +690,7 @@ final class PanelModel: ObservableObject {
             show("\(thisBox.decks[deck]) wasn't switched: the \(thisBox.name) didn't take the command.")
         }
         // The box reports the change within a few milliseconds; the driver keeps it in its status.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.refresh() }
     }
 
     /// Change the input safety offset. CoreAudio sets the device up again with it (the window shows the
@@ -702,14 +703,14 @@ final class PanelModel: ObservableObject {
             refresh()
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.refresh() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.refresh() }
     }
 
     /// Change the rate through CoreAudio: the driver changes the box's rate with the HAL's.
     func setSampleRate(_ rate: Int) {
         guard let dev = device else { return }
         Driver.setSampleRate(dev, Double(rate))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
     }
 }
 
