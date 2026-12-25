@@ -87,19 +87,21 @@ struct BoxModel {
     var appName: String { "\(family) Control Panel" }
 }
 
-/// The driver's models (boxModels, from its file), and which of them the window shows: the one whose device the driver
-/// lists, or else the one on USB; the first until one is found.
+/// The driver's models (all: boxModels, from its file; a variable only so that controlpaneltest can add a stand-in
+/// model), and which of them the window shows: the one whose device the driver lists, or else the one on USB; the first
+/// until one is found.
 enum Boxes {
+    static var all = boxModels
     static var current = 0
     /// The box before a model is known, in a sentence: "the SL 2" for a driver with one model; "a Sixty-One, Sixty-Two
     /// or Sixty-Four" for several.
     static var anyOne: String {
-        let names = boxModels.map(\.name)
+        let names = all.map(\.name)
         return names.count == 1 ? "the \(names[0])" : "a " + names.dropLast().joined(separator: ", ") + " or " + names.last!
     }
 }
 /// The model the window shows.
-var thisBox: BoxModel { boxModels[Boxes.current] }
+var thisBox: BoxModel { Boxes.all[Boxes.current] }
 
 extension BoxModel {
     /// A box from its driver's model row (plugin/RaneModel.h), with what the row doesn't hold: the driver's own names and
@@ -169,7 +171,7 @@ enum Driver {
     /// The box's CoreAudio device, listed by the driver while a box is attached: the first model's the driver lists, which
     /// the window then shows (Boxes.current).
     static func device() -> AudioObjectID? {
-        for (i, model) in boxModels.enumerated() {
+        for (i, model) in Boxes.all.enumerated() {
             var addr = address(kAudioHardwarePropertyTranslateUIDToDevice)
             var uid = model.deviceUID as CFString
             var dev = AudioObjectID(kAudioObjectUnknown)
@@ -200,7 +202,7 @@ enum Driver {
     /// the window then shows (Boxes.current). Only the registry is read: nothing is opened. A variable only so that
     /// controlpaneltest can put a stand-in box in its place.
     static var boxOnUSB: () -> Bool = {
-        for (i, model) in boxModels.enumerated() {
+        for (i, model) in Boxes.all.enumerated() {
             let found = (model.productIDs + model.altProductIDs).contains { pid in
                 guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return false }
                 match["idVendor"] = model.vendorID
@@ -576,6 +578,8 @@ final class PanelModel: ObservableObject {
         }
         if dev != device { forgetOwn() }
         device = dev
+        // The model Driver.device() picked: its meters, before the window draws them.
+        meters.fit()
         watch(dev)
         // The bundle's version can't tell a debug build (make install DEBUG=1 replaces only the
         // binary in it); the running driver says so in its status.
@@ -721,7 +725,7 @@ final class PanelModel: ObservableObject {
 @MainActor
 final class MeterModel {
     /// Peak level in dB (meterFloorDb...0) of each channel: the stereo pairs' inputs (the first pair's L, R, the next's L,
-    /// R, ...), then their outputs. Setting it shows it.
+    /// R, ...), then their outputs, as many as the model shown has (fit). Setting it shows it.
     var levels: [Float] = Array(repeating: MeterModel.meterFloorDb, count: thisBox.meterChannels) {
         didSet { for b in bars { b.bar.value?.show(levels[b.channel]) } }
     }
@@ -741,9 +745,23 @@ final class MeterModel {
         timer = repeatingTimer(every: 1.0 / Self.ticksPerSecond) { [weak self] in self?.tick() }
     }
 
-    /// A meter on screen shows channel's level from now on.
+    /// As many levels as the model shown has channels: called where the model is picked (PanelModel.refresh), before the
+    /// window draws that model's meters, and at each tick. Another model's start from the floor, and the meters of the
+    /// model it replaces, still on screen until the window is drawn again, no longer follow them.
+    func fit() {
+        guard levels.count != thisBox.meterChannels else { return }
+        bars.removeAll { $0.channel >= thisBox.meterChannels }
+        levels = Array(repeating: Self.meterFloorDb, count: thisBox.meterChannels)
+    }
+
+    /// A meter on screen shows channel's level from now on. Not one the model shown doesn't have: when another model
+    /// replaces one with more channels, SwiftUI updates the replaced model's meter views (LevelMeter.updateNSView) once
+    /// more, inside the transaction that removes them, after fit() has sized levels for the new model. That is the
+    /// framework's order, not a sizing error: controlpaneltest's "then the first again" swaps a bigger model out with the
+    /// window laid out, and traps here without this guard.
     func attach(_ bar: MeterBar, channel: Int) {
         bars.removeAll { $0.bar.value == nil || $0.bar.value === bar }
+        guard channel < levels.count else { return }
         bars.append((Weak(bar), channel))
         bar.show(levels[channel])
     }
@@ -752,9 +770,8 @@ final class MeterModel {
         // Read the driver only while the window can be seen: once nothing reads them, the driver stops
         // measuring (after a second), so a hidden or minimised panel costs nothing.
         guard windowVisible() else { return }
+        fit()
         let peaks = device().flatMap { Driver.meters($0) } ?? Array(repeating: 0, count: thisBox.meterChannels)
-        // Another model attached, with its own channels: its meters start from the floor.
-        if levels.count != peaks.count { levels = Array(repeating: Self.meterFloorDb, count: peaks.count) }
         // A meter jumps up to a new peak and falls back fast, but not so fast that a short peak is gone
         // before it is drawn.
         let next = zip(levels, peaks).map { shown, peak in
