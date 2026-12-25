@@ -27,7 +27,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    c42aa06a6d109de0dbd80d80bb615145 all
-docs/MAINTAINING.md                                whole    b513cb02b5749a3b03a4d2455cfd6f00 all
+docs/MAINTAINING.md                                whole    3f02488746426e241d8ddc84f7a3f99c all
 docs/PHRASES.md                                    whole    85da33144694a873ce21640ebb0a5a76 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
@@ -104,14 +104,14 @@ plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bc
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
 plugin/engine/rate.inc.m                           whole    3a39faa64aadead15aaaf37ab64f605b all
 # plugin/engine/deck.inc.m: the SL drivers only: their decks' analogue thru; a Sixty-series mixer has no thru.
-plugin/engine/deck.inc.m                           whole    747f550f6be3c98de2fda2b38fcff195 sl2,sl3,sl4
+plugin/engine/deck.inc.m                           whole    a92b549f06dfb8c89f21e45d71dda60d sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
 tools/test-faults.inc.m                            whole    4768b067d453d760d1dcf999f8733351 all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/test-panel-commands.inc.m                    whole    522197315d13fac19660e42baac80566 all
 tools/test-panel-peaks.inc.m                       whole    15f103db14faec0e486817c91774b939 sl2,sl3,sl4
-tools/test-reports.inc.m                           whole    96686df4513377e2d5cbaa28610e3f32 all
+tools/test-reports.inc.m                           whole    6b120a541989b69d042fd67f6c9ce542 all
 tools/RaneApiCore.inc.m                            whole    7961948795cfa8feb3b18c74114d227e all
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all
 tools/check-api-exports.sh                         whole    99b863d319b425bf7d8fce0d2e1a6f05 all

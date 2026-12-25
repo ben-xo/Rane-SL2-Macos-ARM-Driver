@@ -56,13 +56,13 @@ static uint32_t g_decks_wait;               /* the latest wait for the decks to 
                                                stop, an unplug and Serato's asking each end the one under way */
 static uint64_t g_resume_since;             /* host time of the unplug */
 static bool     g_resume_pending;
-static uint8_t  g_resume_thru[NDECKS];      /* each deck's thru state at the unplug: 1 = analogue thru */
+static uint8_t  g_resume_thru[NDECKS];      /* each deck's thru state at the unplug, or as set by hand since: 1 = analogue thru */
 static bool     g_app_here;                 /* Serato has asked for its decks since they were last on thru: note how it leaves them */
 static bool     g_resume_app;               /* ... and had at the unplug */
 static uint8_t  g_app_thru[NDECKS];         /* each deck as Serato left it: 1 = analogue thru; at first USB audio. Kept in
                                                storage as bit d: deck d on thru */
-static _Atomic uint32_t g_thru_sets;        /* times the driver has set the decks (set_thru): the settle check leaves decks set
-                                               after it began */
+static _Atomic uint32_t g_thru_sets;        /* times the decks have been set, by the driver (set_thru) or by hand
+                                               (deck_manual): the settle check leaves decks set after it began */
 static _Atomic uint32_t g_thru_reports;     /* decks the box has reported (deck_reported), to see a state read arrive */
 static uint8_t g_routing_known[NDECKS];     /* each deck's routing as the driver knows it (1 = thru; ST_LOCK): what it set,
                                                what a client set through it (deck_catch), and, where the box's report is the
@@ -131,7 +131,7 @@ static bool report_for_clients(const uint8_t *b) {
 
 static bool    g_decks_owed;              /* not set only because the box didn't answer, or didn't take a deck: tried again
                                              (owed_retry_later), at the next stream start and by the settle check (g_mutex) */
-static uint8_t g_owed_thru[NDECKS];       /* ... these */
+static uint8_t g_owed_thru[NDECKS];       /* ... these, or as set by hand since */
 static uint32_t g_thru_calls;             /* set_thru's calls: a retry for owed decks stops once another has been made */
 static bool    g_owed_retrying;           /* set_thru is called by the retry itself, which tries again on its own */
 #define OWED_RETRY_MS 500
@@ -352,12 +352,24 @@ static void deck_reported(int d, bool thru) {
     atomic_fetch_add(&g_thru_reports, 1);
 }
 
+/* Deck d set by hand (1 = analogue thru), taken by the box: the DJ's setting, which the driver's automatic paths keep.
+   Each holds a copy of the decks it writes back later, and each copy follows: the routing the driver knows (how
+   Serato's decks are kept, app_thru_note; a replug's resume, box_leaving; the settle check's next look), the decks owed
+   (tried again by the owed retry, the settle check and the next stream start), a replug's decks (put back as its stream
+   restarts; a copy nothing reads unless a replug is under way), and the settle check under way, which leaves the decks
+   as they are now (g_thru_sets). The status waits for the box's own report (deck_reported): it shows what the box did,
+   not what was asked. Under g_mutex. */
+static void deck_manual(int d, bool thru) {
+    ST_LOCK(); g_routing_known[d] = thru; ST_UNLOCK();
+    g_owed_thru[d] = thru;
+    g_resume_thru[d] = thru;
+    atomic_fetch_add(&g_thru_sets, 1);
+}
+
 /* A client's command, sent through the driver's passthrough and taken by the box (req: [0] the command, [5..] its
-   payload): if it sets decks the way deck_write does, the routing the driver knows follows it, so the settle check, how
-   Serato's decks are kept (app_thru_note) and a replug's resume (box_leaving) keep the client's choice, whether or not
-   the box reports the change (a box's firmware may send no report for a client's command). The status waits for the
-   box's own report (deck_reported): it shows what the box did, not what was asked. The inverse of deck_write, over the
-   same facts. Under g_mutex. */
+   payload): if it sets decks the way deck_write does, each is set by hand (deck_manual), whether or not the box reports
+   the change (a box's firmware may send no report for a client's command). The inverse of deck_write, over the same
+   facts. Under g_mutex. */
 static void deck_catch(const uint8_t *req) {
     const uint8_t *pl = req + 5, tmpl[DECK_LEN] = DECK_TEMPLATE;
     if (req[0] != DECK_CMD) return;
@@ -375,7 +387,7 @@ static void deck_catch(const uint8_t *req) {
         if (same) value = pl[DECK_VALUE_AT];
 #endif
         if (value != DECK_THRU_VALUE && value != DECK_USB_VALUE) continue;
-        ST_LOCK(); g_routing_known[d] = value == DECK_THRU_VALUE; ST_UNLOCK();
+        deck_manual(d, value == DECK_THRU_VALUE);
     }
     (void)tmpl;
 }

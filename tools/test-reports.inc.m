@@ -11,7 +11,8 @@
      - each of the driver's own properties is declared, once;
      - the rate, by who owns it (RATE_BY_BOX, RATE_FIXED);
      - the other USB port's reports (port_report);
-     - a deck's command, caught as a client's (deck_catch), for a box with decks. */
+     - a deck's command, caught as a client's (deck_catch), for a box with decks, and kept by the driver's automatic
+       paths: the settle check, the owed retry, a replug's restart (deck_manual). */
 #import <Foundation/Foundation.h>
 #import <IOUSBHost/IOUSBHost.h>
 #include <os/log.h>
@@ -87,6 +88,19 @@ static void box_sends(uint8_t type, const uint8_t *bytes, uint8_t n) {
 - (const void *)configurationDescriptor { static int configured; return &configured; }
 - (id)forwardingTargetForSelector:(SEL)s { printf("FAIL: the stand-in has no %s\n", sel_getName(s)); exit(1); }
 @end
+
+#ifdef DECK_CMD
+// Deck d set by hand, as a client's command through the passthrough reaches the driver: deck_write's bytes, sent and
+// taken, then caught (deck_catch).
+static void dj_sets(int d, bool thru) {
+    pthread_mutex_lock(&g_mutex);
+    deck_write(d, thru);
+    uint8_t cmd[HID_REPORT_LEN];
+    memcpy(cmd, last_cmd, sizeof cmd);
+    deck_catch(cmd);
+    pthread_mutex_unlock(&g_mutex);
+}
+#endif
 
 static int failed;
 static void check(const char *what, bool ok) { printf("%s: %s\n", ok ? "PASS" : "FAIL", what); failed += !ok; }
@@ -222,6 +236,40 @@ int main(void) { @autoreleasepool {
         }
     }
     check("each deck's command, either way, is caught as a client's; the status waits for the box's report", caught);
+
+    // A deck set by hand is kept by each automatic path that holds its own copy of the decks (deck_manual): the DJ
+    // switches the first deck to USB audio while the decks are known on thru.
+    if (!g_hotplug_q) g_hotplug_q = dispatch_queue_create("test-hotplug", DISPATCH_QUEUE_SERIAL);
+    atomic_store(&g_box_present, true); atomic_store(&g_io_running, false);
+    uint8_t on_thru[NDECKS];
+    memset(on_thru, 1, sizeof on_thru);
+    // The settle check: set by hand in its wait for the box's state, then every deck reported as the box has them.
+    for (int d = 0; d < NDECKS; d++) { g_routing_known[d] = 1; g_st.thru[d] = 1; }
+    dispatch_suspend(g_hotplug_q);   // its second half waits here, whatever SETTLE_STATE_MS is
+    settle_box("Test", atomic_load(&g_conn_gen));
+    dj_sets(0, false);
+    for (int d = 0; d < NDECKS; d++) deck_reported(d, d != 0);
+    dispatch_resume(g_hotplug_q);
+    usleep((SETTLE_STATE_MS + 100) * 1000);
+    dispatch_sync(g_hotplug_q, ^{});
+    check("a deck set by hand during the settle check's wait is kept", g_routing_known[0] == 0);
+    // The owed retry: the decks set while the box refused, then the deck set by hand before the retry.
+    for (int d = 0; d < NDECKS; d++) g_routing_known[d] = 1;
+    box_lacks = DECK_CMD;
+    pthread_mutex_lock(&g_mutex); bool set = set_thru(on_thru); pthread_mutex_unlock(&g_mutex);
+    box_lacks = 0;
+    dj_sets(0, false);
+    usleep((OWED_RETRY_MS + 200) * 1000);
+    dispatch_sync(g_hotplug_q, ^{});
+    check("a deck set by hand before the owed retry is kept", !set && !g_decks_owed && g_routing_known[0] == 0);
+    // A replug mid-stream: the decks as at the unplug, then the deck set by hand before the stream restarts.
+    pthread_mutex_lock(&g_mutex);
+    memcpy(g_resume_thru, on_thru, sizeof on_thru);
+    g_resume_pending = true; g_resume_since = mach_absolute_time();
+    pthread_mutex_unlock(&g_mutex);
+    dj_sets(0, false);
+    pthread_mutex_lock(&g_mutex); decks_at_stream_start(); g_decks_set = false; pthread_mutex_unlock(&g_mutex);
+    check("a deck set by hand before a replug's stream restarts is kept", g_routing_known[0] == 0 && !g_resume_pending);
 #endif
 
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");
