@@ -107,9 +107,11 @@ var thisBox: BoxModel { Boxes.all[Boxes.current] }
 extension BoxModel {
     /// A box from its driver's model row (plugin/RaneModel.h), with what the row doesn't hold: the driver's own names and
     /// IDs (its device UIDs are driverID's, rane_device_uid) and the loader's text.
-    init(_ m: RaneModel, family: String, driverID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String,
-         vendorID: Int, loaderTitle: String, loaderText: String,
-         reportNotice: (([UInt8]) -> String?)?, readOwn: ((AudioObjectID) -> [Int]?)? = nil, ownProperty: String? = nil) {
+    init(
+        _ m: RaneModel, family: String, driverID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String,
+        vendorID: Int, loaderTitle: String, loaderText: String,
+        reportNotice: (([UInt8]) -> String?)?, readOwn: ((AudioObjectID) -> [Int]?)? = nil, ownProperty: String? = nil
+    ) {
         // Each stereo pair's name: its left channel's, less " L" and then " In" or " Out", marked with its channels as on
         // the box ("Left Deck In L" -> "Left Deck (1/2)").
         func pairs(_ names: UnsafePointer<UnsafePointer<CChar>?>, _ count: UInt8) -> [String] {
@@ -124,18 +126,19 @@ extension BoxModel {
         var uid = [CChar](repeating: 0, count: 256)
         var row = m
         _ = rane_device_uid(&uid, uid.count, driverID, &row)
-        self.init(name: String(cString: m.title), fullName: "Rane " + String(cString: m.title), family: family,
-                  deviceUID: String(cString: uid), pluginBundleID: pluginBundleID, driverBundlePath: driverBundlePath,
-                  propertyPrefix: propertyPrefix, vendorID: vendorID, productIDs: [Int(m.pid)],
-                  altProductIDs: m.alt_pid == 0 ? [] : [Int(m.alt_pid)],
-                  latestFirmware: (major: Int(m.fw_maj), minor: Int(m.fw_min)),
-                  loaderTitle: loaderTitle, loaderText: loaderText,
-                  decks: Array(inPairs.prefix(thru)),
-                  inPairs: inPairs, outPairs: outPairs, phonoSwitches: Int(m.phono_switches),
-                  rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateOwner: m.rate_owner == RANE_RATE_BOX ? .box : m.rate_owner == RANE_RATE_FIXED ? .fixed : .host,
-                  usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, hasMIDI: m.midi_name != nil, flasherProven: m.flasher_proven,
-                  reportNotice: reportNotice, overloadFlags: Int(m.overload_flags),
-                  readOwn: readOwn, ownProperty: ownProperty)
+        self.init(
+            name: String(cString: m.title), fullName: "Rane " + String(cString: m.title), family: family,
+            deviceUID: String(cString: uid), pluginBundleID: pluginBundleID, driverBundlePath: driverBundlePath,
+            propertyPrefix: propertyPrefix, vendorID: vendorID, productIDs: [Int(m.pid)],
+            altProductIDs: m.alt_pid == 0 ? [] : [Int(m.alt_pid)],
+            latestFirmware: (major: Int(m.fw_maj), minor: Int(m.fw_min)),
+            loaderTitle: loaderTitle, loaderText: loaderText,
+            decks: Array(inPairs.prefix(thru)),
+            inPairs: inPairs, outPairs: outPairs, phonoSwitches: Int(m.phono_switches),
+            rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateOwner: m.rate_owner == RANE_RATE_BOX ? .box : m.rate_owner == RANE_RATE_FIXED ? .fixed : .host,
+            usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, hasMIDI: m.midi_name != nil, flasherProven: m.flasher_proven,
+            reportNotice: reportNotice, overloadFlags: Int(m.overload_flags),
+            readOwn: readOwn, ownProperty: ownProperty)
     }
 }
 
@@ -156,11 +159,13 @@ enum Driver {
     static let propQueue = fourCC(thisBox.propertyPrefix + "q")
     static let propThru = fourCC(thisBox.propertyPrefix + "t")
     // The box's reports of the other USB port, on a box with two: [5] the port's index.
-    static let reportOtherGone: UInt8 = 0x46      // its computer disconnected
-    static let reportOtherCame: UInt8 = 0x49      // a computer connected there
+    static let reportOtherGone: UInt8 = 0x46   // its computer disconnected
+    static let reportOtherCame: UInt8 = 0x49   // a computer connected there
 
-    static func address(_ selector: AudioObjectPropertySelector,
-                        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+    static func address(
+        _ selector: AudioObjectPropertySelector,
+        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
@@ -173,8 +178,9 @@ enum Driver {
             var dev = AudioObjectID(kAudioObjectUnknown)
             var size = UInt32(MemoryLayout<AudioObjectID>.size)
             let err = withUnsafePointer(to: &uid) {
-                AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr,
-                                           UInt32(MemoryLayout<CFString>.size), $0, &size, &dev)
+                AudioObjectGetPropertyData(
+                    AudioObjectID(kAudioObjectSystemObject), &addr,
+                    UInt32(MemoryLayout<CFString>.size), $0, &size, &dev)
             }
             if err == noErr && dev != kAudioObjectUnknown { Boxes.current = i; return dev }
         }
@@ -188,8 +194,9 @@ enum Driver {
         var plugin = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         let err = withUnsafePointer(to: &bundle) {
-            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr,
-                                       UInt32(MemoryLayout<CFString>.size), $0, &size, &plugin)
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &addr,
+                UInt32(MemoryLayout<CFString>.size), $0, &size, &plugin)
         }
         return err == noErr && plugin != kAudioObjectUnknown
     }
@@ -224,7 +231,8 @@ enum Driver {
         var data: Unmanaged<CFData>?
         var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
-              let cf = data?.takeRetainedValue() else { return nil }
+            let cf = data?.takeRetainedValue()
+        else { return nil }
         var packet = RaneStatusPacket()
         let bytes = cf as Data
         _ = withUnsafeMutableBytes(of: &packet) { dst in
@@ -240,9 +248,10 @@ enum Driver {
         var data: Unmanaged<CFData>?
         var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
-              let bytes = data?.takeRetainedValue() as Data? else { return [] }
+            let bytes = data?.takeRetainedValue() as Data?
+        else { return [] }
         return stride(from: 0, to: bytes.count - reportLength + 1, by: reportLength).map {
-            [UInt8](bytes[bytes.startIndex + $0 ..< bytes.startIndex + $0 + reportLength])
+            [UInt8](bytes[bytes.startIndex + $0..<bytes.startIndex + $0 + reportLength])
         }
     }
 
@@ -266,7 +275,8 @@ enum Driver {
         var data: Unmanaged<CFData>?
         var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
-              let cf = data?.takeRetainedValue() else { return nil }
+            let cf = data?.takeRetainedValue()
+        else { return nil }
         let bytes = cf as Data
         guard bytes.count == thisBox.meterChannels * MemoryLayout<Float32>.size else { return nil }
         var peaks = [Float32](repeating: 0, count: thisBox.meterChannels)
@@ -281,7 +291,8 @@ enum Driver {
         var scalar: Float32 = 0, db: Float32 = 0
         var size = UInt32(MemoryLayout<Float32>.size)
         guard AudioObjectGetPropertyData(dev, &scalarAddr, 0, nil, &size, &scalar) == noErr,
-              AudioObjectGetPropertyData(dev, &dbAddr, 0, nil, &size, &db) == noErr else { return nil }
+            AudioObjectGetPropertyData(dev, &dbAddr, 0, nil, &size, &db) == noErr
+        else { return nil }
         return (scalar, db)
     }
 
@@ -317,14 +328,16 @@ enum Driver {
 
     /// Update-Firmware.command, in the app's resources with the tools it runs: it gets Rane's newest
     /// firmware, installs it for the box's flasher and writes it to the box, asking before it writes.
-    static var firmwareScript = Bundle.main.url(forResource: "Update-Firmware", withExtension: "command",
-                                                subdirectory: "Firmware")   // var: the panel's test stands one in
+    static var firmwareScript = Bundle.main.url(
+        forResource: "Update-Firmware", withExtension: "command",
+        subdirectory: "Firmware")   // var: the panel's test stands one in
 
     /// Run the firmware script in Terminal, where it asks for administrator approval and for
     /// confirmation before writing.
     static func updateFirmware() {
         guard let script = firmwareScript,
-              let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+            let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
+        else { return }
         NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
     }
 
@@ -372,50 +385,51 @@ enum Driver {
 struct BoxState: Equatable {
     var streaming: Bool
     var sampleRate: Int
-    var boxRate: Int         // the box's own rate, where it reports one; 0 if not known
+    var boxRate: Int   // the box's own rate, where it reports one; 0 if not known
     var firmware: String
     var firmwareOutdated: Bool   // older than thisBox.latestFirmware
     var serial: String
-    var phono: [Bool]        // each PHONO/CD switch: on PHONO
-    var thru: [Bool]         // each deck: on thru
-    var overload: [Bool] = []  // each overload flag the box reports: set
-    var own: [Int]? = nil      // what the box's file read from the box itself (BoxModel.readOwn); nil until it answers
-    var simulated: UInt32 = 0  // the driver runs a stand-in for the box (the status's simulated: RANE_SIMULATED_*); 0: a box
-    var port: Int            // this Mac's USB port on the box: 1 = A, 2 = B, 0 = not known
-    var otherPort: Int       // the other port: 1 = A, 2 = B, 0 = no computer there
-    var fullSpeed: Bool      // connected at USB full speed, which carries no audio
-    var externalPower: Bool? // its power supply is plugged in; nil until the box has said
+    var phono: [Bool]   // each PHONO/CD switch: on PHONO
+    var thru: [Bool]   // each deck: on thru
+    var overload: [Bool] = []   // each overload flag the box reports: set
+    var own: [Int]? = nil   // what the box's file read from the box itself (BoxModel.readOwn); nil until it answers
+    var simulated: UInt32 = 0   // the driver runs a stand-in for the box (the status's simulated: RANE_SIMULATED_*); 0: a box
+    var port: Int   // this Mac's USB port on the box: 1 = A, 2 = B, 0 = not known
+    var otherPort: Int   // the other port: 1 = A, 2 = B, 0 = no computer there
+    var fullSpeed: Bool   // connected at USB full speed, which carries no audio
+    var externalPower: Bool?   // its power supply is plugged in; nil until the box has said
     var outputLatencyMs: Double
     var inputLatencyMs: Double
-    var volume: Volume?      // the main output volume; nil if none
+    var volume: Volume?   // the main output volume; nil if none
     struct Volume: Equatable {
-        let scalar: Float    // as a slider position, 0...1
+        let scalar: Float   // as a slider position, 0...1
         let db: Float
     }
-    var muted: Bool?         // the output mute; nil if none
-    var input: InputHealth?  // nil from a driver too old to report it
+    var muted: Bool?   // the output mute; nil if none
+    var input: InputHealth?   // nil from a driver too old to report it
     struct InputHealth: Equatable {
-        let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
-        let safetyAutoUs: Int    // what the driver chooses with no setting, for this USB controller; 0 from an older driver
-        let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
-        let hubs: Int            // USB hubs between the box and the Mac
+        let safetyUs: Int   // the input safety offset (the setting, as CoreAudio is using it)
+        let safetyAutoUs: Int   // what the driver chooses with no setting, for this USB controller; 0 from an older driver
+        let earlyRead: UInt32   // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
+        let hubs: Int   // USB hubs between the box and the Mac
         // IO cycles in which input wasn't captured in time, since the box connected or the input safety offset changed
         let dropouts: UInt64
-        let lost: Int            // times the Mac missed input from the box altogether, since it connected
-        let lostAt: Date?        // the last of them
+        let lost: Int   // times the Mac missed input from the box altogether, since it connected
+        let lostAt: Date?   // the last of them
         /// These, with the counts of another.
         func withCounts(of o: InputHealth) -> InputHealth {
-            InputHealth(safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs,
-                        dropouts: o.dropouts, lost: o.lost, lostAt: o.lostAt)
+            InputHealth(
+                safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs,
+                dropouts: o.dropouts, lost: o.lost, lostAt: o.lostAt)
         }
     }
 }
 
 enum PanelState: Equatable {
-    case driverMissing(onUSB: Bool)  // the plug-in isn't loaded: nothing can reach the box (which may be on USB)
-    case noBox              // no box attached
-    case unlisted           // on USB, but the driver lists no device for it
-    case bootloader         // attached, but in its USB bootloader: no firmware
+    case driverMissing(onUSB: Bool)   // the plug-in isn't loaded: nothing can reach the box (which may be on USB)
+    case noBox   // no box attached
+    case unlisted   // on USB, but the driver lists no device for it
+    case bootloader   // attached, but in its USB bootloader: no firmware
     case connected(BoxState)
 }
 
@@ -566,32 +580,36 @@ final class PanelModel: ObservableObject {
         let serial = withUnsafeBytes(of: s.serial) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
-        state = holdingCounts(.connected(BoxState(
-            streaming: s.streaming != 0,
-            sampleRate: Int(s.sample_rate),
-            boxRate: Int(s.box_rate),
-            firmware: s.version_maj == 0 && s.version_min == 0 ? "—" : String(format: "%u.%02u", s.version_maj, s.version_min),
-            firmwareOutdated: (s.version_maj != 0 || s.version_min != 0)
-                && (Int(s.version_maj), Int(s.version_min)) < thisBox.latestFirmware,
-            serial: serial.isEmpty ? "—" : serial,
-            phono: withUnsafeBytes(of: s.phono) { $0.prefix(thisBox.phonoSwitches).map { $0 != 0 } },
-            thru: withUnsafeBytes(of: s.thru) { $0.prefix(thisBox.decks.count).map { $0 != 0 } },
-            overload: withUnsafeBytes(of: s.overload) { $0.prefix(thisBox.overloadFlags).map { $0 != 0 } },
-            own: own,
-            simulated: s.simulated,
-            port: Int(s.port_a),
-            otherPort: Int(s.port_b),
-            fullSpeed: s.usb_link == 1,
-            // The power supply as the box last reported it (the status's ext_power: 2 in, 1 out, 0 not known).
-            externalPower: s.ext_power == 0 ? nil : s.ext_power == 2,
-            outputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
-            inputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
-            volume: volume.map { BoxState.Volume(scalar: $0.scalar, db: $0.db) },
-            muted: Driver.muted(dev),
-            input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
-                safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
-                hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
-                lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))))))
+        state = holdingCounts(
+            .connected(
+                BoxState(
+                    streaming: s.streaming != 0,
+                    sampleRate: Int(s.sample_rate),
+                    boxRate: Int(s.box_rate),
+                    firmware: s.version_maj == 0 && s.version_min == 0 ? "—" : String(format: "%u.%02u", s.version_maj, s.version_min),
+                    firmwareOutdated: (s.version_maj != 0 || s.version_min != 0)
+                        && (Int(s.version_maj), Int(s.version_min)) < thisBox.latestFirmware,
+                    serial: serial.isEmpty ? "—" : serial,
+                    phono: withUnsafeBytes(of: s.phono) { $0.prefix(thisBox.phonoSwitches).map { $0 != 0 } },
+                    thru: withUnsafeBytes(of: s.thru) { $0.prefix(thisBox.decks.count).map { $0 != 0 } },
+                    overload: withUnsafeBytes(of: s.overload) { $0.prefix(thisBox.overloadFlags).map { $0 != 0 } },
+                    own: own,
+                    simulated: s.simulated,
+                    port: Int(s.port_a),
+                    otherPort: Int(s.port_b),
+                    fullSpeed: s.usb_link == 1,
+                    // The power supply as the box last reported it (the status's ext_power: 2 in, 1 out, 0 not known).
+                    externalPower: s.ext_power == 0 ? nil : s.ext_power == 2,
+                    outputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
+                    inputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
+                    volume: volume.map { BoxState.Volume(scalar: $0.scalar, db: $0.db) },
+                    muted: Driver.muted(dev),
+                    input: s.in_safety_us == 0
+                        ? nil
+                        : BoxState.InputHealth(
+                            safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
+                            hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
+                            lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))))))
     }
 
     /// Read the box's reports queued for this app and tell the user of those that change what the panel shows from outside
@@ -619,7 +637,8 @@ final class PanelModel: ObservableObject {
     private var countsShown = Date.distantPast
     func holdingCounts(_ next: PanelState) -> PanelState {
         guard case .connected(var box) = next, case .connected(let shown) = state,
-              let fresh = box.input, let before = shown.input else { return next }
+            let fresh = box.input, let before = shown.input
+        else { return next }
         let held = fresh.withCounts(of: before)
         if held != before { return next }   // more than the counts changed
         let was = PanelView.warnings(shown), now = PanelView.warnings(box)
@@ -706,7 +725,7 @@ final class MeterModel {
     static let meterFloorDb: Float = -64
     /// Each tick reads the driver: a round trip into coreaudiod and the driver's host. 20 a second follows the music.
     static let ticksPerSecond = 20.0
-    static let fallDbPerTick: Float = 9             // 180 dB a second
+    static let fallDbPerTick: Float = 9   // 180 dB a second
     private var timer: Timer?
     /// The meters on screen, each with its channel; a closed window's are gone.
     private var bars: [(bar: Weak<MeterBar>, channel: Int)] = []
@@ -914,7 +933,13 @@ struct PanelSection<Content: View, Header: View, Footer: View>: View {
     }
     var body: some View {
         if #available(macOS 13, *), !Legacy.views {
-            Section { content } header: { header } footer: { footer }
+            Section {
+                content
+            } header: {
+                header
+            } footer: {
+                footer
+            }
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 header.font(.headline)
@@ -959,7 +984,11 @@ struct LabeledRow<Content: View>: View {
         // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
         // the label and the value in a row: the value at the end, or, with a label width, after a label that wide.
         if #available(macOS 13, *), !Legacy.views {
-            LabeledContent { content } label: { Text(title) }
+            LabeledContent {
+                content
+            } label: {
+                Text(title)
+            }
         } else if let labelWidth {
             HStack {
                 Text(title).frame(width: labelWidth, alignment: .leading)
@@ -1006,15 +1035,18 @@ struct PanelView: View {
         Group {
             switch model.state {
             case .driverMissing(let onUSB):
-                Message(symbol: "exclamationmark.triangle", title: "\(thisBox.family) driver not loaded",
-                        text: (onUSB ? "The \(thisBox.name) is connected, but the driver isn't loaded. " : "")
-                              + "Install the Rane \(thisBox.family) driver package, then open this app again.")
+                Message(
+                    symbol: "exclamationmark.triangle", title: "\(thisBox.family) driver not loaded",
+                    text: (onUSB ? "The \(thisBox.name) is connected, but the driver isn't loaded. " : "")
+                        + "Install the Rane \(thisBox.family) driver package, then open this app again.")
             case .noBox:
-                Message(symbol: "cable.connector", title: "No \(thisBox.family) connected",
-                        text: "Connect \(Boxes.anyOne) by USB.")
+                Message(
+                    symbol: "cable.connector", title: "No \(thisBox.family) connected",
+                    text: "Connect \(Boxes.anyOne) by USB.")
             case .unlisted:
-                Message(symbol: "exclamationmark.triangle", title: "The \(thisBox.name) isn't ready",
-                        text: "The \(thisBox.name) is connected, but the driver has no device for it. Unplug it and plug it in again.")
+                Message(
+                    symbol: "exclamationmark.triangle", title: "The \(thisBox.name) isn't ready",
+                    text: "The \(thisBox.name) is connected, but the driver has no device for it. Unplug it and plug it in again.")
             case .bootloader:
                 Message(symbol: "exclamationmark.triangle", title: thisBox.loaderTitle, text: thisBox.loaderText) {
                     if thisBox.flasherProven && Driver.firmwareScript != nil {
@@ -1066,10 +1098,12 @@ struct PanelView: View {
     /// even, with no word or two left on the last (the versions are always four characters).
     private func firmwareUpdate(_ box: BoxState) -> some View {
         let latest = String(format: "%d.%02d", thisBox.latestFirmware.major, thisBox.latestFirmware.minor)
-        return Message(symbol: "arrow.down.circle", title: "Update the \(thisBox.name)'s firmware",
-                       text: "This device runs firmware \(box.firmware) but \(latest) is recommended for this driver. "
-                             + "Firmware updates are extracted from the official Rane drivers.",
-                       textWidth: 330) {
+        return Message(
+            symbol: "arrow.down.circle", title: "Update the \(thisBox.name)'s firmware",
+            text: "This device runs firmware \(box.firmware) but \(latest) is recommended for this driver. "
+                + "Firmware updates are extracted from the official Rane drivers.",
+            textWidth: 330
+        ) {
             Button("Update Firmware…") { Driver.updateFirmware() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(Driver.firmwareScript == nil)
@@ -1119,8 +1153,11 @@ struct PanelView: View {
             LabeledRow("Serial number", value: box.serial)
             LabeledRow("Driver", value: model.driverVersion ?? "—")
             if let input = box.input {
-                LabeledRow("USB", value: input.hubs == 0 ? "Connected directly"
-                                             : input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
+                LabeledRow(
+                    "USB",
+                    value: input.hubs == 0
+                        ? "Connected directly"
+                        : input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
             if thisBox.reportsPower {
                 LabeledRow("On External Power", value: box.externalPower.map { $0 ? "Yes" : "No" } ?? "—")
@@ -1129,8 +1166,11 @@ struct PanelView: View {
         if thisBox.usbPorts > 1 {
             PanelSection {
                 LabeledRow("This Mac", value: box.port == 0 ? "—" : "Port \(portName(box.port))")
-                LabeledRow("Other port", value: box.otherPort == 0 ? "No computer"
-                                                    : "A computer is connected (port \(portName(box.otherPort)))")
+                LabeledRow(
+                    "Other port",
+                    value: box.otherPort == 0
+                        ? "No computer"
+                        : "A computer is connected (port \(portName(box.otherPort)))")
             } header: {
                 Text("USB ports")
             } footer: {
@@ -1141,8 +1181,12 @@ struct PanelView: View {
         PanelSection {
             // The rate: set here; or set on the box or fixed, shown (with the box's own while the computer follows it).
             if thisBox.rateOwner == .host {
-                Picker("Sample rate", selection: Binding(get: { box.sampleRate },
-                                                         set: { model.setSampleRate($0) })) {
+                Picker(
+                    "Sample rate",
+                    selection: Binding(
+                        get: { box.sampleRate },
+                        set: { model.setSampleRate($0) })
+                ) {
                     ForEach(thisBox.rates, id: \.self) { rate in Text(rateName(rate)).tag(rate) }
                 }
             } else {
@@ -1158,8 +1202,12 @@ struct PanelView: View {
             LabeledRow("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
             LabeledRow("Channels", value: "\(2 * thisBox.inPairs.count) in, \(2 * thisBox.outPairs.count) out")
             if let input = box.input {
-                Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
-                                                                 set: { model.setInputSafety($0) })) {
+                Picker(
+                    "Input safety offset",
+                    selection: Binding(
+                        get: { input.safetyUs },
+                        set: { model.setInputSafety($0) })
+                ) {
                     ForEach(Self.safetyChoices(input), id: \.self) { us in
                         Text(Self.ms(us) + Self.safetyNote(us, input)).tag(us)
                     }
@@ -1178,13 +1226,18 @@ struct PanelView: View {
     /// The Decks section, which a box with thru draws in its boxSections: a thru switch for each deck (unless its rows
     /// hold them), then its rows; its footer says what thru does, then the box's own note.
     @ViewBuilder
-    func decksSection<Rows: View>(_ box: BoxState, switches: Bool = true, footer: String,
-                                  @ViewBuilder rows: () -> Rows) -> some View {
+    func decksSection<Rows: View>(
+        _ box: BoxState, switches: Bool = true, footer: String,
+        @ViewBuilder rows: () -> Rows
+    ) -> some View {
         PanelSection {
             if switches {
                 ForEach(thisBox.decks.indices, id: \.self) { deck in
-                    SwitchRow("\(thisBox.decks[deck]) analogue thru", isOn: Binding(get: { box.thru[deck] },
-                                                                                 set: { model.setThru(deck: deck, on: $0) }))
+                    SwitchRow(
+                        "\(thisBox.decks[deck]) analogue thru",
+                        isOn: Binding(
+                            get: { box.thru[deck] },
+                            set: { model.setThru(deck: deck, on: $0) }))
                 }
             }
             rows()
@@ -1332,8 +1385,10 @@ struct PanelView: View {
             if let volume = box.volume {
                 LabeledRow("Volume") {
                     HStack {
-                        Slider(value: Binding(get: { volume.scalar },
-                                              set: { model.setVolume($0, unmuting: box.muted == true) }), in: 0...1)
+                        Slider(
+                            value: Binding(
+                                get: { volume.scalar },
+                                set: { model.setVolume($0, unmuting: box.muted == true) }), in: 0...1)
                         Text(box.muted == true ? "Muted" : volume.scalar <= 0 ? "Off" : String(format: "%.0f dB", volume.db))
                             .monospacedDigit()
                             .frame(width: 52, alignment: .trailing)
@@ -1354,11 +1409,13 @@ struct PanelView: View {
             Text(outputsFooter(box))
                 .foregroundStyle(.secondary)
                 // The link is the app's bundle: launch it (the default handler does nothing with an .app).
-                .environment(\.openURL, OpenURLAction { url in
-                    guard url.pathExtension == "app" else { return .systemAction }
-                    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-                    return .handled
-                })
+                .environment(
+                    \.openURL,
+                    OpenURLAction { url in
+                        guard url.pathExtension == "app" else { return .systemAction }
+                        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                        return .handled
+                    })
         }
     }
 }

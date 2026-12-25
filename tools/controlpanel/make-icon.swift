@@ -131,18 +131,22 @@ func drawIcon(_ ctx: CGContext) {
     ctx.saveGState()
     ctx.addPath(bodyPath)
     ctx.clip()
-    ctx.drawLinearGradient(gradient([rgb(0.96, 0.96, 0.97), rgb(0.78, 0.79, 0.82)]),
-                           start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
+    ctx.drawLinearGradient(
+        gradient([rgb(0.96, 0.96, 0.97), rgb(0.78, 0.79, 0.82)]),
+        start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
     ctx.restoreGState()
 
     // The box: its front face, and its top face in perspective above it.
     let left: CGFloat = 168, right: CGFloat = 856, frontBottom: CGFloat = 262, frontTop: CGFloat = 352
-    let top = Projection(CGPoint(x: left, y: frontTop), CGPoint(x: right, y: frontTop),
-                         CGPoint(x: right - 62, y: 760), CGPoint(x: left + 62, y: 760))
+    let top = Projection(
+        CGPoint(x: left, y: frontTop), CGPoint(x: right, y: frontTop),
+        CGPoint(x: right - 62, y: 760), CGPoint(x: left + 62, y: 760))
     let outline = CGMutablePath()
-    outline.addLines(between: [CGPoint(x: left, y: frontBottom + 14), CGPoint(x: left, y: frontTop),
-                               top(0, 1), top(1, 1), CGPoint(x: right, y: frontTop),
-                               CGPoint(x: right, y: frontBottom + 14)])
+    outline.addLines(between: [
+        CGPoint(x: left, y: frontBottom + 14), CGPoint(x: left, y: frontTop),
+        top(0, 1), top(1, 1), CGPoint(x: right, y: frontTop),
+        CGPoint(x: right, y: frontBottom + 14),
+    ])
     outline.addArc(tangent1End: CGPoint(x: right, y: frontBottom), tangent2End: CGPoint(x: left, y: frontBottom), radius: 14)
     outline.addArc(tangent1End: CGPoint(x: left, y: frontBottom), tangent2End: CGPoint(x: left, y: frontTop), radius: 14)
     outline.closeSubpath()
@@ -159,16 +163,18 @@ func drawIcon(_ ctx: CGContext) {
     ctx.saveGState()
     ctx.addPath(outline)
     ctx.clip()
-    ctx.drawLinearGradient(gradient([rgb(0.17, 0.17, 0.19), rgb(0.07, 0.07, 0.08)]),
-                           start: CGPoint(x: 512, y: frontTop), end: CGPoint(x: 512, y: frontBottom), options: [])
+    ctx.drawLinearGradient(
+        gradient([rgb(0.17, 0.17, 0.19), rgb(0.07, 0.07, 0.08)]),
+        start: CGPoint(x: 512, y: frontTop), end: CGPoint(x: 512, y: frontBottom), options: [])
     ctx.restoreGState()
 
     // The top face, lighter towards the back, with a highlight along its front edge.
     ctx.saveGState()
     ctx.addPath(top.quad(0, 0, 1, 1))
     ctx.clip()
-    ctx.drawLinearGradient(gradient([rgb(0.11, 0.11, 0.12), rgb(0.20, 0.20, 0.22)]),
-                           start: top(0.5, 0), end: top(0.5, 1), options: [])
+    ctx.drawLinearGradient(
+        gradient([rgb(0.11, 0.11, 0.12), rgb(0.20, 0.20, 0.22)]),
+        start: top(0.5, 0), end: top(0.5, 1), options: [])
     ctx.restoreGState()
     ctx.setStrokeColor(rgb(1, 1, 1, 0.28))
     ctx.setLineWidth(4)
@@ -225,9 +231,10 @@ func drawIcon(_ ctx: CGContext) {
         ctx.saveGState()
         ctx.addEllipse(in: CGRect(x: x - 29, y: socketY - 29, width: 58, height: 58))
         ctx.clip()
-        ctx.drawLinearGradient(gradient([rgb(1.0, 0.90, 0.62), rgb(0.78, 0.58, 0.24), rgb(0.55, 0.38, 0.13)]),
-                               start: CGPoint(x: x - 20, y: socketY + 29), end: CGPoint(x: x + 20, y: socketY - 29),
-                               options: [])
+        ctx.drawLinearGradient(
+            gradient([rgb(1.0, 0.90, 0.62), rgb(0.78, 0.58, 0.24), rgb(0.55, 0.38, 0.13)]),
+            start: CGPoint(x: x - 20, y: socketY + 29), end: CGPoint(x: x + 20, y: socketY - 29),
+            options: [])
         ctx.restoreGState()
         ctx.setFillColor(i % 2 == 0 ? rgb(0.93, 0.93, 0.92) : rgb(0.86, 0.18, 0.16))
         ctx.fillEllipse(in: CGRect(x: x - 18, y: socketY - 18, width: 36, height: 36))
@@ -251,9 +258,10 @@ func drawIcon(_ ctx: CGContext) {
 }
 
 func writePNG(pixels: Int, to url: URL) {
-    let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let ctx = CGContext(
+        data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.interpolationQuality = .high
     ctx.scaleBy(x: CGFloat(pixels) / 1024, y: CGFloat(pixels) / 1024)
     drawIcon(ctx)
@@ -266,9 +274,10 @@ func writePNG(pixels: Int, to url: URL) {
    icon 150 points square, 10 points in from the bottom-left corner. */
 func writeInstallerBackground(to url: URL) {
     let scale: CGFloat = 2, width = 620, height = 418, icon: CGFloat = 150, margin: CGFloat = 10
-    let ctx = CGContext(data: nil, width: width * 2, height: height * 2, bitsPerComponent: 8, bytesPerRow: 0,
-                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let ctx = CGContext(
+        data: nil, width: width * 2, height: height * 2, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.interpolationQuality = .high
     ctx.translateBy(x: margin * scale, y: margin * scale)
     ctx.scaleBy(x: icon * scale / 1024, y: icon * scale / 1024)
