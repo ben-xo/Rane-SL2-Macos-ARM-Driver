@@ -12,7 +12,9 @@
      - the rate, by who owns it (RATE_BY_BOX, RATE_FIXED);
      - the other USB port's reports (port_report);
      - a deck's command, caught as a client's (deck_catch), for a box with decks, and kept by the driver's automatic
-       paths: the settle check, the owed retry, a replug's restart (deck_manual). */
+       paths: the settle check, the owed retry, a replug's restart (deck_manual);
+     - the thru property (PROP_THRU), for a box with decks: a deck set through it as by hand, written with a computer on
+       a two-port box's other port too, read back, refused when it can't be set, and each change announced. */
 #import <Foundation/Foundation.h>
 #import <IOUSBHost/IOUSBHost.h>
 #include <os/log.h>
@@ -37,6 +39,7 @@ static bool box_answers;
 static uint8_t box_refuses;   // the box answers with this refusal (0: with the command)
 static uint8_t box_lacks;     // a command the box hasn't: it refuses it (0xFF) at once, as a firmware that doesn't know it does (0: none)
 static uint32_t box_rate;     // a box that owns its rate answers CMD_GET_RATE with this (0: zeros, as to any command)
+static bool box_other_port;   // a two-port box answers CMD_PORT_STATUS with a computer on its other port
 static uint8_t last_cmd[HID_REPORT_LEN];
 static Done pending;          // the read the driver keeps queued
 static NSMutableData *pending_buf;
@@ -71,6 +74,9 @@ static void box_sends(uint8_t type, const uint8_t *bytes, uint8_t n) {
         memcpy(r, last_cmd, 5);
         if (box_refuses) r[0] = box_refuses;
         if (box_lacks && last_cmd[0] == box_lacks) r[0] = 0xFF;
+#ifdef CMD_PORT_STATUS
+        if (box_other_port && last_cmd[0] == CMD_PORT_STATUS) r[6] = 1;
+#endif
 #if RATE_BY_BOX
         if (r[0] == CMD_GET_RATE && box_rate) { r[5] = box_rate >> 16; r[6] = box_rate >> 8; r[7] = box_rate; }
 #endif
@@ -99,6 +105,31 @@ static void dj_sets(int d, bool thru) {
     memcpy(cmd, last_cmd, sizeof cmd);
     deck_catch(cmd);
     pthread_mutex_unlock(&g_mutex);
+}
+
+// The HAL, as far as the thru property's tests need it: it counts the thru property's changes it is told of.
+static _Atomic int thru_told;
+static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
+    for (UInt32 i = 0; i < n; i++) if (a[i].mSelector == PROP_THRU) atomic_fetch_add(&thru_told, 1);
+    return 0;
+}
+static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef *v) { *v = NULL; return kAudioHardwareUnspecifiedError; }
+static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef v) { return 0; }
+static OSStatus host_config(AudioServerPlugInHostRef h, AudioObjectID o, UInt64 a, void *i) { return 0; }
+static AudioServerPlugInHostInterface stub_host = { .PropertiesChanged = host_changed, .CopyFromStorage = host_copy,
+                                                    .WriteToStorage = host_write, .RequestDeviceConfigurationChange = host_config };
+// The changes the HAL was told of since before: waits up to 1 s for one (prop_notify tells it from a queue of its own).
+static int thru_told_since(int before) {
+    for (int i = 0; i < 100 && atomic_load(&thru_told) == before; i++) usleep(10000);
+    return atomic_load(&thru_told) - before;
+}
+// The thru property written: n bytes.
+static OSStatus thru_set(const uint8_t *v, CFIndex n) {
+    AudioObjectPropertyAddress ta = { PROP_THRU, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef cd = CFDataCreate(kCFAllocatorDefault, v, n);
+    OSStatus st = DRIVER(SetPropertyData)(NULL, kObjDevice, 0, &ta, 0, NULL, sizeof cd, &cd);
+    CFRelease(cd);
+    return st;
 }
 #endif
 
@@ -270,6 +301,79 @@ int main(void) { @autoreleasepool {
     dj_sets(0, false);
     pthread_mutex_lock(&g_mutex); decks_at_stream_start(); g_decks_set = false; pthread_mutex_unlock(&g_mutex);
     check("a deck set by hand before a replug's stream restarts is kept", g_routing_known[0] == 0 && !g_resume_pending);
+
+    // The thru property: the HAL is the stand-in from here, and has the device listed.
+    g_host = &stub_host; atomic_store(&g_hal_listed, true);
+    AudioObjectPropertyAddress ta = { PROP_THRU, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    Boolean settable = false;
+    DRIVER(IsPropertySettable)(NULL, kObjDevice, 0, &ta, &settable);
+    check("the thru property can be set", settable);
+    // Each deck set either way through it: deck_write's command, the choice kept as one made by hand, the status left to
+    // the box's report.
+    bool as_written = true;
+    for (int d = 0; d < NDECKS; d++) {
+        for (int thru = 0; thru <= 1; thru++) {
+            g_routing_known[d] = !thru; g_owed_thru[d] = !thru;
+            uint8_t status = g_st.thru[d], sent[HID_REPORT_LEN];
+            OSStatus st = thru_set((const uint8_t[]){ (uint8_t)d, (uint8_t)thru }, 2);
+            memcpy(sent, last_cmd, sizeof sent);
+            pthread_mutex_lock(&g_mutex); deck_write(d, thru); pthread_mutex_unlock(&g_mutex);
+            as_written = as_written && st == 0 && sent[0] == last_cmd[0] && !memcmp(sent + 5, last_cmd + 5, HID_REPORT_LEN - 5) &&
+                         g_routing_known[d] == thru && g_owed_thru[d] == thru && g_st.thru[d] == status;
+        }
+    }
+    check("each deck set through the thru property: deck_write's command, kept as set by hand; the status waits for the box", as_written);
+    // Read: each deck as the status has it.
+    for (int d = 0; d < NDECKS; d++) g_st.thru[d] = d & 1;
+    CFDataRef read = NULL;
+    UInt32 got_size = 0;
+    bool read_ok = DRIVER(GetPropertyData)(NULL, kObjDevice, 0, &ta, 0, NULL, sizeof read, &got_size, &read) == 0 && read &&
+                   CFDataGetLength(read) == NDECKS;
+    for (int d = 0; read_ok && d < NDECKS; d++) read_ok = CFDataGetBytePtr(read)[d] == (d & 1);
+    if (read) CFRelease(read);
+    check("read: each deck's thru as the status has it", read_ok);
+    // A deck the box reports changed is announced, once; the same value again isn't.
+    int before = atomic_load(&thru_told);
+    deck_reported(0, !g_st.thru[0]);
+    int told = thru_told_since(before);
+    check("a deck the box reports changed: the HAL is told of the thru property", told == 1);
+    before = atomic_load(&thru_told);
+    bool again = deck_status(0, g_st.thru[0], false);
+    usleep(100000);
+    check("the same value again: not a change, and nothing told", !again && atomic_load(&thru_told) == before);
+    // Refused: a value of another size, a deck or value out of range, a box that doesn't take it, no box; and read with no
+    // box. Nothing is kept from a refusal.
+    g_routing_known[0] = 1;
+    OSStatus size_st = thru_set((const uint8_t[]){ 0, 0, 0 }, 3);
+    OSStatus deck_st = thru_set((const uint8_t[]){ NDECKS, 0 }, 2), value_st = thru_set((const uint8_t[]){ 0, 2 }, 2);
+    box_answers = false;
+    OSStatus untaken = thru_set((const uint8_t[]){ 0, 0 }, 2);
+    box_answers = true;
+    atomic_store(&g_box_present, false);
+    OSStatus absent = thru_set((const uint8_t[]){ 0, 0 }, 2);
+    atomic_store(&g_box_present, true);
+    check("refused: another size, a deck or value out of range, not taken, no box; nothing kept",
+          size_st == kAudioHardwareBadPropertySizeError && deck_st == kAudioHardwareIllegalOperationError &&
+          value_st == kAudioHardwareIllegalOperationError && untaken == kAudioHardwareUnspecifiedError &&
+          absent == kAudioHardwareNotRunningError && g_routing_known[0] == 1);
+    atomic_store(&g_hw_connected, false);
+    read = NULL;
+    OSStatus unread = DRIVER(GetPropertyData)(NULL, kObjDevice, 0, &ta, 0, NULL, sizeof read, &got_size, &read);
+    atomic_store(&g_hw_connected, true);
+    check("read with no box connected: refused", unread == kAudioHardwareNotRunningError && !read);
+#if TWO_PORTS
+    // A computer on the other port: the driver's own setting sends nothing, and a deck set by hand is written (the THRU
+    // rules: either DJ sets the decks; the driver doesn't).
+    box_other_port = true;
+    memset(last_cmd, 0, sizeof last_cmd);
+    pthread_mutex_lock(&g_mutex); bool drivers = set_thru(on_thru); pthread_mutex_unlock(&g_mutex);
+    bool none_sent = last_cmd[0] != DECK_CMD;
+    OSStatus by_hand = thru_set((const uint8_t[]){ 0, 0 }, 2);
+    check("a computer on the other port: the driver's setting sends nothing, a deck set by hand is written",
+          !drivers && none_sent && by_hand == 0 && last_cmd[0] == DECK_CMD);
+    box_other_port = false;
+#endif
+    g_host = NULL;
 #endif
 
     printf("test-reports: %s\n", failed ? "FAIL" : "PASS");

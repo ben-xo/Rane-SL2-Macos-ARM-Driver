@@ -3,7 +3,7 @@
 // reporttest). Needs no box, and opens none.
 #define DRIVER_SOURCE "SL2Device.m"
 #define DRIVER(fn)    SL2_##fn
-#define OWN_PROPS     kSL2PropHIDCommand, kSL2PropStatus, kSL2PropUnsolQueue, kSL2PropMeters, kSL2PropAppDecks, kSL2PropInSafety
+#define OWN_PROPS     kSL2PropHIDCommand, kSL2PropStatus, kSL2PropUnsolQueue, kSL2PropMeters, kSL2PropAppDecks, kSL2PropInSafety, kSL2PropThru
 #define KEEP_ALSO     "The box's input overran"
 static void box_cases(void);
 #include "test-reports.inc.m"

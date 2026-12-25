@@ -485,7 +485,7 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
 - **StartIO fails** (`kAudioHardwareNotRunningError`) when the box can't be opened, rather than running a
   timeline with no box behind it.
 
-### 7. The HID path for clients (`sl2h`, `sl2s`, `sl2q`, `sl2m`, `sl2i`, `sl2d`)
+### 7. The HID path for clients (`sl2h`, `sl2s`, `sl2q`, `sl2m`, `sl2i`, `sl2d`, `sl2t`)
 
 - **`sl2h`:** writing a 64-byte command sends it to the box and keeps the reply for the calling process; the
   next read returns it once, and a read never sends anything. The driver tags each request with its own
@@ -509,14 +509,22 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   call and the `sl2s` getter takes it; changes made before it is told share one call; and only while the HAL has the
   device listed (before then, and while it is out of the list, a client finds the change when the list changes). A
   driver whose device has a settings property that clients read, written apart from the status, tells of it the same way
-  (`PROP_SETTINGS`, `PROP_NOTIFY_SETTINGS`): the SL 2 has none. `sl2i`'s value in use is in the status, and `sl2d` is
-  only written, by SL2Api.
+  (`PROP_SETTINGS`, `PROP_NOTIFY_SETTINGS`): the SL 2 has none. A deck's thru changing is told the same way
+  (`PROP_THRU`, `PROP_NOTIFY_THRU`), for `sl2t`. `sl2i`'s value in use is in the status, and `sl2d` is only written, by
+  SL2Api.
 - **`sl2i`:** the input safety offset setting, in microseconds, as a CFNumber. Writing it is refused while a
   stream runs (see Capture).
 - **`sl2d`:** Serato asking for its decks back. SL2Api writes it inside Serato DJ Pro (`ask_for_decks`), any value, before its state
   dump. With the decks on thru and the box open, the driver puts them as Serato left them, and back on thru if no stream starts
   within 5 s (`app_decks`, entry 94); decks in use stay as they are. Reading it gives 1 from that ask until the decks go back on
   thru, else 0.
+- **`sl2t`:** the decks' thru. Reading it gives each deck's thru as the status has it, one byte a deck (1 analogue thru,
+  0 USB audio), while the box is connected. Writing [deck, 1 or 0] sets that deck by hand, as a client's own command
+  does: `deck_write`, then `deck_manual` (entry 137), and with a computer on a two-port box's other port too, as the
+  THRU rules let either DJ set a deck. The status waits for the box's report. The driver tells the HAL when a deck's
+  value changes (`deck_status`): the box's report, the driver's own setting. Refusals: no box or Rane's loader open
+  (not running), a value not 2 bytes (bad size), a deck or value out of range (illegal), not taken (unspecified).
+  Serato and `sl2panel` send their own commands over `sl2h`, as with Rane's driver.
 - **`sl2m`:** level meters for the control panel: the peak level (0–1) of each input channel as captured and
   each output channel as sent (after the volume) since the last read, which resets them. The driver
   measures only while some client has read them in the last second, so they cost nothing otherwise. There

@@ -450,7 +450,7 @@ static io_iterator_t g_added_iter = 0;
 static io_iterator_t g_removed_iter = 0;
 
 /* Telling the HAL that the report queue or the status changed (engine/usb-close.inc.m), from here and the engine files. */
-enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 };
+enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2, PROP_NOTIFY_THRU = 8 };
 static void prop_notify(uint32_t what);
 
 /* Reports for clients ('sl2q'): the box's unsolicited reports and the driver's own events, kept in
@@ -2138,6 +2138,7 @@ static void usb_stop_streaming(bool box_attached) {
    drivers, under the names it uses for the properties it tells the HAL about. */
 #define PROP_UNSOL_QUEUE kSL2PropUnsolQueue
 #define PROP_STATUS      kSL2PropStatus
+#define PROP_THRU        kSL2PropThru
 #include "engine/usb-close.inc.m"
 
 /* The SL 2, one model (engine/models.inc.m). Its firmware keeps in an on-board I2C EEPROM; with that blank or corrupt
@@ -2293,6 +2294,7 @@ static const AudioServerPlugInCustomPropertyInfo kCustomProps[] = {
     { kSL2PropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
     { kSL2PropAppDecks,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
     { kSL2PropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSL2PropThru,       kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
 };
 #define CUSTOM_PROPS_N (sizeof kCustomProps / sizeof *kCustomProps)
 
@@ -2352,6 +2354,7 @@ static Boolean SL2_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
             case kSL2PropMeters:
             case kSL2PropAppDecks:
             case kSL2PropInSafety:
+            case kSL2PropThru:
             case kAudioObjectPropertyCustomPropertyInfoList:
                 return true;
         }
@@ -2387,7 +2390,8 @@ static Boolean SL2_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
 static OSStatus SL2_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, Boolean *outSettable) {
     *outSettable = false;
     if (oid == kObjDevice && (addr->mSelector == kAudioDevicePropertyNominalSampleRate || addr->mSelector == kSL2PropHIDCommand ||
-                              addr->mSelector == kSL2PropAppDecks || addr->mSelector == kSL2PropInSafety)) {
+                              addr->mSelector == kSL2PropAppDecks || addr->mSelector == kSL2PropInSafety ||
+                              addr->mSelector == kSL2PropThru)) {
         *outSettable = true;
     } else if ((oid == kObjStreamIn || oid == kObjStreamOut) &&
                (addr->mSelector == kAudioStreamPropertyVirtualFormat || addr->mSelector == kAudioStreamPropertyPhysicalFormat)) {
@@ -2505,7 +2509,8 @@ static OSStatus SL2_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObjec
             case kSL2PropHIDCommand:
             case kSL2PropStatus:
             case kSL2PropUnsolQueue:
-            case kSL2PropMeters: *outSize = sizeof(CFDataRef); return 0;
+            case kSL2PropMeters:
+            case kSL2PropThru: *outSize = sizeof(CFDataRef); return 0;
             case kSL2PropAppDecks:
             case kSL2PropInSafety: *outSize = sizeof(CFNumberRef); return 0;
             case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof kCustomProps; return 0;
@@ -2719,6 +2724,12 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(CFNumberRef);
                 return 0;
             }
+            case kSL2PropThru: {
+                /* Each deck's thru, as the status has it (engine/deck.inc.m). */
+                OSStatus st = thru_prop_get((CFDataRef*)outData);
+                if (!st) *outSize = sizeof(CFDataRef);
+                return st;
+            }
             case kSL2PropInSafety: {
                 /* The input safety offset setting, in us (the status says what the HAL is using). */
                 int us = in_safety_setting();
@@ -2928,6 +2939,11 @@ static OSStatus SL2_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
         relist_if_safety_changed();
         return 0;
     }
+    /* 'sl2t': a deck set by hand, [deck, 1 = analogue thru or 0 = USB audio] (engine/deck.inc.m). */
+    if (oid == kObjDevice && addr->mSelector == kSL2PropThru) {
+        if (inSize != sizeof(CFDataRef) || !inData) return kAudioHardwareBadPropertySizeError;
+        return thru_prop_set(*(CFDataRef*)inData);
+    }
     /* 'sl2d': Serato asks for its decks back. The value says nothing more. */
     if (oid == kObjDevice && addr->mSelector == kSL2PropAppDecks) {
         if (inSize != sizeof(CFNumberRef) || !inData) return kAudioHardwareBadPropertySizeError;
@@ -2970,7 +2986,7 @@ static OSStatus SL2_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID 
             } else {
                 pthread_mutex_lock(&g_mutex);
                 answered = usb_ensure_hid() && hid_cmd(req[0], req + 5, HID_MAX_ARGS, reply, req + 1);
-                if (answered) deck_catch(req);   /* a client's deck: the settle check keeps it */
+                if (answered) deck_catch(req);   /* a client's deck, set by hand: the driver's automatic paths keep it */
                 pthread_mutex_unlock(&g_mutex);
                 if (reply_refused(reply)) answered = true;   /* the client sees the refusal */
             }

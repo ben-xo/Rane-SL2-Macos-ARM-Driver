@@ -15,7 +15,9 @@
    - TWO_PORTS: 1 for a box with a USB port for each of two computers, which share its one set of thru switches;
    - DECK_REPORT_ALL: the type of a report that gives every deck at once, which a client must not see half done (0 for
      none), its decks from byte DECK_REPORT_AT, a deck on USB audio non-zero;
-   - APP_THRU_STORAGE_KEY, where Serato's decks are kept.
+   - APP_THRU_STORAGE_KEY, where Serato's decks are kept;
+   - PROP_THRU, the thru property (thru_prop_get, thru_prop_set: the driver's property switch calls them), and its bit
+     for prop_notify, PROP_NOTIFY_THRU.
    It isn't built on its own: it is part of the driver's one translation unit. The driver's engine doc describes this
    code, and its bug catalogue has its history.
 
@@ -105,6 +107,18 @@ static const char *deck_list(const uint8_t thru[NDECKS], char *buf, size_t size)
     return buf;
 }
 
+/* Deck d's thru in the status (1 = analogue thru), and in the routing the driver knows if known: a change is announced
+   (PROP_NOTIFY_THRU), so a client listening to the thru property reads it at once. True if it changed. */
+static bool deck_status(int d, bool thru, bool known) {
+    ST_LOCK();
+    bool changed = (g_st.thru[d] != 0) != thru;
+    g_st.thru[d] = thru ? 1 : 0;
+    if (known) g_routing_known[d] = g_st.thru[d];
+    ST_UNLOCK();
+    if (changed) prop_notify(PROP_NOTIFY_THRU);
+    return changed;
+}
+
 /* Set deck d to analogue thru or USB audio: one command, which leaves the other decks and controls alone. The box confirms
    it with a report of its own, which reaches clients. True if the box answered and took it. */
 static bool deck_write(int d, bool thru) {
@@ -186,7 +200,7 @@ static bool set_thru(const uint8_t thru[NDECKS]) {
     bool all = true;
     for (int d = 0; d < NDECKS; d++) {
         if (!deck_write(d, thru[d])) { all = false; continue; }
-        ST_LOCK(); g_st.thru[d] = g_routing_known[d] = thru[d] ? 1 : 0; ST_UNLOCK();
+        deck_status(d, thru[d], true);
     }
 #if DECK_REPORT_ALL
     atomic_store(&g_decks_target, -1);
@@ -344,11 +358,7 @@ static void decks_at_stream_stop(void) {
    where the box's report is the routing. On a box with two ports, while a computer is on the other one, its DJ's changes
    reach this Mac only as reports, so they count too. */
 static void deck_reported(int d, bool thru) {
-    bool known = DECK_REPORTS_KNOWN || (TWO_PORTS && other_computer_here());
-    ST_LOCK();
-    g_st.thru[d] = thru ? 1 : 0;
-    if (known) g_routing_known[d] = g_st.thru[d];
-    ST_UNLOCK();
+    deck_status(d, thru, DECK_REPORTS_KNOWN || (TWO_PORTS && other_computer_here()));
     atomic_fetch_add(&g_thru_reports, 1);
 }
 
@@ -390,6 +400,33 @@ static void deck_catch(const uint8_t *req) {
         deck_manual(d, value == DECK_THRU_VALUE);
     }
     (void)tmpl;
+}
+
+/* The thru property (PROP_THRU). Read: each deck's thru as the status has it, NDECKS bytes (1 = analogue thru), while the
+   box is connected. Written: [deck, 1 = analogue thru or 0 = USB audio], a deck set by hand, as a client's command is
+   (deck_manual): the DJ's setting, which the THRU rules let either DJ make at any time, so it is written with a computer
+   on a two-port box's other port too, where the driver's own settings (set_thru) aren't. The status waits for the box's
+   report, which announces the change. */
+static OSStatus thru_prop_get(CFDataRef *out) {
+    if (!atomic_load(&g_hw_connected)) return kAudioHardwareNotRunningError;
+    uint8_t v[NDECKS];
+    ST_LOCK(); for (int d = 0; d < NDECKS; d++) v[d] = g_st.thru[d] ? 1 : 0; ST_UNLOCK();
+    *out = CFDataCreate(kCFAllocatorDefault, v, NDECKS);
+    return 0;
+}
+static OSStatus thru_prop_set(CFDataRef cd) {
+    if (!cd || CFGetTypeID(cd) != CFDataGetTypeID() || CFDataGetLength(cd) != 2) return kAudioHardwareBadPropertySizeError;
+    const UInt8 *b = CFDataGetBytePtr(cd);
+    if (b[0] >= NDECKS || b[1] > 1) return kAudioHardwareIllegalOperationError;
+    pthread_mutex_lock(&g_mutex);
+    OSStatus st = kAudioHardwareNotRunningError;
+    if (atomic_load(&g_box_present) && usb_ensure_hid() && !atomic_load(&g_loader_open)) {
+        st = deck_write(b[0], b[1]) ? 0 : kAudioHardwareUnspecifiedError;
+        if (!st) deck_manual(b[0], b[1]);
+        else LOG("The box didn't take the %{public}s deck's %{public}s", kDeckNames[b[0]], b[1] ? "thru" : "USB audio");
+    }
+    pthread_mutex_unlock(&g_mutex);
+    return st;
 }
 
 /* The settle check (engine/lifecycle.inc.m) for connection gen: what the box was set to can be lost after it was set (it

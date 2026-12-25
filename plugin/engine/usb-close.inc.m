@@ -7,7 +7,8 @@
    names of its report queue and status properties (PROP_UNSOL_QUEUE, PROP_STATUS), prop_notify's declaration and its
    bits (`enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 }`, before the first file that calls it; a driver whose
    device has a settings property that clients read, written apart from the status, names it PROP_SETTINGS and adds the
-   bit PROP_NOTIFY_SETTINGS = 4), and the
+   bit PROP_NOTIFY_SETTINGS = 4; a driver with decks names its thru property PROP_THRU and adds PROP_NOTIFY_THRU = 8), and
+   the
    box's own part, declared below and defined by the driver just after the include: usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is)
    and box_stand_in (a stand-in for a box is on). It isn't
    built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
@@ -102,8 +103,8 @@ static _Atomic bool g_hal_listed;   /* the device is in the list as the HAL was 
 
 /* Tell the HAL that the device's report queue (PROP_NOTIFY_QUEUE: a report was queued), its status
    (PROP_NOTIFY_STATUS: the box opened or closed, its boot mode changed) or, where the driver has one, its settings
-   property (PROP_NOTIFY_SETTINGS: a client changed them) has changed, so a client listening to it reads it
-   at once. Called where those change, often with g_mutex held and inside a HAL call, and the status getter takes
+   property (PROP_NOTIFY_SETTINGS: a client changed them) or its decks' thru (PROP_NOTIFY_THRU: a deck changed) has
+   changed, so a client listening to it reads it at once. Called where those change, often with g_mutex held and inside a HAL call, and the status getter takes
    g_mutex: so the HAL is told from a queue of its own, and changes made before it is told share one call (the bits are
    taken as the call is made). Only while the HAL has the device listed: before it is added and while it is out of the
    list, the HAL doesn't know the device (it logs "the object is not valid" for a change on it), and a client finds the
@@ -118,7 +119,7 @@ static void prop_notify(uint32_t what) {
     dispatch_async(q, ^{
         uint32_t bits = atomic_exchange(&g_prop_pending, 0);
         if (!atomic_load(&g_hal_listed)) return;
-        AudioObjectPropertyAddress a[3];
+        AudioObjectPropertyAddress a[4];
         UInt32 n = 0;
         if (bits & PROP_NOTIFY_QUEUE)
             a[n++] = (AudioObjectPropertyAddress){ PROP_UNSOL_QUEUE, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -127,6 +128,10 @@ static void prop_notify(uint32_t what) {
 #ifdef PROP_SETTINGS
         if (bits & PROP_NOTIFY_SETTINGS)
             a[n++] = (AudioObjectPropertyAddress){ PROP_SETTINGS, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+#endif
+#ifdef PROP_THRU
+        if (bits & PROP_NOTIFY_THRU)
+            a[n++] = (AudioObjectPropertyAddress){ PROP_THRU, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
 #endif
         if (n) g_host->PropertiesChanged(g_host, kObjDevice, n, a);
     });

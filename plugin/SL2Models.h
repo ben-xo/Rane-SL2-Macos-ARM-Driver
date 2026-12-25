@@ -18,6 +18,8 @@
 #define kSL2PropMeters       'sl2m'   /* CFDataRef (8 Float32: peak level of inputs 1-4, then outputs 1-4) */
 #define kSL2PropAppDecks     'sl2d'   /* CFNumberRef: set by SL2Api inside Serato, which expects its decks back (app_decks); reads 1 from then until they go on thru */
 #define kSL2PropInSafety     'sl2i'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
+#define kSL2PropThru         'sl2t'   /* CFDataRef: read, each deck's thru (1 = analogue thru, 0 = USB audio), as the status has it;
+                                         written, [deck, 1 or 0]: that deck set by hand. Announced when a deck changes */
 
 /* Its USB identity: one product ID, running its firmware and in its bootloader alike; 0x0014 after HID 0x1A
    (docs/SL2-COMMANDS.md). */
