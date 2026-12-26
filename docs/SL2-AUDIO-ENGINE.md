@@ -676,7 +676,7 @@ build; *(hook)* uses `tools/latency/bin/sl2dbg`.
     - Cause: the ring and the clock tracker didn't count errored packets while the steering did (entry 16);
       about 12 errors used up the write margin. A whole-packet fill size then over-counted slightly.
     - Fix: fill errored packets with silence at the box's measured rate and count them everywhere.
-    - Test: `sl2dbg errpkts 20` during `sinetest` *(hook)*: a ~3 ms gap, sent − captured within ±2.
+    - Test: `sl2dbg errpkts 20` during `sinetest` *(hook)*: a ~3 ms gap, sent − captured within ±2 of the reserve.
     - `3c8b1e9`, `4c16c53`.
 21. **A late capture handed the HAL 1.36-second-old audio.**
     - Cause: ReadInput didn't check how far capture had written, so it returned the ring's previous lap.

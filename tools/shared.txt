@@ -43,8 +43,8 @@ tools/together.sh                                  whole    2fb6261530b20193440b
 tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e4157d60a0652 all
 tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
 tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
-tools/test-hwtest.sh                               body     f3bf87d30ee954bc287ac0f287f50594 all
-tools/standin-box.sh                               whole    db6354fb223dff46ee0671049cc86c76 all
+tools/test-hwtest.sh                               body     e220deb5dda620e95ee7bffdd7cc46c0 all
+tools/standin-box.sh                               whole    990c4af6feac5a1abc4a2412331ca568 all
 tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
 tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
@@ -141,7 +141,7 @@ tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad1
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     a513e23a047c3ed913ebe11097525d18 all
-tools/hwtest.sh                                    body     526083c594faf87a103b2c733752b1c2 all
+tools/hwtest.sh                                    body     a402f27dc7945fb586ea0461fc214c04 all
 tools/kit/BOXkit.sh                                body     93177314abe8fd2aa88d70d842c340f4 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     4e38dd40f4a126ed06a8a28ff3bc2066 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all

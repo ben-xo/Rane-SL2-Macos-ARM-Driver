@@ -1241,7 +1241,7 @@ if asked audio; then
         # completion delivery, longer than any of the drivers' capture queues (the driver must fill the gap with
         # silence and log it), and 20 errored
         # capture packets (the driver must take them, and playback must stay matched to capture: sent -
-        # captured within +-2 frames at the end). Either way the stream runs to the end, never restarted.
+        # captured within +-2 frames of the driver's reserve at the end, DP_RESERVE, 2 in every driver). Either way the stream runs to the end, never restarted.
         running "fault hooks: a USB stall, errored capture packets, $r Hz $(about "$T_FAULTS")"
         for hook in "stall 300" "errpkts 20"; do
             start=$(now)
@@ -1259,7 +1259,7 @@ if asked audio; then
                 name="fault hook: errored capture packets"
                 seen=$(driver_log_since "$start" 'capture packets treated as errored' | head -1)
                 sc=$(driver_log_since "$start" 'dp result' | grep -oE 'sent-captured now -?[0-9.]+' | head -1 | grep -oE '[-0-9.]+$')
-                balanced=$(awk -v v="${sc:-99}" 'BEGIN { print (v >= -2 && v <= 2) ? 1 : 0 }')
+                balanced=$(awk -v v="${sc:-99}" 'BEGIN { print (v >= 2 - 2 && v <= 2 + 2) ? 1 : 0 }')
                 seen="$seen; sent-captured ${sc:-?}"
             fi
             if [ -n "$sine" ] && [ -n "${seen%%;*}" ] && [ "$balanced" = 1 ] && [ "$starts" -le 1 ]; then

@@ -243,6 +243,9 @@ c_peaks() { STANDIN_PEAKS_LOW=1 hw peaks --loopback --no-physical; ends 1; is "i
 # stops: stopstress.sh fails: "stops under stress" FAIL with its line.
 case_ stops
 c_stops() { STANDIN_STOPS_RC=1 hw stops --no-physical; ends 1; is "stops under stress" FAIL "driver host process restarted"; }
+# reserve: playback that ends beside capture instead of the driver's reserve ahead of it: the errored-packets hook FAIL.
+case_ reserve
+c_reserve() { STANDIN_SENT_CAPTURED=-0.5 hw reserve --loopback --no-physical; ends 1; is "fault hook: errored capture packets" FAIL "sent-captured -0.5"; }
 # nosleep: something no process names holds PreventSystemSleep: the sleep test says so, and with nothing else asked
 # for, the run says "not run" (exit 2).
 case_ nosleep

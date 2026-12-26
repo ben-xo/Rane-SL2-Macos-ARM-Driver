@@ -105,7 +105,7 @@ drv_stop() {
         [ $((r % 8000)) = 0 ] || lo="$f:$(( (8000 - (r % 8000)) * 8 / 1000 )) $((f + 1)):$(( (r % 8000) * 8 / 1000 ))"
         drv_log "DBG capture packet sizes (frames:packets): $lo | not live: 0 | pad byte not 0: 0 of $((r * 2)) samples"
         drv_log 'DBG early read result: completion found 0 different, SILENCE (not captured yet) 0, least margin 1.2 ms'
-        drv_log 'DBG dp result: late 0, sent-captured now 0.0'
+        drv_log "DBG dp result: late 0, sent-captured now ${STANDIN_SENT_CAPTURED:-2.0}"
     fi
     drv_log 'Streaming stopped'
     [ "$H_NDECKS_THRU" = 0 ] && return 0
