@@ -1,4 +1,5 @@
 <!-- How to build and test: CONTRIBUTING.md. Delete what doesn't apply. -->
+<!-- We add your GitHub name to the project's credits: CREDITS.md. If you'd rather not be listed, say so in this pull request. -->
 
 ## What changed
 

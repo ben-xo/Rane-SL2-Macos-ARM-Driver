@@ -7,6 +7,7 @@ body:
     attributes:
       value: |
         For the test kit's results, use the "SL 2 test report" form instead.
+        We add your GitHub name to the project's credits: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/CREDITS.md. If you'd rather not be listed, say so in this report.
   - type: textarea
     id: what
     attributes:

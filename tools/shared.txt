@@ -27,7 +27,7 @@ tools/latency/README.md                            marked   c9026c2fa6fe088141a9
 .swift-format                                      whole    94c82a2e7afd112b37296e27896a1dd1 all
 CREDITS.md                                         whole    4a0ff12a20c6cd6470ff47981687d62d all
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
-.github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
+.github/pull_request_template.md                   whole    74bc25734a8b510b0b60b0636c67d019 all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
 docs/MAINTAINING.md                                whole    ff2945771e17c3b9d2b59d32c2dbe166 all
