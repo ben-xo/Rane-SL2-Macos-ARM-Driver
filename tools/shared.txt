@@ -2,13 +2,14 @@
 # same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`.
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
-AGENTS.md                                          marked   3e2af2d4806a9b5bd35e4bc94cb5c9f4 all
+AGENTS.md                                          marked   21f69cdc8bb1a8ae3482b7e31e643ead all
 CONTRIBUTING.md                                    marked   d999457fe4922aab544f5797f4be2d5b all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   8ee6f992db2498f0c8edf6a20ae1db79 all
 docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
 docs/COMMUNITY-TESTING.md                          marked   bcfd985d7a5c7cbf9ecdc8f78e1313ae all
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
+docs/PLATFORM.md                                   marked   bf41c7c50061566789cf423390130e7a all
 tools/latency/README.md                            marked   4b0bfec3f3940e74446c789cacd2bff1 all
 #
 # A file line: <path> <kind> <md5> <drivers>
