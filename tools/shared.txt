@@ -115,7 +115,7 @@ tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all
 tools/test-panel-commands.inc.m                    whole    522197315d13fac19660e42baac80566 all
-tools/test-panel-peaks.inc.m                       whole    15f103db14faec0e486817c91774b939 sl2,sl3,sl4
+tools/test-panel-peaks.inc.m                       whole    15f103db14faec0e486817c91774b939 all
 tools/test-reports.inc.m                           whole    37f123dec3ac21a47e8ee787e87c9037 all
 tools/RaneApiCore.inc.m                            whole    7961948795cfa8feb3b18c74114d227e all
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all

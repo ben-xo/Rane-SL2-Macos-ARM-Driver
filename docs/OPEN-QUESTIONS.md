@@ -7,7 +7,8 @@ the kit is built from this table.
 - **IDs** are `AREA-NN`. An ID is stable: a new question takes the next free number in its area, and an
   answered question keeps its ID, moves to "Answered" below, and its answer goes where "Used in" says.
 - **Current belief** keeps the docs' evidence tags: [read] (from Rane's binaries or the firmware),
-  [inferred], [measured] (on a box), [unknown], and [untested] where a doc says a path has never run.
+  [inferred], [measured] (on a box), [reported] (by a user, with the issue or pull request), [unknown], and
+  [untested] where a doc says a path has never run.
 - **Used in** gives each place where the answer would change the code or a doc: the file, then a marker in it
   that a search finds (a heading, a bug catalogue entry, a function, a name or a quoted phrase), never a line
   number, which goes stale. Places are separated by semicolons.
