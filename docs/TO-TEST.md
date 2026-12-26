@@ -22,6 +22,10 @@ tested").
   `docs/SL2-AUDIO-ENGINE.md`, "Still open").
 - The clock read from frame numbers on a box (`sl2dbg oldclock 1`; bug catalogue entry 89).
 - A replug with coreaudiod's log open: no "the object is not valid" line (bug catalogue entry 109).
+- An unplug while streaming and while idle: the log says "disconnected", and the box opens again when plugged back in
+  (bug catalogue entry 110).
+- On a Mac with a USB 2 controller: hwtest's audio part with the release build (bug catalogue entry 102); and
+  `sl2panel status` right after a connect, and after `sl2panel safety 1.5` (bug catalogue entries 104 and 107).
 - A box that restarts while streaming: its clients start again (bug catalogue entry 115).
 - Serato DJ Pro 2.5.5 with this SL2Api, and `tools/lifecycle.sh`'s listen step (bug catalogue entries 119 and 136).
 - The Control Panel while a box is plugged in: "The SL 2 isn't ready" shows for no more than a moment while the
@@ -33,6 +37,8 @@ tested").
 - A box with a blank EEPROM, with `--blank-fx2` (FW-03); it can't be produced over USB.
 - A box running the bootstrap whose EEPROM is already marked bootable: restarted with `0x16` (FW-04).
 - A box in its bootloader: stage 1's exact-size buffers, and the refusal to write 1.10 over 2.00 (FW-05).
+- While `sl2flash` has the bootstrap running in a box from its bootloader: `sl2panel` says so, and the driver sends the
+  box no routing and no rate (FW-06; bug catalogue entry 46).
 - A second SL 2 in its bootloader attached while the first streams (FW-07).
 
 ### Timings

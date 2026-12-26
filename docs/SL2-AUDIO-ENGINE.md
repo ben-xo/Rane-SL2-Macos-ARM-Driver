@@ -1348,6 +1348,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       controller that takes less keeps what it takes.
     - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
       EHCI; it fails on the code before. On a box: `sl2dbg stall 100` and `150` during a stream, a gap before, none after.
+      Run on an SL 2 on a USB 3 controller, 2026-12-18: 48 and 99 ms lost before, none after.
 100. **On a USB 3 controller, a stall over about 110 ms still broke the output, and left Serato's REL playing late for good.**
     - Symptom: #59's Serato DVS test (run B), with capture already 256 deep (entry 99):
       stalls of 130, 150 and 165 ms gave output dropouts of 30, 49 and 65 ms, and Serato's track in REL then played 20, 40 and 57 ms
@@ -1373,8 +1374,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       ahead" was just a steady-state request's distance [measured]. Not a limit of the controller: with debug hooks it took capture
       96 and 256 deep and playback 256 deep, refusing nothing, and refused frames fell evenly over the frame counter's cycles.
     - Fix: a request refused once the stream has stopped is the stop's own: capture and playback return without a word.
-    - Test: on the Air, hwtest's restarts with no such line. The debug hooks 0xF0, 0xF1 and 0xFC (d84bb04) set the next stream's depths and
-      lead for experiments like this.
+    - Test: on the Air, hwtest's restarts with no such line: so it was on 2026-12-18, at both rates. The debug hooks 0xF0,
+      0xF1 and 0xFC (d84bb04) set the next stream's depths and lead for experiments like this.
 102. **On a USB 2 controller, a stall over about 120 ms still broke the output.**
     - Symptom: on the 2010 MacBook Air (EHCI), playback held 128 ms there (entry 100), so a longer stall emptied it.
     - Cause: 128 and capture's 64 were kept for EHCI as all that was known to work, and for refusals later explained as the stop's
@@ -1382,7 +1383,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Fix: 256 for both on every controller (`DP_SLOTS`, `CAP_NXF`); the far-ahead guards (`DP_FAR`, `CAP_FAR`) stay for a
       controller that takes less. Shown first on the Air with debug hooks: 6 streams at 256 and 256, no refusal and no glitch;
       3 with a 150 ms stall, no playback restart and nothing unscheduled, the input late as silence (no early read on EHCI).
-    - Test: `make faulttest`: 256 for both on EHCI too; on the Air, the short check.
+    - Test: `make faulttest`: 256 for both on EHCI too; on the Air, the short check. With a debug build there,
+      2026-12-18, all 83 streams started with 256 queued.
 103. **A period boundary could still get two host times, when `GetZeroTimeStamp` ran as the clock's line changed.**
     - Symptom: none seen; found by reading (1.5.0 review). The condition entry 92 fixes, which on macOS 12 skips an IO
       cycle.
