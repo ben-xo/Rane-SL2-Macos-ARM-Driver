@@ -1,9 +1,10 @@
 # Rane SL 2 macOS Driver (Apple Silicon and Intel)
 
-**Looking for the Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight?** →
+**Looking for the Rane SL 3, SL 4, Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four or
+Sixty-Eight?** →
 [SL 3 driver][sl3] · [SL 4 driver][sl4] · [Sixty-series driver][sixty]
 
-**¿Buscas el Rane SL 3, SL 4, Sixty-One, Sixty-Two, Sixty-Four o Sixty-Eight?** →
+**¿Buscas el Rane SL 3, SL 4, Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four o Sixty-Eight?** →
 [driver del SL 3][sl3] · [driver del SL 4][sl4] · [driver de la serie Sixty][sixty]
 
 **Native User-Space CoreAudio Driver + Serato DJ Pro 2.5.5 Bridge (`SL2Api.framework`) for Rane SL 2
@@ -36,13 +37,14 @@ driver relied on a legacy Intel Kernel Extension (`SL2.10.9.kext`).
   `SL2Api.framework`.
 * ✅ **NO SIP Disable Required:** Runs 100% in user space via Apple's modern `AudioServerPlugIn`
   (CoreAudio HAL) and `IOUSBHost` frameworks, plus a custom Universal `SL2Api.framework` user-space
-  bridge.
+  bridge. It does NOT need the Mac's security lowered (SIP / Reduced Security).
 * ✅ **Includes the SL 2 Control Panel app** (in Applications, macOS 12+) and a terminal control
   utility (`sl2panel`) to show the status (including the box's **CD / Phono** switch), toggle
   **Thru**, and change sample rates (**44.1 kHz / 48 kHz**).
 * ✅ **Works as a 4-In / 4-Out (24-bit) CoreAudio Soundcard** in **Mixxx, Traktor, Ableton Live,
   Rekordbox, Logic Pro**, and system-wide macOS audio.
-* ✅ **Output volume and mute** from the menu bar and the volume keys.
+* ✅ **Output volume and mute** from the menu bar and the volume keys, and per channel in Audio MIDI
+  Setup.
 
 ### Install
 
@@ -61,6 +63,7 @@ If Rane's original driver is installed, the installer removes it: this driver re
 
 ### How the driver works day to day
 
+* Download and install **Serato DJ Pro 2.5.5**.
 * Connect your Rane SL 2 by USB and open **Serato DJ Pro 2.5.5**: it finds the sound card at once
   and turns on the `ABS` / `REL` / `INT` and `THRU` modes. On a Mac with M1 or later, the first time
   you open an Intel app such as Serato DJ Pro 2.5.5, macOS offers to install Rosetta 2 if it isn't
@@ -74,8 +77,8 @@ If Rane's original driver is installed, the installer removes it: this driver re
   changes the sample rate (44100 Hz / 48000 Hz) and the output volume, with input and output level
   meters.
 * **Output volume:** the SL 2 has no volume control of its own, so the driver provides one. It
-  applies to everything the SL 2 plays, **Serato's decks included**: if your decks sound quiet in
-  Serato, check the SL 2's volume.
+  applies to everything the SL 2 plays, **Serato's decks included**, and macOS remembers it: if your
+  decks sound quiet in Serato, check the SL 2's volume.
 * **Hot plugging:** you can plug and unplug the Rane SL 2's USB at any time. The SL 2 is in the list
   of audio devices only while it's connected.
 * **On an older Mac with USB 2 only** (such as a 2010 MacBook Air), heavy background work can cause
@@ -84,12 +87,14 @@ If Rane's original driver is installed, the installer removes it: this driver re
 
 ### The commands in the folder
 
-* **`Install.command`** installs the driver; **`Uninstall.command`** removes it. macOS keeps the
-  driver's settings (the sample rate, the volume, the input safety offset and Serato's decks), so a
-  later install starts with them.
+* **`Install.command`** installs the CoreAudio driver, the `SL2Api.framework` library for Serato
+  DJ Pro 2.5.5, the SL 2 Control Panel app and the `sl2panel`, `sl2dump` and `sl2flash` tools;
+  **`Uninstall.command`** removes them. macOS keeps the driver's settings (the sample rate, the
+  volume, the input safety offset and Serato's decks), so a later install starts with them.
 * **`Control-Panel.command`** opens the SL 2 Control Panel app.
 * **`Update-Firmware.command`** updates the SL 2's firmware to 2.00 (Rane's last), or restores an
-  SL 2 left in bootloader mode. The SL 2 Control Panel app offers it when it's needed.
+  SL 2 left in bootloader mode (with no firmware). It downloads Rane's 2.0.1f2 driver from inMusic
+  (Rane's owner) or the Internet Archive. The SL 2 Control Panel app offers it when it's needed.
 * **`Test-Kit.command`** and **`Diagnostic-Capture.command`** are for the next section.
 * **`Español`** has the install, uninstall, control-panel, firmware and test-kit commands in
   Spanish, and **`tools`** has what the commands use.
@@ -134,13 +139,15 @@ posterior:**
   compatible con la SL 2. Activa los modos DVS `ABS` / `REL` / `INT` y `THRU`.
 * ✅ **SIN desactivar la seguridad del Mac (SIP):** Todo funciona en espacio de usuario mediante un
   plugin HAL de CoreAudio (`SL2Device.driver` sobre `IOUSBHost`) junto con un puente nativo
-  Universal (`SL2Api.framework`).
+  Universal (`SL2Api.framework`). NO requiere desactivar la seguridad del Mac (SIP / Reduced
+  Security).
 * ✅ **Incluye la app SL 2 Control Panel** (en Aplicaciones, macOS 12+) y la utilidad de control
   (`sl2panel`) para ver el estado (incluido el selector **CD / Phono** del aparato),
   activar/desactivar **Thru** y elegir entre **44.1 kHz y 48 kHz**.
 * ✅ **Funciona como tarjeta de sonido de 4 Entradas y 4 Salidas (24-bit)** en **Ableton Live,
   Traktor, Mixxx, Rekordbox, Logic Pro** y el audio general de macOS.
-* ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen.
+* ✅ **Volumen y silencio de salida** desde la barra de menús y las teclas de volumen, y por canal en
+  Configuración de Audio MIDI.
 
 ### Instalar
 
@@ -162,6 +169,7 @@ Si el driver original de Rane está instalado, el instalador lo quita: este driv
 
 ### Cómo funciona el driver en el día a día
 
+* Descarga e instala **Serato DJ Pro 2.5.5**.
 * Conecta tu Rane SL 2 por USB y abre **Serato DJ Pro 2.5.5**: detectará la tarjeta al instante y
   activará los modos `ABS` / `REL` / `INT` y `THRU`. En un Mac con M1 o posterior, si es la primera
   vez que abres una app Intel como Serato DJ Pro 2.5.5, macOS te ofrecerá instalar Rosetta 2 si aún
@@ -175,8 +183,8 @@ Si el driver original de Rane está instalado, el instalador lo quita: este driv
   en cada plato y cambia la frecuencia de muestreo (44100 Hz / 48000 Hz) y el volumen de salida, con
   medidores de nivel de entrada y salida.
 * **Volumen de salida:** la SL 2 no tiene control de volumen propio, así que lo aporta el driver.
-  Afecta a todo lo que suena por la SL 2, **incluidos los platos de Serato**: si los platos suenan
-  bajos en Serato, revisa el volumen de la SL 2.
+  Afecta a todo lo que suena por la SL 2, **incluidos los platos de Serato**, y macOS lo recuerda:
+  si los platos suenan bajos en Serato, revisa el volumen de la SL 2.
 * **Conexión en caliente:** puedes enchufar y desenchufar la Rane SL 2 por USB en cualquier momento.
   La SL 2 solo aparece en la lista de dispositivos de audio mientras está conectada.
 * **En un Mac antiguo con USB 2 solamente** (como un MacBook Air de 2010), el trabajo pesado de
@@ -187,13 +195,16 @@ Si el driver original de Rane está instalado, el instalador lo quita: este driv
 
 En `Español`:
 
-* **`Instalar.command`** instala el driver; **`Desinstalar.command`** lo elimina. macOS guarda los
-  ajustes del driver (la frecuencia de muestreo, el volumen, el margen de seguridad de entrada y los
-  decks de Serato), así que una instalación posterior empieza con ellos.
+* **`Instalar.command`** instala el driver CoreAudio, la librería `SL2Api.framework` para Serato
+  DJ Pro 2.5.5, la app SL 2 Control Panel y las utilidades `sl2panel`, `sl2dump` y `sl2flash`;
+  **`Desinstalar.command`** los elimina. macOS guarda los ajustes del driver (la frecuencia de
+  muestreo, el volumen, el margen de seguridad de entrada y los decks de Serato), así que una
+  instalación posterior empieza con ellos.
 * **`Panel-de-Control.command`** abre la app SL 2 Control Panel.
 * **`Actualizar-Firmware.command`** actualiza el firmware de la SL 2 a la versión 2.00 (la última de
-  Rane), o recupera una SL 2 que ha quedado en modo bootloader. La app SL 2 Control Panel lo ofrece
-  cuando hace falta.
+  Rane), o recupera una SL 2 que ha quedado en modo bootloader (sin firmware). Descarga el driver
+  2.0.1f2 de Rane desde inMusic (la dueña de Rane) o el Internet Archive. La app SL 2 Control Panel
+  lo ofrece cuando hace falta.
 * **`Pruebas.command`** es para la sección siguiente.
 
 En la carpeta de arriba están los mismos comandos en inglés, **`Diagnostic-Capture.command`** (solo
