@@ -396,7 +396,9 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
   bootloader keeps the device listed from its arrival, so clients can read `boot_mode` from the status.
 - **Opening the box at connect.** `connect_box` opens the device once and keeps it; if its HID interface is
   not registered yet (interfaces appear asynchronously after configuring), it looks again, every 100 ms for
-  up to a second. The first open is occasionally refused while macOS is still setting the box up.
+  up to a second. The first open is occasionally refused while macOS is still setting the box up. A step refused
+  once that interface is open (a pipe, clearing its halt, a buffer, the first read) ends the open and undoes it, so
+  the next try starts from scratch (`usb_open_hid`; entry 138).
 - **No other driver gets the interfaces.** The box is configured with `matchInterfaces:NO`, as its command
   interface (3) is HID-class and macOS's HID driver would otherwise take it whenever it got there first.
   If it is held anyway, the driver sets configuration 0 and then 1, again without matching, and opens the
@@ -1468,11 +1470,11 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       no buffer was allocated, no read queued and no status read: every command failed until an unplug.
     - Cause: `usb_open_hid_do` took the box for open when the device, the HID interface and both pipes were there; the
       buffers come after the pipes.
-    - Fix: the box is open only once the open has got to the end (`g_hw_connected`); an open that failed part way is
-      finished by the next call, which keeps what it has and does the rest. Found by the four drivers' lifecycle
-      comparison (the same code in all four).
-    - Test: `make faulttest`: the stand-in's first buffer allocation fails (nil); the open fails with its pipes there and
-      no input buffer, and the next allocates both, queues the read and marks the box connected (on the code before, FAIL).
+    - Fix: the box is open only once the open has got to the end (`g_hw_connected`). An open that failed part way is
+      undone, and the next starts from scratch (entry 138). Found by the four drivers' lifecycle comparison (the same code
+      in all four).
+    - Test: `make faulttest`: each of the stand-in's two buffer allocations fails in turn (nil); the open fails, and the
+      next allocates both, queues the read and marks the box connected.
 112. **Retries and settle checks ran against whichever box was attached by then, and a settle check could open one.**
     - Symptom: [read; no case seen on a box] after an unplug and a replug within 2 s, the first connection's settle check
       ran against the second, and its retries, if it was still retrying, ran beside the second's. A settle check on a box
@@ -1552,8 +1554,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       the open had its own, narrower, test.
     - Fix: one classifier, `svc_kind`: 0x0100 the firmware, 0x0000 the bootloader, anything else neither
       (`SVC_UNKNOWN`, a kind of its own, so a driver that matches other devices too never logs those as the box), left
-      alone and logged at its arrival. The arrival, the scan and the open (`find_box_service`, now shared) all use it.
-      Found by the four drivers' lifecycle comparison (the SL 2's, the SL 4's and the Sixty-series').
+      alone and logged at its arrival (one that can't be read, as 0xffff). It isn't read again: macOS publishes it before
+      it announces the box (`docs/PLATFORM.md`). The arrival, the scan and the open (`find_box_service`, now shared) all
+      use it. Found by the four drivers' lifecycle comparison (the SL 2's, the SL 4's and the Sixty-series').
     - Test: `make faulttest`: the stand-in's bcdDevice is set: 0x0100 is the firmware, 0x0000 the bootloader, 0x1234 and
       none are neither, and an arrival of one is left alone (on the code before, it was listed).
 
@@ -1806,6 +1809,23 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make reporttest` (shared `tools/test-reports.inc.m`, every SL), each through `deck_catch`: a deck set by hand
       during the settle check's wait, before the owed retry, and before a replug's stream restarts is kept (each fails
       before, on the SL 2, SL 3 and SL 4). Release driver: only `deck_catch` changes (otool, both slices).
+138. **A USB call refused as the box was opened was ignored, and the box taken for open.**
+    - Symptom: [read; no case seen on a box] a refused halt clear or first read was passed over: the open went on, no reply
+      could arrive, and the box counted as connected with no version, serial or status. A refused configuration or pipe
+      ended the open with no line in the log. And after a refused try at taking the HID interface back from another driver,
+      the driver didn't try again until a replug.
+    - Cause: the results of `configureWithValue:` and `clearStallWithError:` weren't read; a refused first read was left to
+      the retry that serves an open box (entry 66), 100 ms later; and `g_hid_reconfigured` was set before the
+      configuration was. An open that failed kept its HID interface for the next try, which can't work on an interface
+      that has gone (setting the configuration again ends the interfaces open on it).
+    - Fix: a refused step ends the open, with a line in the log saying which. Once the HID interface is open,
+      `usb_open_hid` then undoes it all (`usb_release_hid`), and the next try, 100 ms later at connect, starts from scratch.
+      While that interface is still to come, the device is kept, as before. The box's firmware accepts a halt clear on
+      any endpoint [read: its disassembly], so checking the result refuses no working box. A read refused later, on an
+      open box, is still tried again. Found by DJTTN, in a patch for the SL 4 driver; the same code in all four.
+    - Test: `make faulttest`, where the stand-in now refuses calls as well as throwing: each pipe, halt clear and buffer and
+      the first read refused in turn; a refused configuration, then a HID interface that appears late; and an interface
+      held by another driver with the configuration refused (each fails on the code before).
 
 ## Testing
 

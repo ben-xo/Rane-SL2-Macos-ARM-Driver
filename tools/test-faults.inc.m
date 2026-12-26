@@ -1,4 +1,4 @@
-/* tools/test-faults.inc.m: the driver against a stand-in box whose USB calls throw (make faulttest), and on a macOS
+/* tools/test-faults.inc.m: the driver against a stand-in box whose USB calls throw or are refused (make faulttest), and on a macOS
    without currentMicroframeWithTime:. The same in the four drivers (tools/shared.txt). Each driver's
    tools/test-usb-faults.m defines DRIVER_SOURCE (its plug-in's source), DRIVER(fn) (its entry points' names),
    PROP_APP_DECKS and PROP_IN_SAFETY (its custom properties), declares box_cases (its own cases, run last), and includes
@@ -17,10 +17,13 @@
      5. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
      6. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
      7. A removal arriving while the box closes: the box's identity (g_dev_regid) is gone before it is marked
-        disconnected. And a box that restarts while idle stays listed. */
+        disconnected. And a box that restarts while idle stays listed.
+     8. USB calls refused in the ordinary way (an error, no exception) as the box is opened: the open fails there, says so
+        and lets go; or keeps the device, where only its HID interface is still to come. */
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
+#import <objc/runtime.h>
 #include <stdio.h>
 // A registry search finds nothing, unless a case says how many devices are attached (attached): then it gives them on an
 // iterator of its own (2), once (the search after it, for the box to open, finds none).
@@ -30,11 +33,21 @@ static int attached;
 static kern_return_t matching_services(mach_port_t p, CFDictionaryRef m, io_iterator_t *it) { CFRelease(m); *it = 2; return KERN_SUCCESS; }
 #define IOServiceGetMatchingServices matching_services
 static int services;   // how many the next notification's iterator has
+// The box's HID interface among the device's own (iterator 3), for a case that has the driver look for it: not there yet,
+// there, or held by another driver. main sets its number.
+static enum { HID_ABSENT, HID_THERE, HID_HELD } hid_intf;
+static int hid_ifnum, hid_asked;
+static kern_return_t child_services(io_registry_entry_t e, const char *plane, io_iterator_t *it) {
+    hid_asked = 0; *it = 3; return KERN_SUCCESS;
+}
+#define IORegistryEntryGetChildIterator child_services
 static io_service_t next_service(io_iterator_t i) {
+    if (i == 3) return hid_intf != HID_ABSENT && !hid_asked++ ? (io_service_t)1 : IO_OBJECT_NULL;
     if (i == 2) return attached > 0 ? attached--, (io_service_t)1 : IO_OBJECT_NULL;
     return services > 0 ? services--, (io_service_t)1 : IO_OBJECT_NULL;
 }
 #define IOIteratorNext next_service
+#define IOObjectConformsTo(o, class) ((void)(o), !strcmp((class), "IOUSBHostInterface"))
 static uint64_t services_regid;   // the registry entry ID the iterator's services have (0: none to read)
 static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
     if (!services_regid) return KERN_INVALID_ARGUMENT;
@@ -48,6 +61,8 @@ static bool services_named;   // they have a USB Product Name, as a box running 
 /* A property the caller owns, as IORegistryEntryCreateCFProperty's: CF_RETURNS_RETAINED tells the static analyzer, as this
    name, without Create, doesn't. */
 static CF_RETURNS_RETAINED CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
+    if (CFEqual(key, CFSTR("bInterfaceNumber"))) return CFNumberCreate(NULL, kCFNumberIntType, &hid_ifnum);
+    if (CFEqual(key, CFSTR("UsbExclusiveOwner"))) return hid_intf == HID_HELD ? CFRetain(CFSTR("another driver")) : NULL;
     if (CFEqual(key, CFSTR("USB Product Name"))) return services_named ? CFRetain(CFSTR("stand-in")) : NULL;
     if (CFEqual(key, CFSTR("bcdDevice")) && services_bcd >= 0) return CFNumberCreate(NULL, kCFNumberIntType, &services_bcd);
     if (CFEqual(key, CFSTR("idVendor"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_vid);
@@ -62,11 +77,13 @@ static void at_store(const volatile void *obj, bool zero);
 #undef atomic_store
 #define atomic_store(obj, v) (at_store((const volatile void *)(obj), (v) == 0), atomic_store_explicit((obj), (v), memory_order_seq_cst))
 // The log, counted: lines the driver logs by their reason alone (LOG("%{public}s", why)) that say thru was restored, and
-// the lines for a device with the box's IDs that is neither its firmware nor its loader.
+// the lines for a device with the box's IDs that is neither its firmware nor its loader; and those that say a USB call was
+// refused, or a buffer not allocated.
 #include <os/log.h>
 #include <stdarg.h>
-static int restored_lines, unknown_lines;
+static int restored_lines, unknown_lines, refused_lines;
 static void keep(const char *fmt, ...) {
+    if (strstr(fmt, "was refused") || strstr(fmt, "buffer allocation failed")) refused_lines++;
     if (strstr(fmt, "neither its firmware nor its loader")) unknown_lines++;
     const char *rest = strstr(fmt, "] ");   /* after the driver's "[SLn] " */
     if (!rest || strcmp(rest, "] %{public}s")) return;
@@ -104,12 +121,24 @@ static uint64_t play_f[512];
 static int cmds_sent;               // commands sent to the box
 static uint8_t cmd_log[64];         // the first commands sent since cmds_sent was cleared
 static bool cmd_deck[64];           // and whether each set a deck (is_deck_cmd)
-static int buffers_fail;            // the next this many buffer allocations fail (nil, no exception)
+static const char *refuse_at = "";  // the method that is refused (an error, no exception)
+static int refuse_nth, refuse_n;    // from which of its calls on, and how many of them
+static int refuse_calls;            // its calls so far
+static bool configured;             // the device has a configuration already
 
 static void maybe_throw(SEL s) {
     if (strcmp(sel_getName(s), throw_at)) return;
     thrown++;
     @throw [NSException exceptionWithName:NSInvalidArgumentException reason:@"unrecognized selector (the test's)" userInfo:nil];
+}
+
+static void arm_refusal(const char *method, int nth, int n) {
+    refuse_at = method; refuse_nth = nth; refuse_n = n; refuse_calls = refused_lines = 0;
+}
+static bool refused(SEL s, NSError **e) {
+    if (strcmp(sel_getName(s), refuse_at) || ++refuse_calls < refuse_nth || refuse_calls >= refuse_nth + refuse_n) return false;
+    if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnNotResponding userInfo:nil];
+    return true;
 }
 
 // A command that sets a deck's routing, by the driver's deck facts (engine/deck.inc.m).
@@ -133,6 +162,7 @@ static bool is_deck_cmd(const uint8_t *c) {
 @implementation Standin
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h {
     maybe_throw(_cmd);
+    if (refused(_cmd, e)) return NO;
     if ((id)self == (id)g_hpipe_in) { pending_buf = b; pending = h; pending_pipe = self; }
     return YES;
 }
@@ -183,7 +213,7 @@ static bool is_deck_cmd(const uint8_t *c) {
     });
     return YES;
 }
-- (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
+- (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return !refused(_cmd, e); }
 - (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); if (pending_pipe == self) pending = nil; return YES; }
 - (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e {
     maybe_throw(_cmd);
@@ -193,11 +223,10 @@ static bool is_deck_cmd(const uint8_t *c) {
     return YES;
 }
 - (void)destroy { maybe_throw(_cmd); }
-- (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return [Standin new]; }
+- (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return refused(_cmd, e) ? nil : [Standin new]; }
 - (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e {
     maybe_throw(_cmd);
-    if (buffers_fail) { buffers_fail--; return nil; }
-    return [NSMutableData dataWithLength:n];
+    return refused(_cmd, e) ? nil : [NSMutableData dataWithLength:n];
 }
 - (uint64_t)frameNumberWithTime:(uint64_t *)t {
     maybe_throw(_cmd);
@@ -208,10 +237,28 @@ static bool is_deck_cmd(const uint8_t *c) {
 }
 - (io_service_t)ioService { return IO_OBJECT_NULL; }
 - (const void *)interfaceDescriptor { return NULL; }
-- (const void *)configurationDescriptor { return NULL; }
-- (BOOL)configureWithValue:(NSUInteger)v matchInterfaces:(BOOL)m error:(NSError **)e { maybe_throw(_cmd); return YES; }
+- (const void *)configurationDescriptor {
+    static const IOUSBConfigurationDescriptor cfg;
+    return configured && (id)self == (id)g_dev ? &cfg : NULL;
+}
+- (BOOL)configureWithValue:(NSUInteger)v matchInterfaces:(BOOL)m error:(NSError **)e {
+    maybe_throw(_cmd);
+    if (refused(_cmd, e)) return NO;
+    configured = v != 0;
+    if (hid_intf == HID_HELD) hid_intf = HID_THERE;   // new interfaces, offered to nobody
+    return YES;
+}
 - (id)forwardingTargetForSelector:(SEL)s { printf("FAIL: the stand-in has no %s\n", sel_getName(s)); exit(1); }
 @end
+
+// Opening the box's HID interface (IOUSBHostInterface's own init, replaced in main): a stand-in for it, unless another
+// driver holds it.
+static id open_intf(id __attribute__((ns_consumed)) self, SEL s, io_service_t svc, NSUInteger o, dispatch_queue_t q, NSError **e, id h)
+    __attribute__((ns_returns_retained)) {
+    if (hid_intf == HID_THERE) return [Standin new];
+    if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnExclusiveAccess userInfo:nil];
+    return nil;
+}
 
 // macOS's side: the plug-in's storage (one number, -1: none), and nobody to tell of changes.
 static int stored = -1;
@@ -297,6 +344,7 @@ static bool nothing_held(void) {
 static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
+    configured = false;
     atomic_store(&g_hw_connected, false);
     g_has_microframes = false;
     atomic_store(&g_box_present, true);
@@ -352,6 +400,10 @@ int main(void) { @autoreleasepool {
     frame_zero = mach_absolute_time();
     services_vid = VID; services_pid = kModels[0].pid; services_bcd = kModels[0].audio_bcd;   // the box, running its firmware
     services_named = true;
+    hid_ifnum = IF_HID;
+    Method init = class_getInstanceMethod([IOUSBHostInterface class], @selector(initWithIOService:options:queue:error:interestHandler:));
+    check(init != NULL, "macOS has the call that opens an interface, for the stand-in to take its place", "");
+    if (init) method_setImplementation(init, (IMP)open_intf);
     g_hotplug_q = dispatch_queue_create("test.hotplug", DISPATCH_QUEUE_SERIAL);
     check(stream_runs(), "a stream starts and stops on the stand-in", "");
 
@@ -448,17 +500,64 @@ int main(void) { @autoreleasepool {
     check(stream_runs(), "  and the next stream starts", "");
 #endif
 
-    // An open that fails part way (a buffer not allocated, after the pipes) is finished by the next, not taken for open.
+    // Opening the box, a USB call refused in turn (each of its calls), once the HID interface is open: the open ends there,
+    // says so in the log and lets go of everything, and the next opens the box from scratch.
+    const struct { const char *method; int calls; } opening[] = {
+        { "copyPipeWithAddress:error:", 2 }, { "clearStallWithError:", 2 }, { "ioDataWithCapacity:error:", 2 },
+        { "enqueueIORequestWithData:completionTimeout:error:completionHandler:", 1 } };
+    for (size_t i = 0; i < sizeof opening / sizeof *opening; i++) for (int nth = 1; nth <= opening[i].calls; nth++) {
+        plug_in();
+        g_play = nil; g_cap = nil;
+        pending = nil;
+        arm_refusal(opening[i].method, nth, 1);
+        pthread_mutex_lock(&g_mutex);
+        bool opened = usb_ensure_hid();
+        pthread_mutex_unlock(&g_mutex);
+        char where[128];
+        snprintf(where, sizeof where, "%s, call %d", opening[i].method, nth);
+        check(!opened && refuse_calls >= nth && refused_lines == 1 && all_unlocked() && nothing_held() && !g_hbuf_in && !g_hbuf_out && !pending,
+              "a call refused as the box is opened ends the open, with a line in the log, and lets go of everything", where);
+        arm_refusal("", 0, 0);
+        check(stream_runs() && g_hbuf_in && g_hbuf_out && pending, "  and the next stream starts", "");
+        unplug();
+    }
+
+    // The HID interface still to come, after the device is configured (interfaces appear a little later), or its configuration
+    // refused: the device is kept, and the next open finishes on it.
+    hid_intf = HID_ABSENT;
     plug_in();
-    buffers_fail = 1;
+    g_hid = nil; g_play = nil; g_cap = nil;
+    id dev = g_dev;
     pthread_mutex_lock(&g_mutex);
-    bool first_open = usb_ensure_hid();
-    bool half_open = g_hpipe_out && !g_hbuf_in;
-    bool next_open = usb_ensure_hid();
+    arm_refusal("configureWithValue:matchInterfaces:error:", 1, 1);
+    bool open1 = usb_ensure_hid();
+    bool kept1 = g_dev == dev && refused_lines == 1 && !configured;
+    bool open2 = usb_ensure_hid();
+    bool kept2 = g_dev == dev && configured;
+    hid_intf = HID_THERE;
+    bool open3 = usb_ensure_hid();
     pthread_mutex_unlock(&g_mutex);
-    check(!first_open && half_open && next_open && g_hbuf_in && g_hbuf_out && atomic_load(&g_hw_connected) && pending,
-          "an open that failed after its pipes is finished by the next one", "");
+    check(!open1 && kept1 && !open2 && kept2 && open3 && g_dev == dev && g_hid,
+          "a refused configuration, then a HID interface that appears late: the same device is opened by the third try", "");
     unplug();
+
+    // The HID interface held by another driver, and the configuration that would take it back refused, 0 and 1 alike: the next
+    // open sets it again.
+    hid_intf = HID_HELD;
+    plug_in();
+    g_hid = nil; g_play = nil; g_cap = nil; g_hid_reconfigured = false;
+    configured = true;
+    pthread_mutex_lock(&g_mutex);
+    arm_refusal("configureWithValue:matchInterfaces:error:", 1, 2);
+    bool held_open = usb_ensure_hid();
+    int held_lines = refused_lines;
+    arm_refusal("", 0, 0);
+    bool freed_open = usb_ensure_hid();
+    pthread_mutex_unlock(&g_mutex);
+    check(!held_open && held_lines == 1 && freed_open && g_hid,
+          "a held HID interface: a refused configuration doesn't use up the one try at taking it back", "");
+    unplug();
+    hid_intf = HID_ABSENT; configured = false;
 
     // Work queued for a connection does nothing once another has started (g_conn_gen), and the settle check opens no box.
     box_again();

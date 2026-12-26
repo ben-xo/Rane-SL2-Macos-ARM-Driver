@@ -9,7 +9,7 @@ docs/RELEASING.md                                  marked   3ef4cd031ce37fe43cce
 docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6ded9b434fe18 all
 docs/COMMUNITY-TESTING.md                          marked   723aac153dca52578ba4155634488612 all
 docs/FIRMWARE-HISTORY.md                           marked   2c007f3f8c97f884e1369e7f1ca696b6 all
-docs/PLATFORM.md                                   marked   163bfdb037a71a33f3a1271a56c2501d all
+docs/PLATFORM.md                                   marked   5e7ed1b52ee271aa64c8ee46a71417d6 all
 tools/latency/README.md                            marked   c9026c2fa6fe088141a9b845f9b004c9 all
 #
 # A file line: <path> <kind> <md5> <drivers>
@@ -115,7 +115,7 @@ plugin/engine/rate.inc.m                           whole    3a39faa64aadead15aaa
 plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e31bf98465f04a sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    4768b067d453d760d1dcf999f8733351 all
+tools/test-faults.inc.m                            whole    298798e1a8da52d3f8cb0bbe51aa4fc0 all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all

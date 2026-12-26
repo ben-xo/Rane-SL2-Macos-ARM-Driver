@@ -43,6 +43,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- A USB call refused while the driver opens the SL 2 now ends that try, with a line in the log, and the next try starts from scratch: the driver had carried on, and could take a box for connected that would never answer. Found by DJTTN, in a patch for the SL 4 driver (bug catalogue entry 138).
 - A deck switched by hand (from Serato or `sl2panel`) is no longer switched back by the driver after a replug, a setting the SL 2 refused, or the check after it connects or wakes (bug catalogue entry 137).
 - `sl2flash --backup-only` on an SL 2 in its bootloader, with only Rane's bootstrap in the firmware folder, refused the bootstrap as unknown without `--force`: its hash was checked only when a final image was there too.
 - SL2Api tells a client the box's port (`0x45`) when the box connects, at open too, as Rane's does, and gives each client in a process its own handle and callbacks.

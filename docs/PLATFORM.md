@@ -55,6 +55,10 @@ fact goes here if the Mac decides it, and in the engine doc if the box does.
 - When a device disappears while a client streams, the HAL sends that client's StopIO afterwards.
 - A HAL client's property query can be answered by the HAL from its own model of the device without reaching
   the plug-in (e.g. `OwnedObjects` with a class qualifier).
+- A USB device's IDs and `bcdDevice` are in its registry entry by the time a program hears of it (`kIOFirstMatchNotification`),
+  so none needs reading again a little later. That notification comes once every matching kernel driver has been
+  probed and started (`IOKitLib.h`), and some of macOS's own drivers are matched by `bcdDevice` (AppleUSBHub's and
+  AppleUSBTDM's `Info.plist`) [read; that it always holds is inferred].
 - A userspace reboot re-runs driver matching on every registered service while coreaudiod is down. A
   device's interfaces are registered for matching only if it was configured with `matchInterfaces:YES`;
   configured with `NO`, they can still be opened by the client that configured it, and stream as usual.
