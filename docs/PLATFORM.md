@@ -45,8 +45,8 @@ fact goes here if the Mac decides it, and in the engine doc if the box does.
 - Isochronous IN data is in the transfer's buffer before its microframe ends, long before the completion,
   with plain heap buffers too: the controller writes straight into them. The kernel also updates the
   transaction list in our own array (`completeCount`, `timeStamp`) before the completion, 0–2 ms after
-  the microframe; the completion handler is passed that same array [measured on an SL 2; on an SL 3 too, that the
-  data is there long before the completion]. A USB 2 (EHCI) controller is the exception: at 48 kHz about 70% of the
+  the microframe; the completion handler is passed that same array [measured on an SL 2; that the data is
+  there before the completion, on an SL 3 and an SL 4 too]. A USB 2 (EHCI) controller is the exception: at 48 kHz about 70% of the
   frames read before the completion were wrong, waiting 2 to 8 microframes after a packet's own didn't get them right,
   and at 44.1 kHz under 1% could be read at all [measured on an SL 2, on a 2010 MacBook Air; the cause isn't known].
 - Under a load that makes the Mac swap (six 4K x264 encodes, 48 GB RAM), the HAL reports IO overloads
