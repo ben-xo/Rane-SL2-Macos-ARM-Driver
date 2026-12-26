@@ -257,6 +257,10 @@ prompts.
 - Comments, code and docs follow `AGENTS.md`, "Coding standards".
 - After changing a Swift file, run `make format`. If it says this Mac has another swift-format, leave it: the
   maintainers format it.
+- Every .md file must read well as plain text, as people open them in a text editor too: lines wrapped, links as
+  `[text][name]` with the addresses at the end of the file, no raw HTML in the text, and a table only where its
+  cells are short. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
+  the text you write or change: don't reformat a doc only for this.
 - A reference from one file to another, in docs, comments and any other text in the repository, names the file
   and a marker in it that a search finds: a heading, a bug catalogue entry, a function or key name, or a quoted
   string. Never a line number (`file.m:<n>`, "line <n>", `#L<n>`): it goes stale when the file above it changes.

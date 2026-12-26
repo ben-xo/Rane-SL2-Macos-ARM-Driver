@@ -191,6 +191,10 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
 - `docs/SL2-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or <!-- per-device: engine doc -->
   the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
 - When moving content between documents, move it verbatim and check nothing was lost.
+- **Every .md file must read well as plain text,** as people open them in a text editor too: lines wrapped, links as
+  `[text][name]` with the addresses at the end of the file, no raw HTML in the text, and a table only where its
+  cells are short. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
+  text as it's written or changed: don't reformat a doc only for this.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
   heading, a bug catalogue entry, a function or key name, a quoted string), never a line number, which goes
   stale. Commit messages and pull request descriptions keep theirs. `make package` checks it (check 17).
