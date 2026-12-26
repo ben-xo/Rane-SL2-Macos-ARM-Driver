@@ -2,15 +2,15 @@
 # same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`.
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
-AGENTS.md                                          marked   9d6a19bf91ae165dcd288b6395934bc2 all
-CONTRIBUTING.md                                    marked   75e03c891d970ec02977afc22d3fc4b3 all
+AGENTS.md                                          marked   952f874d72350bf9747b549f1f7fa33a all
+CONTRIBUTING.md                                    marked   bd83205be198c783ee90f766f9c67ea4 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   3ef4cd031ce37fe43cce43563a787a41 all
-docs/TESTING-STATUS.md                             marked   79e32747f59d8dfaf79623f169764d86 all
-docs/COMMUNITY-TESTING.md                          marked   236e125b6e27be97ec62ea23d1d49fde all
-docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
+docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6ded9b434fe18 all
+docs/COMMUNITY-TESTING.md                          marked   723aac153dca52578ba4155634488612 all
+docs/FIRMWARE-HISTORY.md                           marked   2c007f3f8c97f884e1369e7f1ca696b6 all
 docs/PLATFORM.md                                   marked   163bfdb037a71a33f3a1271a56c2501d all
-tools/latency/README.md                            marked   4b0bfec3f3940e74446c789cacd2bff1 all
+tools/latency/README.md                            marked   c9026c2fa6fe088141a9b845f9b004c9 all
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
@@ -29,8 +29,8 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
-docs/MAINTAINING.md                                whole    8aba33704f8d55e6a9c7984678dc9a06 all
-docs/PHRASES.md                                    whole    19cc865424d66aa914c25104beaebce3 all
+docs/MAINTAINING.md                                whole    1c621d33e91bcb9c6841c41f4fed1f4e all
+docs/PHRASES.md                                    whole    66be4cdba649432be859bf5b685696eb all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
 # The scripts, whole.
@@ -126,7 +126,7 @@ tools/RaneApiCore.inc.m                            whole    7961948795cfa8feb3b1
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all
 tools/check-api-exports.sh                         whole    99b863d319b425bf7d8fce0d2e1a6f05 all
 tools/firmware/fx2flash.inc.m                      whole    013041e15137fec1ebfb55a8be7cbc71 sl2,sl3
-tools/firmware/RECOVERY.md                         marked   b6cd9d210032243168705b4a73db0928 sl2,sl3
+tools/firmware/RECOVERY.md                         marked   41644e33008339ce42c3ef0a90372c89 sl2,sl3
 tools/firmware/pi/pi-eeprom.py                     body     fa422485cfc9b961e3cd99be81dd3e92 sl2,sl3
 tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf47719c4f6bd562b4 sl2,sl3
 tools/mark-old-releases.sh                         whole    4ca05e684fa8c2b9157056e3a806e906 all

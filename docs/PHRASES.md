@@ -74,8 +74,7 @@ isn't needed.
 ## 5. Shared sentences
 
 The same fact in every text that states it. `<model>` is the box's name, with its article from section 4 in
-Spanish. `<how many>` is the number of boxes this repo's driver has been tested on, as a word with the model's
-name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "dos SL 3".
+Spanish.
 
 | What | English | Spanish |
 |---|---|---|

@@ -4,8 +4,8 @@ Guidance for anyone changing this repository, human or AI agent. It records the 
 code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
 How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
 history are in `docs/SL2-AUDIO-ENGINE.md`; the box's command protocol is in `docs/SL2-COMMANDS.md`. Read <!-- per-device: engine and commands docs -->
-both before changing the driver. `docs/FIRMWARE-HISTORY.md` is every firmware Rane released for each box, which
-is best, the firmware updater, and how owners were offered it. `docs/MAINTAINING.md` applies only when the person
+both before changing the driver. `docs/FIRMWARE-HISTORY.md` is every firmware Rane released for this driver's
+devices, which is best, the firmware updater, and how owners were offered it. `docs/MAINTAINING.md` applies only when the person
 you're working for says they're a maintainer of these drivers. Otherwise work in this repository alone, and don't
 copy changes to another one or suggest it.
 
@@ -125,9 +125,9 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
   `ioDataWithCapacity:` buffers before the next stream claims the interface.
 - **Respect the HAL's contracts**: clamp every property write to the caller's `inDataSize`; declare custom
   properties in `kAudioObjectPropertyCustomPropertyInfoList`; keep the zero-timestamp period at or above
-  the documented minimum; where the device has more than one rate, change it through the configuration-change
-  handshake; send
-  `PropertiesChanged` when the device list or owned objects change.
+  the documented minimum;
+  change the sample rate through the configuration-change handshake; <!-- per-device: the rates -->
+  send `PropertiesChanged` when the device list or owned objects change.
 - **Report latency you have measured** with `tools/latency/rtlat`, not latency you have calculated.
 - **The HAL reads safety offsets only at device setup**, so test changes to them after restarting
   `coreaudiod`.
@@ -159,8 +159,9 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
 - Name protocol values: `SL2_CMD_*`, `SL2_NOTE_*`, `HID_REPORT_LEN` and friends, each with a comment <!-- per-device: the code prefix -->
   giving the request and reply layout. No bare command numbers in code.
 - Debug-only code goes behind `ENGINE_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must
-  stay quiet: log connect, disconnect, stream start and stop, rate changes (where the device has more than one
-  rate), retries, refusals and errors, nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
+  stay quiet: log connect, disconnect, stream start and stop,
+  rate changes, <!-- per-device: the rates -->
+  retries, refusals and errors, nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
 - Code that is replaced is removed from the tip in its own commit, so it stays findable in history. Don't
   leave dead paths or switches for old behaviour in the tip.
 - Shared helpers live in one place (`SL2Passthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
@@ -173,8 +174,9 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
 
 **Comments**
 - Describe what the code does now and why. No code archaeology: not "the original code used…", "used to",
-  "an early version…". Where a contrast helps, use a neutral cross-reference ("c.f. the SL 3, whose
-  samples are packed in 3 bytes"). Commit messages are where the history goes.
+  "an early version…". Where a contrast helps, use a neutral cross-reference
+  ("c.f. the SL 3, whose samples are packed in 3 bytes"). <!-- per-device: another box's example -->
+  Commit messages are where the history goes.
 - Write for a first-time reader who wasn't part of the debugging: no "your box", no references to our own
   failed experiments, standard terms ("bootloader mode", "EP1 interrupt").
 - In any function that reads as a procedure, put a one-line comment before each step saying what the next

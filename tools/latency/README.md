@@ -8,35 +8,41 @@ with no glitches under load. See `docs/SL2-AUDIO-ENGINE.md`.
 <!-- } -->
 
 Most of them are the same in the four drivers (`tools/shared.txt`), and the measurement tools work with any
-CoreAudio device. The scripts read the driver's log subsystem and its tag from `tools/device.sh`, and the device's name from `tools/facts.sh` (from `tools/device.sh` for a driver with several models).
-`dptest.sh` and `restartcheck.sh` take the
-loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
-`SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and, where the loop comes back on another channel, `LOOP_IN_CH`: Left Deck L. <!-- per-device: the default channel -->
+CoreAudio device.
+
+<!-- per-device { -->
+The scripts read the driver's log subsystem and its tag from `tools/device.sh`, and the device's name from
+`tools/facts.sh`. `dptest.sh` and `restartcheck.sh` take the loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output
+played into and the input it comes back on, which hwtest sets, or `SL_LOOP_CH`, one channel for both. By themselves
+they use Left Deck L.
+<!-- } -->
 
 ## Setup
 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Connect a **stereo loopback cable** (a red and white pair) from Left Deck Out to Left Deck In, L to L and R to R. Use <!-- per-device: the loopback, switch and install script -->
-   nothing else on that output: the tools send clicks and loud tones into it. One channel is enough for every tool <!-- per-device: the loopback, switch and install script -->
-   but `chancheck`, which hwtest runs once to check both. <!-- per-device: the loopback, switch and install script -->
-3. Set the box's CD/PHONO switch to **CD**. A line-level signal into the phono preamp clips, and the <!-- per-device: the loopback, switch and install script -->
-   glitch test then reports a glitch at its first analysed sample. <!-- per-device: the loopback, switch and install script -->
+<!-- per-device { -->
+2. Connect a **stereo loopback cable** (a red and white pair) from Left Deck Out to Left Deck In, L to L and R to R. Use
+   nothing else on that output: the tools send clicks and loud tones into it. One channel is enough for every tool
+   but `chancheck`, which hwtest runs once to check both.
+3. Set the box's CD/PHONO switch to **CD**. A line-level signal into the phono preamp clips, and the
+   glitch test then reports a glitch at its first analysed sample.
 
-   The cable can stay in after the tests. With nothing streaming the deck is on analogue thru, which <!-- per-device: the loopback, switch and install script -->
-   makes a loop through the cable; that is harmless. <!-- per-device: the loopback, switch and install script -->
-4. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and <!-- per-device: the loopback, switch and install script -->
-   `sl2dbg`), which builds it and runs `sudo tools/install-sl2.sh`. The script replaces the binary inside <!-- per-device: the loopback, switch and install script -->
-   the installed driver, so the release package (`Installer/RaneSL2-macOS-Universal.pkg`) must be <!-- per-device: the loopback, switch and install script -->
-   installed first. Run the script directly for its other options: `--api` also installs a built SL2Api <!-- per-device: the loopback, switch and install script -->
-   (`make api`), saving the previous one; `--restore-api` puts that back. <!-- per-device: the loopback, switch and install script -->
+   The cable can stay in after the tests. With nothing streaming the deck is on analogue thru, which
+   makes a loop through the cable; that is harmless.
+4. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and
+   `sl2dbg`), which builds it and runs `sudo tools/install-sl2.sh`. The script replaces the binary inside
+   the installed driver, so the release package (`Installer/RaneSL2-macOS-Universal.pkg`) must be
+   installed first. Run the script directly for its other options: `--api` also installs a built SL2Api
+   (`make api`), saving the previous one; `--restore-api` puts that back.
+<!-- } -->
 
 ## Running everything
 
-`make hwtest` runs the SL 2's hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL / <!-- per-device: the box -->
+<!-- per-device { -->
+`make hwtest` runs the SL 2's hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL /
 SKIP summary; the full output goes to a log file it names. It runs them in the order that needs the
 fewest physical steps:
 
-<!-- per-device { -->
 1. with only the box attached: the driver's status, SL2Api as Serato DJ Pro 2.5.5 calls it (`sl2apitest`,
    both slices), and sample-rate switching;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
@@ -99,14 +105,16 @@ second Ctrl-C quits at once.
 | `bin/devlist [uid-prefix]` | Every CoreAudio device, or those whose UID starts with the prefix: "<UID>, tab, <name>", one a line. `tools/lifecycle.sh` counts a driver's devices with it | — |
 | `bin/listencheck <device> <status-fourcc> <queue-fourcc> [seconds]` | A client that listens to the driver's status and report queue instead of polling them, and follows the device through changes of the device list: one line per notification, timed. `tools/lifecycle.sh`'s listen step runs it | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check: each stream's channels, the stereo pair and the channel layout | — |
-| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it; one it doesn't list, it refuses, as where the box chooses its rate; `try` asks anyway, and passes if the rate stays | — |
+| `bin/setrate <device> [rate \| try <rate>]` | Prints or sets a device's sample rate; `try` asks for a rate the device doesn't list, and passes if the rate stays | — | <!-- per-device: the box's rates -->
 | `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — | <!-- per-device: a row the SL drivers have -->
 | `bin/meters <device> [seconds] [every]` | Reads the SL 2 driver's level meters (`sl2m`, what the control panel shows) for a while and prints each input and output channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. They move only while an app is streaming | — | <!-- per-device: the meters property -->
 | `ratetest.sh <device> <rate> <back>` | Speaks a sentence on the device and switches its rate mid-sentence | speech continues at the right pitch | <!-- per-device: the box's rates -->
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 
-Also in `tools/`: `install-sl2.sh` installs a driver build and restarts coreaudiod and the processes that <!-- per-device: the install script -->
+<!-- per-device { -->
+Also in `tools/`: `install-sl2.sh` installs a driver build and restarts coreaudiod and the processes that
 go stale when it restarts; `restart-audio.sh` does the restart alone.
+<!-- } -->
 
 ## Expected results
 

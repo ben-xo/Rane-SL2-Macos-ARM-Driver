@@ -40,8 +40,10 @@ a contributor sees.
   whole, or all but its device block (the lines between its two `# ====` rules), or only for its language
   snippet, or, for a doc or a plist, all but its marked per-device lines (a line ending in `<!-- per-device: <what> -->`, a
   block between `<!-- per-device { -->` and `<!-- } -->`). The list also names what each device block must set.
-- **`CONTRIBUTING.md`**, but for the lines marked per-device. No check covers it: compare the four by eye.
-- **The engine**: the driver's source, which differs where the hardware does. No check covers it either.
+- **`CONTRIBUTING.md`, `AGENTS.md` and `docs/RELEASING.md`** are listed files too, but for the lines marked
+  per-device.
+- **The engine**: its sections in `plugin/engine/` are listed files. The rest of the driver's source differs where the
+  hardware does, and no check covers it.
 
 **The SL 2's repository is the reference.** A change to anything shared lands there first, wherever the problem
 was found.
@@ -102,14 +104,47 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
 
 ### Porting the SL 2's fixes to the SL 3 / SL 4
 
-Entries refer to the bug catalogue in `docs/SL2-AUDIO-ENGINE.md`.
+Entries refer to the bug catalogue in the SL 2's `docs/SL2-AUDIO-ENGINE.md`. The list covers the entries up to 108,
+and 137, but not every one of them: check an entry that isn't here against the other drivers' code. A later entry that
+concerns only some of the drivers says so.
 
-| Applies | Entries |
-|---|---|
-| **Directly**: shared code or a shared HAL/USB pattern | 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the zero-timestamp period; 39 the status frame count; 35 device listed only while attached; 38 retry a refused first open; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after connect and wake; 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 87 two samples more in the box's playback reserve (check how much room each box's playback has); 96 a stream's start not counted as a dropout; 97 the settle check leaves decks the driver set during it; 137 a deck set by hand kept by every automatic path (`deck_manual`); 98 the device set up again after every open if the HAL read another input offset; 99 capture queued 256 deep on a USB 3 controller; 100 playback queued 256 deep on a USB 3 controller; 101 a refusal during a stream's stop not logged; 102 256 deep on USB 2 too; 103 the time read inside `clk_zero`'s checked section; 104 the early read "not possible" from the open on USB 2; 105 the HID read's pipe checked before its buffer is read; 106 a failed store of Serato's decks logged and tried again; 107 an offset under the driver's own on USB 2 warned of; 108 an overdue frame start looked for again only after 2 ms; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64 `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's sample format: the SL 3 packs 24 bits) |
-| **With the deep schedule** (late writes into queued transfers) | 7, 9, 10, 11, 12, 13, 14, 16, 17, 18 |
-| **Check the device first** (the early capture read relies on the low byte of each sample being 0) | 44 |
-| **SL 2 only, or check on the SL 3/SL 4 first** | 8 input safety value (measure); 29 the heartbeat (check the SL 3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's API has its own signatures) |
+- **Directly**: shared code or a shared HAL/USB pattern: 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock
+  tracking; 5, 31 reporting real latency (measure with `rtlat`); 15 bus time; 19, 20 capture gaps filled with
+  silence; 21 ReadInput's write head; 22, 23 teardown on the USB queue and stream generations; 24, 25 failed opens
+  and unplug while streaming; 26 opening at connect; 27 property buffer sizes; 28 the `sl2h` passthrough; 30 the
+  zero-timestamp period; 35 device listed only while attached; 38 retry a refused first open; 39 the status frame
+  count; 45 a stale version; 47 `%{public}s` in the log; 49 the rate kept across restarts; 50 the settle check after
+  connect and wake; 53 the routing kept across a replug mid-stream; 57 interfaces not offered to other drivers, and
+  the EP1 toggles reset (check whether the command interface is HID-class); 59 one fallback per replug; 60 reset
+  only for a held interface; 61 close the device that went; 62 the settle check keeps a client's routing; 64
+  `dp_stop` before `dp_release`; 66 HID read retries; 67 the reply hand-off under a lock; 68 the status under a
+  lock; 69 clients counted by ID; 71 one status header; 72 a stream's first capture transfer discarded (check the
+  FX2's SET_INTERFACE handler for the stale packets, and the kext's input copy for the packet sizes); 84 thru at a
+  stop waits 1 s, and the routing goes first at connect (after the version, where a RAM-loaded bootstrap enumerates
+  like the firmware); 85 playback data that isn't audio silenced in ProcessMix (the conversion follows each box's
+  sample format: the SL 3 packs 24 bits); 87 two samples more in the box's playback reserve (check how much room
+  each box's playback has); 88 unknown messages logged (each box's own notes and IDs); 89 the USB clock without
+  `currentMicroframeWithTime:`; 90 no exception leaves a lock held; 91 `IOUSBHostDevice`, not `IOUSBDevice`; 92 one
+  host time for each period boundary; 93 a gap in capture counted from the schedule's restart; 94 Serato's own decks
+  (each box's thru notes, and its Api framework); 95 thru set by the first stream and the last only; 96 a stream's
+  start not counted as a dropout; 97 the settle check leaves decks the driver set during it; 98 the device set up
+  again after every open if the HAL read another input offset; 99 capture queued 256 deep on a USB 3 controller; 100
+  playback queued 256 deep on a USB 3 controller; 101 a refusal during a stream's stop not logged; 102 256 deep on
+  USB 2 too; 103 the time read inside `clk_zero`'s checked section; 104 the early read "not possible" from the open
+  on USB 2; 105 the HID read's pipe checked before its buffer is read; 106 a failed store of Serato's decks logged
+  and tried again; 107 an offset under the driver's own on USB 2 warned of; 108 an overdue frame start looked for
+  again only after 2 ms; 137 a deck set by hand kept by every automatic path (`deck_manual`).
+
+- **With the deep schedule** (late writes into queued transfers): 7, 9, 10, 11, 12, 13, 14, 16, 17, 18.
+
+- **Check the device first** (the early capture read relies on the low byte of each sample being 0): 44.
+
+- **SL 2 only, or check on the SL 3/SL 4 first**: 8 input safety value (measure); 29 the heartbeat (check the SL
+  3/SL 4 firmware); 36 LINE/PHONO report (note `0x61`); 37 thru at connect (board input PC7); 46 Rane's bootstrap
+  (each box's bootstrap answers its own version); 54, 55, 63, 78, 79 `sl2flash` (downgrades, `--backup-only`, the
+  wait after `0x16`, the downgrade check for a box on the bootstrap with each box's own EEPROM hashes, a failed
+  backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's
+  API has its own signatures).
 
 ## 6. Box runs
 

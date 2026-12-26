@@ -92,9 +92,10 @@ It checks the package, the download zip, the end-user scripts, hwtest's prompts 
 static analyzer (`make analyze`), shellcheck on every shell script, and the Swift's layout. Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).
 
-A change to `tools/validate.sh`, `tools/validate-together.sh`, `tools/together.sh` or `tools/hwtest.sh` also needs
-`make togethertest WITH="<checkout>..."`, given another Rane driver's checkout or more: `make validate-together`'s
-whole run on stand-ins, case by case, about 20 minutes. It ends with `test-together: PASS`.
+After a change to `tools/validate.sh`, `tools/validate-together.sh`, `tools/together.sh` or `tools/hwtest.sh`, the
+maintainers also run `make togethertest WITH="<checkout>..."`, given another Rane driver's checkout or more:
+`make validate-together`'s whole run on stand-ins, case by case, about 20 minutes. It ends with `test-together: PASS`.
+You don't need to.
 
 What `make package` builds stays in `build/`. Don't commit it, and don't copy it over the committed
 installers: only a release does that.
@@ -135,8 +136,9 @@ log stream --level debug --predicate 'subsystem == "com.rane.sl2"'   # live
 ```
 <!-- } -->
 
-A release build logs only connects, disconnects, stream starts and stops, rate changes (where
-the box has more than one rate), retries, refusals and errors. A debug build logs much more.
+A release build logs only connects, disconnects, stream starts and stops,
+rate changes, <!-- per-device: the rates -->
+retries, refusals and errors. A debug build logs much more.
 
 During a hardware run, stream the log to a file with a periodic sync, so a kernel panic can't take the last
 seconds with it. `make validate` and `make hwtest` do this themselves (hwtest names its file when it starts and
@@ -191,14 +193,15 @@ box out. A release build skips the tests that need the debug build. <!-- per-dev
 make validate
 ```
 
-Before it: the box attached and a released driver installed once (section 3). It starts by listing the
-setup (the loopback, and any switch it needs), says when the steps at the box come and how long the run
-takes, and waits for Return. It then asks for administrator approval once, checks the setup (any switch the
-box reports, then a tone through each side of the loopback), and: <!-- per-device: the loopback -->
+Before it: the box attached and a released driver installed once (section 3). It starts by listing the setup
+(the loopback, and the CD/PHONO switch on CD), <!-- per-device: the loopback and the switch -->
+says when the steps at the box come and how long the run
+takes, and waits for Return. It then asks for administrator approval once, checks the setup
+(the CD/PHONO switch, then a tone through each side of the loopback), and: <!-- per-device: the loopback and the switch -->
 
 - streams the driver's log to disk, with a periodic sync;
-- builds and installs the debug build, and runs hwtest (which runs its rate-dependent tests at each of the box's
-  rates itself) and the device's extra checks, if it has any;
+- builds and installs the debug build, and runs hwtest
+  (which runs its rate-dependent tests at 44.1 and 48 kHz itself); <!-- per-device: the rates, and any extra checks -->
 - builds this checkout's release package, installs it, measures the round trip, and runs hwtest with the steps
   at the box last;
 - checks the driver's log, and prints one summary to paste into the pull request.
@@ -207,7 +210,7 @@ It leaves this checkout's release package installed. Everything goes to `build/v
 It ends with `PASS` (exit 0), `FAIL` (1), or "not run" (2) when the box or the installed driver is missing.
 If anything fails, it prints a command that puts the released driver back.
 
-Where the device has a Serato step, it comes last: Serato DJ Pro 2.5.5 opens by itself, and you quit it once its decks appear.
+The Serato step comes last: Serato DJ Pro 2.5.5 opens by itself, and you quit it once its decks appear. <!-- per-device: the Serato step -->
 `ARGS="--package <file>"` tests a given package instead of building one.
 
 To run a part of it, use `--only-<section>` or `--no-<section>`, as often as needed but not both kinds together:
