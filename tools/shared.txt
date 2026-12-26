@@ -28,7 +28,7 @@ tools/latency/README.md                            marked   4b0bfec3f3940e74446c
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
-docs/LOCALISATION.md                               whole    ce524cc20e9e99210e7b0254d5a475c1 all
+docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
 docs/MAINTAINING.md                                whole    8aba33704f8d55e6a9c7984678dc9a06 all
 docs/PHRASES.md                                    whole    19cc865424d66aa914c25104beaebce3 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
@@ -145,7 +145,7 @@ tools/hwtest.sh                                    body     526083c594faf87a103b
 tools/kit/BOXkit.sh                                body     93177314abe8fd2aa88d70d842c340f4 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     4e38dd40f4a126ed06a8a28ff3bc2066 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
-tools/check-package.sh                             body     ced107b309960bc19e5de14c831da1d9 all
+tools/check-package.sh                             body     9ccb41b03d1d8bf5924926f0d1eb5262 all
 tools/kit/kittest.sh                               whole    cdd12b92c9978d79ab51909602132d28 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

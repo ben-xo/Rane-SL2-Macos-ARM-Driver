@@ -168,6 +168,6 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
   "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)"), but `UPSTREAM.md` (or `docs/UPSTREAM.md`),
   which quotes history; a reference names a heading, a bug catalogue entry, a function or key name, or a quoted
   string instead. Its allowlist holds only test data, and a stand-in's citations must be found and its near
-  misses not. And each marker cited in quotes after its file (`file.md`, "a heading") is found in that file. It
-  can't see a citation by number, a renamed heading whose words are still elsewhere in the file, or a file that
-  isn't in the repository.
+  misses not. And each marker cited after its file (`file.md`, "a heading", "a phrase"; `file.m`,
+  `a_function()`) is found in that file. It can't see a citation by number, a renamed heading whose words are still
+  elsewhere in the file, or a file that isn't in the repository.
