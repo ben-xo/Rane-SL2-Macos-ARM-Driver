@@ -125,15 +125,6 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
 
 ### 2. Capture
 
-The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
-the same in the four Rane drivers, which `plugin/SL2Device.m` includes.
-
-The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SL2Mix.h` sets the SL 2's
-format, `SAMPLE_S32` (a 32-bit integer, the audio in its top 24 bits, the box's low byte 0), and includes it.
-`sample_out` clips each playback sample to full scale (a NaN to 0) and stores it; `cap_frame_to_float` scales each
-captured sample's top 24 bits to a float and counts those whose low byte wasn't 0 (`g_cap_pad_nonzero`). The format is
-fixed when the driver is built, so the IO thread makes no call or branch for it.
-
 - **Placement on the timeline:**
   - The first captured frame goes at the timeline position matching its bus time (`g_cap_base`). Every
     later frame follows it contiguously in the input ring.
@@ -240,6 +231,17 @@ fixed when the driver is built, so the IO thread makes no call or branch for it.
   any firmware. A high-speed hub
   adds no latency that matters here (it forwards packets within microseconds, inside the 125 us
   microframe schedule); every figure in this document was measured through two.
+
+**Where the code is.**
+
+The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
+the same in the four Rane drivers, which `plugin/SL2Device.m` includes.
+
+The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SL2Mix.h` sets the SL 2's
+format, `SAMPLE_S32` (a 32-bit integer, the audio in its top 24 bits, the box's low byte 0), and includes it.
+`sample_out` clips each playback sample to full scale (a NaN to 0) and stores it; `cap_frame_to_float` scales each
+captured sample's top 24 bits to a float and counts those whose low byte wasn't 0 (`g_cap_pad_nonzero`). The format is
+fixed when the driver is built, so the IO thread makes no call or branch for it.
 
 ### 3. Playback: deep schedule with late writes (`dp_*`)
 
@@ -373,11 +375,8 @@ converters' pre-ringing, which is smaller on a quieter click. It is not latency.
 
 ### 5. Sample-rate changes
 
-The rate policy is `plugin/engine/rate.inc.m`, the same in the four drivers: the host owns the rate (the SL 2 and
-SL 3: `RATE_BY_BOX 0`) or the box does (the SL 4's rate input: `RATE_BY_BOX 1`). On the SL 2 the box is set to the
-device's rate at connect and at every stream start, and the settle check (`rate_reconcile`) sets it back if it is
-found at another.
-
+- The Mac sets the SL 2's rate (`RATE_BY_BOX 0`): the box is set to the device's rate at connect and at every stream
+  start, and the settle check (`rate_reconcile`) sets it back if it is found at another.
 - Rates change through `RequestDeviceConfigurationChange` / `PerformDeviceConfigurationChange`.
 - `0x31` from a client over `sl2h` to the other supported rate is routed the same way: the box only gets it
   from Perform, so the HAL's rate and the box's change together.
@@ -385,41 +384,9 @@ found at another.
 - The chosen rate is kept in the plug-in's storage and restored at Initialize (44.1 kHz by default): the HAL
   keeps a device's controls, but not its rate.
 
+**Where the code is.** The rate policy is `plugin/engine/rate.inc.m`, the same in the four drivers.
+
 ### 6. Connect, disconnect and status
-
-A box with two USB ports reports a computer on its other port coming (0x49) and going (0x46), and passes on packets
-from it (0x43); `port_report` (`plugin/engine/hw-status.inc.m`) takes them into the status (`port_b`) and to clients, and
-when that computer goes, `other_computer_left` puts the decks back on thru on a two-port box with nothing streaming. The
-SL 2 has one port, so it never sees them; the code is the four drivers' one form.
-
-How the driver reads the HID IN pipe is `plugin/engine/hid-rules.inc.m`, the same in the four drivers: a refusal is
-0xFD to 0xFF (`reply_refused`); the awaited reply is its command or a refusal with its tag, or a rejection while an
-EEPROM write (0x02) is awaited, which the box answers with a stale tag (`reply_is_awaited`); and a report that isn't
-is the box's own when its tag bytes [1..3] are 1C C5 00 or zero (`report_is_boxs`), else a reply that came too late.
-
-What the driver reads from a box it has just opened is `plugin/engine/hw-status.inc.m`, the same in the four drivers:
-the version first (`hw_read_version`: 0x01, and `version_is_loader` for Rane's bootstrap), then `refresh_hw_status`:
-the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` 1 = A, the SL 2's one port; `port_b` 0), and on
-a box running its firmware the reports turned on (0x36) and the state it reports (`box_read_state`, the SL 2's state
-dump).
-
-Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
-`plugin/engine/usb-close.inc.m`, the same in the four drivers. What a USB device is to the driver comes from the box
-table, `plugin/engine/models.inc.m`: one row per model (the SL 2 has one), with its product ID and name, the bcdDevice of
-its bootloader (0x0000) and of its firmware (0x0100), and the version Rane's bootstrap answers (1.02); `svc_model`,
-`svc_kind`, `svc_name`, `usb_match_pid` and `version_is_loader` read it. The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
-for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
-`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks and
-the rate at connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what
-the settle check checks (`settle_box`) is `plugin/engine/deck.inc.m`. A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is
-opened and cleared when it closes), which a terminated service still has, so it needs no lock. A box that is attached but not running its firmware is one state: the device is listed in
-boot mode, the box gets no routing, no rate and no settle check, and isn't streamed from. It is recognised from USB
-before it is opened (`svc_kind`: the SL 2's USB bootloader, bcdDevice 0x0000, which is never opened), or from its
-version once it is open (`version_is_loader`: Rane's bootstrap, the RAM-loaded EEPROM writer, which enumerates exactly
-like the firmware and answers 1.02; `g_loader_open`). The hot-plug notifications, the scan of what is attached and the
-search for the box to open all use one matching dictionary (`usb_matching`: the SL 2's vendor and product IDs); as it
-starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL 2 (1cc5:0013), bcdDevice
-0x0100", with ", in its loader" after a box in bootloader mode), or that it finds none.
 
 - **The device is listed only while a box is attached, once its first open has settled.** The plug-in's device
   list, owned objects and UID lookup include the device only then: once `connect_box` has opened the box, or tried
@@ -459,16 +426,49 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
   Observed: the HAL does send a StopIO shortly after the device disappears; it is logged and ignored.
   If a client was streaming, each deck's thru state is remembered: a box back within 30 s gets that
   routing at connect and at the next stream start, and goes back on thru if no stream starts within 5 s.
-- The decks' policy below is `plugin/engine/deck.inc.m`, the same in the four drivers. A deck's command comes from the
-  box's facts (`deck_write`: on the SL 2, a Hidi Note On or Off of note 0x5C + the deck, through 0x41). A box with two
-  USB ports (`TWO_PORTS`) sets no deck while a computer is on the other port; a box whose report gives every deck at
-  once (`DECK_REPORT_ALL`) hides a half-done change from clients. The SL 2 has neither.
+- The decks' policy below is `plugin/engine/deck.inc.m`, the same in the three SL drivers. A deck's command comes from
+  the box's facts (`deck_write`: on the SL 2, a Hidi Note On or Off of note 0x5C + the deck, through 0x41). The SL 2
+  uses neither `TWO_PORTS` nor `DECK_REPORT_ALL`, which are for other boxes.
 - **The decks' thru is set at two moments only** (`g_decks_set`). The first stream to start takes the decks off
   thru: to USB audio or, for Serato, to how it left them (entry 94). 1 s after the last one stops
   (`STOP_WAIT_MS`) they go back on thru. Nothing in between changes them: a second client, one of two stopping,
   a stop shorter than that second, a rate change or a replug. What the DJ or an app sets meanwhile stays.
 - **StartIO fails** (`kAudioHardwareNotRunningError`) when the box can't be opened, rather than running a
   timeline with no box behind it.
+
+**Where the code is.**
+
+How the driver reads the HID IN pipe is `plugin/engine/hid-rules.inc.m`, the same in the four drivers: a refusal is
+0xFD to 0xFF (`reply_refused`); the awaited reply is its command or a refusal with its tag, or a rejection while an
+EEPROM write (0x02) is awaited, which the box answers with a stale tag (`reply_is_awaited`); and a report that isn't
+is the box's own when its tag bytes [1..3] are 1C C5 00 or zero (`report_is_boxs`), else a reply that came too late.
+
+What the driver reads from a box it has just opened is `plugin/engine/hw-status.inc.m`, the same in the four drivers:
+the version first (`hw_read_version`: 0x01, and `version_is_loader` for Rane's bootstrap), then `refresh_hw_status`:
+the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` 1 = A, the SL 2's one port; `port_b` 0), and on
+a box running its firmware the reports turned on (0x36) and the state it reports (`box_read_state`, the SL 2's state
+dump).
+
+Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
+`plugin/engine/usb-close.inc.m`, the same in the four drivers. What a USB device is to the driver comes from the box
+table, `plugin/engine/models.inc.m`: one row per model (the SL 2 has one), with its product ID and name, the bcdDevice of
+its bootloader (0x0000) and of its firmware (0x0100), and the version Rane's bootstrap answers (1.02); `svc_model`,
+`svc_kind`, `svc_name`, `usb_match_pid` and `version_is_loader` read it. The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
+for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
+`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks and
+the rate at connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what
+the settle check checks (`settle_box`) is `plugin/engine/deck.inc.m`. A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is
+opened and cleared when it closes), which a terminated service still has, so it needs no lock. A box that is attached but not running its firmware is one state: the device is listed in
+boot mode, the box gets no routing, no rate and no settle check, and isn't streamed from. It is recognised from USB
+before it is opened (`svc_kind`: the SL 2's USB bootloader, bcdDevice 0x0000, which is never opened), or from its
+version once it is open (`version_is_loader`: Rane's bootstrap, the RAM-loaded EEPROM writer, which enumerates exactly
+like the firmware and answers 1.02; `g_loader_open`). The hot-plug notifications, the scan of what is attached and the
+search for the box to open all use one matching dictionary (`usb_matching`: the SL 2's vendor and product IDs); as it
+starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL 2 (1cc5:0013), bcdDevice
+0x0100", with ", in its loader" after a box in bootloader mode), or that it finds none.
+
+The shared code also handles boxes with two USB ports (`TWO_PORTS`, `port_report`, `other_computer_left`);
+the SL 2 has one.
 
 ### 7. The HID path for clients (`sl2h`, `sl2s`, `sl2q`, `sl2m`, `sl2i`, `sl2d`, `sl2t`)
 
@@ -493,25 +493,23 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
 - `prop_notify` tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL
   call and the `sl2s` getter takes it; changes made before it is told share one call; and only while the HAL has the
   device listed (before then, and while it is out of the list, a client finds the change when the list changes). A
-  driver whose device has a settings property that clients read, written apart from the status, tells of it the same way
-  (`PROP_SETTINGS`, `PROP_NOTIFY_SETTINGS`): the SL 2 has none. A deck's thru changing is told the same way
-  (`PROP_THRU`, `PROP_NOTIFY_THRU`), for `sl2t`. `sl2i`'s value in use is in the status, and `sl2d` is only written, by
-  SL2Api.
+  deck's thru changing is told the same way (`PROP_THRU`, `PROP_NOTIFY_THRU`), for `sl2t`. `sl2i`'s value in use is in
+  the status, and `sl2d` is only written, by SL2Api. The SL 2 has no settings property (`PROP_SETTINGS`), which is for
+  other boxes.
 - **`sl2i`:** the input safety offset setting, in microseconds, as a CFNumber. Writing it is refused while a
   stream runs (see Capture).
 - **`sl2d`:** Serato asking for its decks back. SL2Api writes it inside Serato DJ Pro (`ask_for_decks`), any value, before its state
   dump. With the decks on thru and the box open, the driver puts them as Serato left them, and back on thru if no stream starts
   within 5 s (`app_decks`, entry 94); decks in use stay as they are. Reading it gives 1 from that ask until the decks go back on
   thru, else 0.
-- **`sl2t`:** the decks' thru. Reading it gives each deck's thru as the status has it, one byte a deck (1 analogue thru,
-  0 USB audio), while the box is connected. Writing [deck, 1 or 0] sets that deck by hand, as a client's own command
-  does: `deck_write`, then `deck_manual` (entry 137), and with a computer on a two-port box's other port too, as the
-  THRU rules let either DJ set a deck. The status waits for the box's report. The driver tells the HAL when a deck's
-  value changes (`deck_status`): the box's report, the driver's own setting. Refusals: no box or Rane's loader open
-  (not running), a value not 2 bytes (bad size), a deck or value out of range (illegal), not taken (unspecified).
-  The SL 2 Control Panel switches a deck through it, and listens to it so its switches follow a change made elsewhere at
-  once; it reads the decks from the status. Serato and `sl2panel` send their own commands over `sl2h`, as with Rane's
-  driver.
+- **`sl2t`:** the decks' thru. Reading it gives each deck's thru as the status has it, one byte a deck (1 analogue
+  thru, 0 USB audio), while the box is connected. Writing [deck, 1 or 0] sets that deck by hand, as a client's own
+  command does: `deck_write`, then `deck_manual` (entry 137). The status waits for the box's report. The driver tells
+  the HAL when a deck's value changes (`deck_status`): the box's report, the driver's own setting. Refusals: no box or
+  Rane's loader open (not running), a value not 2 bytes (bad size), a deck or value out of range (illegal), not taken
+  (unspecified). The SL 2 Control Panel switches a deck through it, and listens to it so its switches follow a change
+  made elsewhere at once; it reads the decks from the status. Serato and `sl2panel` send their own commands over
+  `sl2h`, as with Rane's driver.
 - **`sl2m`:** level meters for the control panel: the peak level (0–1) of each input channel as captured and
   each output channel as sent (after the volume) since the last read, which resets them. The driver
   measures only while some client has read them in the last second, so they cost nothing otherwise. There
@@ -565,6 +563,9 @@ starts, the driver logs each SL 2 that search finds ("USB at start: sees Rane SL
 
 Each entry: symptom → cause → fix → how to test for it again → commit. Tests marked *(debug)* need a debug
 build; *(hook)* uses `tools/latency/bin/sl2dbg`.
+
+An entry that names only another box was seen there. "Its entry N" is in that box's catalogue, and isn't needed to
+follow the entry here. What is still to run on an SL 2 is in `docs/TO-TEST.md`.
 
 ### Audio engine
 
@@ -1213,9 +1214,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       `hid_cmd`, and an exception ends there (`usb_guard`): it is logged and the caller gets an error. In the first four the box is
       also closed, and the next use opens it again; in `hid_cmd`, which holds the HID locks, only that command fails. The driver is built with `-fobjc-arc-exceptions`, so the interrupted function's interfaces are
       released too.
-    - Not covered: USB calls made in blocks on the USB queue, the completions' re-queues and the clock's frame calls. libdispatch
-      ends the process on an exception that leaves a block, so one there would stop the driver's host process; every method called
-      there is one `check-macos-calls` finds on macOS 12 (1.5.0 review, driver-core-6).
+    - Not covered: USB calls made in blocks on the USB queue, the completions' re-queues and the clock's frame calls.
+      libdispatch ends the process on an exception that leaves a block, so one there would stop the driver's host
+      process; every method called there is one `check-macos-calls` finds on macOS 12 (1.5.0 review).
     - Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a connect, a rate change
       and a command; the locks are free afterwards and the next stream starts.
 91. **On Intel Macs the driver couldn't open the box.**
@@ -1383,8 +1384,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       3 with a 150 ms stall, no playback restart and nothing unscheduled, the input late as silence (no early read on EHCI).
     - Test: `make faulttest`: 256 for both on EHCI too; on the Air, the short check.
 103. **A period boundary could still get two host times, when `GetZeroTimeStamp` ran as the clock's line changed.**
-    - Symptom: none seen; found by reading (1.5.0 review, driver-core-4). The condition entry 92 fixes, which on macOS 12 skips an
-      IO cycle.
+    - Symptom: none seen; found by reading (1.5.0 review). The condition entry 92 fixes, which on macOS 12 skips an IO
+      cycle.
     - Cause: `clk_zero` checked the sequence lock, then read the time. A `clk_set` in between took its own, later time, stored
       the boundary at that time on the old line as given (N), and changed the line; the reader's time could then be past
       boundary N+1, which it returned with the old line's host time, and every later call worked N+1 out on the new line.
@@ -1393,15 +1394,16 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       after the reader's changes the sequence first, so the reader tries again.
     - Test: both builds, `make faulttest` (its zero-timestamp checks run from one thread, so they can't make the race).
 104. **On a USB 2 controller, the status said the early read was "not judged yet" until a stream had captured for a second.**
-    - Symptom: `sl2panel status` and the diagnostic showed "Early Read: not judged yet" on an EHCI controller after every connect
-      and every change of the input safety offset, and for good with an app that only plays (1.5.0 review, driver-core-7).
+    - Symptom: `sl2panel status` and the diagnostic showed "Early Read: not judged yet" on an EHCI controller after
+      every connect and every change of the input safety offset, and for good with an app that only plays (1.5.0
+      review).
     - Cause: the driver knows at open that the early read isn't possible there (`g_late_input`), but only `early_read_judge`,
       after a second of capture, stored that (`EARLY_NONE`); a connect and a new offset setting stored "not judged".
     - Fix: the open stores `EARLY_NONE` when it finds an EHCI controller, and a new offset setting keeps it there.
     - Test: `make faulttest`: on EHCI, a new setting leaves the state "not possible"; on another controller, "not judged" until
       the next stream.
 105. **A HID read that completed after its pipe's abort threw could read through a released buffer.**
-    - Symptom: none seen; found by reading (1.5.0 review, driver-core-2). The driver's host process would crash.
+    - Symptom: none seen; found by reading (1.5.0 review). The driver's host process would crash.
     - Cause: `hid_read`'s completion read `g_hbuf_in` first and checked that its pipe was still the open one after. When
       `abortWithError:` throws, `usb_fault` releases the HID side with the read still queued, and a report from the box then
       completes it: a NULL buffer, or the next connection's.
@@ -1426,8 +1428,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make controlpaneltest`: the warning on USB 2 at 1.5 ms, none at 6 ms, and the one for an early read that doesn't
       work. On a box (the Air): `sl2panel safety 1.5`, then the status.
 108. **On macOS 12 to 15, a frame start overdue and not found was looked for again at every completion, each look holding the USB queue up to a frame.**
-    - Symptom: none seen; found by reading (1.5.0 review, driver-core-5). On a loaded Mac, where the looks are interrupted, the
-      USB queue would spend much of its time looking, while it also delivers the audio completions.
+    - Symptom: none seen; found by reading (1.5.0 review). On a loaded Mac, where the looks are interrupted, the USB
+      queue would spend much of its time looking, while it also delivers the audio completions.
     - Cause: after 500 ms with none found (`FN_OVERDUE_MS`), `dp_ref_from_frames` waits up to 1.3 ms for the next; one not found,
       or too wide to use, left nothing to say it had just been tried, and the next completion, often in the same millisecond,
       looked again.
@@ -1442,8 +1444,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       Sixty-series driver, which has the same code: macOS 27.0.1.]
     - Cause: `notify_device_list_changed` sent `kAudioDevicePropertyDeviceIsAlive` on the device whichever way the list
       changed; while the device is being added the HAL hasn't set it up, so it has no such object.
-    - Fix: DeviceIsAlive only when the device leaves the list (`device_published()` false); the plug-in's device list and
-      owned objects change both ways, as before. The Sixty-series driver's fix, carried over (unification audit, 12-23).
+    - Fix: DeviceIsAlive only when the device leaves the list (`device_published()` false); the plug-in's device list
+      and owned objects change both ways, as before. The Sixty-series driver's fix, carried over.
     - Test: `make faulttest`: the stand-in HAL counts DeviceIsAlive by whether the device was listed; after the device is set
       up again, once while unlisted and never while listed (on the code before, FAIL). On a box: replug with coreaudiod's log
       open, no "the object is not valid".
@@ -1453,9 +1455,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       HAL's notification wait with it. No case seen on a box.
     - Cause: `on_usb_removed` took `g_mutex` to read `g_dev`'s service, retained it, and compared each terminated service
       with it.
-    - Fix: the open device's registry entry ID is stored when it is opened (`g_dev_regid`) and cleared when it closes, before
-      the connection is marked closed; a removal compares each terminated service's ID with it, with no lock
-      (`open_device_removed`, shared). The SL 3 driver's form, carried over to the four (lifecycle design, 12-23).
+    - Fix: the open device's registry entry ID is stored when it is opened (`g_dev_regid`) and cleared when it closes,
+      before the connection is marked closed; a removal compares each terminated service's ID with it, with no lock
+      (`open_device_removed`, shared). The SL 3 driver's form, carried over to the four.
     - Test: `make faulttest`: the stand-in's services have a registry ID; the open device's removal is known by it, another
       device's isn't, and none is when nothing is open; the close clears it (on the code before, the first FAIL). On a box:
       unplug while streaming and while idle, the log says "disconnected" and the box reopens on replug.
@@ -1466,7 +1468,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       buffers come after the pipes.
     - Fix: the box is open only once the open has got to the end (`g_hw_connected`); an open that failed part way is
       finished by the next call, which keeps what it has and does the rest. Found by the four drivers' lifecycle
-      comparison (SL 4 trace, hazard J6; the same code in all four).
+      comparison (the same code in all four).
     - Test: `make faulttest`: the stand-in's first buffer allocation fails (nil); the open fails with its pipes there and
       no input buffer, and the next allocates both, queues the read and marks the box connected (on the code before, FAIL).
 112. **Retries and settle checks ran against whichever box was attached by then, and a settle check could open one.**
@@ -1476,10 +1478,10 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       check.
     - Cause: `connect_box`'s retries and `settle_check` checked only that a box was present; `settle_box` opened the box
       with `usb_ensure_hid`.
-    - Fix: each connection has a number (`g_conn_gen`), counted up by each arrival and by the reopen of a restarted box;
-      the retries, the settle check after connecting, its state dump's follow-up and the one after a wake carry the number
-      of the connection they are for, and do nothing for another. The settle check runs only on a box that is open. Found
-      by the four drivers' lifecycle comparison (the same code in all four; lifecycle design C6).
+    - Fix: each connection has a number (`g_conn_gen`), counted up by each arrival and by the reopen of a restarted
+      box; the retries, the settle check after connecting, its state dump's follow-up and the one after a wake carry
+      the number of the connection they are for, and do nothing for another. The settle check runs only on a box that
+      is open. Found by the four drivers' lifecycle comparison (the same code in all four).
     - Test: `make faulttest`: with a newer connection started, a settle check for the older sends nothing and its retry
       opens nothing; for the current one it runs; on a box attached and not open it opens nothing (on the code before, the
       settle check opened it).
@@ -1489,9 +1491,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       resume.
     - Cause: `on_usb_removed` cleared `g_box_present` before taking `g_mutex`, and `StartIO` never checked it: it opened
       whatever box was still open, or could be found.
-    - Fix: the unplug clears `g_box_present` under `g_mutex`, and `StartIO` refuses (`kAudioHardwareNotRunningError`) when
-      it is false, so a stream either starts before the unplug, which stops it, or not at all. Ben's decision 5 of the
-      lifecycle design (12-23); found by the four drivers' comparison (the same code in all four; C7).
+    - Fix: the unplug clears `g_box_present` under `g_mutex`, and `StartIO` refuses (`kAudioHardwareNotRunningError`)
+      when it is false, so a stream either starts before the unplug, which stops it, or not at all. Found by the four
+      drivers' lifecycle comparison (the same code in all four).
     - Test: `make faulttest`: with a stand-in box open but `g_box_present` false, StartIO is refused and opens nothing; with
       it true again a stream starts (on the code before, the stream started).
 114. **The device was listed before the box was open, and after a refused first open, with the last connection's input safety offset.**
@@ -1502,10 +1504,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Cause: `on_usb_added` set `g_box_present`, which lists the device, before `connect_box`, and told the HAL after the
       first try whatever its result.
     - Fix: a box running its firmware is listed once its first open has settled (`g_box_settled`): when `connect_box`
-      opened it, or after its last try. `hal_sync` tells the HAL whenever the listing differs from what it was last told
-      (`g_hal_listed`, noted in `notify_device_list_changed` before the HAL is told; it was the SL 4's alone, for its rate
-      following, and is now the four drivers'). A box in its bootloader is listed at arrival, as before. Ben's decision 2
-      of the lifecycle design (12-23, C3).
+      opened it, or after its last try. `hal_sync` tells the HAL whenever the listing differs from what it was last
+      told (`g_hal_listed`, noted in `notify_device_list_changed` before the HAL is told; it was the SL 4's alone, for
+      its rate following, and is now the four drivers'). A box in its bootloader is listed at arrival, as before.
     - Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next, which
       opens the box, lists it and tells the HAL once; a last try that fails lists it once too (on the code before, no
       notification: the arrival sent it).
@@ -1516,21 +1517,20 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       listed, its clients' stream had ended with the old device, and nothing told them to start again.
     - Cause: `on_usb_added` ran `connect_box` for any arrival, and `connect_box` found the old device still open; the
       removal's reopen kept the device listed throughout, so no notification was sent.
-    - Fix: an arrival while a device is open (`g_dev_regid`) sends nothing and waits; the old device's removal opens the new
-      one as a new connection (`connection_begin`, which the arrival uses too) and, if clients were streaming, sets the
-      device up again (`relist_device`), so the HAL tells them and they start again. Ben's decision 4 of the lifecycle
-      design (12-23, C8).
-    - Test: `make faulttest`: with a stand-in box open, a new device's arrival sends no command and starts no connection
-      (on the code before, the routing went to the open box). The removal's half needs a device still attached, which the
-      stand-in can't report: on a box, restart it while streaming (1 January list).
+    - Fix: an arrival while a device is open (`g_dev_regid`) sends nothing and waits; the old device's removal opens
+      the new one as a new connection (`connection_begin`, which the arrival uses too) and, if clients were streaming,
+      sets the device up again (`relist_device`), so the HAL tells them and they start again.
+    - Test: `make faulttest`: with a stand-in box open, a new device's arrival sends no command and starts no
+      connection (on the code before, the routing went to the open box). The removal's half needs a device still
+      attached, which the stand-in can't report: on a box, restart it while streaming (`docs/TO-TEST.md`).
 116. **After a replug, the offset the HAL had read for the previous setup was compared with the new one's.**
     - Symptom: [inferred; no case seen on a box] after the box moved between a USB 2 and a USB 3 port, the relist check after
       its open could find the HAL's last read (for the old setup) different from the driver's choice, and set the device
       up again for nothing, or skip one it needed until the next idle second.
     - Cause: `g_hal_safety_us`, the offset the HAL last read, was kept across the device leaving the list.
-    - Fix: `notify_device_list_changed` forgets it (-1: not read) when it tells the HAL the device has left the list; the
-      HAL reads it again when it sets the device up. Found by the four drivers' lifecycle comparison (the same code in all
-      four; lifecycle design C11).
+    - Fix: `notify_device_list_changed` forgets it (-1: not read) when it tells the HAL the device has left the list;
+      the HAL reads it again when it sets the device up. Found by the four drivers' lifecycle comparison (the same
+      code in all four).
     - Test: `make faulttest`: after an unplug the offset read is forgotten, and the relist check after it does nothing (on
       the code before, the old read was kept).
 117. **A box arriving with its firmware cleared boot mode while another, in its bootloader, was still attached.**
@@ -1539,8 +1539,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       needing its firmware.
     - Cause: `on_usb_added` set `g_boot_mode` false for every arrival with firmware.
     - Fix: the arrival leaves boot mode as it is; each removal works it out again from what is still attached
-      (`scan_attached`), which covers every way out of boot mode (the bootloader's device going, or Rane's bootstrap's).
-      Found by the four drivers' lifecycle comparison (the same code in all four; lifecycle design C9).
+      (`scan_attached`), which covers every way out of boot mode (the bootloader's device going, or Rane's
+      bootstrap's). Found by the four drivers' lifecycle comparison (the same code in all four).
     - Test: `make faulttest`: with boot mode on, a box with firmware arriving leaves it on (on the code before, FAIL).
 118. **A device with the box's IDs and an unexpected bcdDevice was listed as a box that never opened.**
     - Symptom: [read; no case seen on a box] a device with the SL 2's vendor and product IDs and a bcdDevice other than
@@ -1550,8 +1550,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       the open had its own, narrower, test.
     - Fix: one classifier, `svc_kind`: 0x0100 the firmware, 0x0000 the bootloader, anything else neither
       (`SVC_UNKNOWN`, a kind of its own, so a driver that matches other devices too never logs those as the box), left
-      alone and logged at its arrival. The arrival, the scan and the open (`find_box_service`, now shared) all use it. Found by the
-      four drivers' lifecycle comparison (SL 2, SL 4 and Sixty traces; lifecycle design C2).
+      alone and logged at its arrival. The arrival, the scan and the open (`find_box_service`, now shared) all use it.
+      Found by the four drivers' lifecycle comparison (the SL 2's, the SL 4's and the Sixty-series').
     - Test: `make faulttest`: the stand-in's bcdDevice is set: 0x0100 is the firmware, 0x0000 the bootloader, 0x1234 and
       none are neither, and an arrival of one is left alone (on the code before, it was listed).
 
@@ -1566,13 +1566,14 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Fix: SL2Api on the shared Api core (`tools/RaneApiCore.inc.m`): a handle per open (a counter from 1), callbacks
       per handle, `0x45` at connect and in `RH_get_usb_port_status`, mapped as Rane's (`[5]` 0 is port 1, `[6]` set is
       a computer on the other). The core asks `0x13` only for a framework whose Rane original does (the SL 4's and the
-      Sixty's), as Rane's does there; SL2Api never sends it, as Rane's SL2Api never did, so the SL 2's refusal of `0x13`
-      can't turn into `{0, 0}`, which Serato reads as no box. SL2Api's exported symbols are unchanged. Found by the
-      four drivers' commonality review (review 1, rows 37-40) and Rane's SL2Api disassembly.
+      Sixty's), as Rane's does there; SL2Api never sends it, as Rane's SL2Api never did, so the SL 2's refusal of
+      `0x13` can't turn into `{0, 0}`, which Serato reads as no box. SL2Api's exported symbols are unchanged. Found by
+      the four drivers' commonality review and Rane's SL2Api disassembly.
     - Test: `make apicoretest`: two handles get their callbacks apart; `{1, 0}` at connect after `0x45`, with no
       `0x13`; `{1, 2}` with a computer on the other port; a report reaches each handle once; the box going and coming;
-      closing. Built with `CMD_BOOT_DEVICE`, as the frameworks that ask it: `0x13` answered gives `0x45`'s `{1, 0}`,
-      a boot device port 1, and a refusal `{0, 0}`, as Rane's. Serato DJ Pro 2.5.5 on the box: the 1 January sitting.
+      closing. Built with `CMD_BOOT_DEVICE`, as the frameworks that ask it: `0x13` answered gives `0x45`'s `{1, 0}`, a
+      boot device port 1, and a refusal `{0, 0}`, as Rane's. Serato DJ Pro 2.5.5 on the box: still to run
+      (`docs/TO-TEST.md`).
 120. **SL2Api exported seven functions no Rane SL2Api has.**
     - Symptom: none seen. SL2Api exported `RH_open_private` and `RH_private_last_connection_error` by C names (Rane's
       exports them only by their C++ names), `SL2_is_boot_device`, `SL2_send_bridge_packet`,
@@ -1616,7 +1617,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       never listed, and after the unplug every later arrival waited the same way, until coreaudiod restarted.
     - Cause: the open searched for a box whenever none was open, whether or not the hot-plug queue had begun a
       connection; and `on_usb_added` deferred on any open device, without comparing its registry entry ID with the
-      arriving one's, as the lifecycle design has it. Found by the lifecycle bug review (12-24, L1), with a probe.
+      arriving one's. Found by the lifecycle bug review (12-24), with a probe.
     - Fix: `find_box_service` returns nothing until the hot-plug queue has begun a connection (`g_box_present`), so only
       it starts one; `on_usb_added` defers only for another device than the open one, and leaves the open one alone when
       it is already connected (the old one's removal came first and opened it).
@@ -1628,7 +1629,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       change, or a restart while streaming), the HAL got a second DeviceList change, and an IsAlive change for a device it
       had already dropped (the "object is not valid" case `notify_device_list_changed` avoids); the log said "Device set
       up again" for a device that wasn't.
-    - Cause: the relist's delayed block told the HAL unconditionally. Found by the lifecycle bug review (12-24, L3), with
+    - Cause: the relist's delayed block told the HAL unconditionally. Found by the lifecycle bug review (12-24), with
       a probe.
     - Fix: the block ends with `hal_sync()`, which tells the HAL only if the listing changed (and applies the offset when
       it lists the device), and logs "set up again" only if the device is listed.
@@ -1639,7 +1640,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       the old connect (+2 s) or at a wake (+4 s) falling between them sent HID commands to the dead device, each waiting
       out its timeout under `g_mutex` on the hot-plug queue, which delayed the removal and with it the new device's open.
     - Cause: the arrival that defers didn't end the old connection, so its queued work still passed the connection
-      number check. Found by the lifecycle bug review (12-24, L4), with a probe.
+      number check. Found by the lifecycle bug review (12-24), with a probe.
     - Fix: the deferral moves `g_conn_gen` on, which ends the old connection's queued work; the removal starts the next
       connection as before. Commands from HAL threads (the passthrough) can still reach the old device until its removal;
       they are bounded by their timeouts.
@@ -1650,18 +1651,19 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       closed, with no connect-time setup (idle routing, rate) and no settle check, until a StartIO or a passthrough command
       opened it.
     - Cause: only the removal of the device that was open opened the waiting one. Found by the lifecycle bug review
-      (12-24, L2), with a probe.
+      (12-24), with a probe.
     - Fix: the deferral keeps the connection number it ended and the old device's registry entry ID
       (`g_waiting_gen`, `g_waiting_old`); while no connection has started since, a removal that finds the old device no
       longer open opens the new one. Not keyed on "present and nothing open" alone, which any USB removal on the Mac
       would meet after a box that failed all its tries.
     - Test: `make faulttest`: the old device closed by a USB error, its removal still opens the new one (fails before).
-127. **A client's deck change the box didn't report was undone at Serato's next launch, or after a replug.**
-    - Symptom: on a box that doesn't report a client's deck command (the SL 3 on firmware 2.31: no `0x39` for a `0x33`),
-      the DJ's deck choice in Serato was put back as it had been at Serato's next launch, or when the cable was knocked
-      mid-stream and the box came back.
-    - Cause: `app_thru_note` (how Serato left its decks) and `box_leaving` (the routing to put back after a replug) read
-      the status's `thru`, which follows the box's reports only. Found by the decks review (12-24, finding 1).
+127. **A client's deck change the box didn't report was undone at Serato's next launch, or after a replug (seen on the SL 3).**
+    - Symptom: on a box that doesn't report a client's deck command (the SL 3 on firmware 2.31: no `0x39` for a
+      `0x33`), the DJ's deck choice in Serato was put back as it had been at Serato's next launch, or when the cable
+      was knocked mid-stream and the box came back. An SL 2 reports every deck change while its reports are on, so it
+      would take a lost report.
+    - Cause: `app_thru_note` (how Serato left its decks) and `box_leaving` (the routing to put back after a replug)
+      read the status's `thru`, which follows the box's reports only. Found by the decks review (12-24).
     - Fix: both read `g_routing_known`: what the driver set, what a client set through it (`deck_catch`), and the box's
       reports where those are the routing. The status still shows only what the box reported. One path for every box: the
       driver's own knowledge, not a branch for old firmware.
@@ -1669,11 +1671,12 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       replug (fails before, on the SL 2 and the SL 3). The deck cases' "the DJ sets the decks" step is now a client's
       command through the driver, then the box's report.
 128. **The driver noted decks as set that the box hadn't taken.**
-    - Symptom: none seen. A deck command that timed out or was refused (the SL 4's `0xFE` with its Hidi queue full, a box
-      still starting up) was noted as done: the status showed a routing the box never confirmed, the log said "Analogue
-      thru restored" or "Serato's decks put back", and Serato's kept decks and a replug's resume copied it.
-    - Cause: `deck_write` ignored `hid_cmd`'s result, and `set_thru` returned true whatever happened. Found by the decks
-      review (12-24, finding 7).
+    - Symptom: none seen; it could happen on an SL 2. A deck command that timed out or was refused (the SL 4's `0xFE`
+      with its Hidi queue full, a box still starting up) was noted as done: the status showed a routing the box never
+      confirmed, the log said "Analogue thru restored" or "Serato's decks put back", and Serato's kept decks and a
+      replug's resume copied it.
+    - Cause: `deck_write` ignored `hid_cmd`'s result, and `set_thru` returned true whatever happened. Found by the
+      decks review (12-24).
     - Fix: `deck_write` returns whether the box took the deck; `set_thru` notes only the decks it took, and if any wasn't,
       returns false and marks the decks owed. Owed decks, the two-port box's unanswered `0x45` until now, are kept on every
       box, and the settle check sets them.
@@ -1681,33 +1684,34 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       owed, and are set by the settle check (fails before). The fault harness's stand-in now takes deck commands as the box
       does (their tag back), and refuses them on request (`decks_refused`).
 129. **Decks owed to Serato while idle were dropped by the settle check, and its stream then got every deck on USB.**
-    - Symptom: none seen. Serato asked for its decks and the box didn't take them (on the SL 4, `0x45` unanswered just
-      after connecting); the settle check that followed, before Serato's stream started, put every deck on thru and
-      dropped Serato's claim; its stream then put every deck on USB: the Serato 2.5.5 inversion `app_decks` exists to
-      prevent.
-    - Cause: with nothing streaming, the settle check paid owed decks by running the idle routing again, whatever they had
-      been owed for. Found by the decks review (12-24, finding 2).
+    - Symptom: none seen; on an SL 2 it would take deck commands that fail. Serato asked for its decks and the box
+      didn't take them (on the SL 4, `0x45` unanswered just after connecting); the settle check that followed, before
+      Serato's stream started, put every deck on thru and dropped Serato's claim; its stream then put every deck on
+      USB: the Serato 2.5.5 inversion `app_decks` exists to prevent.
+    - Cause: with nothing streaming, the settle check paid owed decks by running the idle routing again, whatever they
+      had been owed for. Found by the decks review (12-24).
     - Fix: the settle check sets the owed decks as they were asked for, streaming or not; a later setting replaces them, so
       they are always the latest.
     - Test: `make faulttest`: Serato's decks owed while idle are set by the settle check as Serato's, and its stream keeps
       them (fails before).
 130. **Owed decks were tried again only by the settle check, so decks owed after it were never set.**
-    - Symptom: none seen. Decks the box didn't take (or, on the SL 4, `0x45` unanswered) at a stream's start long after
-      the connect stayed on thru for the whole stream, with timecode to the mixer; at a stop, they stayed on USB with
-      nothing streaming. Decks owed to Serato as it asked waited for the settle check even once its stream had started.
+    - Symptom: none seen; on an SL 2 it would take deck commands that fail. Decks the box didn't take (or, on the
+      SL 4, `0x45` unanswered) at a stream's start long after the connect stayed on thru for the whole stream, with
+      timecode to the mixer; at a stop, they stayed on USB with nothing streaming. Decks owed to Serato as it asked
+      waited for the settle check even once its stream had started.
     - Cause: the settle check runs 2 s after a connect and 4 s after a wake, and nothing else tried owed decks again.
-      Found by the decks review (12-24, finding 3).
+      Found by the decks review (12-24).
     - Fix: owed decks are tried again 500 ms later, up to four times, for as long as no other setting has been made and the
       box is the same connection (`owed_retry_later`); and a stream's start sets decks owed to it (Serato's). The settle
       check stays as a backstop.
     - Test: `make faulttest`: Serato's owed decks are set as its stream starts, and a stream's owed decks within a second
       (fails before). The SL 4's case for an unanswered `0x45` as Serato asks now expects its stream's start to set them.
-131. **A box with two ports: a computer that left the other port unannounced was never noticed.**
+131. **A box with two ports: a computer that left the other port unannounced was never noticed (SL 4 only).**
     - Symptom: none seen; the SL 4 only. If the box's `0x46` (the other computer gone) reached this Mac while its reports
       were off (asleep, or before the settle check turned them on again), `port_b` kept saying a computer was there: the
       decks stayed on USB with no DJ, the status showed a phantom second computer, and Serato's decks weren't noted.
-    - Cause: only the `0x46` report led to `other_computer_left`, and nothing asked `0x45` again. Found by the decks review
-      (12-24, finding 4).
+    - Cause: only the `0x46` report led to `other_computer_left`, and nothing asked `0x45` again. Found by the decks
+      review (12-24).
     - Fix: the settle check asks who is on the ports (`ports_ask`, which `set_thru` uses too); a computer gone from the
       other port is handled as if the `0x46` had come. Asked after the check has counted the reports, so a report it
       triggers counts for the decks' read-back.
@@ -1717,8 +1721,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Symptom: none seen; the gap between Serato's asking and its stream isn't measured (a slow launch or library load).
       The decks went back on thru after 5 s, Serato's claim was dropped, and its stream then put every deck on USB, the
       Serato 2.5.5 inversion `app_decks` exists to prevent, for any deck Serato had left on thru.
-    - Cause: the claim lasted only the 5 s wait; the stream's start didn't know whose stream it was. Found by the decks
-      review (12-24, finding 6).
+    - Cause: the claim lasted only the 5 s wait; the stream's start didn't know whose stream it was. Found by the
+      decks review (12-24).
     - Fix: the right hold is Serato's own stream. The driver keeps the device's clients with their processes
       (AddDeviceClient, RemoveDeviceClient; `deck_client_added`), and the process that asked (`app_decks`, from the
       property write's process ID). The decks still go back on thru after 5 s, so turntables reach the mixer while Serato
@@ -1730,9 +1734,9 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Symptom: none seen. The Api core calls each handle's callbacks on its poll queue from a copy of the open handles; a
       handle closed meanwhile, on the client's own thread, still had its callback called after `RH_close` returned. A
       client that freed what its callback reaches on close (on quitting, or switching device) would crash.
-    - Cause: `close_handle` didn't wait for the poll queue. Rane's library has the same window, wider (it walks its client
-      map with no lock while its close erases from it): not a regression, but it breaks "no handle used after close".
-      Found by the Api core review (12-24, finding 2), with a harness.
+    - Cause: `close_handle` didn't wait for the poll queue. Rane's library has the same window, wider (it walks its
+      client map with no lock while its close erases from it): not a regression, but it breaks "no handle used after
+      close". Found by the Api core review (12-24), with a harness.
     - Fix: `close_handle` waits for the poll queue (`dispatch_sync`), unless called from it (a callback closing a handle):
       every block on the queue is a `POLL_Q_BLOCK`, which notes its thread. Written with calls known on macOS 12
       (`pthread_self`), and as a macro, not a function returning a block (that would need `objc_retainBlock`).
@@ -1741,11 +1745,11 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
 134. **SL2Api's return codes for a refused reply, `RH_is_boot_device` and `RH_close` differed from Rane's.**
     - Symptom: none seen; Serato DJ Pro 2.5.5 checks `SL2_driver_timer` only for non-zero and imports none of the others.
       The docs said every export matched Rane's in its return codes, which wasn't true.
-    - Cause: `RH_driver_timer`, `RH_get_port_speed`, `RH_get_firmware_version` and `SL2_get_sample_rate` checked the reply's
-      command themselves and returned 4 on a mismatch, where Rane's `SendHidRequestInternal` gives 11;
-      `RH_is_boot_device` answered 0 with "not a boot device", where Rane's asks 0x13, which the SL 2 refuses (11); and
-      `RH_close` returned 8 for an unknown handle, where Rane's returns nothing. Found by the Api core review (12-24,
-      finding 3), from Rane's disassembly.
+    - Cause: `RH_driver_timer`, `RH_get_port_speed`, `RH_get_firmware_version` and `SL2_get_sample_rate` checked the
+      reply's command themselves and returned 4 on a mismatch, where Rane's `SendHidRequestInternal` gives 11;
+      `RH_is_boot_device` answered 0 with "not a boot device", where Rane's asks 0x13, which the SL 2 refuses (11);
+      and `RH_close` returned 8 for an unknown handle, where Rane's returns nothing. Found by the Api core review
+      (12-24), from Rane's disassembly.
     - Fix: the four go through `hid_command` (11 for a reply of another command); `RH_is_boot_device` returns 11 without
       sending 0x13; `RH_close` and `SL2_close` are void. `RH_send_hidimsg` keeps 4: Rane's sends it to its kernel extension
       and never compares the reply's command.
@@ -1757,8 +1761,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       every command, `is_connected` (SL 4, Sixty) and Serato's deck request waited the full 2 s for it before returning 12:
       a client calling on its main thread would stall 2 s a call.
     - Cause: `ready_hal_device` waits up to `READY_WAIT_MS` for the driver to open a box that has just arrived, and
-      nothing remembered that the wait for this same arrival had timed out. Found by the Api core review (12-24,
-      finding 5).
+      nothing remembered that the wait for this same arrival had timed out. Found by the Api core review (12-24).
     - Fix: the registry entry ID of the box whose wait timed out is kept (`g_ready_timed_out`); calls for the same
       arrival don't wait again, and a new arrival (a new entry ID) is waited for again.
     - Test: `make apicoretest`: a box the driver doesn't open is waited for once, not again for the same arrival, and again
@@ -1769,21 +1772,21 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       opening the box again) for the box gone: every client got `{0, 0}`, then a fresh connect, as if it had been
       unplugged. And a `0x45` unanswered at connect gave `{0, 0}` for good.
     - Cause: "gone" came from the driver's status, not from the USB device; Rane's libraries say it only when IOKit
-      says the device has gone. Found by the Api core review (12-24, finding 1); Ben: "gone should really mean gone",
-      by the right mechanism, not a debounce of the wrong one.
+      says the device has gone. Found by the Api core review (12-24); Ben: "gone should really mean gone", by the
+      right mechanism, not a debounce of the wrong one.
     - Fix: no polling. IOKit's notifications for the box's USB device (arrival, removal: the only "gone", and only for
       the device the clients were told of, by its registry entry ID, which the status now carries); the driver tells
       the HAL when its queue or status changes (`prop_notify`), and the core listens to both and to the device list,
       moving its listeners to the device as the list changes and reading the queue as it does. Every event is handled
       on the core's queue (`EVENT_Q_BLOCK`). The connect sequence runs once for each device the driver opens, asked
       again for a command without a reply, up to 10 times; a different device open first says "gone" for the old one.
-    - Test: `make apicoretest` (both builds): a failed status read and a reopen of the same device tell nothing; only the
-      told device's removal is "gone"; a restart's new device first gives `{0, 0}` then its port; the listeners follow a
-      list change and read what was queued meanwhile; `0x45` asked again, and `{0, 0}` after 10; a handle closed in the
-      `{0, 0}` callback from IOKit doesn't deadlock; nothing asked with no handle open. Mutations of the core (any removal
-      "gone", no retry, no queue read at a list change, no "gone" before another device, blocks that don't note their
-      thread) each fail a case or the run. On a box: `tools/lifecycle.sh` (its listen step) and the Serato Api proof, at
-      the 1 January sitting.
+    - Test: `make apicoretest` (both builds): a failed status read and a reopen of the same device tell nothing; only
+      the told device's removal is "gone"; a restart's new device first gives `{0, 0}` then its port; the listeners
+      follow a list change and read what was queued meanwhile; `0x45` asked again, and `{0, 0}` after 10; a handle
+      closed in the `{0, 0}` callback from IOKit doesn't deadlock; nothing asked with no handle open. Mutations of the
+      core (any removal "gone", no retry, no queue read at a list change, no "gone" before another device, blocks that
+      don't note their thread) each fail a case or the run. On a box: `tools/lifecycle.sh` (its listen step) and
+      Serato DJ Pro 2.5.5, still to run (`docs/TO-TEST.md`).
 137. **A deck switched by hand could be switched back by the driver's own paths.**
     - Symptom: none seen on a box; each window is short. A deck the DJ switched through a client (Serato, `sl2panel thru`
       or `usb`) went back to how the driver had it:

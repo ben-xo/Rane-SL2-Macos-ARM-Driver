@@ -22,6 +22,8 @@ tested").
   `docs/SL2-AUDIO-ENGINE.md`, "Still open").
 - The clock read from frame numbers on a box (`sl2dbg oldclock 1`; bug catalogue entry 89).
 - A replug with coreaudiod's log open: no "the object is not valid" line (bug catalogue entry 109).
+- A box that restarts while streaming: its clients start again (bug catalogue entry 115).
+- Serato DJ Pro 2.5.5 with this SL2Api, and `tools/lifecycle.sh`'s listen step (bug catalogue entries 119 and 136).
 - The Control Panel while a box is plugged in: "The SL 2 isn't ready" shows for no more than a moment while the
   driver lists it.
 - Shorter playback transfers or a smaller write guard, for up to ~1 ms less output latency (LAT-02).
