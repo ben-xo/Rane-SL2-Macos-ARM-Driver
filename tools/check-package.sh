@@ -38,9 +38,9 @@
 #      through msg, in English and Spanish; Diagnostic-Capture.command, English only, sets UI_LANG=en and
 #      has no msg; the zip's scripts (the test kit's, the diagnostic) hold the snippet and give every msg both
 #      languages (the diagnostic's report, which stays English, it writes with printf).
-#   9. The instructions: README.txt names every English command and Español/LEEME.txt, and its first lines
-#      point to Español; Español/LEEME.txt names every Spanish command, Diagnostic-Capture.command and
-#      README.txt.
+#   9. The instructions: the zip's README.md is the repository's. Its English half names every English command, its
+#      Spanish half every Spanish one and Diagnostic-Capture.command, and its first lines link to the Spanish. It
+#      sends nobody to xattr: "Open Anyway" is enough, as Install.command unblocks the rest of the folder.
 #  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
 #      tree's scripts are checked): its act() helper, run alone, prints the instruction first, `>>> <text>`,
 #      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
@@ -72,7 +72,7 @@
 #      Every bash a launcher runs is /bin/bash, macOS's own (3.2), never the first bash on PATH (a tester's
 #      Homebrew bash 5 would run what these checks never did); the checks here run /bin/bash too.
 #  14. The zip's layout: one folder, tools/device.sh's ZIP_TOP, holding exactly the English commands,
-#      README.txt, the package, Español/ (LEEME.txt and the Spanish commands), and the device block's files and
+#      README.md, the package, Español/ (the Spanish commands), and the device block's files and
 #      committed folders (ZIP_FILES, ZIP_TREES); names byte for byte (Español in NFC). Each Español/ command is
 #      three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on its English twin in the folder
 #      above, resolved from its own path, and is executable; each one, run from a folder whose path has a space
@@ -102,7 +102,7 @@
 #      out, as commit messages and pull request descriptions are. LINE_CITE_ALLOW lists the lines that are test
 #      data (a path and a text on the line), and a stand-in's lines marked F must be found, and none marked N.
 #  18. No evidence tag ([read], [inferred], [measured], [reported], [estimate], [untested], [unknown], [evidence])
-#      in the text owners read: README.md; under Installer/, every .txt, .html and .command file; the issue forms
+#      in the text owners read: README.md; under Installer/, every .html and .command file; the issue forms
 #      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*Panel.swift,
 #      but comment lines). The tags belong in the developer docs; a text for owners states the advice plainly. A
 #      stand-in's lines marked F must be found, and none marked N.
@@ -465,32 +465,28 @@ EOF
 }
 check_ui_lang
 
-# 9. The instructions: README.txt (English, at the top) names every English command and Español/LEEME.txt, and
-# says in its first lines where the Spanish is; Español/LEEME.txt names every Spanish command beside it,
-# Diagnostic-Capture.command (English only, in the folder above) and README.txt. So a reader of either finds
-# every command. Both are wrapped at 72 characters, so they read whole in any text window; a line that is only a URL
-# can't be wrapped and is the one exception.
+# 9. The instructions: one README.md, the page on GitHub and the file in the download, English and then Spanish. Each
+# half names every command its reader can open, so a reader of either finds them all; Diagnostic-Capture.command,
+# English only, is in both.
 check_instructions() {
-    local mark=$FAILS f long
-    if [ ! -s "$TOP/README.txt" ] || [ ! -s "$TOP/$ES/LEEME.txt" ]; then
-        fail "the zip has no README.txt or no $ES/LEEME.txt"
-        return
+    local mark=$FAILS f en es
+    if [ ! -s "$TOP/README.md" ]; then fail "the zip has no README.md"; return; fi
+    cmp -s "$ROOT/README.md" "$TOP/README.md" || fail "the zip's README.md isn't the repository's"
+    # The Spanish half starts at its heading, the only "## " one with its folder's name.
+    en=$(sed "/^## .*$ES/,\$d" "$TOP/README.md")
+    es=$(sed -n "/^## .*$ES/,\$p" "$TOP/README.md")
+    [ -n "$es" ] || fail "README.md has no Spanish half (a \"## \" heading with $ES)"
+    for f in "$TOP"/*.command; do
+        grep -qF "${f##*/}" <<< "$en" || fail "README.md's English half doesn't name ${f##*/}"
+    done
+    for f in "$TOP/$ES"/*.command "$TOP/Diagnostic-Capture.command"; do
+        grep -qF "${f##*/}" <<< "$es" || fail "README.md's Spanish half doesn't name ${f##*/}"
+    done
+    if ! head -n 20 "$TOP/README.md" | grep -F '][es]' >/dev/null || ! grep -q '^\[es\]: #' "$TOP/README.md"; then
+        fail "README.md's first lines don't link to its Spanish half ([...][es])"
     fi
-    for f in "$TOP"/*.command "$ES/LEEME.txt"; do
-        grep -qF "${f##"$TOP"/}" "$TOP/README.txt" || fail "README.txt doesn't name ${f##"$TOP"/}"
-    done
-    head -n 10 "$TOP/README.txt" | grep -F "$ES" >/dev/null || fail "README.txt's first lines don't point to $ES"
-    for f in "$TOP/$ES"/*.command "$TOP/Diagnostic-Capture.command" "$TOP/README.txt"; do
-        grep -qF "${f##*/}" "$TOP/$ES/LEEME.txt" || fail "$ES/LEEME.txt doesn't name ${f##*/}"
-    done
-    for f in "$TOP/README.txt" "$TOP/$ES/LEEME.txt"; do
-        # Characters, not bytes (the Spanish has accents): bash's ${#line} in a UTF-8 locale.
-        long=$(LC_ALL=en_US.UTF-8; n=0; while IFS= read -r line || [ -n "$line" ]; do
-                   n=$((n + 1)); if [[ ${#line} -gt 72 && ! $line =~ ^\ *https?://[^\ ]+$ ]]; then printf '%s ' "$n"; fi
-               done < "$f")
-        [ -z "$long" ] || fail "${f##"$TOP"/} has lines over 72 characters: $long"
-    done
-    if [ "$FAILS" = "$mark" ]; then pass "README.txt and $ES/LEEME.txt each name every command in their language, and each other, wrapped at 72 characters"; fi
+    if grep -n xattr "$TOP/README.md" >/dev/null; then fail "README.md sends its reader to xattr"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the zip's README.md is the repository's; each half names every command in its language, and its first lines link to the Spanish"; fi
 }
 check_instructions
 
@@ -775,7 +771,7 @@ check_launchers_clear
 check_layout() {
     local mark=$FAILS want got es en d out t
     want=$( {
-        printf '%s\n' Diagnostic-Capture.command README.txt "$PKG_FILE" "$ES/LEEME.txt"
+        printf '%s\n' Diagnostic-Capture.command README.md "$PKG_FILE"
         for es in "${ES_COMMANDS[@]}"; do printf '%s\n' "${es#*:}.command" "$ES/${es%%:*}.command"; done
         printf '%s\n' "${ZIP_FILES[@]}"
         for t in ${ZIP_TREES[@]+"${ZIP_TREES[@]}"}; do (cd "$ROOT" && git ls-files "$t"); done
@@ -1037,7 +1033,7 @@ check_line_cites
 EVIDENCE_TAG_RE='\[(read|inferred|measured|reported|estimate|untested|unknown|evidence)[]:;,]'
 # user_text: the files owners read, as tracked paths, one a line.
 user_text() {
-    (cd "$ROOT" && git ls-files -- README.md 'Installer/*.txt' 'Installer/*.html' 'Installer/*.command' '.github/ISSUE_TEMPLATE/*')
+    (cd "$ROOT" && git ls-files -- README.md 'Installer/*.html' 'Installer/*.command' '.github/ISSUE_TEMPLATE/*')
 }
 # panel_strings <swift file>...: each string literal on a line that isn't a comment, as path:line:literal.
 panel_strings() {

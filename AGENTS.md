@@ -206,7 +206,7 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
   `docs/TO-TEST.md`, under its device. Such lines go stale fast, and read as low confidence in work we're
   confident in. `docs/PHRASES.md` retires the usual phrasings, and `make package` checks them (check 15).
 - **Evidence tags are for developers.** `[read]`, `[measured]` and `[inferred]` stay in technical docs where no
-  test has confirmed a fact. They never go in end-user text: README.md, README.txt and LEEME.txt, installer
+  test has confirmed a fact. They never go in end-user text: README.md, installer
   pages, kit prompts, the Control Panels (check 18). State the advice plainly there.
 - **Apps show the device, not the project.** The Control Panels and tools show the box's state and settings;
   what has been tested where belongs in the docs.

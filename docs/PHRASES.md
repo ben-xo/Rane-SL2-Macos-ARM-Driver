@@ -98,10 +98,8 @@ name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "d
 | Naming controls (issue forms) | Name a control by the text printed on the `<model>`. | — |
 | The command-line tools | Terminal tools | utilidades de Terminal |
 | Install done | INSTALLATION COMPLETE | INSTALACIÓN COMPLETADA |
-| Uninstalling | To uninstall, double-click "Uninstall.command", in this folder. | Para desinstalar, haz doble clic en "Desinstalar.command", en esta carpeta. |
-| Gatekeeper's quarantine help | open the Terminal app and type: | abre la app Terminal y escribe: |
 | The testing page's link | How to test, and what each step finds out | Cómo probarlo, y qué averigua cada paso |
-| Apple silicon | On a Mac with an M1, M2, M3 or M4 processor | En un Mac con procesador M1, M2, M3 o M4 |
+| Apple silicon | On a Mac with M1 or later | En un Mac con M1 o posterior |
 | Plugging in while running | hot plugging | conexión en caliente |
 
 An owner's credit line (the SL installers' "by pepelee") stays where its owner put it, after the shared

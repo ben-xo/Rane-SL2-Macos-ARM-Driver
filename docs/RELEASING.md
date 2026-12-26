@@ -60,8 +60,8 @@ of `docs/LOCALISATION.md`; hwtest's and the kit's prompts; the one-line CHANGELO
 commands' screen clear; the download's layout; the files the four drivers share; line-number citations), and fails
 if one does. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
 `Español/` command runs it, that every copy is the same and prints each message in both languages, and that
-`Diagnostic-Capture.command` is English only (check 8); that `README.txt` and `Español/LEEME.txt` each name the
-other and every command in its language (check 9); and that the zip is the download layout exactly (one folder,
+`Diagnostic-Capture.command` is English only (check 8); that the zip's `README.md` is the repository's, and that
+each half of it names every command in its language (check 9); and that the zip is the download layout exactly (one folder,
 `Rane-SL2-Installer`), with each `Español/` command only setting the language and running its English twin (check <!-- per-device: the folder -->
 14). If the payload changes on purpose, update `payload.txt` in the same commit.
 
@@ -136,7 +136,7 @@ Its notes are an install line, what to do if macOS blocks it, the version's CHAN
 D=$(mktemp -d)
 git show $C:Installer/RaneSL2-macOS-Universal.pkg > $D/RaneSL2-macOS-Universal.pkg
 git show $C:Rane-SL2-Installer-macOS-Universal.zip > $D/Rane-SL2-Installer-macOS-Universal.zip
-{ echo '**Install:** download `Rane-SL2-Installer-macOS-Universal.zip`, unzip it and open the `Rane-SL2-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
+{ echo '**Install:** download `Rane-SL2-Installer-macOS-Universal.zip`, unzip it and open the `Rane-SL2-Installer` folder: `README.md` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la segunda parte de `README.md`, y los comandos de la carpeta `Español`. Universal (Apple Silicon and Intel).'
   echo
   echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command. If macOS asks for your password or Touch ID, give it. macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo

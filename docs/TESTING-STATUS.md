@@ -35,9 +35,9 @@ Panel offers the update to 2.00.
 <!-- } -->
 
 **What to test.**
-1. Download `Rane-SL2-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.txt` (in <!-- per-device: the zip -->
-   Spanish: the `Español` folder, `LEEME.txt`).
-2. Run `Install.command`. The first time, macOS blocks it: `README.txt` says what to do.
+1. Download `Rane-SL2-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.md` <!-- per-device: the zip -->
+   (its second half is in Spanish).
+2. Run `Install.command`. The first time, macOS blocks it: `README.md` says what to do.
 3. Plug in your box, keep the mixer's master, booth and headphone levels down, and run `Test-Kit.command`. It is <!-- per-device: the box -->
    guided, plays only quiet tones, asks you to do a few things at the box and a few questions, and never touches <!-- per-device: the box -->
    the box's firmware. <!-- per-device: the box -->
@@ -56,10 +56,12 @@ Serato DJ Pro 2.5.5 if you want to test DVS (later versions don't support the SL
 
 **Known problems:**
 - on an older Mac with USB 2 only (no USB 3 ports), heavy background work can cause brief input dropouts:
-  `README.txt` says more;
+  close other apps while you play. The driver already gives the input more time there; a longer delay doesn't
+  help;
 - on a USB 1.1 port or hub the SL 2 has no audio: at that speed it offers only its control interface. Use a USB 2
   or USB 3 port;
-- the installer removes Rane's own SL 2 driver and its control panel pane: this driver replaces them. Uninstalling
+- the installer removes Rane's own SL 2 driver and its control panel pane: this driver replaces them. It
+  removes its kext, the "SL 2 Audio Control Panel" pane and the SL2SettingsService service. Uninstalling
   removes this one.
 <!-- } -->
 

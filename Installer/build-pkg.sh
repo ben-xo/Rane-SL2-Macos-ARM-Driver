@@ -151,13 +151,13 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
     --package-path "$WORK/pkgs" "$OUT/$PKG_FILE"
 
 # The download zip, one folder, ZIP_TOP (tools/check-package.sh, check 14, checks its layout): at its top the English
-# commands, README.txt and the new package; Español/, the Spanish instructions (LEEME.txt) and the Spanish commands,
+# commands, the repository's README.md (English, then Spanish) and the new package; Español/, the Spanish commands,
 # each of which runs its English twin in Spanish; tools/device.sh and tools/facts.sh, the device's names and facts,
 # which the commands read, as they are in the repository; and the device's own files (zip_more).
 T="$WORK/zip/$ZIP_TOP"
 mkdir -p "$T/Español" "$T/tools"
-cp Installer/*.command Installer/README.txt "$OUT/$PKG_FILE" "$T/"
-cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
+cp Installer/*.command README.md "$OUT/$PKG_FILE" "$T/"
+cp Installer/Español/*.command "$T/Español/"
 cp tools/device.sh tools/facts.sh "$T/tools/"
 zip_more "$T"
 rm -f "$OUT/$ZIPNAME"

@@ -42,13 +42,12 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
   checks the layout exactly):
   ```text
   Rane-<X>-Installer/
-    README.txt                 the instructions, in English
+    README.md                  the instructions, in English and then in Spanish
     Install.command            Uninstall.command   Control-Panel.command
     (each driver's own, e.g. the Sixty-series' Test-Kit.command and Diagnostic-Capture.command)
     Rane<X>-macOS-Universal.pkg
     tools/                     what the commands run from the download, before installing
     Español/
-      LEEME.txt                the instructions, in Spanish
       Instalar.command         Desinstalar.command   Panel-de-Control.command
       (the Spanish twin of each English command that has one, e.g. Pruebas.command)
   ```
@@ -57,8 +56,8 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
   runs its English twin in the folder above, resolved from its own path, so it works from wherever the folder
   was unzipped, a path with spaces included. It holds nothing else, so the two can't drift.
 - **A command with no Spanish twin is English only,** and says so: it sets `export UI_LANG=en`, and holds
-  neither the snippet nor `msg` (the Sixty-series' `Diagnostic-Capture.command`, which the instructions in
-  both languages name).
+  neither the snippet nor `msg` (the Sixty-series' `Diagnostic-Capture.command`, which both halves of
+  the instructions name).
 - **Every other English `.command` holds the ui-lang snippet**, the same in every copy, between its
   `# >>> ui-lang` and `# <<< ui-lang` lines, near the top, before the first message:
   ```bash
@@ -94,17 +93,18 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
 
 ## 3. The instructions
 
-- The zip ships both: `README.txt` (English) at the top and `Español/LEEME.txt` (Spanish, the same content).
-  Not one chosen at install time: they are read in the unzipped folder, before anything is installed.
-- `README.txt` says in one line at the top that the Spanish instructions and commands are in `Español`.
-  `LEEME.txt` opens, under its title, with "English: README.txt, in the folder above.", and lists its own
-  folder's commands. Each names the other.
-- Near the top of each, **"If macOS blocks it"** (`Si macOS lo bloquea`) comes first, as every command is blocked the
-  first time it's opened. Then **"Which one do I run?"** (`¿Cuál ejecuto?`) says what each command is for, how long
-  it takes and what to attach where; each command's own first lines say the same.
+- `README.md` is the only one: it is the project's page on GitHub, and the zip has the same file at its top. The
+  English comes first, then the Spanish, with the same content. Not one chosen at install time: it is read in the
+  unzipped folder, before anything is installed.
+- Its first lines link to the Spanish half. Each half names the commands in its own language; the Spanish one
+  also says that they are in `Español`.
+- "Install" (`Instalar`) says what to do when macOS blocks the file, as every command is blocked the first time
+  it's opened. "The commands in the folder" (`Los comandos de la carpeta`) says what each command is for; each
+  command's own first lines say the same.
+- Its links to other files are full addresses, as those files aren't in the zip.
 - The installer's English pages name `Uninstall.command` and the Spanish ones `Desinstalar.command`, in
   `Español`, and say where each is.
-- A change to one file is made to the other in the same commit.
+- A change to one half is made to the other in the same commit.
 
 ## 4. The diagnostic and the test kit
 
@@ -151,8 +151,8 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
   `echo` of text, no `printf`, `read -p` prompts from `msg`, and every `msg` has two non-empty strings. A shell
   script that writes an English report (the Sixty-series diagnostic) holds it too, and every `msg` in it has
   both strings; its report it writes with `printf`.
-- 9: `README.txt` names every English command and `Español/LEEME.txt`, and points to `Español` in its first
-  lines; `LEEME.txt` names every command beside it, each English-only command and `README.txt`.
+- 9: the zip's `README.md` is the repository's; its English half names every English command, its Spanish half
+  every Spanish one and each English-only one; its first lines link to the Spanish; and it doesn't name `xattr`.
 - 14: the zip's layout, exactly, names byte for byte (`Español` in NFC); each `Español/` command is the
   three-line wrapper, executable, and run from a path with a space beside a stand-in twin, runs that twin
   with `UI_LANG=es`.

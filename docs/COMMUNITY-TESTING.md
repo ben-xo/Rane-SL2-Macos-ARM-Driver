@@ -40,8 +40,8 @@ You need:
 ## 3. Running the test kit
 
 1. Open the download's `Rane-SL2-Installer` folder and double-click **`Test-Kit.command`** (in Spanish, <!-- per-device: the folder -->
-   **`Español/Pruebas.command`**). If macOS blocks it, `README.txt`'s "IF MACOS BLOCKS IT" (in Spanish,
-   `LEEME.txt`'s "SI MACOS LO BLOQUEA") gives the steps.
+   **`Español/Pruebas.command`**). If macOS blocks it, step 3 of `README.md`'s "Install" (in
+   Spanish, "Instalar") says what to do.
 2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
 3. First it checks things by itself. You don't need to do anything yet.
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
@@ -116,12 +116,12 @@ names, or network details. Read the files before you attach them: they are plain
   English, 2026-12-04]: a dialog, "“…command” Not Opened", with "Done" and "Move to Bin" ("Move to Trash" in US
   English); then, in System Settings → Privacy & Security, "Open Anyway"; then a second dialog, "Open
   “…command”?", with "Move to Bin", "Open Anyway" and "Done"; "Open Anyway" runs it in Terminal. No approval was
-  asked for that time, so the steps say "if asked". Only the first command needs it: `Install.command` clears the
+  asked for that time, so the steps say "may ask" or "if asked". Only the first command needs it: `Install.command` clears the
   quarantine from the whole folder (`xattr -cr`), leaving none [measured: the same copy of this zip], and a
   Spanish twin runs its English command through `/bin/bash`, which Gatekeeper doesn't check [inferred]. The
   Spanish names ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a
-  person has seen them, so `LEEME.txt` names no dialog button but "Abrir igualmente". `README.txt` ("IF MACOS
-  BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the steps.
+  person has seen them, so the Spanish names no dialog button but "Abrir igualmente". `README.md` ("Install", step 3, and
+  "Instalar") and the release notes give the steps.
 - Timings, from real runs only. The diagnostic took 9.7 s with
   an SL 2 attached and a day of test runs in the log (16 Dec 2026, `tools/kit/sl2diag.sh --stdout`). The
   kit's own fixed parts: the silent stream is 10 s, as `sl2panel stream` is told.

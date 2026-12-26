@@ -2,12 +2,12 @@
 # same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`.
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
-AGENTS.md                                          marked   4fe4c8546b56f70e7fdf278d1acd46aa all
+AGENTS.md                                          marked   9d6a19bf91ae165dcd288b6395934bc2 all
 CONTRIBUTING.md                                    marked   75e03c891d970ec02977afc22d3fc4b3 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
-docs/RELEASING.md                                  marked   8ee6f992db2498f0c8edf6a20ae1db79 all
-docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
-docs/COMMUNITY-TESTING.md                          marked   bcfd985d7a5c7cbf9ecdc8f78e1313ae all
+docs/RELEASING.md                                  marked   3ef4cd031ce37fe43cce43563a787a41 all
+docs/TESTING-STATUS.md                             marked   79e32747f59d8dfaf79623f169764d86 all
+docs/COMMUNITY-TESTING.md                          marked   236e125b6e27be97ec62ea23d1d49fde all
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
 docs/PLATFORM.md                                   marked   163bfdb037a71a33f3a1271a56c2501d all
 tools/latency/README.md                            marked   4b0bfec3f3940e74446c789cacd2bff1 all
@@ -28,9 +28,9 @@ tools/latency/README.md                            marked   4b0bfec3f3940e74446c
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
-docs/LOCALISATION.md                               whole    c42aa06a6d109de0dbd80d80bb615145 all
+docs/LOCALISATION.md                               whole    ced26ff5bc908287cee2250f30544a5f all
 docs/MAINTAINING.md                                whole    8aba33704f8d55e6a9c7984678dc9a06 all
-docs/PHRASES.md                                    whole    85da33144694a873ce21640ebb0a5a76 all
+docs/PHRASES.md                                    whole    19cc865424d66aa914c25104beaebce3 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
 # The scripts, whole.
@@ -98,7 +98,7 @@ Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b7
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
 Installer/package/resources/en.lproj/Localizable.strings whole    8571a4574c459b629c4aec1eef0da499 all
 Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1e9fa1082c7f532ad9f all
-Installer/build-pkg.sh                             body     5dfb68ee97ef9cd114be32cb3523911f all
+Installer/build-pkg.sh                             body     a9cbfbc236000306e534416260bbc66f all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
@@ -145,7 +145,7 @@ tools/hwtest.sh                                    body     526083c594faf87a103b
 tools/kit/BOXkit.sh                                body     93177314abe8fd2aa88d70d842c340f4 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     4e38dd40f4a126ed06a8a28ff3bc2066 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
-tools/check-package.sh                             body     b26b32c9b2377a96be07620b53ffbf49 all
+tools/check-package.sh                             body     a031a44f835ea298615784455fc226de all
 tools/kit/kittest.sh                               whole    cdd12b92c9978d79ab51909602132d28 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
