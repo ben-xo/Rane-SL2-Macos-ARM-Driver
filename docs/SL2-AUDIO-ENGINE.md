@@ -1411,14 +1411,14 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest`: the stand-in completes the HID read queued before an unplug whose abort or destroy throws, with a
       report; on the code before, a segmentation fault.
 106. **A failed store of Serato's decks was silent and never tried again.**
-    - Symptom: none seen; found by reading (1.5.0 review, thru-serato-11). After a restart, Serato's decks would come up from
+    - Symptom: none seen; found by reading (1.5.0 review). After a restart, Serato's decks would come up from
       an older stored value with no trace why.
     - Cause: `app_thru_note` noted the decks in memory, then ignored `WriteToStorage`'s result; the next stop saw no change and
       wrote nothing.
     - Fix: a failed write is logged once and tried again at the next stop, the decks changed or not (`g_app_thru_unsaved`).
     - Test: `make faulttest`: a stand-in store that fails, then works: the value is stored at the next stop.
 107. **On a USB 2 controller, an input safety offset kept from an older version went unremarked, and the status said it allowed for the missing early read.**
-    - Symptom: none seen; found by reading (1.5.0 review, control-panels-upgrade-stored-offset-no-warning). 1.4.x stored its
+    - Symptom: none seen; found by reading (1.5.0 review). 1.4.x stored its
       offset whether or not anyone chose it (hwtest's offset test put 1.5 ms back), and a stored offset comes before the
       driver's own. On a USB 2 Mac that means 1.5 ms, not 6, with no early read, while `sl2panel status` said "the input safety
       offset allows for it" and the Control Panel said nothing.
