@@ -5,7 +5,7 @@
 AGENTS.md                                          marked   952f874d72350bf9747b549f1f7fa33a all
 CONTRIBUTING.md                                    marked   bd83205be198c783ee90f766f9c67ea4 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
-docs/RELEASING.md                                  marked   3ef4cd031ce37fe43cce43563a787a41 all
+docs/RELEASING.md                                  marked   d41955ac4585040218be84bef05ac622 all
 docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6ded9b434fe18 all
 docs/COMMUNITY-TESTING.md                          marked   723aac153dca52578ba4155634488612 all
 docs/FIRMWARE-HISTORY.md                           marked   2c007f3f8c97f884e1369e7f1ca696b6 all
@@ -25,12 +25,13 @@ tools/latency/README.md                            marked   c9026c2fa6fe088141a9
 
 # The texts.
 .swift-format                                      whole    94c82a2e7afd112b37296e27896a1dd1 all
+CREDITS.md                                         whole    4a0ff12a20c6cd6470ff47981687d62d all
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
-docs/MAINTAINING.md                                whole    dfd4c3936ab1267ce3fd034899461e37 all
-docs/PHRASES.md                                    whole    66be4cdba649432be859bf5b685696eb all
+docs/MAINTAINING.md                                whole    ff2945771e17c3b9d2b59d32c2dbe166 all
+docs/PHRASES.md                                    whole    d8c4f98d157c82235aea6b4ca48a7962 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
 # The scripts, whole.
@@ -98,7 +99,7 @@ Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b7
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
 Installer/package/resources/en.lproj/Localizable.strings whole    8571a4574c459b629c4aec1eef0da499 all
 Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1e9fa1082c7f532ad9f all
-Installer/build-pkg.sh                             body     a9cbfbc236000306e534416260bbc66f all
+Installer/build-pkg.sh                             body     39fad65a717bea9a438b10a95232163e all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
@@ -145,7 +146,7 @@ tools/hwtest.sh                                    body     a402f27dc7945fb586ea
 tools/kit/BOXkit.sh                                body     93177314abe8fd2aa88d70d842c340f4 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     4e38dd40f4a126ed06a8a28ff3bc2066 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
-tools/check-package.sh                             body     9ccb41b03d1d8bf5924926f0d1eb5262 all
+tools/check-package.sh                             body     9539339b765f7c1d739075ccbc4762fb all
 tools/kit/kittest.sh                               whole    cdd12b92c9978d79ab51909602132d28 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

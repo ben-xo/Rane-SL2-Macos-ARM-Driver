@@ -129,6 +129,8 @@
 #  23. Every Swift file git tracks, or would add, is laid out as `make format` lays it out (tools/format.sh --check, which
 #      has the one version of swift-format used). A badly laid out stand-in must be found, and two statements on a line,
 #      which are allowed, not. On a Mac with another version, or none, it is a SKIP, and the last line says so.
+#  24. The credits: every name in CREDITS.md is on the installer's last page (Conclusion.html), in each language: the
+#      owners by name, and each contributor and tester in the list by GitHub name.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -1260,6 +1262,23 @@ check_format() {
     fi
 }
 check_format
+
+# 24. The credits.
+check_credits() {
+    local mark=$FAILS owners names n lp page
+    owners=$(sed -nE 's/^\*\*[^*]+:\*\* (.+), \[@.*/\1/p' "$ROOT/CREDITS.md")
+    names=$(sed -nE 's/^- \[(@[^]]+)\].*/\1/p' "$ROOT/CREDITS.md")
+    if [ -z "$owners" ] || [ -z "$names" ]; then fail "CREDITS.md: no owners, or no names in its list"; return; fi
+    for lp in en es; do
+        page=$(cat "$WORK/x/Resources/$lp.lproj/Conclusion.html" 2>/dev/null || true)
+        while IFS= read -r n; do
+            # A whole name: @ann isn't found in @ann-b.
+            [[ $page =~ "$n"([^A-Za-z0-9-]|$) ]] || fail "$lp.lproj/Conclusion.html doesn't name $n, who is in CREDITS.md"
+        done <<< "$owners"$'\n'"$names"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "the installer's last page names everyone in CREDITS.md, in each language ($(wc -l <<< "$names" | tr -d ' ') contributors and testers)"; fi
+}
+check_credits
 
 # The device's own checks.
 dev_checks

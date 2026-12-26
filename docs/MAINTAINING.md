@@ -212,3 +212,14 @@ After a run:
 - **The maintainer decides everything here, READMEs included.** Don't frame a change as someone else's to decide.
 - **For now, one batch branch per driver** and one draft pull request to `main` per release. No pull request per
   change, and no split by topic.
+
+## 9. Credit contributors and testers
+
+`CREDITS.md` is one list, the same in all four drivers, and it is opt-out: the forms say so.
+
+- **Add everyone when their pull request or test report comes in**, by GitHub name, with the driver and what they did, unless
+  they asked not to be listed. A report sent through a form with a "Credit me" box goes by whether it was ticked.
+- **Take a name out when its owner asks.**
+- It's a shared file: change it as in section 3. The installer's last page takes the names from it when the package is
+  built, and `make package` (check-package, check 24) fails if one is missing there.
+- **In commit messages and pull requests, write the name without the @**: there, an @ notifies them.

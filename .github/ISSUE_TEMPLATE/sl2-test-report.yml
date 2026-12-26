@@ -7,6 +7,7 @@ body:
     attributes:
       value: |
         Thank you for testing: your results help.
+        We add your GitHub name to the project's credits: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/CREDITS.md. If you'd rather not be listed, say so in this report.
         How to test, and what each step finds out: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
   - type: textarea
     id: zip

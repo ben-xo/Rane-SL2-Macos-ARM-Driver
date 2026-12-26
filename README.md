@@ -240,6 +240,7 @@ Para trabajar en el código: [CONTRIBUTING.md][contributing] (en inglés).
   `SL 2 Control Panel.app`, macOS volume/mute controls, firmware recovery toolkit (`sl2dump` /
   `sl2flash`), hardware test suite & protocol documentation:** **Ben XO** — GitHub:
   [@ben-xo][benxo-github] · Instagram: [@benxo][benxo]
+* **Colaboradores y testers / Contributors and testers:** [CREDITS.md][credits]
 * **Licencia:** [GPL-3.0-or-later][license].
 * *Disclaimer:* Proyecto independiente no afiliado con Rane ni Serato.
 
@@ -256,4 +257,5 @@ Para trabajar en el código: [CONTRIBUTING.md][contributing] (en inglés).
 [report]: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/issues/new/choose
 [testing]: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
 [contributing]: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/CONTRIBUTING.md
+[credits]: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/CREDITS.md
 [license]: https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver/blob/main/LICENSE

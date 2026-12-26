@@ -81,6 +81,8 @@ Spanish.
 | Serato | Serato DJ Pro 2.5.5 is the last official version to support the `<model>`. | Serato DJ Pro 2.5.5 es la última versión oficial compatible con `<la SL n>`. |
 | What is still to be tested (Ben, 2026-12-23) | an item in `docs/TO-TEST.md`, the project's list; never a remark in a README, the installer, the kit, a panel, a test's output or a source comment | — |
 | A tester's thanks (forms, kit) | Thank you for testing: your results help. | Gracias por probarlo: tus resultados ayudan. |
+| A tester's credit (the forms; a pull request's says "in this pull request") | We add your GitHub name to the project's credits: `<CREDITS.md's address>`. If you'd rather not be listed, say so in this report. | — |
+| The contributors and testers, on the installer's last page (the names come from `CREDITS.md`) | Thank you to our contributors and testers: `<names>` | Gracias a nuestros colaboradores y testers: `<names>` |
 | Gigs | Never test before a gig. | Nunca pruebes antes de una actuación. |
 | Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
 | Restart, in the files and commands | No restart needed, except on an Intel Mac that had Rane's original driver loaded. | No hace falta reiniciar el Mac, salvo en un Mac Intel que tuviera cargado el driver original de Rane. |

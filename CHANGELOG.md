@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `CREDITS.md` names the project's contributors and testers. The README links to it, the installer's last page thanks them by name, and the test report form says that whoever sends one is added unless they'd rather not be.
 - The SL 2 Control Panel's About box shows the app's version and links to the project's page on GitHub.
 - The driver's thru property (`sl2t`): a deck set through it as by hand, and each change of a deck's thru announced, so a client listening to it sees a change at once.
 - `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.

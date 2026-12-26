@@ -138,8 +138,11 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@PKG_ID@/$PKG_ID/g" -e "s/@CORE_PKG@/$CORE
 cp -R "$PKGSRC/resources" "$WORK/resources"
 # sed_text <text>: the text with the characters a sed replacement treats as its own (& / \) escaped.
 sed_text() { sed 's/[&/\]/\\&/g' <<< "$1"; }
+# The contributors' and testers' names, from CREDITS.md's list ("- [@name](address): ..."), for the last page.
+CREDITS=$(sed -nE 's/^- \[(@[^]]+)\].*/\1/p' CREDITS.md | paste -sd, - | sed 's/,/, /g')
+[ -n "$CREDITS" ] || { echo "build-pkg.sh: no names in CREDITS.md's list" >&2; exit 1; }
 for f in "$WORK"/resources/*.lproj/*.html "$WORK"/resources/*.lproj/Localizable.strings; do
-    sed -i '' -e "s/@VERSION@/$VERSION/g" "$f"
+    sed -i '' -e "s/@VERSION@/$VERSION/g" -e "s/@CREDITS@/$(sed_text "$CREDITS")/g" "$f"
 done
 sed -i '' "s/@TITLE@/$(sed_text "$TITLE")/" "$WORK/resources/en.lproj/Localizable.strings"
 sed -i '' "s/@TITLE@/$(sed_text "$TITLE_ES")/" "$WORK/resources/es.lproj/Localizable.strings"

@@ -48,7 +48,7 @@ For a test package with its own numeric version, pass it without changing `VERSI
 
 `make package` first runs `make hosttests`, every test that needs no box (the driver's code on stand-ins, the
 panels, the kit, the flasher's arguments), and stops at the first that fails. `build-pkg.sh` then builds everything
-from source (the release driver, no debug code), fills the version into the installer's pages, and draws the
+from source (the release driver, no debug code), fills the version and the names in `CREDITS.md` into the installer's pages, and draws the
 installer's background. On macOS 27, `pkgbuild` prints "write: Permission denied" four times on every build, even
 for a one-file payload; it exits 0 and the package checks out, so the lines are harmless.
 
