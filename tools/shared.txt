@@ -9,7 +9,7 @@ docs/RELEASING.md                                  marked   8ee6f992db2498f0c8ed
 docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
 docs/COMMUNITY-TESTING.md                          marked   bcfd985d7a5c7cbf9ecdc8f78e1313ae all
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
-docs/PLATFORM.md                                   marked   bf41c7c50061566789cf423390130e7a all
+docs/PLATFORM.md                                   marked   99bb2a6a23856de2e4f8917d97cc08e7 all
 tools/latency/README.md                            marked   4b0bfec3f3940e74446c789cacd2bff1 all
 #
 # A file line: <path> <kind> <md5> <drivers>
