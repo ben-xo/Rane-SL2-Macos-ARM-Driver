@@ -101,6 +101,10 @@
 #      function or key name, or a quoted string. UPSTREAM.md (or docs/UPSTREAM.md) quotes history and is left
 #      out, as commit messages and pull request descriptions are. LINE_CITE_ALLOW lists the lines that are test
 #      data (a path and a text on the line), and a stand-in's lines marked F must be found, and none marked N.
+#      And each marker cited in quotes after its file (`file.md`, "a heading") is found in that file, over line breaks
+#      and comment signs. It can't see: a citation by number ("section 3", "entry 101"); a renamed heading whose words
+#      are still elsewhere in the file; a file that isn't here, as another driver's doc isn't. Quotes with a "$" are
+#      shell code. The files that quote history, and CHANGELOG.md, are left out. It has a stand-in of its own.
 #  18. No evidence tag ([read], [inferred], [measured], [reported], [estimate], [untested], [unknown], [evidence])
 #      in the text owners read: README.md; under Installer/, every .html and .command file; the issue forms
 #      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*Panel.swift,
@@ -1027,6 +1031,68 @@ EOF
     if [ "$FAILS" = "$mark" ]; then pass "no tracked file cites a file by line number; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
 check_line_cites
+
+# 17, the markers: each one cited in quotes after its file is in that file.
+# dead_markers <folder> <file>...: each citation whose marker isn't in the file it names, as path:line:file, "marker";
+# then the number of citations read. Python, as a citation may wrap onto the next line, comment sign included.
+dead_markers() {
+    /usr/bin/python3 -I - "$@" <<'EOF'
+import os, re, sys
+root, files = sys.argv[1], sys.argv[2:]
+CITE = re.compile(r"""`?((?:[\w.-]+/)*[\w.-]+\.(?:md|m|h|c|swift|sh|py))`?(?:'s)?,? \(?"([^"$]{4,160})\"""")
+def text(f):
+    with open(os.path.join(root, f), encoding="utf-8", errors="replace") as h: return h.read()
+def flat(t):  # one line, without comment signs at line starts, code marks and bold; case ignored
+    return re.sub(r"[\s`*]+", " ", re.sub(r"\n\s*(//|\*|#(?!#)|>)?\s*", " ", t)).strip().lower()
+named, flats, read = {}, {}, 0
+for f in files: named.setdefault(os.path.basename(f), []).append(f)
+for f in files:
+    if os.path.basename(f) in ("CHANGELOG.md", "UPSTREAM.md"): continue
+    t = text(f)
+    for m in CITE.finditer(t):
+        cited, marker = m.groups()
+        # A name with no folder is the file at the top, or else any file of that name.
+        there = [cited] if cited in files else named.get(cited, [])
+        if not there: continue
+        read += 1
+        for c in there: flats.setdefault(c, flat(text(c)))
+        if not any(flat(marker.rstrip(".,")) in flats[c] for c in there):
+            print('%s:%d:%s, "%s"' % (f, t.count("\n", 0, m.start()) + 1, cited, " ".join(marker.split())))
+print(read)
+EOF
+}
+check_markers() {
+    local tmp got want out n hits f files=() mark=$FAILS
+    # The stand-in: each citation on an F line must be found, and none on an N line.
+    tmp=$(mktemp -d)
+    cat > "$tmp/cited-stand-in.md" <<'EOF'
+# The first heading
+Text with `code` in it.
+## A heading that wraps
+EOF
+    cat > "$tmp/stand-in.txt" <<'EOF'
+F `cited-stand-in.md`, "A heading since renamed"
+F // cited-stand-in.md's "The second
+  // heading"
+N `cited-stand-in.md`, "The first heading"; cited-stand-in.md ("text with code in it.")
+N # `cited-stand-in.md`, "A heading
+  # that wraps"
+N cp cited-stand-in.md "$OUT/a-folder"; `docs/another-drivers.md`, "A heading not here"
+EOF
+    if ! out=$(dead_markers "$tmp" stand-in.txt cited-stand-in.md); then fail "check 17's marker search didn't run"; rm -rf "$tmp"; return; fi
+    got=$(sed '$d' <<< "$out" | cut -d: -f2 | tr '\n' ' ')
+    want=$(grep -n '^F ' "$tmp/stand-in.txt" | cut -d: -f1 | tr '\n' ' ')
+    rm -rf "$tmp"
+    [ "$got" = "$want" ] || fail "check 17's marker search finds lines '$got' of its stand-in, not '$want'"
+    # Every tracked text file.
+    while IFS= read -r -d '' f; do files+=("$f"); done < <(cd "$ROOT" && git ls-files -z | xargs -0 grep -Il --null '' --)
+    if ! out=$(dead_markers "$ROOT" "${files[@]}"); then fail "check 17's marker search didn't run"; return; fi
+    n=$(tail -n 1 <<< "$out"); hits=$(sed '$d' <<< "$out")
+    [ "$n" -gt 0 ] || fail "check 17's marker search read no citation"
+    [ -z "$hits" ] || fail "$(wc -l <<< "$hits" | tr -d ' ') citations name a marker that isn't in their file (renamed or gone? cite what is there now): $(tr '\n' ' ' <<< "$hits")"
+    if [ "$FAILS" = "$mark" ]; then pass "each marker cited in quotes is found in the file it names, $n of them; a stand-in's $(wc -w <<< "$want" | tr -d ' ') that aren't there are found"; fi
+}
+check_markers
 
 # 18. No evidence tag in the text owners read.
 # EVIDENCE_TAG_RE: a tag, alone or with a note after a colon or semicolon ("[read: the code]"). Case ignored.
