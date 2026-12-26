@@ -23,7 +23,7 @@ tested").
 - The clock read from frame numbers on a box (`sl2dbg oldclock 1`; bug catalogue entry 89).
 - A replug with coreaudiod's log open: no "the object is not valid" line (bug catalogue entry 109).
 - An unplug while streaming and while idle: the log says "disconnected", and the box opens again when plugged back in
-  (bug catalogue entry 110).
+  (bug catalogue entry 110), with no "was refused" line at either opening or at a stream's start (entries 138 and 139).
 - On a Mac with a USB 2 controller: hwtest's audio part with the release build (bug catalogue entry 102); and
   `sl2panel status` right after a connect, and after `sl2panel safety 1.5` (bug catalogue entries 104 and 107).
 - A box that restarts while streaming: its clients start again (bug catalogue entry 115).

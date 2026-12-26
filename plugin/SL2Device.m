@@ -726,6 +726,18 @@ static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uin
     if (p) return p;
     return [intf copyPipeWithAddress:fallback2 error:&e];
 }
+/* Select an audio interface's streaming setting (alternate setting 1, the one with the isochronous endpoint) and open that
+   endpoint's pipe; nil, with a line in the log saying which failed and why, if either is refused. */
+static IOUSBHostPipe *open_isoch_pipe(IOUSBHostInterface *intf, const char *which, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
+    NSError *e = nil;
+    if (![intf selectAlternateSetting:1 error:&e]) {
+        LOG("The %{public}s interface's streaming setting was refused: %{public}@", which, e.localizedFailureReason ?: e.localizedDescription);
+        return nil;
+    }
+    IOUSBHostPipe *p = copy_isoch_pipe(intf, dir, fallback1, fallback2);
+    if (!p) LOG("The %{public}s interface has no isochronous pipe to open", which);
+    return p;
+}
 
 /* ============================================================================
  * Timeline clock: following the box's clock (clk_first_capture, clk_track)
@@ -2017,12 +2029,9 @@ static bool usb_open_all_do(void) {
 
     /* Set the box's rate, select the streaming alternate settings and open the pipes. */
     rate_at_stream_start();
-    [g_play selectAlternateSetting:1 error:&e];
-    g_ppipe = copy_isoch_pipe(g_play, kIOUSBEndpointDirectionOut, EP_PLAY, 0x02);
-    [g_cap selectAlternateSetting:1 error:&e];
-    g_cpipe = copy_isoch_pipe(g_cap, kIOUSBEndpointDirectionIn, EP_CAP, 0x86);
+    g_ppipe = open_isoch_pipe(g_play, "playback", kIOUSBEndpointDirectionOut, EP_PLAY, 0x02);
+    if (g_ppipe) g_cpipe = open_isoch_pipe(g_cap, "capture", kIOUSBEndpointDirectionIn, EP_CAP, 0x86);
     if (!g_ppipe || !g_cpipe) {
-        LOG("Failed to open Isoch pipes");
         usb_release_audio();
         return false;
     }

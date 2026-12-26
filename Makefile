@@ -211,7 +211,7 @@ reporttest:
 	$(CC) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -Iplugin tools/test-reports.m -o build/test-reports
 	build/test-reports
 
-# faulttest: the driver against a stand-in box whose USB calls throw: no lock stays held, and the next stream starts; and its
+# faulttest: the driver against a stand-in box whose USB calls throw or are refused: no lock stays held, and the next stream starts; and its
 # USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m). Built twice, release and debug: the debug build also
 # runs the cases for its test hooks.
 faulttest:

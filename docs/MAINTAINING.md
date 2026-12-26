@@ -105,7 +105,7 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
 ### Porting the SL 2's fixes to the SL 3 / SL 4
 
 Entries refer to the bug catalogue in the SL 2's `docs/SL2-AUDIO-ENGINE.md`. The list covers the entries up to 108,
-and 137, but not every one of them: check an entry that isn't here against the other drivers' code. A later entry that
+and 137 to 139, but not every one of them: check an entry that isn't here against the other drivers' code. A later entry that
 concerns only some of the drivers says so.
 
 - **Directly**: shared code or a shared HAL/USB pattern: 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock
@@ -133,7 +133,9 @@ concerns only some of the drivers says so.
   USB 2 too; 103 the time read inside `clk_zero`'s checked section; 104 the early read "not possible" from the open
   on USB 2; 105 the HID read's pipe checked before its buffer is read; 106 a failed store of Serato's decks logged
   and tried again; 107 an offset under the driver's own on USB 2 warned of; 108 an overdue frame start looked for
-  again only after 2 ms; 137 a deck set by hand kept by every automatic path (`deck_manual`).
+  again only after 2 ms; 137 a deck set by hand kept by every automatic path (`deck_manual`); 138 a call refused as
+  the box is opened ends the open and undoes it (check the box's firmware accepts a halt clear on both HID endpoints);
+  139 a refused streaming setting named in the log.
 
 - **With the deep schedule** (late writes into queued transfers): 7, 9, 10, 11, 12, 13, 14, 16, 17, 18.
 

@@ -19,7 +19,8 @@
      7. A removal arriving while the box closes: the box's identity (g_dev_regid) is gone before it is marked
         disconnected. And a box that restarts while idle stays listed.
      8. USB calls refused in the ordinary way (an error, no exception) as the box is opened: the open fails there, says so
-        and lets go; or keeps the device, where only its HID interface is still to come. */
+        and lets go; or keeps the device, where only its HID interface is still to come. And as a stream starts: the
+        streaming setting of either audio interface. */
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -82,9 +83,16 @@ static void at_store(const volatile void *obj, bool zero);
 #include <os/log.h>
 #include <stdarg.h>
 static int restored_lines, unknown_lines, refused_lines;
+static char refused_setting[16];   // the interface whose streaming setting the last of those names
 static void keep(const char *fmt, ...) {
     if (strstr(fmt, "was refused") || strstr(fmt, "buffer allocation failed")) refused_lines++;
     if (strstr(fmt, "neither its firmware nor its loader")) unknown_lines++;
+    if (strstr(fmt, "streaming setting was refused")) {
+        va_list which;
+        va_start(which, fmt);
+        snprintf(refused_setting, sizeof refused_setting, "%s", va_arg(which, const char *));
+        va_end(which);
+    }
     const char *rest = strstr(fmt, "] ");   /* after the driver's "[SLn] " */
     if (!rest || strcmp(rest, "] %{public}s")) return;
     va_list a;
@@ -217,6 +225,7 @@ static bool is_deck_cmd(const uint8_t *c) {
 - (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); if (pending_pipe == self) pending = nil; return YES; }
 - (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e {
     maybe_throw(_cmd);
+    if (refused(_cmd, e)) return NO;
 #if !RATE_FIXED
     if (a) seed_at_start = atomic_load(&g_zts_seed);   // for the rate change's new timeline
 #endif
@@ -519,6 +528,25 @@ int main(void) { @autoreleasepool {
               "a call refused as the box is opened ends the open, with a line in the log, and lets go of everything", where);
         arm_refusal("", 0, 0);
         check(stream_runs() && g_hbuf_in && g_hbuf_out && pending, "  and the next stream starts", "");
+        unplug();
+    }
+
+    // Starting a stream, the playback or the capture interface's streaming setting refused: StartIO fails and the log names the
+    // interface; the audio interfaces are let go, the box stays open, and the next stream starts on it.
+    const char *const setting[] = { "playback", "capture" };
+    for (int i = 0; i < 2; i++) {
+        box_again();
+        id open_dev = g_dev;
+        arm_refusal("selectAlternateSetting:error:", i + 1, 1);
+        refused_setting[0] = 0;
+        OSStatus st = DRIVER(StartIO)(NULL, kObjDevice, 7);
+        check(st != 0 && refused_lines == 1 && !strcmp(refused_setting, setting[i]) && g_io_clients == 0 && !atomic_load(&g_io_running) &&
+              !g_play && !g_cap && !g_ppipe && !g_cpipe && g_dev == open_dev && atomic_load(&g_hw_connected) && all_unlocked(),
+              "a refused streaming setting ends the stream's start, named in the log, and the box stays open", setting[i]);
+        arm_refusal("", 0, 0);
+        box_again();
+        bool starts = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0 && atomic_load(&g_io_running) && g_dev == open_dev;
+        check(DRIVER(StopIO)(NULL, kObjDevice, 7) == 0 && starts, "  and the next stream starts on it", "");
         unplug();
     }
 

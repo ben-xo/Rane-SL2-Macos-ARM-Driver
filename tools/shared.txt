@@ -29,7 +29,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
-docs/MAINTAINING.md                                whole    1c621d33e91bcb9c6841c41f4fed1f4e all
+docs/MAINTAINING.md                                whole    dfd4c3936ab1267ce3fd034899461e37 all
 docs/PHRASES.md                                    whole    66be4cdba649432be859bf5b685696eb all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
@@ -115,7 +115,7 @@ plugin/engine/rate.inc.m                           whole    3a39faa64aadead15aaa
 plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e31bf98465f04a sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    298798e1a8da52d3f8cb0bbe51aa4fc0 all
+tools/test-faults.inc.m                            whole    8bb2f1aafee616d69484a3530293afac all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all
