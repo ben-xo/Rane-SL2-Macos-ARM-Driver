@@ -111,9 +111,10 @@
 #      selector, no "SL 2" or "the Sixty". What a box sets reaches them through a neutral name its driver defines
 #      (ENGINE_DEBUG). A stand-in's lines marked F must be found, and none marked N.
 #  20. No file in the repository (tracked, or new and not ignored; but this one, which holds the names) names the
-#      maintainers' private working folder (SL-ALIGNMENT) or their working sessions (sl-unified, sl-orchestrator): a
-#      reader can't follow either. Commit messages and pull request descriptions may. A stand-in's lines marked F must
-#      be found, and none marked N.
+#      maintainers' private working folder (SL-ALIGNMENT), their working sessions (sl-unified, sl-orchestrator) or a
+#      row of their working list ("ledger I11"): a reader can't follow any of them. Commit messages and pull request
+#      descriptions leave them out too, though nothing here checks those. A stand-in's lines marked F must be found,
+#      and none marked N.
 #  21. The Clang static analyzer finds nothing in the C and Objective-C built here (make analyze: each with its build's
 #      flags, each slice; a stand-in's leak must be found first).
 #  22. shellcheck finds nothing in any tracked shell script (a shell shebang, or a .sh name: the sourced ones too), run
@@ -1103,8 +1104,8 @@ NAMES
 }
 check_engine_neutral
 
-# 20. No file names the private working folder or sessions.
-PRIVATE_NAME_RE='SL-ALIGNMENT|sl-(unified|orchestrator)([^a-z]|$)'
+# 20. No file names the private working folder, a working session or a row of the working list.
+PRIVATE_NAME_RE='SL-ALIGNMENT|sl-(unified|orchestrator)([^a-z]|$)|([Ll]edger|LEDGER) [A-Z][0-9]'
 check_private_names() {
     local tmp got want hits mark=$FAILS
     # The stand-in: each F line must be found, and no N line.
@@ -1114,9 +1115,11 @@ F Design: `SL-ALIGNMENT/api-events-design.md`.
 F (the Api frameworks' events, SL-ALIGNMENT's design)
 F as sl-unified found
 F the sl-orchestrator's ruling
+F took 256 with no refusal, ledger I11]
 N the SL 3's alignment with the SL 2
 N sl-united, sl-orchestration
 N tools/sl2panel.m
+N a ledger of 64 entries
 NAMES
     got=$(grep -nE "$PRIVATE_NAME_RE" "$tmp/stand-in.md" | cut -d: -f1 | tr '\n' ' ')
     want=$(grep -n '^F ' "$tmp/stand-in.md" | cut -d: -f1 | tr '\n' ' ')
@@ -1126,8 +1129,8 @@ NAMES
     # is no error).
     hits=$( (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- . ':(exclude)tools/check-package.sh' |
              xargs -0 grep -HInE "$PRIVATE_NAME_RE" -- 2>/dev/null || true) | cut -d: -f1,2)
-    [ -z "$hits" ] || fail "a file names the private working folder or a working session, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (state what it showed instead): $(printf '%s\n' "$hits" | tr '\n' ' ')"
-    if [ "$FAILS" = "$mark" ]; then pass "no file names the private working folder or sessions; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
+    [ -z "$hits" ] || fail "a file names the private working folder, a working session or a row of the working list, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (state what it showed instead): $(printf '%s\n' "$hits" | tr '\n' ' ')"
+    if [ "$FAILS" = "$mark" ]; then pass "no file names the private working folder, sessions or list; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
 check_private_names
 
