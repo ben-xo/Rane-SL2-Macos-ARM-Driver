@@ -37,6 +37,8 @@ struct BoxModel {
     /// The driver: the model's device's UID, the plug-in's bundle ID, where its bundle is installed, and the prefix of its
     /// custom properties ("sl2").
     let deviceUID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String
+    /// The project's page, which the About box links to.
+    let projectPage: URL
     /// Its USB IDs: the vendor's, and every product ID it has, running its firmware or in its loader.
     let vendorID: Int, productIDs: [Int]
     /// The product IDs it reconnects with after HID command 0x1a, until it is power-cycled, which the driver doesn't open:
@@ -109,7 +111,7 @@ extension BoxModel {
     /// IDs (its device UIDs are driverID's, rane_device_uid) and the loader's text.
     init(
         _ m: RaneModel, family: String, driverID: String, pluginBundleID: String, driverBundlePath: String, propertyPrefix: String,
-        vendorID: Int, loaderTitle: String, loaderText: String,
+        projectPage: URL, vendorID: Int, loaderTitle: String, loaderText: String,
         reportNotice: (([UInt8]) -> String?)?, readOwn: ((AudioObjectID) -> [Int]?)? = nil, ownProperty: String? = nil
     ) {
         // Each stereo pair's name: its left channel's, less " L" and then " In" or " Out", marked with its channels as on
@@ -129,7 +131,7 @@ extension BoxModel {
         self.init(
             name: String(cString: m.title), fullName: "Rane " + String(cString: m.title), family: family,
             deviceUID: String(cString: uid), pluginBundleID: pluginBundleID, driverBundlePath: driverBundlePath,
-            propertyPrefix: propertyPrefix, vendorID: vendorID, productIDs: [Int(m.pid)],
+            propertyPrefix: propertyPrefix, projectPage: projectPage, vendorID: vendorID, productIDs: [Int(m.pid)],
             altProductIDs: m.alt_pid == 0 ? [] : [Int(m.alt_pid)],
             latestFirmware: (major: Int(m.fw_maj), minor: Int(m.fw_min)),
             loaderTitle: loaderTitle, loaderText: loaderText,
@@ -1450,6 +1452,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+/// The About box: macOS's own, with the app's icon and name, its version and a link to the project's page.
+enum About {
+    /// The app's version, which build-app.sh stamps from VERSION.
+    static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
+    /// What it shows beside the icon and the name. `.version` is the build number macOS adds in brackets: the app has none
+    /// of its own, so it is empty.
+    static var options: [NSApplication.AboutPanelOptionKey: Any] {
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        let link = NSAttributedString(
+            string: "Project page on GitHub",
+            attributes: [.link: thisBox.projectPage, .paragraphStyle: centred, .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)])
+        return [.applicationVersion: version, .version: "", .credits: link]
+    }
+}
+
+/// The app menu's About item, which opens it.
+struct AboutCommand: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About \(thisBox.appName)") { NSApp.orderFrontStandardAboutPanel(options: About.options) }
+        }
+    }
+}
+
 /// Starts the app for the macOS it runs on. A scene can't be chosen by `#available` inside an app's body
 /// on macOS 12, so there is one app for each.
 @main
@@ -1474,6 +1501,7 @@ struct ControlPanelApp: App {
             PanelView(model: model)
         }
         .windowResizability(.contentSize)
+        .commands { AboutCommand() }
     }
 }
 
@@ -1487,6 +1515,9 @@ struct ControlPanelApp12: App {
         WindowGroup(thisBox.appName) {
             PanelView(model: model)
         }
-        .commands { CommandGroup(replacing: .newItem) {} }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            AboutCommand()
+        }
     }
 }

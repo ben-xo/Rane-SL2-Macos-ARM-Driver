@@ -30,6 +30,7 @@ tested").
 - Serato DJ Pro 2.5.5 with this SL2Api, and `tools/lifecycle.sh`'s listen step (bug catalogue entries 119 and 136).
 - The Control Panel while a box is plugged in: "The SL 2 isn't ready" shows for no more than a moment while the
   driver lists it.
+- The Control Panel's About box, on macOS 12 and on a newer one: the app's version, and its link opens the project's page.
 - Shorter playback transfers or a smaller write guard, for up to ~1 ms less output latency (LAT-02).
 
 ### The flasher

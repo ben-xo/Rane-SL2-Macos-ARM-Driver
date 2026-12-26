@@ -431,6 +431,10 @@ enum ControlPanelTest {
         print("app name \(b.appName)")
         print("driver path \(b.driverBundlePath)")
         print("plugin bundle \(b.pluginBundleID)")
+        // The About box, from what it is opened with: its version (the test's Info.plist has VERSION's, as the app's has) and its link.
+        let credits = About.options[.credits] as? NSAttributedString
+        print("about version \(About.options[.applicationVersion] ?? "none")\(About.options[.version] ?? " and a build number")")
+        print("about link \(credits?.attribute(.link, at: 0, effectiveRange: nil) ?? "none")")
     }
     /// A stand-in second model of the driver: the first's row with twice its channels each way, in pairs, and its own UID.
     static func biggerModel() -> BoxModel {
@@ -444,7 +448,7 @@ enum ControlPanelTest {
         let b = thisBox
         return BoxModel(
             row, family: b.family, driverID: String(cString: kDriverID), pluginBundleID: b.pluginBundleID,
-            driverBundlePath: b.driverBundlePath, propertyPrefix: b.propertyPrefix, vendorID: b.vendorID,
+            driverBundlePath: b.driverBundlePath, propertyPrefix: b.propertyPrefix, projectPage: b.projectPage, vendorID: b.vendorID,
             loaderTitle: b.loaderTitle, loaderText: b.loaderText, reportNotice: nil)
     }
     /// The window's content, drawn into a PNG without showing it.

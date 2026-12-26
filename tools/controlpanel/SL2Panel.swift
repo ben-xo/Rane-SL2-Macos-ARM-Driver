@@ -4,13 +4,14 @@
 import SwiftUI
 
 /// From the driver's model row (plugin/SL2Models.h, through SL2Panel-Bridging.h), with the driver's own names, which
-/// tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
+/// tools/device.sh (APP_NAME, DRIVER_PATH, REPO) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
 /// controlpaneltest compares the result with what the driver serves (driver-facts.m).
 let boxModels = (0..<rane_model_count()).map { i in
     BoxModel(
         rane_model_at(i).pointee, family: "SL 2",
         driverID: String(cString: kDriverID), pluginBundleID: "io.github.pepeleedj.sl2device",
-        driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL2Device.driver", propertyPrefix: "sl2", vendorID: Int(SL2_VID),
+        driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SL2Device.driver", propertyPrefix: "sl2",
+        projectPage: URL(string: "https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver")!, vendorID: Int(SL2_VID),
         // Its bootloader has no firmware: a box there passes no audio until its firmware is written again.
         loaderTitle: "The SL 2's firmware isn't running", loaderText: "It passes no audio until its firmware is restored.",
         reportNotice: nil)
