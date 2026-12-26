@@ -57,6 +57,9 @@ was found.
 
 Finish a round before starting the next. Several changes can share one.
 
+**Keep the wording.** When a text moves, or two are merged, and it still says the same thing, keep the existing
+wording. Reword only what is wrong, contradicts another text or no longer fits its place.
+
 ### Format the Swift
 
 `make format` lays out every Swift file with swift-format. The settings are in `.swift-format`, each with its reason.
