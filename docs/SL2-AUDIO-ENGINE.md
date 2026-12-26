@@ -1342,7 +1342,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       about 60 to 170 ms]. The input safety offset can't cover it: the input was never collected.
     - Fix: 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`), well inside what the xHCI specification allows (isochronous
       transfers up to 895 ms ahead, its section 4.11.2.5, as Linux's `xhci_get_isoc_frame_id()` has it; Apple's driver may take
-      less); 64 on an EHCI one (`CAP_NXF_EHCI`), which refuses a request 63 frames ahead (ledger I11). A request refused for a
+      less); 64 on an EHCI one (`CAP_NXF_EHCI`), taken then to refuse a request 63 frames ahead (it doesn't: entry 101). A request refused for a
       frame more than 64 ahead (`CAP_FAR`) waits until it is 64 ahead and asks for that frame again, logged once a stream, so a
       controller that takes less keeps what it takes.
     - Test: `make faulttest`: 256 requests queued, those a stand-in refuses as too far ahead asked for once more and taken; 64 on
@@ -1366,7 +1366,7 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       0.5 ms, where the 128 ms schedule gave the dropouts and delays above.
 101. **On a USB 2 controller, a stream's stop could log "Capture enqueue refused … 63 ahead", and hwtest's restarts failed on it.**
     - Symptom: on the 2010 MacBook Air (EHCI, macOS 12.7.6), 7 such lines in 143 streams; hwtest's "restarts" failed when one fell
-      in its streams (ledger I11).
+      in its streams.
     - Cause: the stop turns the stream off (`g_io_running`), then aborts the pipes; a capture completion already running re-queued
       its request into that window, and the abort refused it. Every refusal came in the last 0.06 to 0.11 s of its stream; "63
       ahead" was just a steady-state request's distance [measured]. Not a limit of the controller: with debug hooks it took capture
@@ -1593,8 +1593,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Fix: `plugin/engine/samples.h`, shared, replaces the conversions in each driver and its mix header: the box's
       `<BOX>Mix.h` sets `SAMPLE_FORMAT` (S32: the SL 2 and SL 4; S24: the SL 3; F32: the Sixty), and the header gives
       `sample_out`, `cap_frame_to_float` and `cap_frame_to_float_live`, chosen when the driver is built. Every
-      conversion keeps its arithmetic. check-package's check 19 covers `plugin/engine/*.h` too. Found by the four
-      drivers' shared-source plan (D15, D16).
+      conversion keeps its arithmetic. check-package's check 19 covers `plugin/engine/*.h` too. Found by
+      comparing the four drivers' sources.
     - Test: `make mixtest`: each format's clipping and known samples, and -1 to 1 out and back within two 24-bit
       steps, the early reader's conversion the same; built in the SL 3's and the Sixty's formats too, PASS. The
       driver's code before and after (`otool -tV`, both slices): the same arithmetic instructions; registers, order
@@ -1860,7 +1860,7 @@ Each was removed from the tip in its own commit.
   a gap and a "not captured" line.
 - `errpkts <n>`: treat the next n capture packets as errored.
 - `capdepth <n>`, `caplead <n>`, `playdepth <n>`: the next streams' capture requests in flight, how far ahead the first is,
-  and the playback transfers queued (0: the driver's own), for finding a controller's limits (ledger I11). The debug build
+  and the playback transfers queued (0: the driver's own), for finding a controller's limits (bug catalogue entry 101). The debug build
   logs each capture refusal with how far ahead it was, the requests in flight and how late the completion before it was handled.
 - `lose <ms>`: the next capture request skips that many USB frames, so that much input is lost as after a long stall (the
   "not captured" line, silence, Input Lost), with playback and the USB queue untouched. The gap comes where the capture
