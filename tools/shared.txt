@@ -66,6 +66,11 @@ tools/latency/devprobe.c                           whole    83e588b85a56744407a9
 tools/latency/logq.sh                              whole    dd1c020a5bd2b267f3ede51364f15cdd all
 tools/firmware/rane-attached.sh                    whole    13fb01763308cb968cdf9519da6ab0f0 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
+tools/firmware/armflash.h                          whole    d8cd213432686df34d9119bcf7018649 sl4,sixty
+tools/firmware/armflash.inc.m                      whole    a83291aeb7e3f9797c677e3dc3d3e287 sl4,sixty
+tools/firmware/test-armflash-standin.h             whole    dc9651dfbfccf80b78cfd4e70c0f23e8 sl4,sixty
+tools/firmware/test-armflash-standin.inc.m         whole    59909fad06033beec7085c415639e29b sl4,sixty
+tools/firmware/test-BOXflash-standin.sh            body     6acd0860cd44c402246c5569d18ed0a3 sl4,sixty
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 # tools/latency/volctl.c: the SL drivers only: it sets the device's volume, which the Sixty-series driver has none of.
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
@@ -148,6 +153,7 @@ keys tools/test-hwtest.sh all FW_VER std_cases() std_facts() std_gone() std_init
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh all OURS RANES dev_head() dev_sections()
 keys tools/firmware/pi/pi-eeprom.py sl2,sl3 ADDR BOX CHIP IMAGE IMAGE_LEN PAGE SIZE
+keys tools/firmware/test-BOXflash-standin.sh sl4,sixty ALT_PID AN_ANY ANY BOX_VER CHECK_IMAGE DUMP_TOOL HAL_NAME IMAGE_KIND IMG_VER LEAVE_ASIDE MODEL MODEL_ARG MODEL_PID NEW_VER NSEC OLD_VER OTHER_ARG OTHER_MODEL OTHER_PID OTHER_VER QUERIES USB_DEVICES
 keys Installer/Install.command all banner() closing() notice()
 keys Installer/Uninstall.command all leftovers()
 keys Installer/Control-Panel.command all banner()
