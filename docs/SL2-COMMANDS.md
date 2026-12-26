@@ -17,6 +17,8 @@ box sends back. It covers both firmware images the box can run:
 - the **bootstrap** — a small EEPROM programmer that a host loads into RAM to restore the
   firmware (see `tools/firmware/UPLOAD-PROTOCOL.md`).
 
+The running firmware's values and addresses here are 1.10's unless a line says 2.00.
+
 Both are reverse-engineered from the images in Rane's `SL2Api.framework` (Scratch Live
 `SL2 1.0.1f4.pkg`); `tools/firmware/extract-sl2-firmware.py` extracts them from your own
 copy. Command names in the "SL2Api" column are the names of the SL2Api functions that send
@@ -104,7 +106,7 @@ the flash of Rane's flash-based devices); the SL 2 answers all of them `0xFF`.
 
 ### Details
 
-- **`0x01` version.** The bootstrap reports `01 02`, the running firmware `01 0a`. The
+- **`0x01` version.** The bootstrap reports `01 02`, the running firmware `01 0a` (1.10). The
   4-byte value is a constant at `CODE:0800` in each image; read as a Unix time it is
   2011-01-06 (bootstrap, `0x4D252003`) and 2011-01-29 (running, `0x4D4376D8`), so it is
   most likely a build timestamp.

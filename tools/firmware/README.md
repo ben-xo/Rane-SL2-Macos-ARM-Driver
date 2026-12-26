@@ -2,9 +2,10 @@
 
 Everything for getting firmware onto a Rane SL 2. The SL 2's USB controller (a Cypress
 EZ-USB FX2LP) has no internal flash — its firmware lives in an on-board I2C EEPROM. If that
-EEPROM is blank or corrupt the box comes up in the FX2 USB bootloader ("Unnamed Device",
-`bcdDevice 0x0000`) and passes no audio until firmware is written again; a healthy box runs
-as "Rane SL 2", `bcdDevice 0x0100`.
+EEPROM is marked not bootable the box comes up in the FX2 USB bootloader ("Unnamed Device",
+`bcdDevice 0x0000`), and if it is blank, as the Cypress default device, `04b4:8613`. Either way
+it passes no audio until firmware is written again; a healthy box runs as "Rane SL 2",
+`bcdDevice 0x0100`.
 
 Every firmware Rane released for the SL 2, where each came from, and how owners were offered it:
 [`docs/FIRMWARE-HISTORY.md`](../../docs/FIRMWARE-HISTORY.md).
@@ -51,8 +52,9 @@ up as the Cypress default device, `04b4:8613`, which `sl2flash` accepts only wit
 `--blank-fx2` (any other device built on a blank FX2 shows up the same); that case can't be
 produced over USB, so `docs/TO-TEST.md` lists it.
 
-**A box USB can't reach: the direct EEPROM reflash (proven).** Reflash the 24LC512 chip directly from a
-Raspberry Pi + SOIC-8 clip. Fixes every case, including a hard brick where USB can't reach the box. Guide:
+**A box USB can't reach: the direct EEPROM reflash.** Reflash the 24LC512 chip directly from a
+Raspberry Pi + SOIC-8 clip. It writes the chip itself, whatever state the box is in: it recovered a
+hard-bricked SL 2, which USB couldn't reach. Guide:
 **`RECOVERY.md`**; tools: `extract-sl2-firmware.py`, `pi/pi-eeprom.py`.
 
 ## Usage

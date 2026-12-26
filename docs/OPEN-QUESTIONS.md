@@ -102,6 +102,8 @@ Kept for where the answer is recorded:
 - The capture pad byte is 0 on one box; FMT-01 asks it of every box.
 - SL2Api works with Rane's control panel and Serato DJ Pro 2.5.5 on macOS 27 (`docs/SL2-AUDIO-ENGINE.md`, "8. SL2Api", "Tested with Rane's control panel");
   SYS-02 asks about an Intel Mac.
+- FW-02 (does the driver work the same on firmware 1.10 as on 2.00?): closed; the driver is built for 2.00, Rane's last
+  (`tools/firmware/README.md`, "Firmware 2.00").
 - SYS-04: the installer follows the Mac's language: Spanish on a Spanish macOS 26.5.2 [reported: SL 3 #35], English on
   an English macOS 27.0.1 [measured: an SL 3 kit run, 2026-12-09]. How it picks is in `docs/LOCALISATION.md`, "How
   Installer picks".
@@ -115,9 +117,9 @@ Kept for where the answer is recorded:
 | FX2 | 3 | 0 | 0 | 0 | 0 | 3 |
 | FMT | 3 | 1 | 0 | 0 | 0 | 2 |
 | LAT | 2 | 0 | 1 | 0 | 0 | 1 |
-| FW | 7 | 2 | 0 | 4 | 1 | 0 |
+| FW | 6 | 1 | 0 | 4 | 1 | 0 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
 | SYS | 4 | 2 | 0 | 1 | 0 | 1 |
-| **All** | **25** | **8** | **2** | **6** | **1** | **8** |
+| **All** | **24** | **7** | **2** | **6** | **1** | **8** |
 
 A row is counted by the first way its answer column gives.
