@@ -414,15 +414,14 @@ struct BoxState: Equatable {
         let safetyAutoUs: Int   // what the driver chooses with no setting, for this USB controller; 0 from an older driver
         let earlyRead: UInt32   // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
         let hubs: Int   // USB hubs between the box and the Mac
-        // IO cycles in which input wasn't captured in time, since the box connected or the input safety offset changed
-        let dropouts: UInt64
+        let late: UInt64   // times input came too late to use, since the box connected or the input safety offset changed
         let lost: Int   // times the Mac missed input from the box altogether, since it connected
         let lostAt: Date?   // the last of them
         /// These, with the counts of another.
         func withCounts(of o: InputHealth) -> InputHealth {
             InputHealth(
                 safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs,
-                dropouts: o.dropouts, lost: o.lost, lostAt: o.lostAt)
+                late: o.late, lost: o.lost, lostAt: o.lostAt)
         }
     }
 }
@@ -610,7 +609,7 @@ final class PanelModel: ObservableObject {
                         ? nil
                         : BoxState.InputHealth(
                             safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
-                            hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
+                            hubs: Int(s.hub_depth), late: s.in_late, lost: Int(s.in_lost),
                             lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))))))
     }
 
@@ -630,10 +629,10 @@ final class PanelModel: ObservableObject {
         }
     }
 
-    /// The input counts climb with every IO cycle input is late, many times a second under load. Each change would redraw the whole
+    /// Each input count can climb once a second while its fault lasts. Each change would redraw the whole
     /// window, its volume slider costly on macOS 12 [inferred from a sample: about 25 ms of CPU a time on a 2010 MacBook Air,
     /// 2026-12-17]. So a state whose counts alone changed keeps the counts shown before, unless a warning's line would change,
-    /// and then only countsEvery after the last time they were shown. A warning that wasn't there before shows at once.
+    /// and then only countsEvery after the last time they were shown. With no warning shown yet, the first shows at once.
     static let countsEvery: TimeInterval = 5
     static var countsEveryForTest: TimeInterval?   // the test's own wait, in place of countsEvery
     private var countsShown = Date.distantPast
@@ -1033,7 +1032,7 @@ struct SimulatedBanner: View {
 /// One of the panel's warnings (PanelView.warnings): a short line saying what happened, and what it means and what to do,
 /// shown when asked for. Its identity is its fault, so a count that changes in the line leaves the explanation open.
 struct Warning: Identifiable, Equatable {
-    enum Fault { case fullSpeed, notReadEarly, missed, droppedOut }
+    enum Fault { case fullSpeed, notReadEarly, missed, late }
     let fault: Fault, line: String, explanation: String
     var id: Fault { fault }
 }
@@ -1335,7 +1334,7 @@ struct PanelView: View {
     }
 
     /// What the panel warns about: a full-speed USB connection, input the driver couldn't read early,
-    /// and input that was lost, or else came late. Only a line holds a count or a time: its explanation is the same however
+    /// and input that was missed or came late. Each is counted by its own cause, so none hides another. Only a line holds a count or a time: its explanation is the same however
     /// often it happens.
     static func warnings(_ box: BoxState) -> [Warning] {
         let name = thisBox.name
@@ -1367,8 +1366,8 @@ struct PanelView: View {
                         "On this Mac, input reaches the driver too late for this setting. Set the input safety offset to \(ms(input.safetyAutoUs)) (default)."
                 ))
         }
-        // Input that never came: a longer offset can't help, and each loss also counts as many dropouts, so it is said
-        // instead of them.
+        // Input the Mac didn't collect: a longer offset can't help. That the Mac was too busy is inferred, from the gaps of a
+        // Mac under load (issue 59): the driver knows only that no request was there for the input, or that one failed.
         if input.lost > 0 {
             w.append(
                 Warning(
@@ -1376,10 +1375,11 @@ struct PanelView: View {
                     explanation:
                         "The Mac was too busy to collect the \(name)'s input, and it was silent for a moment each time. If it keeps happening, quit other apps, then try another USB port. The count starts again when the \(name) is connected."
                 ))
-        } else if input.dropouts > 0 {
+        }
+        if input.late > 0 {
             w.append(
                 Warning(
-                    fault: .droppedOut, line: "Input dropped out \(times(input.dropouts))",
+                    fault: .late, line: "Input late \(times(input.late))",
                     explanation:
                         "Some of the \(name)'s input reached the driver too late to use. If you hear gaps in the input, raise the input safety offset. The count starts again when the \(name) is connected or the offset changes."
                 ))

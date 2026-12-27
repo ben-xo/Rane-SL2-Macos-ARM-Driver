@@ -221,18 +221,41 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
     8) placed fewer without getting them right. The cause isn't known. At 44.1 kHz none was wrong, but it placed
     under 1%.
 - **Input health is reported.** The status (`sl2s`) carries the offset in use, the early read's judgement,
-  the IO cycles in which input wasn't captured in time (ReadInput returned silence, once the stream's input had caught up with it) since the device was set
-  up (the box connected, or the offset changed: dropouts at another offset say nothing about this one),
-  the gaps in capture filled with silence since the box connected, and when the last was (input that never
-  came, which no offset helps: one also counts as many dropouts), and how many USB hubs the box is behind
+  how often input came too late to use since the device was set
+  up (the box connected, or the offset changed: what is late at another offset says nothing about this one),
+  how often the Mac missed input since the box connected, and when it last did (input that never
+  came, which no offset helps), and how many USB hubs the box is behind
   (its ancestors in the I/O Registry that are USB devices). The SL 2 Control Panel warns about the early
-  read, about lost input, and about dropouts only where none was lost, and shows the hub count. Note `0x00`
+  read, about missed input and about late input, and shows the hub count. Note `0x00`
   (firmware 2.00) comes with every such gap, but isn't what's counted: the driver's own count works with
   any firmware. A high-speed hub
   adds no latency that matters here (it forwards packets within microseconds, inside the 125 us
   microframe schedule); every figure in this document was measured through two.
+- **Input that goes wrong is counted by its cause.** The HAL gets silence for all of it, but the cure differs:
+
+  | Cause | What happened | How the driver knows |
+  |---|---|---|
+  | Late | it came whole, after the HAL had asked for it | ReadInput came up short, and the completion then placed a good packet there |
+  | Missed | the Mac didn't collect it | a gap in the USB frames captured, or a packet that failed with an error of the Mac's own |
+  | Damaged | it was damaged or lost on the way | a packet's status (`docs/PLATFORM.md`, "What a failed input packet's status means") |
+
+  - ReadInput can't tell why it came up short, so it only notes where the input stopped, in one atomic step
+    (`cap_fault_short`). The completion that places that frame decides (`cap_fault_late`): a good packet was late; silence
+    the driver put there itself was damaged or missed, and is counted as that alone, with the good frames behind it that it
+    held up.
+  - Each cause counts at most once a second, so "3 times" means the same for each: a brief fault, which a person hears as
+    one, counts once, and a constant one keeps climbing. The log has every gap, and at a stream's stop one line with the
+    packets that failed, by status.
+  - A failed packet counts only once a good one follows it: an unplug can fail the requests still queued, and that is no
+    fault of the cable. The stream's start doesn't count either, nor what is unresolved when a stream stops.
+  - Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
+    happened.
+  - The damaged count is in the log only.
 
 **Where the code is.**
+
+The counts by cause (`cap_fault_*`, `cap_count`) are `plugin/engine/capture-faults.inc.m`, the same in the four Rane
+drivers, which `plugin/SL2Device.m` includes.
 
 The completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`), is `plugin/engine/capture-progress.inc.m`,
 the same in the four Rane drivers, which `plugin/SL2Device.m` includes.
@@ -485,7 +508,7 @@ the SL 2 has one.
   the HAL each time it queues one (`prop_notify`), so a client listening to `sl2q` reads it at once.
 - **`sl2s`:** the status (connected, streaming, rate, version, serial, thru and LINE/PHONO, frame counts,
   boot mode, debug build, and the input health: the input safety offset in use, the early read's judgement,
-  input dropouts, input lost and USB hubs). Reading it has no side effects. Fields are only ever
+  input late, input lost and USB hubs). Reading it has no side effects. Fields are only ever
   added at the end, so a client copies what it knows and older drivers read as zeros. Its layout is
   `plugin/RaneStatus.h`, the same in the four drivers: the SL 2's bytes 0 to 135 where they always were, then
   `status_layout` (`RANE_STATUS_LAYOUT`, 'RST1'), the box's own rate as it last said or was set to, the model's
@@ -1302,16 +1325,16 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Fix: the decks are on thru or in use (`g_decks_set`), and only a start that finds them on thru sets them.
     - Found by: reading (the SL 3's and SL 4's port plans).
     - Test: `make faulttest`, "The decks": a brief stop, a second app, a rate change and a replug each leave a deck on thru.
-96. **On a USB 2 controller, every stream's start counted as an input dropout.**
-    - Symptom: on a Mac whose USB controller is EHCI (USB 2 only), "Input Dropouts" grew by one with every stream, however long, with no
+96. **On a USB 2 controller, every stream's start counted as late input.**
+    - Symptom: on a Mac whose USB controller is EHCI (USB 2 only), the status's count of late input grew by one with every stream, however long, with no
       gap in the audio: 20 streams of 1 s and 10 s on macOS 12.7.6, one each [measured: 2026-12-17]. hwtest's "early capture read working"
       failed there on it, and the Control Panel would have told the owner to raise the input safety offset, which doesn't help.
-    - Cause: a dropout was any read capture couldn't fill, from the stream's first capture on. On such a controller nothing is read
+    - Cause: what counted was any read capture couldn't fill, from the stream's first capture on. On such a controller nothing is read
       early, and the stream's first read comes before its input has caught up with it: that read isn't late input, the stream is
       starting.
     - Fix: a read capture can't fill counts only once capture has filled one in this stream (`g_rd_served`).
-    - Test: `make faulttest`, "Input dropouts": no dropout before capture has caught up, one for a short read after; both fail on the
-      code before.
+    - Test: `make faulttest`, "damaged, missed, late": nothing before capture has caught up, one for a short read after; both fail on
+      the code before.
 97. **The settle check could undo decks the driver had just set.**
     - Symptom: none seen; found by the code review for 1.5.0 [read]. Serato opening 2 s after the SL 2 is plugged in, or 4 s after the
       Mac wakes, would get every deck on thru for the session: #56 again.
@@ -1836,6 +1859,18 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       138's.
     - Test: `make faulttest`: the playback and the capture setting refused in turn: StartIO fails, the log names the
       interface, and the next stream starts on the same open box (fails before).
+140. **Input damaged on the way was counted as late, and missed input as both.**
+    - Symptom: [read; not seen on a box] with a poor cable, plug, port or hub, some of the input's packets arrive damaged.
+      The driver put silence in their place, as it should, and said nothing of them: a release build logged nothing. If
+      ReadInput had wanted the frames by then, the status counted late input, and the Control Panel advised a longer input
+      safety offset, which can't help. Missed input counted as late too, many times over, as each IO cycle counted.
+    - Cause: the count was of ReadInput's symptom, a read it couldn't fill, not of what caused it.
+    - Fix: each fault is counted by its cause, late, missed or damaged, at most once a second each
+      (`plugin/engine/capture-faults.inc.m`; "Input that goes wrong is counted by its cause", above). The Mac's own
+      controller errors count as missed. A stream with failed packets logs one line at its stop, with their statuses.
+    - Test: `make faulttest`, "damaged, missed, late": each cause alone counts only itself, a mix counts each, constant faults
+      count once a second, and an unplug, a stream's start and another stream's short read count nothing (fails before). On a
+      box: `sl2dbg errpkts 20` *(hook)* makes packets damaged, `sl2dbg lose 50` *(hook)* missed ones.
 
 ## Testing
 
@@ -1893,7 +1928,8 @@ Each was removed from the tip in its own commit.
 - `stall <ms>`: hold the USB queue once, as a completion-delivery stall would. A stall shorter than the
   capture queue (about 250 ms) loses nothing (on USB 2, with no early read, it reaches the HAL late, as silence); a longer one leaves
   a gap and a "not captured" line.
-- `errpkts <n>`: treat the next n capture packets as errored.
+- `errpkts <n>`: treat the next n capture packets as damaged on the way (silence, and at the stream's stop the line with the
+  packets that failed).
 - `capdepth <n>`, `caplead <n>`, `playdepth <n>`: the next streams' capture requests in flight, how far ahead the first is,
   and the playback transfers queued (0: the driver's own), for finding a controller's limits (bug catalogue entry 101). The debug build
   logs each capture refusal with how far ahead it was, the requests in flight and how late the completion before it was handled.

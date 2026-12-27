@@ -3,11 +3,12 @@
    after connecting and after the Mac wakes (settle_check, on_power), and setting the device up again for a new input
    safety offset (relist_device, relist_if_hal_stale, relist_if_safety_changed),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after
-   engine/usb-close.inc.m and the globals it uses (g_added_iter, g_box_arrived, g_box_present, g_boot_mode, g_dev_regid,
-   g_hal_safety_us, g_hotplug_q, g_hw_connected, g_notify_port, g_removed_iter, g_in_dropouts, g_in_lost, g_in_lost_at, g_early_state, g_in_safety_us, g_io_clients, g_io_running,
-   g_mutex, g_unlisted), with LOG_BOX defined (LOG with the box's name in front). The box's own part is declared below
-   and defined by the driver just after the include. It isn't built on its own: it is part of the driver's one
-   translation unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+   engine/usb-close.inc.m, engine/capture-faults.inc.m and the globals it uses (g_added_iter, g_box_arrived,
+   g_box_present, g_boot_mode, g_dev_regid, g_hal_safety_us, g_hotplug_q, g_hw_connected, g_notify_port, g_removed_iter,
+   g_early_state, g_in_safety_us, g_io_clients, g_io_running, g_mutex, g_unlisted), with LOG_BOX
+   defined (LOG with the box's name in front). The box's own part is declared below and defined by the driver just after
+   the include. It isn't built on its own: it is part of the driver's one translation unit. The driver's engine doc
+   describes this code, and its bug catalogue has its history. */
 
 #ifndef ENGINE_DEBUG
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
@@ -41,7 +42,7 @@ static void relist_device(void) {
     if (atomic_exchange(&g_unlisted, true)) return;   /* already being set up again */
     notify_device_list_changed();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
-        atomic_store(&g_in_dropouts, 0);
+        cap_count_reset(&g_in_late);
         atomic_store(&g_unlisted, false);
         hal_sync();
         if (atomic_load(&g_hal_listed))
@@ -121,13 +122,14 @@ static void connect_box(int attempt, uint32_t gen) {
         LOG_BOX(": could not open the box after %d attempts", CONNECT_TRIES);
 }
 
-/* A new connection of a box (an arrival, or a restarted box opened again): its early read is judged afresh, its input
-   losses counted afresh, and work queued for the last connection stops (g_conn_gen). Returns its number. */
+/* A new connection of a box (an arrival, or a restarted box opened again): its early read is judged afresh, what
+   goes wrong with its input counted afresh, and work queued for the last connection stops (g_conn_gen). Returns its
+   number. */
 static uint32_t connection_begin(void) {
     atomic_store(&g_early_state, EARLY_UNKNOWN);
-    atomic_store(&g_in_dropouts, 0);
-    atomic_store(&g_in_lost, 0);
-    atomic_store(&g_in_lost_at, 0);
+    cap_count_reset(&g_in_late);
+    cap_count_reset(&g_in_missed);
+    cap_count_reset(&g_in_damaged);
     g_box_arrived = mach_absolute_time();
     return atomic_fetch_add(&g_conn_gen, 1) + 1;
 }

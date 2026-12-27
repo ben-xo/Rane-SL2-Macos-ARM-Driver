@@ -10,7 +10,8 @@
    - RATE_FIXED 1: the box has one rate and no command for it. Nothing here writes g_sr (the driver may make it const):
      there is nothing to send, follow or reconcile, and a client asking for another rate is refused.
    A box with one rate has nothing to reconcile under either owner. The driver's plugin/<BOX>Device.m includes it after
-   hid_cmd, unsol_push and the globals it uses (g_sr, g_host, g_mutex, g_io_running, g_zts_seed, g_hal_listed), with
+   engine/capture-faults.inc.m, hid_cmd, unsol_push and the globals it uses (g_sr, g_host, g_mutex, g_io_running,
+   g_zts_seed, g_hal_listed), with
    RATE_BY_BOX, RATES (the rates, as a list of numbers), RATE_STORAGE_KEY, CMD_GET_RATE (0 for none) and
    RATE_GET_BYTES (the big-endian rate's length in its reply, from [5]), CMD_SET_RATE (host-owned), EVT_SAMPLE_RATE
    (the clients' event, [5..7] big-endian; host-owned) and BOX_NAME (the box's name, a string) defined. It isn't built on its own: it
@@ -209,7 +210,7 @@ static OSStatus config_change(AudioObjectID id, UInt64 action) {
 #if ENGINE_DEBUG
     if (id == kObjDevice && action == CFG_SAFETY) {
         in_safety_apply();
-        atomic_store(&g_in_dropouts, 0);
+        cap_count_reset(&g_in_late);
         LOG("Device set up again: input safety offset %.1f ms (by a configuration change)", atomic_load(&g_in_safety_us) / 1000.0);
         return kAudioHardwareNoError;
     }

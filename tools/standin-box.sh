@@ -70,7 +70,7 @@ std_head() {
     printf '  Firmware Ver  : %s\n  USB Link      : high speed\n  Serial Number : STANDIN.01\n' "$FW_VER"
 }
 std_tail() {
-    printf '  Input Safety  : %s ms\n  Early Read    : %s\n  Input Dropouts: 0\n  Input Lost    : none\n' "$(cat "$S/safety")" "$(cat "$S/early")"
+    printf '  Input Safety  : %s ms\n  Early Read    : %s\n  Input Late    : 0\n  Input Lost    : none\n' "$(cat "$S/safety")" "$(cat "$S/early")"
     printf '  USB Hubs      : 0 (connected directly)\n'
     [ "$REPORTS_POWER" != yes ] || printf '  Ext. Power    : %s\n' "$(cat "$S/power")"
 }

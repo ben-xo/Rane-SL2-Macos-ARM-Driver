@@ -40,12 +40,14 @@ typedef struct {
     uint32_t early_read;            /* 0 = not judged yet on this connection, 1 = working, 2 = not working,
                                        3 = not possible on this Mac's USB controller (the driver chose the input offset for it) */
     uint32_t hub_depth;             /* USB hubs between the box and the Mac: 0 = connected directly */
-    uint64_t in_dropouts;           /* IO cycles in which input wasn't captured in time, since the device was
+    /* Input that went wrong, by its cause; each counts at most once a second (engine/capture-faults.inc.m) */
+    uint64_t in_late;               /* times the box's input came whole, but too late to use, since the device was
                                        set up (the box connected, or the input safety offset changed) */
     uint32_t usb_link;              /* the box's USB link (0x0a): 2 = high speed, 1 = full speed (no audio),
                                        0 = not known */
     uint32_t in_lost;               /* times the Mac missed the box's input in mid-stream (a gap the driver filled
-                                       with silence: "ms not captured"), since the box connected */
+                                       with silence: "ms not captured", or its USB controller's own error), since
+                                       the box connected */
     uint64_t in_lost_at;            /* when it last did, in seconds since 1970; 0 = never */
     uint32_t in_safety_auto_us;     /* the input safety offset the driver chooses with no setting, for this box's USB
                                        controller, in us; 0 from a driver too old to say */
@@ -88,7 +90,7 @@ _Static_assert(offsetof(RaneStatusPacket, debug_build)       ==  84, "status lay
 _Static_assert(offsetof(RaneStatusPacket, in_safety_us)      ==  88, "status layout: in_safety_us");
 _Static_assert(offsetof(RaneStatusPacket, early_read)        ==  92, "status layout: early_read");
 _Static_assert(offsetof(RaneStatusPacket, hub_depth)         ==  96, "status layout: hub_depth");
-_Static_assert(offsetof(RaneStatusPacket, in_dropouts)       == 104, "status layout: in_dropouts");
+_Static_assert(offsetof(RaneStatusPacket, in_late)           == 104, "status layout: in_late");
 _Static_assert(offsetof(RaneStatusPacket, usb_link)          == 112, "status layout: usb_link");
 _Static_assert(offsetof(RaneStatusPacket, in_lost)           == 116, "status layout: in_lost");
 _Static_assert(offsetof(RaneStatusPacket, in_lost_at)        == 120, "status layout: in_lost_at");

@@ -997,20 +997,20 @@ if asked basics; then
     fi
 
     # The early capture read: after 3 s of capture (any input, no cable needed), the driver
-    # must judge it working, and no input must have dropped out during it (the dropout count runs from
-    # when the box connected, so compare before and after). On a USB 2 (EHCI) controller it isn't possible, the
+    # must judge it working, and no input must have come late during it (the count of late input runs from
+    # when the box connected, so compare before and after; the offset set above started it again). On a USB 2 (EHCI) controller it isn't possible, the
     # driver says so, and the input has a longer offset instead: the status says whether the offset in use allows for it
     # (at least the driver's own for that controller).
-    drops0=$(field 'Input Dropouts')
+    late0=$(field 'Input Late')
     "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
-    er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
-    drops=$(( ${drops1:-0} - ${drops0:-0} ))
-    if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
+    er=$(field 'Early Read'); late1=$(field 'Input Late')
+    late=$(( ${late1:-0} - ${late0:-0} ))
+    if [ "$er" = "working" ] && [ -n "$late1" ] && [ "$late" = 0 ]; then
         record PASS "early capture read working" "USB hubs: $(field 'USB Hubs')"
-    elif [ "${er#not possible on this Mac}" != "$er" ] && [ "${er%allows for it)}" != "$er" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
+    elif [ "${er#not possible on this Mac}" != "$er" ] && [ "${er%allows for it)}" != "$er" ] && [ -n "$late1" ] && [ "$late" = 0 ]; then
         record PASS "early capture read working" "$er; input safety offset $(field 'Input Safety')"
     else
-        record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
+        record FAIL "early capture read working" "early read '$er', input late '$late' times"
     fi
     tell busy yes   # the device's own tests can change a setting the box keeps: not stopped in the middle
     dev_box_tests
@@ -1173,7 +1173,7 @@ if asked audio; then
         # 100, on an SL 2 at 48 kHz), and the odd ones at most 5% of the packets (seen: up to about 1%, balanced,
         # on an SL 4 at 96 kHz); a one-sided or larger split is a fault. No packet may be outside those sizes
         # ("not live", cap_bytes_live; the stream's discarded first transfer isn't counted): the driver fills
-        # each with silence, an input dropout.
+        # each with silence.
         running "capture packet sizes, $r Hz $(about "$T_PACKETS")"
         start=$(now)
         "$B/sinetest" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 128 >/dev/null 2>&1

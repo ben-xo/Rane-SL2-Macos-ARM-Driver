@@ -9,7 +9,7 @@ docs/RELEASING.md                                  marked   d41955ac4585040218be
 docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6ded9b434fe18 all
 docs/COMMUNITY-TESTING.md                          marked   723aac153dca52578ba4155634488612 all
 docs/FIRMWARE-HISTORY.md                           marked   2c007f3f8c97f884e1369e7f1ca696b6 all
-docs/PLATFORM.md                                   marked   5e7ed1b52ee271aa64c8ee46a71417d6 all
+docs/PLATFORM.md                                   marked   7b3bc1ac3384833414a21e93d685ce50 all
 tools/latency/README.md                            marked   c9026c2fa6fe088141a9b845f9b004c9 all
 #
 # A file line: <path> <kind> <md5> <drivers>
@@ -30,7 +30,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    74bc25734a8b510b0b60b0636c67d019 all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
-docs/MAINTAINING.md                                whole    ff2945771e17c3b9d2b59d32c2dbe166 all
+docs/MAINTAINING.md                                whole    d49ded32df1166abbf63fe86c0134ee6 all
 docs/PHRASES.md                                    whole    d8c4f98d157c82235aea6b4ca48a7962 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
@@ -45,7 +45,7 @@ tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e
 tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
 tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
 tools/test-hwtest.sh                               body     e220deb5dda620e95ee7bffdd7cc46c0 all
-tools/standin-box.sh                               whole    990c4af6feac5a1abc4a2412331ca568 all
+tools/standin-box.sh                               whole    1b7697fe4660aaf236bed283e2257049 all
 tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
 tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
@@ -105,18 +105,18 @@ plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a5
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
 plugin/engine/usb-close.inc.m                      whole    f2549c8fc3b043764afaac5571409986 all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
-plugin/RaneStatus.h                                whole    7361f101e6828d802d1ee03114264523 all
+plugin/RaneStatus.h                                whole    15bd077e4dfeb630656d851ef81cf9cd all
 plugin/RaneModel.h                                 whole    b44020c581bfa522b1d353cf18c8a656 all
 plugin/Device-Info.plist                           marked   0f39ef9cad7b28be572ba06ab23b1dee all
-plugin/engine/lifecycle.inc.m                      whole    82591d25a0b8319f4f8af233d11e84a4 all
+plugin/engine/lifecycle.inc.m                      whole    fe4b29d78cc157674ce695a5b2b12ea3 all
 plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bcf093738396b1 all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
-plugin/engine/rate.inc.m                           whole    3a39faa64aadead15aaaf37ab64f605b all
+plugin/engine/rate.inc.m                           whole    ca3dce2a39c959e71f0543866e4ce0ac all
 # plugin/engine/deck.inc.m: the SL drivers only: their decks' analogue thru; a Sixty-series mixer has no thru.
 plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e31bf98465f04a sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    8bb2f1aafee616d69484a3530293afac all
+tools/test-faults.inc.m                            whole    ca84b786a6b217f1c0c9b2485e91ae7c all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all
@@ -131,18 +131,19 @@ tools/firmware/RECOVERY.md                         marked   41644e33008339ce42c3
 tools/firmware/pi/pi-eeprom.py                     body     fa422485cfc9b961e3cd99be81dd3e92 sl2,sl3
 tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf47719c4f6bd562b4 sl2,sl3
 tools/mark-old-releases.sh                         whole    4ca05e684fa8c2b9157056e3a806e906 all
+plugin/engine/capture-faults.inc.m                 whole    292051588b5e10b9d74d74cd02922cd1 all
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
 tools/controlpanel/build-app.sh                    body     9f5457eb524998e863331b7d099e9d46 all
-tools/controlpanel/RanePanel.swift                 whole    a3d99bcac6510a02079b6a2d0fe2aeaa all
-tools/controlpanel/test-panel-core.swift           whole    6edc1a476800bbf000939c3bb1dbd0d2 all
+tools/controlpanel/RanePanel.swift                 whole    79a2321d102edf3c4420823b5e507a89 all
+tools/controlpanel/test-panel-core.swift           whole    d34d47e1229ff29e7ffc69ad21e73b07 all
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     4826b81813fd73a41d4f4b233e23372a all
-tools/hwtest.sh                                    body     a402f27dc7945fb586ea0461fc214c04 all
+tools/hwtest.sh                                    body     8e5703ab15a51e7185eab32225f9dfa9 all
 tools/kit/BOXkit.sh                                body     93177314abe8fd2aa88d70d842c340f4 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     4e38dd40f4a126ed06a8a28ff3bc2066 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all

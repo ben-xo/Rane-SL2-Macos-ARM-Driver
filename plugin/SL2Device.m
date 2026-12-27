@@ -98,7 +98,7 @@ enum {
     /* Debug commands (debug build only): handled by the driver, never sent to the box. */
     SL2_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them */
     SL2_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
-    SL2_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
+    SL2_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as damaged on the way */
     SL2_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
     SL2_CMD_DBG_HOLD       = 0xF7,   /* [5] n: send the next n playback packets empty */
     SL2_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
@@ -1224,7 +1224,7 @@ static uint64_t g_er_at_fc[CAP_MAP_N], g_er_at_pos[CAP_MAP_N];   /* position at 
    frames and the completions found few of the transfers it read from placed differently. (Counted by
    transfer, not frame: an errored packet the early reader had placed shifts every frame after it, so
    one packet can make hundreds of frames differ, but only the few transfers they lie in.) If it doesn't, the log and the
-   status say so, with the input dropouts. */
+   status say so, with the count of late input. */
 enum { EARLY_UNKNOWN = 0, EARLY_WORKING = 1, EARLY_FAILED = 2, EARLY_NONE = 3 };   /* NONE: an EHCI controller (g_late_input) */
 static _Atomic uint32_t g_early_state;            /* this connection's latest judgement */
 static _Atomic uint64_t g_er_placed;              /* frames placed early in this stream */
@@ -1234,15 +1234,8 @@ static _Atomic bool g_er_judged;                  /* this stream has been judged
                                                      a release build stops counting for the judgement then */
 static _Atomic uint64_t g_rd_frames;              /* frames ReadInput asked for in this stream, after the first capture */
 static _Atomic bool     g_rd_served;              /* this stream's input has caught up with ReadInput once: only after that
-                                                     is a read it can't fill late input (a dropout). Before, the stream is
+                                                     can a read it can't fill mean late input. Before, the stream is
                                                      still starting: on a USB 2 controller, one cycle in every stream */
-static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some input frame wasn't captured in time
-                                                     (ReadInput returned silence), since the device was set up: the
-                                                     box connected, or the input safety offset changed (dropouts at
-                                                     another offset say nothing about this one) */
-static _Atomic uint32_t g_in_lost;                /* gaps in capture filled with silence since the box connected: input that
-                                                     never came, which a longer input safety offset can't help */
-static _Atomic int64_t  g_in_lost_at;             /* when the last one was (time()) */
 #if ENGINE_DEBUG
 static _Atomic uint32_t dbg_er_restarts, dbg_er_torn, dbg_er_cc_differs, dbg_er_errored;
 static _Atomic uint64_t dbg_rd_early, dbg_rd_short;   /* ReadInput, after the first capture */
@@ -1413,6 +1406,9 @@ static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, 
 }
 #endif
 
+/* Input that went wrong, by its cause: damaged, missed or late (cap_fault_packet ..), shared with the other drivers. */
+#include "engine/capture-faults.inc.m"
+
 /* A capture transfer for USB frame fc completed: put its frames in the ring, keep the clock and the
    playback steering up to date, and queue the transfer again. */
 static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *done, uint32_t gen) {
@@ -1484,11 +1480,11 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         uint64_t n = filled = cap_frames_in(8 * missed);
         ts = usb_frame_time((double)g_cap_next_fc);
         cap_fill_silence(ring_pos, n);
+        cap_fault_filled(ring_pos, n);
         got += n;
         LOG("Capture: %llu ms not captured (USB frames %llu-%llu), filled with silence",
             missed, g_cap_next_fc, fc - 1);
-        atomic_fetch_add(&g_in_lost, 1);
-        atomic_store(&g_in_lost_at, (int64_t)time(NULL));
+        cap_count(&g_in_missed, 8 * fc);
     }
     g_cap_next_fc = fc + 1;
 
@@ -1498,18 +1494,21 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         /* An errored packet, or one that isn't live audio at this rate (cap_bytes_live; this also
            keeps out an impossible completeCount such as 0xFFFFFE00, so the frame loop never runs past
            the 112-byte packet): the box clocked a packet's worth of frames regardless. */
-        bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > PKT_MAX ||
-                   !cap_bytes_live(done[k].completeCount);
+        IOReturn st = done[k].status;
 #if ENGINE_DEBUG
-        if (!bad && dbg_take_err_pkt()) bad = true;   /* test hook 0xF4 */
+        if (st == kIOReturnSuccess && dbg_take_err_pkt()) st = kIOReturnNotResponding;   /* test hook 0xF4: as if damaged */
 #endif
+        bool live = done[k].completeCount <= PKT_MAX && cap_bytes_live(done[k].completeCount);
+        bool bad = st != kIOReturnSuccess || !live;
+        cap_fault_packet(st, live, 8 * fc + (uint64_t)k);
         if (!ts) ts = usb_frame_time((double)fc + k / 8.0);
         if (bad) {
             DBG_DO(dbg_cap_pkt_err++);
-            DBG_DO(if (done[k].status == kIOReturnSuccess && !cap_bytes_live(done[k].completeCount)) dbg_cap_pkt_odd++);
+            DBG_DO(if (st == kIOReturnSuccess) dbg_cap_pkt_odd++);
             DBG_DO(dbg_cap_odd_log(done, k, fc, before + got, "errored or not live"));
             uint64_t n = cap_frames_in(1);
             cap_fill_silence(ring_pos + got, n);
+            cap_fault_filled(ring_pos + got, n);
             got += n;
             continue;
         }
@@ -1549,6 +1548,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     /* Publish the ring's new head for ReadInput, then keep the timeline on the box's clock. */
     atomic_store_explicit(&g_cap_head, ring_pos + got, memory_order_release);
     cap_prog_publish(g_cap_next_fc, ring_pos + got);   /* where the early reader starts from */
+    cap_fault_late(gen, ring_pos + got, 8 * fc);
     clk_track(before, (int)got, ts);
 
     /* Playback: start after a few ms of capture, then steer it by what the box clocked. */
@@ -2070,6 +2070,7 @@ static bool usb_open_all_do(void) {
     g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
     g_cap_fill_frac = 0;
     g_cap_samples = g_cap_pad_nonzero = 0;
+    cap_faults_reset();
     atomic_store(&g_mix_samples, 0);
     atomic_store(&g_mix_not_audio, 0);
     clk_reset();
@@ -2144,6 +2145,8 @@ static void usb_stop_streaming_do(bool box_attached) {
     if (g_cap_pad_nonzero)
         LOG_ERR("capture: assumption broken: %llu of %llu samples had a non-zero pad byte (the early read relies on it)",
                 g_cap_pad_nonzero, g_cap_samples);
+    /* Input packets that failed in this stream (every build; one line, only if any). */
+    cap_faults_log();
     /* Playback data from the clients that wasn't audio this stream (every build; one line, only if any). */
     if (atomic_load(&g_mix_not_audio))
         LOG_ERR("playback: client sent %llu of %llu samples that were not audio (muted)",
@@ -2727,9 +2730,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.in_safety_us = (uint32_t)atomic_load(&g_in_safety_us);
                 g_st.early_read = atomic_load(&g_early_state);
                 g_st.hub_depth = atomic_load(&g_hub_depth);
-                g_st.in_dropouts = atomic_load(&g_in_dropouts);
-                g_st.in_lost = atomic_load(&g_in_lost);
-                g_st.in_lost_at = (uint64_t)atomic_load(&g_in_lost_at);
+                g_st.in_late = atomic_load(&g_in_late.n);
+                g_st.in_lost = (uint32_t)atomic_load(&g_in_missed.n);
+                g_st.in_lost_at = (uint64_t)atomic_load(&g_in_missed.at);
                 g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
                 g_st.status_layout = RANE_STATUS_LAYOUT;
                 g_st.model_pid = box_model() ? box_model()->pid : 0;
@@ -3129,17 +3132,17 @@ static OSStatus SL2_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oi
         uint64_t pos = (uint64_t)ci->mInputTime.mSampleTime;
         /* First the packets that have arrived since the last completion (see "Early read"). */
         cap_read_early();
+        uint32_t gen = atomic_load_explicit(&g_stream_gen, memory_order_acquire);
         uint64_t done_head = atomic_load_explicit(&g_cap_head, memory_order_acquire);
         uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);
         uint64_t head = early_head > done_head ? early_head : done_head;
-        /* After the first capture: count what ReadInput asked for, and, once capture has caught up with it, the cycles it
-           had to fill with silence because the frames weren't captured in time. */
+        /* After the first capture: count what ReadInput asked for, and, once capture has caught up with it, note a cycle
+           it has to fill with silence because the frames aren't there (cap_fault_late finds out why). */
         if (done_head) {
             if (ENGINE_DEBUG || !atomic_load_explicit(&g_er_judged, memory_order_relaxed))
                 atomic_fetch_add_explicit(&g_rd_frames, frames, memory_order_relaxed);
             if (pos + frames <= head) atomic_store_explicit(&g_rd_served, true, memory_order_relaxed);
-            else if (atomic_load_explicit(&g_rd_served, memory_order_relaxed))
-                atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
+            else if (atomic_load_explicit(&g_rd_served, memory_order_relaxed)) cap_fault_short(gen, head);
         }
 #if ENGINE_DEBUG
         if (done_head) {   /* how much the early read gave, and the margin */

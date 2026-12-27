@@ -83,6 +83,7 @@ static void at_store(const volatile void *obj, bool zero);
 #include <os/log.h>
 #include <stdarg.h>
 static int restored_lines, unknown_lines, refused_lines;
+static char faults_logged[64];        // the packets the driver's last line at a stream's stop says failed: "damaged counted, missed counted"
 static char refused_setting[16];   // the interface whose streaming setting the last of those names
 static void keep(const char *fmt, ...) {
     if (strstr(fmt, "was refused") || strstr(fmt, "buffer allocation failed")) refused_lines++;
@@ -92,6 +93,14 @@ static void keep(const char *fmt, ...) {
         va_start(which, fmt);
         snprintf(refused_setting, sizeof refused_setting, "%s", va_arg(which, const char *));
         va_end(which);
+    }
+    if (strstr(fmt, "packets that failed")) {
+        va_list f;
+        va_start(f, fmt);
+        unsigned n[4];
+        for (int i = 0; i < 4; i++) n[i] = va_arg(f, unsigned);
+        va_end(f);
+        snprintf(faults_logged, sizeof faults_logged, "%u %u, %u %u", n[0], n[1], n[2], n[3]);
     }
     const char *rest = strstr(fmt, "] ");   /* after the driver's "[SLn] " */
     if (!rest || strcmp(rest, "] %{public}s")) return;
@@ -834,34 +843,112 @@ int main(void) { @autoreleasepool {
     throw_at = "";
     plug_in();
     bool streaming = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
-    atomic_store(&g_in_lost, 0);
+    cap_count_reset(&g_in_missed);
     atomic_store(&g_total_cap_frames, 1000);
     g_cap_next_fc = 100;
     IOUSBHostIsochronousTransaction none[CAP_PKTS] = {0};
     int64_t lost_t0 = (int64_t)time(NULL);
     cap_complete(0, 150, none, atomic_load(&g_stream_gen));
-    check(streaming && atomic_load(&g_in_lost) == 1 && atomic_load(&g_in_lost_at) >= lost_t0, "input lost in mid-stream is counted once, with its time", "");
+    check(streaming && atomic_load(&g_in_missed.n) == 1 && atomic_load(&g_in_missed.at) >= lost_t0, "input lost in mid-stream is counted once, with its time", "");
     DRIVER(StopIO)(NULL, kObjDevice, 7);
 
-    // Input dropouts: a read capture can't fill counts only once capture has caught up with ReadInput in this stream. Before, the
-    // stream is still starting (on a USB 2 controller, where nothing is read early, one cycle in every stream: 20 of 20 on the
-    // Monterey Mac, 2026-12-17). Capture has reached 1000 on the timeline; the HAL reads 128 frames at a time.
+    // Input that is late: a read capture can't fill counts only once capture has caught up with ReadInput in this stream. Before,
+    // the stream is still starting (on a USB 2 controller, where nothing is read early, one cycle in every stream: 20 of 20 on the
+    // Monterey Mac, 2026-12-17). Nothing is read early here: capture has got to where the last completion put it (g_cap_head), or
+    // where a test says the early reader did. The HAL reads 128 frames at a time.
     throw_at = "";
     plug_in();
-    atomic_store(&g_late_input, true);   // no early read: only completed captures count
+    atomic_store(&g_late_input, true);
     bool reading = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
-    atomic_store(&g_in_dropouts, 0);
-    atomic_store(&g_cap_head, 1000);
     static float in[128 * 64];   // room for any box's input channels
     AudioServerPlugInIOCycleInfo cycle = {0};
-    #define READ_AT(p) (cycle.mInputTime.mSampleTime = (p), \
+    #define READ_AT(p) (cycle.mInputTime.mSampleTime = (double)(p), \
         DRIVER(DoIOOperation)(NULL, kObjDevice, kObjStreamIn, 7, kAudioServerPlugInIOOperationReadInput, 128, &cycle, in, NULL))
-    READ_AT(950);
-    check(reading && atomic_load(&g_in_dropouts) == 0, "a stream's first read, before capture has caught up: no dropout", "");
-    READ_AT(800);
-    READ_AT(950);
-    check(atomic_load(&g_in_dropouts) == 1, "once a read has been filled, one capture can't fill is a dropout", "");
+    #define HEAD atomic_load(&g_cap_head)
+    // One capture transfer for the next USB frame: every packet good, but those in `mask` with status st.
+    __block uint64_t cap_at = 100;
+    void (^capture)(unsigned, IOReturn) = ^(unsigned mask, IOReturn st) {
+        IOUSBHostIsochronousTransaction t[CAP_PKTS] = {0};
+        for (int k = 0; k < CAP_PKTS; k++) {
+            bool failed = mask >> k & 1;
+            t[k].status = failed ? st : kIOReturnSuccess;
+            t[k].completeCount = failed ? 0 : (uint32_t)(g_sr / 8000) * FRAME_BYTES;
+        }
+        cap_complete(0, cap_at++, t, atomic_load(&g_stream_gen));
+    };
+    // The counts since the last call, as "damaged missed late", with a second passed, so that the next fault counts.
+    static uint64_t had[3];
+    static char counted[64];
+    const char *(^counts)(void) = ^{
+        uint64_t n[3] = { atomic_load(&g_in_damaged.n), atomic_load(&g_in_missed.n), atomic_load(&g_in_late.n) };
+        snprintf(counted, sizeof counted, "%llu %llu %llu", n[0] - had[0], n[1] - had[1], n[2] - had[2]);
+        memcpy(had, n, sizeof n);
+        cap_at += 1000; g_cap_next_fc += 1000;
+        return (const char *)counted;
+    };
+    #define COUNTS(want, what) do { const char *c = counts(); check(reading && !strcmp(c, want), what, c); } while (0)
+    const unsigned all = (1u << CAP_PKTS) - 1;
+    atomic_store(&g_total_cap_frames, 1000);
+    counts();   // from here
+    g_cap_next_fc = cap_at;
+    capture(1u << 3, kIOReturnNotResponding);   // its first live packets come before the damaged one, so it counts
+    COUNTS("1 0 0", "damaged, missed, late: a packet damaged on the way counts as damaged");
+    capture(0, 0);
+    READ_AT(HEAD - 50);
+    capture(0, 0);
+    COUNTS("0 0 0", "  a stream's first read, before capture has caught up: nothing");
+    READ_AT(HEAD - 128);
+    READ_AT(HEAD - 50); READ_AT(HEAD + 78); READ_AT(HEAD + 206);
+    COUNTS("0 0 0", "  reads that come up short: nothing yet");
+    capture(0, 0);
+    COUNTS("0 0 1", "  the input they wanted then came whole: late, once");
+    capture(1u << 2, kIOReturnUnderrun);
+    COUNTS("1 0 0", "  damaged, as a USB 2 controller says it");
+    capture(1u << 2, kIOReturnNoResources);
+    COUNTS("0 1 0", "  an error of the Mac's own: missed");
+    cap_at += 50;
+    capture(0, 0);
+    COUNTS("0 1 0", "  USB frames with no request: missed");
+    capture(1u << 2, kIOReturnOverrun); capture(1u << 2, kIOReturnAborted);
+    COUNTS("0 0 0", "  an overrun, and a request the driver took back: nothing");
+    // The early reader stopped at the damaged packet, with good ones behind it: a read that starts past it is held up by it.
+    int packet = (int)(g_sr / 8000);
+    atomic_store(&g_cap_early_head, HEAD + 2 * packet);
+    READ_AT(HEAD + 2 * packet - 100); READ_AT(HEAD + 3 * packet);
+    capture(1u << 2, kIOReturnNotResponding);
+    COUNTS("1 0 0", "  reads held up by a damaged packet: damaged, not late");
+    READ_AT(HEAD - 50);
+    cap_at += 50;
+    capture(0, 0);
+    COUNTS("0 1 0", "  a read held up by frames with no request: missed, not late");
+    READ_AT(HEAD - 50);
+    capture(1u << 2, kIOReturnNotResponding); capture(1u << 5, kIOReturnIOError);
+    COUNTS("1 1 1", "  each cause in turn: each counted");
+    // At most one a second each; a constant fault keeps climbing.
+    for (int i = 0; i < 2500; i++) { READ_AT(HEAD - 50); capture(1u << 2 | 1u << 5, i % 2 ? kIOReturnNotResponding : kIOReturnIOError); }
+    COUNTS("3 3 3", "  2.5 s of all three: three each");
+    // A read noted in another stream says nothing of this one.
+    READ_AT(HEAD - 50);
+    atomic_fetch_add(&g_stream_gen, 1);
+    capture(0, 0);
+    capture(0, 0);
+    COUNTS("0 0 0", "  a short read of the stream before: nothing");
+    // An unplug fails every request queued, some before the driver hears of it: no fault. The log's line has the rest.
+    for (int i = 0; i < 20; i++) capture(all, kIOReturnNotResponding);
+    faults_logged[0] = 0;
     DRIVER(StopIO)(NULL, kObjDevice, 7);
+    COUNTS("0 0 0", "  an unplug: nothing");
+    check(!strcmp(faults_logged, "2504 7, 2502 5"), "  the stream's stop logs the failed packets, damaged and missed, and how often each counted", faults_logged);
+    // A stream with no failure logs nothing at its stop; nor does one whose only failures came before its first live packet.
+    faults_logged[0] = 0;
+    box_again();
+    bool again = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_total_cap_frames, 1000);
+    g_cap_next_fc = cap_at;
+    if (again) capture(1u, kIOReturnNotResponding);
+    DRIVER(StopIO)(NULL, kObjDevice, 7);
+    COUNTS("0 0 0", "  a packet that failed before the stream's first live one: nothing");
+    check(again && !faults_logged[0], "  and its stop logs nothing", faults_logged);
     atomic_store(&g_late_input, false);
 
     // The input safety offset the HAL reads, when coreaudiod starts with the box attached: it can set the device up before the box is

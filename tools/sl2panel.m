@@ -228,7 +228,7 @@ static bool print_status(AudioObjectID dev) {
                                            : "not possible on this Mac's USB (the input safety offset allows for it)", s.in_safety_auto_us / 1000.0);
         printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" :
                s.early_read == 3 ? none : "not judged yet");
-        printf("  Input Dropouts: %llu\n", s.in_dropouts);
+        printf("  Input Late    : %llu\n", s.in_late);
         if (s.in_lost) {
             char at[16];
             time_t t = (time_t)s.in_lost_at;

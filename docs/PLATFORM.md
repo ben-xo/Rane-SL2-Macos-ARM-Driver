@@ -23,6 +23,28 @@ fact goes here if the Mac decides it, and in the engine doc if the box does.
   threads. Even real-time threads see the same delays, because the delay comes before wake-up.
 - Any design that must react to a completion within a few ms will drop out under some conditions.
 
+## What a failed input packet's status means
+
+Each packet of an isochronous transfer has a status of its own. The transfer's status stays `kIOReturnSuccess` whatever
+its packets had, so only the packets tell [read: macOS 27.2.1's USB controller drivers, `AppleUSBXHCI` and `AppleUSBEHCI`.
+Other versions weren't checked, and no damaged packet has been seen on a box].
+
+| Status | USB 3 controller (xHCI) | USB 2 controller (EHCI) |
+|---|---|---|
+| `kIOReturnNotResponding` `0xe00002ed` | **damaged on the way**: a transaction error | not used for a packet |
+| `kIOReturnUnderrun` `0xe00002e7` | not used for a packet | **damaged on the way**: a transaction error |
+| `kIOReturnOverrun` `0xe00002e8` | more data than was asked for | the same |
+| `kIOReturnIOError` `0xe00002ca` | the Mac's own: its memory couldn't keep up | the same |
+| `kIOReturnNoResources` `0xe00002be` | the Mac's own: the packet's time passed before the controller got to it | not used for a packet |
+| `kIOReturnIsoTooOld` `0xe00002ee` | not used for a packet | the Mac's own: the packet was never run |
+| `kIOReturnAborted` `0xe00002eb` | the request was taken back | not checked |
+| `kIOReturnInternalError` `0xe00002c9` | anything else | not checked |
+
+A transaction error is data that failed its check, or an answer that never came [from memory of the xHCI and EHCI
+specifications; not looked up]. USB doesn't send an isochronous packet again, so it is gone. An unplug can
+fail the requests still queued with the same status as damage, as the box no longer answers [inferred; not measured]:
+only a good packet after it tells the two apart.
+
 ## Platform facts worth knowing
 
 - Real-time priority for USB completion threads is not available from user space, and would not help anyway.
