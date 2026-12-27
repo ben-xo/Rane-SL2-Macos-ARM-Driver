@@ -1,6 +1,6 @@
 // test-panel-core.swift — the control panel (RanePanel.swift) on a stand-in driver, the same in every Rane driver
 // (tools/shared.txt; make controlpaneltest): the firmware update view, the simulator's banner, another model attached, a
-// deck that doesn't switch, what it says about the input (missed, late, the offset against the early read), a
+// deck that doesn't switch, what it says about the input (damaged, missed, late, the offset against the early read), a
 // warning's explanation opened and kept open, the window's refreshes, the meters (their cost, their scale, their picture),
 // the input safety offset menu, the macOS 12 views, and why it has no box (the driver, the USB registry). No box and no
 // CoreAudio: test-control-panel.sh builds it with the app's own source and the box's test file (test-control-panel.swift),
@@ -33,7 +33,7 @@ enum Standin {
     static var commands = 0   // the commands the app sent the box: none (the HID passthrough)
     static var firmware = (major: 0, minor: 0)   // the box's firmware: thisBox.latestFirmware until set
     static var deviceID = AudioObjectID(77)
-    static var late: UInt64 = 0, lost: UInt32 = 0   // the input counts the status gives
+    static var late: UInt64 = 0, lost: UInt32 = 0, damaged: UInt64 = 0   // the input counts the status gives
     static var safety: UInt32 = 1500   // the input safety offset in use
     static var early: UInt32 = 1   // whether the early read works: 1 yes, 2 no, 3 not possible (USB 2)
     static var simulated: UInt32 = 0   // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
@@ -50,7 +50,7 @@ enum Standin {
     /// supply out.
     @MainActor static func reset() {
         Boxes.all = boxModels; Boxes.current = 0; model = 0
-        loaded = true; onUSB = nil; answers = true; simulated = 0; late = 0; lost = 0; early = 1; safety = 1500
+        loaded = true; onUSB = nil; answers = true; simulated = 0; late = 0; lost = 0; damaged = 0; early = 1; safety = 1500
         thru = [1, 1, 1, 1]; thruSet = []; commands = 0
         PanelModel.countsEveryForTest = nil
         firmware = thisBox.latestFirmware
@@ -86,7 +86,7 @@ enum Standin {
             if firmware == (0, 0) { firmware = thisBox.latestFirmware }
             p.version_maj = UInt32(firmware.major); p.version_min = UInt32(firmware.minor)
             p.in_safety_us = safety; p.early_read = early; p.hub_depth = 1; p.in_late = late; p.in_lost = lost
-            p.in_lost_at = lost > 0 ? 1797500000 : 0
+            p.in_lost_at = lost > 0 ? 1797500000 : 0; p.in_damaged = damaged; p.in_damaged_at = damaged > 0 ? 1797503600 : 0
             p.thru = (thru[0], thru[1], thru[2], thru[3])
             BoxStandin.status(&p)
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
@@ -164,7 +164,7 @@ enum ControlPanelTest {
                 Driver.firmwareScript = URL(fileURLWithPath: "/dev/null")   // as in the app, which has the script
             case "nobox": Standin.attached = false
             case "warning": Standin.lost = 3
-            case "warnings": Standin.lost = 3; Standin.early = 2
+            case "warnings": Standin.damaged = 3; Standin.lost = 3; Standin.early = 2
             default: Standin.simulated = UInt32(RANE_SIMULATED)
             }
             picture(power: true, to: args[3]); return
@@ -255,12 +255,12 @@ enum ControlPanelTest {
         // The box answering again, and the panel having read the status that follows (a box's power supply row can depend
         // on it), before the checks of what the window is told.
         Standin.answers = true; wait(0.8)
-        // What it says about the input: missed, late, both or nothing; no warning hides another. Each warning is a line, with its
+        // What it says about the input: damaged, missed, late, or nothing; no warning hides another. Each warning is a line, with its
         // explanation hidden until asked for.
-        func warned(_ lost: Int, _ late: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1, full: Bool = false) -> [Warning] {
+        func warned(_ lost: Int, _ late: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1, full: Bool = false, damaged: Int = 0) -> [Warning] {
             guard case .connected(var b) = m.state else { return [] }
             b.fullSpeed = full
-            b.input = BoxState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 1, late: late, lost: lost, lostAt: at)
+            b.input = BoxState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 1, late: late, lost: lost, lostAt: at, damaged: damaged, damagedAt: at)
             return PanelView.warnings(b)
         }
         func lines(_ w: [Warning]) -> String { w.map(\.line).joined(separator: " | ") }
@@ -276,14 +276,28 @@ enum ControlPanelTest {
         check(
             "  explained", explained(warned(0, 2)),
             "Some of the \(name)'s input reached the driver too late to use. If you hear gaps in the input, raise the input safety offset. The count starts again when the \(name) is connected or the offset changes.")
-        check("neither", lines(warned(0, 0)), "")
+        check("input damaged 3 times, with its time", lines(warned(0, 0, at: now, damaged: 3)), "Input damaged 3 times, last at " + now.formatted(date: .omitted, time: .shortened))
+        check(
+            "  explained", explained(warned(0, 0, damaged: 1)),
+            "Data from the \(name) was damaged or lost on the way, and its input was silent for a moment each time. Make sure the USB cable is well seated at both ends. If it keeps happening, try another USB port, then another cable. The count starts again when the \(name) is connected.")
+        check("none of them", lines(warned(0, 0)), "")
+        // Every combination of the five: each that applies shows, and nothing else, always in this order.
+        let five = ["Connected at USB full speed: no audio", "Input can drop out at 1.5 ms", "Input damaged once", "Input missed once", "Input late once"]
+        var wrong: [String] = []
+        for set in 0..<32 {
+            func on(_ i: Int) -> Bool { set >> i & 1 == 1 }
+            let got = lines(warned(on(3) ? 1 : 0, on(4) ? 1 : 0, early: on(1) ? 2 : 1, full: on(0), damaged: on(2) ? 1 : 0))
+            let want = five.indices.filter(on).map { five[$0] }.joined(separator: " | ")
+            if got != want { wrong.append("\(want): \(got)") }
+        }
+        check("each combination of the five warnings: all that apply, in order", wrong.joined(separator: "; "), "")
         check("at USB full speed", lines(warned(0, 0, full: true)), "Connected at USB full speed: no audio")
         check(
             "  explained", explained(warned(0, 0, full: true)),
             "The \(name) needs a faster USB connection to carry audio. Connect it to a USB 2.0 (high-speed) port.")
         check(
             "an explanation is the same however often it happened",
-            explained(warned(1, 1)) == explained(warned(7, 900, at: now)) ? "yes" : "no", "yes")
+            explained(warned(1, 1, damaged: 1)) == explained(warned(7, 900, at: now, damaged: 40)) ? "yes" : "no", "yes")
         // The input safety offset against the early read: where it doesn't work, under 8 ms; where it isn't possible (USB 2),
         // under the driver's own offset, a setting kept from an older version, say; at the driver's own, nothing.
         check("the early read not working, at 1.5 ms", lines(warned(0, 0, early: 2)), "Input can drop out at 1.5 ms")
@@ -423,14 +437,14 @@ enum ControlPanelTest {
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32) -> String {
-            let i = BoxState.InputHealth(safetyUs: setting, safetyAutoUs: 6000, earlyRead: early, hubs: 0, late: 0, lost: 0, lostAt: nil)
+            let i = BoxState.InputHealth(safetyUs: setting, safetyAutoUs: 6000, earlyRead: early, hubs: 0, late: 0, lost: 0, lostAt: nil, damaged: 0, damagedAt: nil)
             return PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", ")
         }
         let ehci = "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (not recommended), 2 ms (not recommended), 3 ms (not recommended), 4 ms (not recommended), 6 ms (default), 8 ms"
         check("the offsets offered on a USB 2 controller, not judged yet", menu(6000, 0), ehci)
         check("  once a stream has judged it", menu(6000, 3), ehci)
         check("  after a setting of 2 ms", menu(2000, 0), ehci)
-        let older = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, late: 0, lost: 0, lostAt: nil)
+        let older = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, late: 0, lost: 0, lostAt: nil, damaged: 0, damagedAt: nil)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
         // The macOS 12 views (Legacy), which a newer Mac doesn't otherwise run: System Preferences' Sound pane, and the window
         // drawn with its own layout (the sections a plain stack, each row an HStack), as tall as the macOS 13 one or taller.

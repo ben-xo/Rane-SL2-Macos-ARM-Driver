@@ -417,11 +417,13 @@ struct BoxState: Equatable {
         let late: UInt64   // times input came too late to use, since the box connected or the input safety offset changed
         let lost: Int   // times the Mac missed input from the box altogether, since it connected
         let lostAt: Date?   // the last of them
+        let damaged: Int   // times input was damaged or lost on the way, since the box connected
+        let damagedAt: Date?   // the last of them
         /// These, with the counts of another.
         func withCounts(of o: InputHealth) -> InputHealth {
             InputHealth(
                 safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs,
-                late: o.late, lost: o.lost, lostAt: o.lostAt)
+                late: o.late, lost: o.lost, lostAt: o.lostAt, damaged: o.damaged, damagedAt: o.damagedAt)
         }
     }
 }
@@ -610,7 +612,9 @@ final class PanelModel: ObservableObject {
                         : BoxState.InputHealth(
                             safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
                             hubs: Int(s.hub_depth), late: s.in_late, lost: Int(s.in_lost),
-                            lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))))))
+                            lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at)),
+                            damaged: Int(s.in_damaged),
+                            damagedAt: s.in_damaged_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_damaged_at))))))
     }
 
     /// Read the box's reports queued for this app and tell the user of those that change what the panel shows from outside
@@ -1032,7 +1036,7 @@ struct SimulatedBanner: View {
 /// One of the panel's warnings (PanelView.warnings): a short line saying what happened, and what it means and what to do,
 /// shown when asked for. Its identity is its fault, so a count that changes in the line leaves the explanation open.
 struct Warning: Identifiable, Equatable {
-    enum Fault { case fullSpeed, notReadEarly, missed, late }
+    enum Fault { case fullSpeed, notReadEarly, damaged, missed, late }
     let fault: Fault, line: String, explanation: String
     var id: Fault { fault }
 }
@@ -1334,7 +1338,7 @@ struct PanelView: View {
     }
 
     /// What the panel warns about: a full-speed USB connection, input the driver couldn't read early,
-    /// and input that was missed or came late. Each is counted by its own cause, so none hides another. Only a line holds a count or a time: its explanation is the same however
+    /// and input that was damaged, was missed or came late. Each is counted by its own cause, so none hides another. Only a line holds a count or a time: its explanation is the same however
     /// often it happens.
     static func warnings(_ box: BoxState) -> [Warning] {
         let name = thisBox.name
@@ -1364,6 +1368,15 @@ struct PanelView: View {
                     fault: .notReadEarly, line: "Input can drop out at \(ms(input.safetyUs))",
                     explanation:
                         "On this Mac, input reaches the driver too late for this setting. Set the input safety offset to \(ms(input.safetyAutoUs)) (default)."
+                ))
+        }
+        // Input whose packets failed on the USB connection (plugin/engine/capture-faults.inc.m).
+        if input.damaged > 0 {
+            w.append(
+                Warning(
+                    fault: .damaged, line: "Input damaged \(times(UInt64(input.damaged)))\(last(input.damagedAt))",
+                    explanation:
+                        "Data from the \(name) was damaged or lost on the way, and its input was silent for a moment each time. Make sure the USB cable is well seated at both ends. If it keeps happening, try another USB port, then another cable. The count starts again when the \(name) is connected."
                 ))
         }
         // Input the Mac didn't collect: a longer offset can't help. That the Mac was too busy is inferred, from the gaps of a

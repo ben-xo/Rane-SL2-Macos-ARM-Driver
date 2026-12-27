@@ -61,6 +61,9 @@ typedef struct {
     uint64_t dev_regid;             /* the USB registry entry ID of the device the driver has open; 0 = none */
     uint8_t  overload[6];           /* a box's own overload flags, on a box that has them (HID 0x34/0x35); else 0 */
     uint8_t  reserved[2];
+    uint64_t in_damaged;            /* times the box's input was damaged or lost on the way (a poor cable, plug, port or
+                                       hub), since the box connected; counted as in_late and in_lost are */
+    uint64_t in_damaged_at;         /* when it last was, in seconds since 1970; 0 = never */
 } RaneStatusPacket;
 
 /* The shared layout's mark: 'RST1' as four bytes, read as a number no count or time reaches. */
@@ -102,6 +105,8 @@ _Static_assert(offsetof(RaneStatusPacket, model_pid)         == 144, "status lay
 _Static_assert(offsetof(RaneStatusPacket, simulated)         == 148, "status layout: simulated");
 _Static_assert(offsetof(RaneStatusPacket, dev_regid)         == 152, "status layout: dev_regid");
 _Static_assert(offsetof(RaneStatusPacket, overload)          == 160, "status layout: overload");
-_Static_assert(sizeof(RaneStatusPacket)                      == 168, "status layout: size");
+_Static_assert(offsetof(RaneStatusPacket, in_damaged)        == 168, "status layout: in_damaged");
+_Static_assert(offsetof(RaneStatusPacket, in_damaged_at)     == 176, "status layout: in_damaged_at");
+_Static_assert(sizeof(RaneStatusPacket)                      == 184, "status layout: size");
 
 #endif

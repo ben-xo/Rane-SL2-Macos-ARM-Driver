@@ -13,6 +13,7 @@
 static bool b_usb, b_driver, b_answers, b_power, b_takes_rate, b_streaming, b_leaves, b_overrun;
 static uint32_t b_fw_min = 0;   // the box's firmware 2.<this>, or 1.10 when 10
 static double b_rate;
+static uint32_t b_late, b_lost, b_damaged;   /* the status's counts of input that went wrong */
 static uint8_t b_sent[16][3];       /* each thru message sent: status, note */
 static int b_nsent, b_safety, b_reads;
 static NSMutableData *b_queue;      /* this process's reports; nil until its first read */
@@ -84,6 +85,7 @@ static kern_return_t t_release(io_object_t o) { (void)o; return 0; }
 NSData *t_status(void) {
     RaneStatusPacket s = { .connected = 1, .streaming = b_streaming, .sample_rate = (uint32_t)b_rate, .version_maj = b_fw_min == 10 ? 1 : 2, .version_min = b_fw_min, .usb_link = 2,
                           .in_safety_us = (uint32_t)b_safety, .early_read = 1, .hub_depth = 1,
+                          .in_late = b_late, .in_lost = b_lost, .in_lost_at = 1797500000, .in_damaged = b_damaged, .in_damaged_at = 1797503600,
                           .ext_power = b_answers ? (b_power ? 2 : 1) : 0 };   // as the box's note 0x60 left it, if it answers
     return [NSData dataWithBytes:&s length:sizeof s];
 }
@@ -99,6 +101,7 @@ static void sent(const char *what, int n, uint8_t st, uint8_t note) {
 }
 static void box(void) {
     b_usb = b_driver = b_answers = b_takes_rate = true; b_power = b_streaming = b_leaves = b_overrun = false;
+    b_late = b_lost = b_damaged = 0;
     b_rate = 48000; b_safety = 1500; b_nsent = b_reads = 0; b_queue = nil;
 }
 
@@ -121,6 +124,12 @@ int main(void) {
     box(); check("status", 0, "  Firmware Ver  : 2.00\n");
     b_fw_min = 10; check("status", 0, "  Firmware Ver  : 1.10 (older than 2.00, Rane's last for the SL 2: Update-Firmware.command or the SL 2 Control Panel updates it)\n");
     b_fw_min = 0;
+    /* Input that went wrong, each cause on a line of its own. */
+    box(); check("status", 0, "  Input Late    : 0\n  Input Lost    : none\n  Input Damaged : none\n");
+    b_late = 7; b_lost = 1; b_damaged = 3;
+    char at[2][16];
+    for (int i = 0; i < 2; i++) { time_t t = 1797500000 + i * 3600; strftime(at[i], sizeof at[i], "%H:%M:%S", localtime(&t)); }
+    check("status", 0, [NSString stringWithFormat:@"  Input Late    : 7\n  Input Lost    : 1 time, last at %s\n  Input Damaged : 3 times, last at %s\n", at[0], at[1]].UTF8String);
     /* The rate. */
     box(); check("rate", 0, "Sample rate: 48000 Hz"); check("rate 44100", 0, "Sample rate: 44100 Hz"); check("sr 48000", 0, "Sample rate: 48000 Hz");
     b_takes_rate = false; check("rate 44100", 1, "wasn't changed: it is 48000 Hz");

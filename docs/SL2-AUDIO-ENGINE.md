@@ -224,9 +224,9 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
   how often input came too late to use since the device was set
   up (the box connected, or the offset changed: what is late at another offset says nothing about this one),
   how often the Mac missed input since the box connected, and when it last did (input that never
-  came, which no offset helps), and how many USB hubs the box is behind
+  came, which no offset helps), how often input was damaged on the way, and when it last was, and how many USB hubs the box is behind
   (its ancestors in the I/O Registry that are USB devices). The SL 2 Control Panel warns about the early
-  read, about missed input and about late input, and shows the hub count. Note `0x00`
+  read, and about damaged, missed and late input, and shows the hub count. Note `0x00`
   (firmware 2.00) comes with every such gap, but isn't what's counted: the driver's own count works with
   any firmware. A high-speed hub
   adds no latency that matters here (it forwards packets within microseconds, inside the 125 us
@@ -250,7 +250,6 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
     fault of the cable. The stream's start doesn't count either, nor what is unresolved when a stream stops.
   - Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
     happened.
-  - The damaged count is in the log only.
 
 **Where the code is.**
 
@@ -508,12 +507,12 @@ the SL 2 has one.
   the HAL each time it queues one (`prop_notify`), so a client listening to `sl2q` reads it at once.
 - **`sl2s`:** the status (connected, streaming, rate, version, serial, thru and LINE/PHONO, frame counts,
   boot mode, debug build, and the input health: the input safety offset in use, the early read's judgement,
-  input late, input lost and USB hubs). Reading it has no side effects. Fields are only ever
+  input late, lost and damaged, and USB hubs). Reading it has no side effects. Fields are only ever
   added at the end, so a client copies what it knows and older drivers read as zeros. Its layout is
   `plugin/RaneStatus.h`, the same in the four drivers: the SL 2's bytes 0 to 135 where they always were, then
   `status_layout` (`RANE_STATUS_LAYOUT`, 'RST1'), the box's own rate as it last said or was set to, the model's
-  product ID, whether a stand-in runs, the open device's USB registry entry ID, and the overload flags of a box that
-  has them (0 on the SL 2). A client reads those only in a packet that long with that mark. The driver tells the HAL
+  product ID, whether a stand-in runs, the open device's USB registry entry ID, the overload flags of a box that
+  has them (0 on the SL 2), and the damaged input. A client reads those only in a packet that long with that mark. The driver tells the HAL
   when the box opens or closes and when its boot mode changes (`prop_notify`, after every store of those).
 - `prop_notify` tells the HAL from a queue of its own, as the places these change often hold `g_mutex` inside a HAL
   call and the `sl2s` getter takes it; changes made before it is told share one call; and only while the HAL has the

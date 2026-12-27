@@ -1026,8 +1026,10 @@ int main(void) { @autoreleasepool {
 #endif
 
     // The status packet in the shared layout (plugin/RaneStatus.h): its whole length, the layout's mark, and the fields every
-    // driver writes after it: the model's product ID and the open device's registry entry ID.
+    // driver writes after it: the model's product ID, the open device's registry entry ID and the damaged input.
     atomic_store(&g_dev_regid, 0x1234);
+    cap_count_reset(&g_in_damaged);
+    cap_count(&g_in_damaged, 8000); cap_count(&g_in_damaged, 16000);
     AudioObjectPropertyAddress stp = { PROP_STATUS, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFDataRef std = NULL;
     UInt32 stsize = sizeof std;
@@ -1039,6 +1041,10 @@ int main(void) { @autoreleasepool {
     check(whole && stp_got.status_layout == RANE_STATUS_LAYOUT && stp_got.model_pid == box_model()->pid &&
           stp_got.dev_regid == 0x1234 && stp_got.connected == 1,
           "the status in the shared layout: its mark, the model's product ID, the open device's registry entry", "");
+    check(stp_got.in_damaged == 2 && stp_got.in_damaged_at == (uint64_t)atomic_load(&g_in_damaged.at) && stp_got.in_damaged_at,
+          "  and the damaged input, with its time", "");
+    connection_begin();
+    check(!atomic_load(&g_in_damaged.n) && !atomic_load(&g_in_damaged.at), "  which a new connection counts from nothing", "");
 
     // A box that restarts while clients stream: their stream ended with the old device, so the device leaves the HAL's list at
     // once and comes back half a second later (relist_device), and the clients are counted from zero.
