@@ -1,10 +1,10 @@
 // test-panel-core.swift — the control panel (RanePanel.swift) on a stand-in driver, the same in every Rane driver
 // (tools/shared.txt; make controlpaneltest): the firmware update view, the simulator's banner, another model attached, a
-// deck that doesn't switch, what it says about the input (lost input, dropouts, the offset against the early read), the
-// window's refreshes, the meters (their cost, their scale, their picture), the input safety offset menu, the macOS 12
-// views, and why it has no box (the driver, the USB registry). No box and no CoreAudio: test-control-panel.sh builds it
-// with the app's own source and the box's test file (test-control-panel.swift), where the functions below take the place
-// of CoreAudio's, as a module's own do over an imported one's.
+// deck that doesn't switch, what it says about the input (lost input, dropouts, the offset against the early read), a
+// warning's explanation opened and kept open, the window's refreshes, the meters (their cost, their scale, their picture),
+// the input safety offset menu, the macOS 12 views, and why it has no box (the driver, the USB registry). No box and no
+// CoreAudio: test-control-panel.sh builds it with the app's own source and the box's test file (test-control-panel.swift),
+// where the functions below take the place of CoreAudio's, as a module's own do over an imported one's.
 // The box's test file gives BoxStandin (its box: its part of the driver's status, its driver's
 // own properties, read and written, whether its driver has a volume, its power supply, its older firmware) and BoxTest (its
 // own checks, its meters' CPU limit).
@@ -12,6 +12,7 @@
 //   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
 //   --picture update|nobox|simulated <png> the firmware update view (a box on older firmware), the notice with no box, or
 //                          the window with the driver's simulator in place of the box
+//   --picture warning|warnings <png> [12] the window with one warning, or with more at once
 //   --facts                the box's BoxModel, one fact a line, as driver-facts.m prints the driver's and device.sh has
 //                          the rest (test-control-panel.sh compares them)
 
@@ -33,6 +34,8 @@ enum Standin {
     static var firmware = (major: 0, minor: 0)   // the box's firmware: thisBox.latestFirmware until set
     static var deviceID = AudioObjectID(77)
     static var dropouts: UInt64 = 0, lost: UInt32 = 0   // the input counts the status gives
+    static var safety: UInt32 = 1500   // the input safety offset in use
+    static var early: UInt32 = 1   // whether the early read works: 1 yes, 2 no, 3 not possible (USB 2)
     static var simulated: UInt32 = 0   // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
     static var model = 0   // which of Boxes.all is attached: the driver lists its UID only
     // The app's listeners, by property, for a box's check to call one as the HAL would.
@@ -47,7 +50,7 @@ enum Standin {
     /// supply out.
     @MainActor static func reset() {
         Boxes.all = boxModels; Boxes.current = 0; model = 0
-        loaded = true; onUSB = nil; answers = true; simulated = 0; dropouts = 0; lost = 0
+        loaded = true; onUSB = nil; answers = true; simulated = 0; dropouts = 0; lost = 0; early = 1; safety = 1500
         thru = [1, 1, 1, 1]; thruSet = []; commands = 0
         PanelModel.countsEveryForTest = nil
         firmware = thisBox.latestFirmware
@@ -82,7 +85,7 @@ enum Standin {
             p.connected = 1; p.sample_rate = 48000; p.usb_link = 2; p.simulated = simulated
             if firmware == (0, 0) { firmware = thisBox.latestFirmware }
             p.version_maj = UInt32(firmware.major); p.version_min = UInt32(firmware.minor)
-            p.in_safety_us = 1500; p.early_read = 1; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
+            p.in_safety_us = safety; p.early_read = early; p.hub_depth = 1; p.in_dropouts = dropouts; p.in_lost = lost
             p.in_lost_at = lost > 0 ? 1797500000 : 0
             p.thru = (thru[0], thru[1], thru[2], thru[3])
             BoxStandin.status(&p)
@@ -154,12 +157,14 @@ enum ControlPanelTest {
         if args.count == 2, args[1] == "--facts" { facts(); return }
         Legacy.views = args.count == 5 && args[4] == "12"
         Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
-        if args.count >= 4, args[1] == "--picture", ["update", "nobox", "simulated"].contains(args[2]) {
+        if args.count >= 4, args[1] == "--picture", ["update", "nobox", "simulated", "warning", "warnings"].contains(args[2]) {
             switch args[2] {
             case "update":
                 Standin.firmware = BoxStandin.oldFirmware
                 Driver.firmwareScript = URL(fileURLWithPath: "/dev/null")   // as in the app, which has the script
             case "nobox": Standin.attached = false
+            case "warning": Standin.lost = 3
+            case "warnings": Standin.lost = 3; Standin.early = 2
             default: Standin.simulated = UInt32(RANE_SIMULATED)
             }
             picture(power: true, to: args[3]); return
@@ -250,31 +255,45 @@ enum ControlPanelTest {
         // The box answering again, and the panel having read the status that follows (a box's power supply row can depend
         // on it), before the checks of what the window is told.
         Standin.answers = true; wait(0.8)
-        // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
-        func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1) -> String {
-            guard case .connected(var b) = m.state else { return "no box" }
+        // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing. Each warning
+        // is a line, with its explanation hidden until asked for.
+        func warned(_ lost: Int, _ dropouts: UInt64, at: Date? = nil, safety: Int = 1500, auto: Int = 1500, early: UInt32 = 1, full: Bool = false) -> [Warning] {
+            guard case .connected(var b) = m.state else { return [] }
+            b.fullSpeed = full
             b.input = BoxState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 1, dropouts: dropouts, lost: lost, lostAt: at)
-            return PanelView.warnings(b).joined(separator: " | ")
+            return PanelView.warnings(b)
         }
+        func lines(_ w: [Warning]) -> String { w.map(\.line).joined(separator: " | ") }
+        func explained(_ w: [Warning]) -> String { w.map(\.explanation).joined(separator: " | ") }
+        let now = Date(), name = thisBox.name
+        check("input lost 3 times, and dropouts", lines(warned(3, 40)), "Input missed 3 times")
+        check("input lost once, with its time", lines(warned(1, 0, at: now)), "Input missed once, last at " + now.formatted(date: .omitted, time: .shortened))
         check(
-            "input lost 3 times, and dropouts", said(3, 40),
-            "The Mac missed input from the \(thisBox.name) 3 times since it was connected. Each time the \(thisBox.name)'s input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
-        let once = "The Mac missed input from the \(thisBox.name) once since it was connected, last at "
+            "  explained", explained(warned(1, 0, at: now)),
+            "The Mac was too busy to collect the \(name)'s input, and it was silent for a moment each time. If it keeps happening, quit other apps, then try another USB port. The count starts again when the \(name) is connected.")
+        check("dropouts only", lines(warned(0, 2)), "Input dropped out 2 times")
         check(
-            "input lost once, with its time", String(said(1, 0, at: Date()).prefix(once.count + 4)),
-            once + Date().formatted(date: .omitted, time: .shortened).prefix(4))
-        let dropped = "Input dropped out 2 times since the \(thisBox.name) was "
-        check("dropouts only", String(said(0, 2).prefix(dropped.count)), dropped)
-        check("neither", said(0, 0), "")
+            "  explained", explained(warned(0, 2)),
+            "Some of the \(name)'s input reached the driver too late to use. If you hear gaps in the input, raise the input safety offset. The count starts again when the \(name) is connected or the offset changes.")
+        check("neither", lines(warned(0, 0)), "")
+        check("at USB full speed", lines(warned(0, 0, full: true)), "Connected at USB full speed: no audio")
+        check(
+            "  explained", explained(warned(0, 0, full: true)),
+            "The \(name) needs a faster USB connection to carry audio. Connect it to a USB 2.0 (high-speed) port.")
+        check(
+            "an explanation is the same however often it happened",
+            explained(warned(1, 0)) == explained(warned(7, 9, at: now)) && explained(warned(0, 1)) == explained(warned(0, 900)) ? "yes" : "no", "yes")
         // The input safety offset against the early read: where it doesn't work, under 8 ms; where it isn't possible (USB 2),
         // under the driver's own offset, a setting kept from an older version, say; at the driver's own, nothing.
+        check("the early read not working, at 1.5 ms", lines(warned(0, 0, early: 2)), "Input can drop out at 1.5 ms")
         check(
-            "the early read not working, at 1.5 ms", said(0, 0, early: 2),
-            "Input can't be read early on this Mac, so it can drop out at 1.5 ms. Set the input safety offset to 8 ms.")
+            "  explained", explained(warned(0, 0, early: 2)),
+            "On this Mac, input reaches the driver too late for this setting. Set the input safety offset to 8 ms.")
+        check("on USB 2, a setting of 1.5 ms", lines(warned(0, 0, safety: 1500, auto: 6000, early: 3)), "Input can drop out at 1.5 ms")
         check(
-            "on USB 2, a setting of 1.5 ms", said(0, 0, safety: 1500, auto: 6000, early: 3),
-            "Input can't be read early on this Mac's USB, so it can drop out at 1.5 ms. Set the input safety offset to 6 ms (default).")
-        check("  and at the driver's 6 ms", said(0, 0, safety: 6000, auto: 6000, early: 3), "")
+            "  explained", explained(warned(0, 0, safety: 1500, auto: 6000, early: 3)),
+            "On this Mac, input reaches the driver too late for this setting. Set the input safety offset to 6 ms (default).")
+        check("  and at the driver's 6 ms", lines(warned(0, 0, safety: 6000, auto: 6000, early: 3)), "")
         // The window is told only of a change: refreshing a box that hasn't changed tells it nothing.
         var told = 0
         let watcher = m.objectWillChange.sink { _ in told += 1 }
@@ -332,7 +351,39 @@ enum ControlPanelTest {
         PanelModel.countsEveryForTest = 0; m.refresh(); told = 0
         for _ in 0..<10 { Standin.dropouts += 7; m.refresh() }
         check("  with input lost shown, dropouts climbing: the window told", "\(told)", "0")
-        counted.cancel(); Standin.dropouts = 0; Standin.lost = 0; PanelModel.countsEveryForTest = nil; m.refresh()
+        counted.cancel()
+        // A warning's button opens its explanation over the window, which keeps its size; it stays open, saying the same, as the
+        // count in the line climbs and as another warning comes above it.
+        shown.setContentSize(host.fittingSize); shown.orderFrontRegardless(); assistive(true); wait(1)
+        let size = host.fittingSize, about = "About this warning"
+        check("a warning's button, named for VoiceOver", "\(buttons(about, in: host).count)", "1")
+        check("  no explanation until asked for", popover().map(text) ?? "none", "none")
+        press(buttons(about, in: host).first); popover()?.alphaValue = 0; wait(1)   // unseen, as the window is
+        let first = popover().map(text) ?? "none"
+        check("  pressed: the explanation", first, explained(warned(3, 0)))
+        check("  unseen", popover().map { "\($0.alphaValue)" } ?? "none", "0.0")
+        check("  the window's size", "\(host.fittingSize)", "\(size)")
+        let open = popover()
+        for _ in 0..<5 { Standin.lost += 1; m.refresh(); wait(0.2) }
+        func inWindow() -> String { texts(host).filter { $0.hasPrefix("Input missed") || $0.hasPrefix("Input can drop") }.joined(separator: " | ") }
+        let line = "Input missed 8 times, last at " + Date(timeIntervalSince1970: 1_797_500_000).formatted(date: .omitted, time: .shortened)
+        check("  the count climbing: the line in the window", inWindow(), line)
+        check("  the explanation still open", popover() != nil && popover() === open ? "yes" : "no", "yes")
+        Standin.early = 2; m.refresh(); wait(0.5)
+        check("  another warning above it: the lines", inWindow(), "Input can drop out at 1.5 ms | " + line)
+        check("  the explanation still open, and still its own", popover() === open ? popover().map(text) ?? "none" : "closed", first)
+        // The offset in that warning is the one in use, as the box's status gives it, and it goes at 8 ms.
+        func atOffset(_ us: UInt32) -> String {
+            Standin.safety = us; m.refresh(); wait(0.5)
+            return texts(host).first { $0.hasPrefix("Input can drop") } ?? "none"
+        }
+        check("  the offset set to 3 ms: the line", atOffset(3000), "Input can drop out at 3 ms")
+        check("  to 4 ms", atOffset(4000), "Input can drop out at 4 ms")
+        check("  to 8 ms", atOffset(8000), "none")
+        press(buttons(about, in: host).last); wait(1)
+        check("  pressed again", popover() == nil ? "closed" : "open", "closed")
+        assistive(false); shown.orderOut(nil); Standin.early = 1; Standin.safety = 1500
+        Standin.dropouts = 0; Standin.lost = 0; PanelModel.countsEveryForTest = nil; m.refresh()
         // The meters: 20 times a second, falling 180 dB a second.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
         // The picture of a meter, read along its middle: green up to -12 dB, yellow up to -3 dB, red above, and the track beyond
@@ -482,6 +533,36 @@ enum ControlPanelTest {
         }
         walk(laidOut(power: false))
         return starts
+    }
+    /// SwiftUI makes what VoiceOver reads only while an assistive app asks for it, as this does.
+    static func assistive(_ on: Bool) {
+        _ = NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(value: on), with: "AXEnhancedUserInterface")
+    }
+    /// What VoiceOver finds in a view, at any depth. (SwiftUI's elements answer NSAccessibility's methods without declaring
+    /// the protocol, so they are asked by name.)
+    @MainActor static func elements(_ view: NSView, role: NSAccessibility.Role) -> [NSObject] {
+        var found: [NSObject] = []
+        func walk(_ e: NSObject) {
+            if ask(e, "accessibilityRole") as? String == role.rawValue { found.append(e) }
+            (ask(e, "accessibilityChildren") as? [NSObject] ?? []).forEach(walk)
+        }
+        walk(view)
+        return found
+    }
+    static func ask(_ e: NSObject, _ what: String) -> Any? { e.responds(to: NSSelectorFromString(what)) ? e.value(forKey: what) : nil }
+    /// The buttons with this name in a view.
+    @MainActor static func buttons(_ name: String, in view: NSView) -> [NSObject] {
+        elements(view, role: .button).filter { ask($0, "accessibilityLabel") as? String == name }
+    }
+    static func press(_ button: NSObject?) { _ = button?.perform(NSSelectorFromString("accessibilityPerformPress")) }
+    /// The popover that is open, if one is, and the text in it.
+    @MainActor static func popover() -> NSWindow? { NSApp.windows.first { $0.isVisible && $0.className.contains("Popover") } }
+    @MainActor static func text(_ window: NSWindow) -> String {
+        window.contentView.map(texts)?.first ?? ""
+    }
+    /// The texts in a view, each once (a text that can be selected is two elements).
+    @MainActor static func texts(_ view: NSView) -> [String] {
+        elements(view, role: .staticText).compactMap { ask($0, "accessibilityValue") as? String }.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
     }
     /// The window's content, drawn.
     @MainActor static func render(power: Bool) -> NSBitmapImageRep? {

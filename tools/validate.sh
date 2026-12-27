@@ -552,7 +552,7 @@ check_power() {
     box_streams || bad="no stream with the supply in"
     r1=$(power_read); r1=${r1:-nothing}
     if [ "$r1" != "$r0" ]; then said="went from $r0 to $r1"
-    elif [ -n "$CHANGED" ]; then said="went from $r0 to $CHANGED, but didn't stay there: is the supply's plug firmly in?"
+    elif [ -n "$CHANGED" ]; then said="went from $r0 to $CHANGED, but didn't stay there: is the supply's plug well seated?"
     else said="stayed $r0"; fi
     if power_change power.unplug "Unplug the power supply from the $DEV." "$r1" "$r0"; then
         [ -z "$LATE" ] || { said="went from $r0 to $LATE, late"; r1=$LATE; }

@@ -12,6 +12,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - For developers: `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
 
 ### Changed
+- The SL 2 Control Panel gives each warning in one short line, with a button that opens what it means and what to do about it over the window, which no longer grows with it.
 - The test tools and the download's test kit take the SL 2's facts that its model table holds (its name, USB IDs, rates, channels, decks and switches) from `tools/facts.sh`, which `make facts` writes from the table, instead of keeping copies; the kit and the diagnostic now also recognise an SL 2 at its alternate USB ID (`0x0014`).
 - The SL 2 Control Panel switches a deck's thru through the driver (`sl2t`) instead of sending the SL 2 a command of its own, and its switches follow a change Serato or `sl2panel` makes at once, not up to half a second later.
 - The SL 2 Control Panel shows the box's channels in its Audio section: "4 in, 4 out".

@@ -136,12 +136,12 @@ plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba07
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
 tools/controlpanel/build-app.sh                    body     9f5457eb524998e863331b7d099e9d46 all
-tools/controlpanel/RanePanel.swift                 whole    ff9f04b8ec8fb4ae2ee6d7c2a3714e1c all
-tools/controlpanel/test-panel-core.swift           whole    a0a223e422f50b19524f300eaf38f5d5 all
+tools/controlpanel/RanePanel.swift                 whole    a3d99bcac6510a02079b6a2d0fe2aeaa all
+tools/controlpanel/test-panel-core.swift           whole    6edc1a476800bbf000939c3bb1dbd0d2 all
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     a513e23a047c3ed913ebe11097525d18 all
+tools/validate.sh                                  body     4826b81813fd73a41d4f4b233e23372a all
 tools/hwtest.sh                                    body     a402f27dc7945fb586ea0461fc214c04 all
 tools/kit/BOXkit.sh                                body     93177314abe8fd2aa88d70d842c340f4 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     4e38dd40f4a126ed06a8a28ff3bc2066 all

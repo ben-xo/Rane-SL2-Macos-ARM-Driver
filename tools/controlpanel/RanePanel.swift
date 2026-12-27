@@ -632,7 +632,7 @@ final class PanelModel: ObservableObject {
 
     /// The input counts climb with every IO cycle input is late, many times a second under load. Each change would redraw the whole
     /// window, its volume slider costly on macOS 12 [inferred from a sample: about 25 ms of CPU a time on a 2010 MacBook Air,
-    /// 2026-12-17]. So a state whose counts alone changed keeps the counts shown before, unless a warning's text would change,
+    /// 2026-12-17]. So a state whose counts alone changed keeps the counts shown before, unless a warning's line would change,
     /// and then only countsEvery after the last time they were shown. A warning that wasn't there before shows at once.
     static let countsEvery: TimeInterval = 5
     static var countsEveryForTest: TimeInterval?   // the test's own wait, in place of countsEvery
@@ -643,7 +643,7 @@ final class PanelModel: ObservableObject {
         else { return next }
         let held = fresh.withCounts(of: before)
         if held != before { return next }   // more than the counts changed
-        let was = PanelView.warnings(shown), now = PanelView.warnings(box)
+        let was = PanelView.warnings(shown).map(\.line), now = PanelView.warnings(box).map(\.line)
         if was == now { box.input = held; return .connected(box) }   // nothing on screen changes
         if !was.isEmpty && Date().timeIntervalSince(countsShown) < (Self.countsEveryForTest ?? Self.countsEvery) { box.input = held; return .connected(box) }
         countsShown = Date()
@@ -1030,6 +1030,50 @@ struct SimulatedBanner: View {
     }
 }
 
+/// One of the panel's warnings (PanelView.warnings): a short line saying what happened, and what it means and what to do,
+/// shown when asked for. Its identity is its fault, so a count that changes in the line leaves the explanation open.
+struct Warning: Identifiable, Equatable {
+    enum Fault { case fullSpeed, notReadEarly, missed, droppedOut }
+    let fault: Fault, line: String, explanation: String
+    var id: Fault { fault }
+}
+
+/// A warning's triangle and text; the brief notice (PanelModel.notice) is one too.
+struct WarningLabel: View {
+    let text: String
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .symbolRenderingMode(.multicolor)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A warning's line, and a button that opens its explanation in a popover, over the window, which keeps its size.
+struct WarningRow: View {
+    let warning: Warning
+    @State private var explained = false
+    var body: some View {
+        HStack(spacing: 6) {
+            WarningLabel(text: warning.line)
+            Button {
+                explained.toggle()
+            } label: {
+                Image(systemName: "info.circle")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("About this warning")
+            .help("About this warning")
+            .popover(isPresented: $explained, arrowEdge: .bottom) {
+                Text(warning.explanation)
+                    .textSelection(.enabled)
+                    .frame(width: 280, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(12)
+            }
+        }
+    }
+}
+
 struct PanelView: View {
     @ObservedObject var model: PanelModel
 
@@ -1291,32 +1335,54 @@ struct PanelView: View {
     }
 
     /// What the panel warns about: a full-speed USB connection, input the driver couldn't read early,
-    /// and input that was lost, or else came late.
-    static func warnings(_ box: BoxState) -> [String] {
-        var w: [String] = []
+    /// and input that was lost, or else came late. Only a line holds a count or a time: its explanation is the same however
+    /// often it happens.
+    static func warnings(_ box: BoxState) -> [Warning] {
+        let name = thisBox.name
+        func times(_ n: UInt64) -> String { n == 1 ? "once" : "\(n) times" }
+        func last(_ at: Date?) -> String { at.map { ", last at " + $0.formatted(date: .omitted, time: .shortened) } ?? "" }
+        var w: [Warning] = []
         // At full speed the box enumerates without its audio interfaces.
         if box.fullSpeed {
-            w.append("The \(thisBox.name) is connected at USB full speed, which carries no audio. Connect it to a USB 2.0 (high-speed) port.")
+            w.append(
+                Warning(
+                    fault: .fullSpeed, line: "Connected at USB full speed: no audio",
+                    explanation: "The \(name) needs a faster USB connection to carry audio. Connect it to a USB 2.0 (high-speed) port."))
         }
         guard let input = box.input else { return w }
         // Where the early read doesn't work, input can drop out below 8 ms (completion delivery).
         if input.earlyRead == 2 && input.safetyUs < 8000 {
-            w.append("Input can't be read early on this Mac, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to 8 ms.")
+            w.append(
+                Warning(
+                    fault: .notReadEarly, line: "Input can drop out at \(ms(input.safetyUs))",
+                    explanation: "On this Mac, input reaches the driver too late for this setting. Set the input safety offset to 8 ms."))
         }
         // Where it isn't possible (a USB 2 controller), the driver's own offset allows for that; a setting under it (one kept
         // from an older version, say) doesn't.
         if input.earlyRead == 3 && input.safetyAutoUs > 0 && input.safetyUs < input.safetyAutoUs {
-            w.append("Input can't be read early on this Mac's USB, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to \(ms(input.safetyAutoUs)) (default).")
+            w.append(
+                Warning(
+                    fault: .notReadEarly, line: "Input can drop out at \(ms(input.safetyUs))",
+                    explanation:
+                        "On this Mac, input reaches the driver too late for this setting. Set the input safety offset to \(ms(input.safetyAutoUs)) (default)."
+                ))
         }
         // Input that never came: a longer offset can't help, and each loss also counts as many dropouts, so it is said
         // instead of them.
         if input.lost > 0 {
-            let times = input.lost == 1 ? "once" : "\(input.lost) times"
-            let at = input.lostAt.map { ", last at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
-            w.append("The Mac missed input from the \(thisBox.name) \(times) since it was connected\(at). Each time the \(thisBox.name)'s input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+            w.append(
+                Warning(
+                    fault: .missed, line: "Input missed \(times(UInt64(input.lost)))\(last(input.lostAt))",
+                    explanation:
+                        "The Mac was too busy to collect the \(name)'s input, and it was silent for a moment each time. If it keeps happening, quit other apps, then try another USB port. The count starts again when the \(name) is connected."
+                ))
         } else if input.dropouts > 0 {
-            let times = input.dropouts == 1 ? "once" : "\(input.dropouts) times"
-            w.append("Input dropped out \(times) since the \(thisBox.name) was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
+            w.append(
+                Warning(
+                    fault: .droppedOut, line: "Input dropped out \(times(input.dropouts))",
+                    explanation:
+                        "Some of the \(name)'s input reached the driver too late to use. If you hear gaps in the input, raise the input safety offset. The count starts again when the \(name) is connected or the offset changes."
+                ))
         }
         return w
     }
@@ -1346,14 +1412,11 @@ struct PanelView: View {
     /// The right column: any warnings, the input and output levels, and the output volume.
     @ViewBuilder
     private func levelSections(_ box: BoxState) -> some View {
-        let warnings = (model.notice.map { [$0] } ?? []) + Self.warnings(box)
-        if !warnings.isEmpty {
+        let warnings = Self.warnings(box)
+        if model.notice != nil || !warnings.isEmpty {
             PanelSection {
-                ForEach(warnings, id: \.self) { text in
-                    Label(text, systemImage: "exclamationmark.triangle.fill")
-                        .symbolRenderingMode(.multicolor)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                if let notice = model.notice { WarningLabel(text: notice) }
+                ForEach(warnings) { WarningRow(warning: $0) }
             }
         }
         PanelSection {
