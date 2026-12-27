@@ -54,7 +54,7 @@ SERATO_DECKS_EN="the left deck then the right"
 SERATO_DECKS_ES="el izquierdo y luego el derecho"
 # The steps skipped when no box is connected, with the questions they answer.
 NO_BOX_STEPS=("auto.usb USB-02" "auto.status FW-01 BOX-01" "auto.stream SYS-01 FMT-01" "guided.tone SYS-01"
-              "guided.serato SERATO-01" "special.intel_panel SYS-02")
+              "guided.serato SERATO-01")
 # The summary's configuration fields for this box.
 device_config() { printf 'firmware %s, %s link, USB hubs %s, %s Hz' "${CFG_FW:-?}" "${CFG_LINK:-?}" "${CFG_HUBS:-?}" "${CFG_RATE:-?}"; }
 # The box's own automatic checks, after auto.usb: its status, and the state dump's note 0x60 (BOX-01).
@@ -73,16 +73,8 @@ device_guided() { :; }
 # The Serato step (SERATO-01) asks every box's owner the same (serato_check, in the body). What this box asks besides, with
 # Serato still open: its answer goes into MORE, for the same record. The SL 2 has nothing more.
 serato_more() { :; }
-# The box's optional special steps: Rane's own control panel on an Intel Mac (SYS-02).
-device_special() {
-    if [ "$(uname -m)" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
-        ask special.intel_panel "Optional, if you have Rane's own SL 2 control panel: open it. Does it show the SL 2, and does a deck's THRU work from it? Type y or n, or just press Return to skip." \
-            "Opcional, si tienes el panel de control de Rane para la SL 2: ábrelo. ¿Muestra la SL 2, y funciona desde ahí el THRU de un deck? Escribe s o n, o pulsa Retorno para saltar."
-        case "$ANSWER" in yes | no) record DONE special.intel_panel SYS-02 "tester: $ANSWER" ;; *) record SKIP special.intel_panel SYS-02 "no answer" ;; esac
-    else
-        record SKIP special.intel_panel SYS-02 "not an Intel Mac"
-    fi
-}
+# The box's optional special steps, after the Serato step: none.
+device_special() { :; }
 # ============================================================================================================
 
 # What validate leaves out when it opens the kit in a run with the loopback cable in (tools/validate.sh writes the

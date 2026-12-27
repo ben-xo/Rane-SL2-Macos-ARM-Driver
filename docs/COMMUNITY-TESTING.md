@@ -20,7 +20,7 @@ tones.
 | Does every box send its audio in the same format? | The driver reads capture early, relying on it | everyone (automatic) |
 | Which firmware does your SL 2 run? | The driver is built for 2.00, Rane's last; on an older one the SL 2 Control Panel offers the update | everyone (automatic) |
 | What do Serato DJ Pro 2.5.5's decks show when it opens: REL or THRU? | They should open as you left them (bug catalogue entry 94): this confirms it on more Macs | Serato DJ Pro 2.5.5 users |
-| Does it work on your Intel Mac, and with Rane's own control panel? | The driver supports both, and every Intel Mac and macOS version tested shortens `docs/TO-TEST.md`'s list | Intel Mac owners |
+| Does it work on your Intel Mac? | Every Intel Mac and macOS version tested shortens `docs/TO-TEST.md`'s list | Intel Mac owners |
 
 What we don't ask of testers, and why:
 - **A USB 1.1 hub.** Few people have one; the driver should say the SL 2 has no audio on it.
@@ -69,9 +69,6 @@ If you close the window or press Control-C, the kit stops and still writes the z
   When its decks appear, type what each shows, left then right: **REL**, **ABS**, **INT** or **THRU**. Then play any
   track for about a minute, and type **y** if it played cleanly, **n** if not.
   - What's normal: for the decks, either: we're collecting what happens. For the track, yes.
-- **Rane's control panel** (Intel Macs only, optional). If you have Rane's own SL 2 control panel, open it: does it
-  show the SL 2, and does a deck's THRU work from it?
-  - What's normal: yes.
 - **Did you unplug the SL 2?** Only if it was disconnected during the test. Type **y** if you unplugged it, **n** if not.
   - What's normal: you aren't asked.
 <!-- } -->

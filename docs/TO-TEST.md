@@ -12,7 +12,7 @@ tested").
 ### Setups
 
 - More Macs, macOS versions, USB ports and hubs (SYS-01).
-- An Intel Mac with Rane's SL 2 control panel, and an Intel Mac on macOS 13 to 15 (SYS-02).
+- An Intel Mac on macOS 13 to 15 (SYS-02).
 - A USB 1.1 port or hub: the driver, `sl2panel` and the Control Panel say there is no audio (USB-01; bug catalogue
   entry 48).
 
