@@ -9,6 +9,9 @@ devices, which is best, the firmware updater, and how owners were offered it. `d
 you're working for says they're a maintainer of these drivers. Otherwise work in this repository alone, and don't
 copy changes to another one or suggest it.
 
+**The rules in this file must be followed. If one is wrong or can't be followed, say so to the person you work for;
+don't quietly ignore it.**
+
 ## What is here
 
 <!-- per-device { -->
@@ -191,11 +194,12 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
 
 **Docs**
 - `docs/SL2-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or <!-- per-device: engine doc -->
-  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
+  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test).
 - When moving content between documents, move it verbatim and check nothing was lost.
 - **Every .md file must read well as plain text,** as people open them in a text editor too: lines wrapped, links as
   `[text][name]` with the addresses at the end of the file, no raw HTML in the text, and a table only where its
-  cells are short. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
+  cells are short, except the question tables in `docs/OPEN-QUESTIONS.md`, and `docs/UPSTREAM.md` in the
+  Sixty-series driver. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
   text as it's written or changed: don't reformat a doc only for this.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
   heading, a bug catalogue entry, a function or key name, a quoted string), never a line number, which goes
@@ -217,8 +221,9 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
   review time and bring nothing.
 - **Wording follows the box.** "Both decks" on the SL 2, "every deck" on the others; aligned texts may differ
   there.
-- **Name a macOS version by name and number:** "macOS Golden Gate (27)", never a bare "macOS 27". For one newer
-  than you know, ask.
+- **Name a macOS version by name and number in anything owners read** (READMEs, the installer, the test kit, the
+  Control Panels, testing guides, posts): "macOS Golden Gate (27)", never a bare "macOS 27". Developer docs and
+  comments may use the number alone. For one newer than you know, ask.
 - **Settings locations read the same on every macOS:** "System Settings → Sound" ("Ajustes del Sistema →
   Sonido"); the Control Panel's link is "Sound Settings". Never special-case older macOS: "Preferences" and
   "Settings" mean the same, and nobody is confused.
@@ -247,8 +252,8 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
    comments, commits or PRs. Never name a private project, or say what it does. A change one asked for is
    "reported by a client".
 6. **Draft PRs, which the maintainer marks ready.** Stacked PRs are numbered higher than the PRs they depend on.
-   Before every push to a PR, check it's still a draft (`gh pr view <n> --json isDraft`): the maintainer may
-   have marked it ready or be about to merge it, so say so before pushing to one that isn't.
+   Before the first push of each batch of work to a PR, check it's still a draft (`gh pr view <n> --json isDraft`):
+   the maintainer may have marked it ready or be about to merge it, so say so before pushing to one that isn't.
 7. **Before editing a PR description, fetch the live body and edit that.** Maintainers add screenshots on
    GitHub. Bodies edited on the web come back with CRLF line endings, so keep them, and diff to check that
    only your lines changed.
@@ -314,9 +319,12 @@ Which tests each kind of change needs:
 - **Ask for a box run only when it proves something, and say what:** what changed since the last passing run,
   and what this run shows. Don't test again what a change can't affect, and don't test a build nobody is
   shipping. Go as far as you can without a box first; the maintainer runs one sitting across the devices.
-- **Fit the check to the change.** Docs and comments only: `make package STRICT=1`, whose text checks guard
-  them, and no box run. Code, scripts, the Makefile, installer texts: the builds and `make package` too, and a box
-  run once per batch. Before a batch is marked ready, and at a release: everything.
+- **Fit the check to the change.** Docs and comments only: no box run and no `make package`, just the package
+  check, whose text checks guard them, on a package already built:
+  `tools/check-package.sh build/RaneSL2-macOS-Universal.pkg`. <!-- per-device: the package -->
+  With no package in `build/`, or after a change to `README.md`, which the download has a copy of, build one first
+  with `Installer/build-pkg.sh`, which runs no tests. Code, scripts, the Makefile, installer texts: the builds and
+  `make package` too, and a box run once per batch. Before a batch is marked ready, and at a release: everything.
 - **Don't watch a run.** Once the person has the command, don't follow its output or logs or relay what
   happens; read the results once, when they say it's finished. Only where watching is what's being tested.
   Live relays cost tokens and attention and add nothing.

@@ -587,7 +587,7 @@ the SL 2 has one.
 
 ## Bug catalogue
 
-Each entry: symptom → cause → fix → how to test for it again → commit. Tests marked *(debug)* need a debug
+Each entry: symptom → cause → fix → how to test for it again. Tests marked *(debug)* need a debug
 build; *(hook)* uses `tools/latency/bin/sl2dbg`.
 
 An entry that names only another box was seen there. "Its entry N" is in that box's catalogue, and isn't needed to

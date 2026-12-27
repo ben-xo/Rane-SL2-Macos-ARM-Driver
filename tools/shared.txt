@@ -2,8 +2,8 @@
 # same in all four, this list included. tools/check-package.sh, check 16, checks them on every `make package`.
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
-AGENTS.md                                          marked   952f874d72350bf9747b549f1f7fa33a all
-CONTRIBUTING.md                                    marked   bd83205be198c783ee90f766f9c67ea4 all
+AGENTS.md                                          marked   2a46ec0525d533c5286a076eef66abac all
+CONTRIBUTING.md                                    marked   81d22c05b9534b82dadecf7070eb9f95 all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
 docs/RELEASING.md                                  marked   d41955ac4585040218be84bef05ac622 all
 docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6ded9b434fe18 all

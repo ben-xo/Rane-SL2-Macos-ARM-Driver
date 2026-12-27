@@ -92,6 +92,9 @@ It checks the package, the download zip, the end-user scripts, hwtest's prompts 
 static analyzer (`make analyze`), shellcheck on every shell script, and the Swift's layout. Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).
 
+For a change to docs or comments only, the package check alone is enough, on a package already built: `AGENTS.md`,
+"Fit the check to the change", has the command.
+
 After a change to `tools/validate.sh`, `tools/validate-together.sh`, `tools/together.sh` or `tools/hwtest.sh`, the
 maintainers also run `make togethertest WITH="<checkout>..."`, given another Rane driver's checkout or more:
 `make validate-together`'s whole run on stand-ins, case by case, about 20 minutes. It ends with `test-together: PASS`.
@@ -262,7 +265,8 @@ prompts.
   maintainers format it.
 - Every .md file must read well as plain text, as people open them in a text editor too: lines wrapped, links as
   `[text][name]` with the addresses at the end of the file, no raw HTML in the text, and a table only where its
-  cells are short. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
+  cells are short, except the question tables in `docs/OPEN-QUESTIONS.md`, and `docs/UPSTREAM.md` in the
+  Sixty-series driver. The per-device comments and the CHANGELOG's one-line entries stay as they are. It applies to
   the text you write or change: don't reformat a doc only for this.
 - A reference from one file to another, in docs, comments and any other text in the repository, names the file
   and a marker in it that a search finds: a heading, a bug catalogue entry, a function or key name, or a quoted
