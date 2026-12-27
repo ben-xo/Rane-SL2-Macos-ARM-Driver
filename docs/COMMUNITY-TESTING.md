@@ -98,7 +98,8 @@ The zip holds:
   Mac's model;
 - `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
 - the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details, `sl2panel`'s
-  status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
+  status, the USB hubs between it and the Mac (by their IDs), how often macOS says each of those ports has connected or
+  failed, the process that runs the driver, Serato DJ Pro's
   version, the driver's log and that process's errors during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there

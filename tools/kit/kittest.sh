@@ -154,6 +154,34 @@ echo "$out" | grep -q 'high speed (480 Mb/s), location ID 0x00120000$' && echo "
 out=$(PLANE12=1 diag_part probe_usb_path)
 echo "$out" | grep -q 'high speed (480 Mb/s), location ID 0x24100000$' && echo "$out" | grep -q '^path: direct' &&
     echo "$out" | grep -q '^controller: AppleUSBEHCI$'; ok $? "diag: the USB path on macOS 12 to 15: the legacy classes, the controller from the root hub's name"
+# macOS's counts for those ports: the box's and each hub's, found by location ID, and no other port's; a count this macOS
+# doesn't have left out; no statistics at all, or no box: said so.
+port_block() { printf '+-o port@%s  <class %s, id 9>\n      "locationID" = %s\n      "port-statistics" = {%s}\n' "$1" "$2" "$3" "$4"; }
+ports_of() {   # <the ports' blocks>
+    ( PORTS=$1; eval "$(sed -n '/^usb_ports() /,/^probe_panel() {/p' "$DIAG" | sed '$d')"
+      usb_ports() { printf '%s\n' "$PORTS"; }
+      probe_usb_path() { printf '%s: 1cc5:0013, high speed (480 Mb/s), location ID 0x00132000\npath: through 1 hub, first\n  hub 1: 05e3:0610, high speed (480 Mb/s), location ID 0x00130000\ncontroller: X\n' "$UNIT"; }
+      [ -z "${NOT_THERE:-}" ] || probe_usb_path() { echo "no $DEV on USB"; }
+      probe_usb_ports )
+}
+want=$(printf 'port of %s, location ID 0x00132000: connections 4, failed enumerations 1, failed addresses 2, overcurrents 3\nport of hub 1, location ID 0x00130000: connections 7' "$UNIT")
+blocks=$(port_block 00130000 AppleUSB20HubPort 1245184 '"kPortStatPowerStateTime"={"kPowerStateOff"="0ms (0%)"},"kPortStatConnectCount"=7'
+         port_block 00131000 AppleUSB20HubPort 1249280 '"kPortStatConnectCount"=99'
+         port_block 00132000 AppleUSB20HubPort 1253376 '"kPortStatOverCurrentCount"=3,"kPortStatEOF2ViolationCurrentConnectCount"=88,"kPortStatConnectCount"=4,"kPortStatAddressFailureCount"=2,"kPortStatEnumerationFailureCount"=1')
+out=$(ports_of "$blocks"); [ "$out" = "$want" ]; ok $? "diagnostic: macOS's counts for the box's port and the hub's, by location ID"
+[ "$(ports_of "$(printf '+-o port@00132000  <class P, id 9>\n      "locationID" = 1253376\n')")" = "this macOS gives no counts for them" ]; ok $? "diagnostic: ports with no statistics: said so"
+[ "$(ports_of "")" = "this macOS gives no counts for them" ]; ok $? "diagnostic: a macOS without the ports' class: said so"
+[ "$(NOT_THERE=1 ports_of "$blocks")" = "not on USB" ]; ok $? "diagnostic: no box: no port's counts"
+# The kit's: the counts at its start and its end, compared.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
+kit_ports() {   # <at the start> <at the end>
+    ( eval "$(sed -n '/^ports_check() {/,/^}/p' "$KIT")"; PORTS_START=$1; END=$2; Q_CONN=ID-1
+      usb_ports_now() { printf '%s\n' "$END"; }; record() { printf '%s %s %s | %s\n' "$1" "$2" "$3" "$4"; }; ports_check )
+}
+a=$(printf 'port of A, location ID 0x1: connections 4\nport of hub 1, location ID 0x2: connections 7')
+[ "$(kit_ports "$a" "$a")" = "DONE auto.ports ID-1 | the same at the start and the end: port of A, location ID 0x1: connections 4; port of hub 1, location ID 0x2: connections 7" ]; ok $? "kit: the ports' counts unchanged"
+kit_ports "$a" "${a/connections 4/connections 5}" | grep -q '^DONE auto.ports ID-1 | at the start: port of A, .*connections 4; port of hub 1.*; at the end: port of A, location ID 0x1: connections 5; port of hub'; ok $? "kit: a connection more by the end: both shown"
+[ "$(kit_ports "" "$a")" = "SKIP auto.ports ID-1 | no counts at the start" ]; ok $? "kit: no box at the start: SKIP"
 out=$(diag_part probe_host)
 echo "$out" | grep -q '^driver_host: Core Audio Driver (.*), pid 456, running for 00:30:00$' && echo "$out" | grep -q '^other_driver_hosts: 1$' && ! echo "$out" | grep -q 'Other.driver'; ok $? "diag: the driver's host, the others only counted"
 out=$(diag_part probe_host_log)

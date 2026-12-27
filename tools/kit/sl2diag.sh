@@ -1,5 +1,5 @@
 #!/bin/bash
-# <box>diag.sh [--out DIR] [--stdout] [--since TIME] | --help — the diagnostic for a Rane device
+# <box>diag.sh [--out DIR] [--stdout] [--since TIME] | --ports | --help — the diagnostic for a Rane device
 # (docs/COMMUNITY-TESTING.md): one plain-text file, rane-<box>-diagnostic-<date>-<time>.txt, on the Desktop, for
 # a tester to read and attach to a GitHub issue. Run by Diagnostic-Capture.command (English only), and by the test
 # kit.
@@ -9,7 +9,8 @@
 # macOS, Apple silicon or Intel, the Mac's model identifier; this driver's version and which of its files and of
 # Rane's own components for the box are installed; for the box only (its USB vendor and product): product ID,
 # bcdDevice, class, strings, link speed and its interfaces; the USB path to it (the hubs between it and the Mac, by
-# vendor and product ID and speed, and the location IDs); the panel's status, with the rate and the latency the
+# vendor and product ID and speed, and the location IDs), with the counts macOS keeps for
+# each port on it; the panel's status, with the rate and the latency the
 # driver reports; the process that hosts the driver, and that process's errors and
 # sandbox refusals; Serato DJ Pro's version; and the driver's log (its subsystem only). The logs are the last 24
 # hours', or since --since.
@@ -22,6 +23,7 @@
 #   --out DIR    write the file in DIR (default: the Desktop)
 #   --stdout     print the report instead of writing a file
 #   --since TIME the logs from TIME ("YYYY-MM-DD HH:MM:SS"), not the last 24 hours
+#   --ports      print the counts of the ports to the box, and nothing else (the test kit's start and end)
 set -uo pipefail
 
 # >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
@@ -60,14 +62,16 @@ dev_sections() { :; }
 OUTDIR="$HOME/Desktop"
 TO_STDOUT=0
 SINCE=
+PORTS_ONLY=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) [ $# -ge 2 ] || { msg "${SLUG}diag: --out needs a folder" "${SLUG}diag: --out necesita una carpeta"; exit 2; }; OUTDIR=$2; shift ;;
         --stdout) TO_STDOUT=1 ;;
         --since) [ $# -ge 2 ] || { msg "${SLUG}diag: --since needs a time" "${SLUG}diag: --since necesita una hora"; exit 2; }; SINCE=$2; shift ;;
+        --ports) PORTS_ONLY=1 ;;
         --help | -h) sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) msg "usage: ${SLUG}diag.sh [--out DIR] [--stdout] [--since TIME] | --help" \
-               "uso: ${SLUG}diag.sh [--out CARPETA] [--stdout] [--since HORA] | --help"; exit 2 ;;
+        *) msg "usage: ${SLUG}diag.sh [--out DIR] [--stdout] [--since TIME] | --ports | --help" \
+               "uso: ${SLUG}diag.sh [--out CARPETA] [--stdout] [--since HORA] | --ports | --help"; exit 2 ;;
     esac
     shift
 done
@@ -185,6 +189,35 @@ probe_usb_path() {
                 printf "controller: %s\n", ctl
             }
             if (!found) print "no " dev " on USB"
+        }'
+    return 0
+}
+
+# The counts macOS keeps for the port the box is in and each hub's above it (probe_usb_path's location IDs: a port has
+# that of what is plugged into it): connections, failed enumerations, failed addresses and overcurrents, from the port's
+# "port-statistics" [measured: read with no administrator approval on macOS 27.2]. A count, a port's statistics or the
+# ports' class that this macOS doesn't have is left out. They tell a connection that drops from one that is only damaged,
+# and on which port: a poor plug or cable makes its port's connections climb
+# [inferred].
+# shellcheck disable=SC2329  # called by the probe, which section() calls by name
+usb_ports() { ioreg -r -c AppleUSBHostPort -l -w0 -d1 2>/dev/null; }
+# shellcheck disable=SC2329  # called by name, through section()
+probe_usb_ports() {
+    { probe_usb_path | sed -nE 's/^ *(.*): [0-9a-f]{4}:[0-9a-f]{4}.*, location ID 0x([0-9a-f]+)$/at \2 \1/p'; usb_ports; } | awk '
+        BEGIN { k = split("Connect connections EnumerationFailure failed-enumerations AddressFailure failed-addresses OverCurrent overcurrents", w, " ") }
+        /^at / { n++; loc[n] = $2; sub(/^at [^ ]* /, ""); name[n] = $0; next }
+        /^\+-o / { here = ""; stats = ""; next }
+        /^[ |]*"locationID" = / { here = sprintf("%08x", $NF) }
+        /^[ |]*"port-statistics" = / {
+            for (i = 1; i < k; i += 2) if (match($0, "\"kPortStat" w[i] "Count\"=[0-9]+")) {
+                v = substr($0, RSTART, RLENGTH); sub(/.*=/, "", v); what = w[i + 1]; sub(/-/, " ", what)
+                stats = stats (stats == "" ? "" : ", ") what " " v
+            }
+        }
+        here != "" && stats != "" { got[here] = stats; here = ""; stats = "" }
+        END {
+            for (i = 1; i <= n; i++) if (loc[i] in got) { printf "port of %s, location ID 0x%s: %s\n", name[i], loc[i], got[loc[i]]; some = 1 }
+            if (!some) print (n ? "this macOS gives no counts for them" : "not on USB")
         }'
     return 0
 }
@@ -367,6 +400,7 @@ report() {
     section "Installed" probe_installed
     section "The $DEV on USB (registry)" probe_usb
     section "The USB path to the $DEV (registry)" probe_usb_path
+    section "macOS's counts for the USB ports to the $DEV (registry)" probe_usb_ports
     section "$PANEL_NAME" probe_panel
     section "The driver's host process" probe_host
     section "Serato DJ Pro" probe_serato
@@ -379,6 +413,10 @@ report() {
     printf '\n== end\n'
 }
 
+if [ $PORTS_ONLY = 1 ]; then
+    probe_usb_ports
+    exit 0
+fi
 if [ $TO_STDOUT = 1 ]; then
     report | scrub
     exit 0
