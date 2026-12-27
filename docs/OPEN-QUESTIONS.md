@@ -113,7 +113,7 @@ Kept for where the answer is recorded:
 
 | Area | Rows | auto | guided | special | unsafe | none |
 |---|---|---|---|---|---|---|
-| USB | 3 | 1 | 0 | 1 | 0 | 1 |
+| USB | 4 | 2 | 0 | 1 | 0 | 1 |
 | BOX | 2 | 2 | 0 | 0 | 0 | 0 |
 | FX2 | 3 | 0 | 0 | 0 | 0 | 3 |
 | FMT | 3 | 1 | 0 | 0 | 0 | 2 |
@@ -121,6 +121,6 @@ Kept for where the answer is recorded:
 | FW | 6 | 1 | 0 | 4 | 1 | 0 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
 | SYS | 4 | 2 | 0 | 1 | 0 | 1 |
-| **All** | **24** | **7** | **2** | **6** | **1** | **8** |
+| **All** | **25** | **8** | **2** | **6** | **1** | **8** |
 
 A row is counted by the first way its answer column gives.
