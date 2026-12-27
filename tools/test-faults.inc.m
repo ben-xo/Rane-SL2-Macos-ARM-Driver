@@ -838,7 +838,7 @@ int main(void) { @autoreleasepool {
     g_dp_started = false;
     dp_release();
 
-    // Input lost in mid-stream: 50 USB frames with no capture request before a completion. The gap is filled, counted once, and
+    // Input missed in mid-stream: 50 USB frames with no capture request before a completion. The gap is filled, counted once, and
     // its time kept, for the status.
     throw_at = "";
     plug_in();
@@ -849,7 +849,7 @@ int main(void) { @autoreleasepool {
     IOUSBHostIsochronousTransaction none[CAP_PKTS] = {0};
     int64_t lost_t0 = (int64_t)time(NULL);
     cap_complete(0, 150, none, atomic_load(&g_stream_gen));
-    check(streaming && atomic_load(&g_in_missed.n) == 1 && atomic_load(&g_in_missed.at) >= lost_t0, "input lost in mid-stream is counted once, with its time", "");
+    check(streaming && atomic_load(&g_in_missed.n) == 1 && atomic_load(&g_in_missed.at) >= lost_t0, "input missed in mid-stream is counted once, with its time", "");
     DRIVER(StopIO)(NULL, kObjDevice, 7);
 
     // Input that is late: a read capture can't fill counts only once capture has caught up with ReadInput in this stream. Before,

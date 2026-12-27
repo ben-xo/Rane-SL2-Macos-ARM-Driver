@@ -125,11 +125,11 @@ int main(void) {
     b_fw_min = 10; check("status", 0, "  Firmware Ver  : 1.10 (older than 2.00, Rane's last for the SL 2: Update-Firmware.command or the SL 2 Control Panel updates it)\n");
     b_fw_min = 0;
     /* Input that went wrong, each cause on a line of its own. */
-    box(); check("status", 0, "  Input Late    : 0\n  Input Lost    : none\n  Input Damaged : none\n");
+    box(); check("status", 0, "  Input Late    : 0\n  Input Missed  : none\n  Input Damaged : none\n");
     b_late = 7; b_lost = 1; b_damaged = 3;
     char at[2][16];
     for (int i = 0; i < 2; i++) { time_t t = 1797500000 + i * 3600; strftime(at[i], sizeof at[i], "%H:%M:%S", localtime(&t)); }
-    check("status", 0, [NSString stringWithFormat:@"  Input Late    : 7\n  Input Lost    : 1 time, last at %s\n  Input Damaged : 3 times, last at %s\n", at[0], at[1]].UTF8String);
+    check("status", 0, [NSString stringWithFormat:@"  Input Late    : 7\n  Input Missed  : 1 time, last at %s\n  Input Damaged : 3 times, last at %s\n", at[0], at[1]].UTF8String);
     /* The rate. */
     box(); check("rate", 0, "Sample rate: 48000 Hz"); check("rate 44100", 0, "Sample rate: 44100 Hz"); check("sr 48000", 0, "Sample rate: 48000 Hz");
     b_takes_rate = false; check("rate 44100", 1, "wasn't changed: it is 48000 Hz");

@@ -238,7 +238,7 @@ static bool print_status(AudioObjectID dev) {
         printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" :
                s.early_read == 3 ? none : "not judged yet");
         printf("  Input Late    : %llu\n", s.in_late);
-        print_times("Input Lost", s.in_lost, s.in_lost_at);
+        print_times("Input Missed", s.in_lost, s.in_lost_at);
         print_times("Input Damaged", s.in_damaged, s.in_damaged_at);
         printf("  USB Hubs      : %u%s\n", s.hub_depth, s.hub_depth ? "" : " (connected directly)");
     }

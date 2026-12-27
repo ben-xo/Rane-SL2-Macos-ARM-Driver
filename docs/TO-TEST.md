@@ -36,7 +36,7 @@ tested").
   climbs.
 - Input counted by its cause (bug catalogue entry 140), with the debug build: with a good cable, over the longest run, and
   after a sleep, `sl2panel status` says "Input Damaged : none" and no stream's stop logs "packets that failed". With
-  `sl2dbg errpkts 20` in a stream, damaged goes up by one, and the stop logs 20 packets; with `sl2dbg lose 50`, lost goes up
+  `sl2dbg errpkts 20` in a stream, damaged goes up by one, and the stop logs 20 packets; with `sl2dbg lose 50`, missed goes up
   by one; neither adds to late. After an unplug in mid-stream, the stop's line, if there is one, counts none of the
   packets the unplug failed.
 - Shorter playback transfers or a smaller write guard, for up to ~1 ms less output latency (LAT-02).

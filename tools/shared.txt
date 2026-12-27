@@ -45,7 +45,7 @@ tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e
 tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
 tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
 tools/test-hwtest.sh                               body     e220deb5dda620e95ee7bffdd7cc46c0 all
-tools/standin-box.sh                               whole    6dfdfbffcc19dae8c39982297dc333ff all
+tools/standin-box.sh                               whole    a6c486a7d0fec18113ebd2fb3e14f274 all
 tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
 tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
@@ -116,7 +116,7 @@ plugin/engine/rate.inc.m                           whole    ca3dce2a39c959e71f05
 plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e31bf98465f04a sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    18db6dccd2ddb92673fc3cf1a41d74f5 all
+tools/test-faults.inc.m                            whole    c41af250ce17e50242b0b139e838310b all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all
