@@ -182,6 +182,21 @@ a=$(printf 'port of A, location ID 0x1: connections 4\nport of hub 1, location I
 [ "$(kit_ports "$a" "$a")" = "DONE auto.ports ID-1 | the same at the start and the end: port of A, location ID 0x1: connections 4; port of hub 1, location ID 0x2: connections 7" ]; ok $? "kit: the ports' counts unchanged"
 kit_ports "$a" "${a/connections 4/connections 5}" | grep -q '^DONE auto.ports ID-1 | at the start: port of A, .*connections 4; port of hub 1.*; at the end: port of A, location ID 0x1: connections 5; port of hub'; ok $? "kit: a connection more by the end: both shown"
 [ "$(kit_ports "" "$a")" = "SKIP auto.ports ID-1 | no counts at the start" ]; ok $? "kit: no box at the start: SKIP"
+# The kit's question about a disconnect: only for one no step asked for, once, and the answer kept.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
+kit_unplugs() {   # <the driver's lines> <asked for> <typed>
+    ( eval "$(sed -n '/^unplug_check() {/,/^}/p' "$KIT")"; LINES_=$1; UNPLUGS_ASKED=$2; SAID=$3; BOX_SINCE=T; Q_CONN=ID-1
+      log_since() { [ -z "$LINES_" ] || printf '%s\n' "$LINES_"; }; ask() { echo "ASK $1 | $2"; ANSWER=$SAID; }
+      record() { echo "RECORD $1 $2 $3 | $4"; }; unplug_check )
+}
+one="$DEV USB disconnected"
+two=$(printf '%s\n%s' "$one" "$one")
+[ "$(kit_unplugs "" 0 yes)" = "RECORD DONE guided.unplugged ID-1 | no disconnect that no step asked for" ]; ok $? "kit: no disconnect: not asked"
+[ "$(kit_unplugs "$one" 1 yes)" = "RECORD DONE guided.unplugged ID-1 | no disconnect that no step asked for" ]; ok $? "kit: a disconnect a step asked for: not asked"
+out=$(kit_unplugs "$two" 1 no)
+[ "$(echo "$out" | grep -c '^ASK guided.unplugged | Did you unplug the ')" = 1 ] && echo "$out" | grep -q '^RECORD DONE .* | disconnects: 2, asked for: 1; the tester unplugged it: no$'; ok $? "kit: one more than asked for: asked once, no"
+kit_unplugs "$one" 0 yes | grep -q 'the tester unplugged it: yes$' && kit_unplugs "$one" 0 "" | grep -q 'the tester unplugged it: no answer$'; ok $? "kit: yes, and no answer, each kept"
+kit_unplugs "not known: the system log couldn't be read" 0 yes | grep -q '^RECORD SKIP guided.unplugged ID-1 | not known: '; ok $? "kit: the log not readable: SKIP, not asked"
 out=$(diag_part probe_host)
 echo "$out" | grep -q '^driver_host: Core Audio Driver (.*), pid 456, running for 00:30:00$' && echo "$out" | grep -q '^other_driver_hosts: 1$' && ! echo "$out" | grep -q 'Other.driver'; ok $? "diag: the driver's host, the others only counted"
 out=$(diag_part probe_host_log)

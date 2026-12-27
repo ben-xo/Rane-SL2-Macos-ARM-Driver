@@ -257,6 +257,22 @@ ports_check() {
     if [ "$end" = "$PORTS_START" ]; then record DONE auto.ports "$Q_CONN" "the same at the start and the end: $one"
     else record DONE auto.ports "$Q_CONN" "at the start: $one; at the end: $(printf '%s\n' "$end" | paste -sd';' - | sed 's/;/; /g')"; fi
 }
+# unplug_check: whether the box's USB connection held from BOX_SINCE, by the driver's log. Where it was disconnected more
+# often than the steps asked for (UNPLUGS_ASKED, which a device block's step that asks for an unplug adds to), the tester is
+# asked once whether they did it: only they can tell a pulled cable from a poor one.
+BOX_SINCE=
+UNPLUGS_ASKED=0
+unplug_check() {
+    local lines n
+    lines=$(log_since "$BOX_SINCE" 'USB disconnected')
+    case $lines in "not known: "*) record SKIP guided.unplugged "$Q_CONN" "$lines"; return ;; esac
+    n=$(printf '%s' "$lines" | grep -c .)
+    if [ "$n" -le "$UNPLUGS_ASKED" ]; then record DONE guided.unplugged "$Q_CONN" "no disconnect that no step asked for"; return; fi
+    ask guided.unplugged "Did you unplug the $DEV? It was disconnected during the test. Type y or n." \
+        "¿Has desconectado la $DEV? Se desconectó durante la prueba. Escribe s o n."
+    case $ANSWER in yes | no) ;; *) ANSWER="no answer" ;; esac
+    record DONE guided.unplugged "$Q_CONN" "disconnects: $n, asked for: $UNPLUGS_ASKED; the tester unplugged it: $ANSWER"
+}
 stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev/null; BG=; fi; }
 
 # ---------------------------------------------------------------------------- the end: summary and zip
@@ -361,6 +377,7 @@ if ! on_usb; then
 fi
 
 PORTS_START=$(usb_ports_now)
+BOX_SINCE=$(now)
 
 # The box's USB identity and link, from the registry; the serial only as SERIAL_ALL or other.
 ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" -v all="$SERIAL_ALL" '
@@ -487,5 +504,7 @@ if left_out serato; then record SKIP guided.serato SERATO-01 "left out of this r
 # ---------------------------------------------------------------------------- optional: special setups
 
 device_special
+
+unplug_check
 
 finish

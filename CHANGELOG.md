@@ -11,6 +11,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - `sl2flash` and `sl2dump` answer `--help` (what they do, each option and the exit statuses) and `--version`, without looking for a box; `sl2dump` refuses an option it doesn't know instead of taking it for the file name.
 - For developers: `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
 - The diagnostic gives the counts macOS keeps for each USB port between the Mac and the SL 2 (connections, failed enumerations, failed addresses and overcurrents), where macOS has them, and the test kit compares them at its start and end: a poor cable, plug or port shows there.
+- If the SL 2 was disconnected during the test kit when no step asked for it, the kit asks once, at the end, whether you unplugged it.
 
 ### Changed
 - The SL 2 Control Panel gives each warning in one short line, with a button that opens what it means and what to do about it over the window, which no longer grows with it.

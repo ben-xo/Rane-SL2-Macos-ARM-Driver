@@ -72,6 +72,8 @@ If you close the window or press Control-C, the kit stops and still writes the z
 - **Rane's control panel** (Intel Macs only, optional). If you have Rane's own SL 2 control panel, open it: does it
   show the SL 2, and does a deck's THRU work from it?
   - What's normal: yes.
+- **Did you unplug the SL 2?** Only if it was disconnected during the test. Type **y** if you unplugged it, **n** if not.
+  - What's normal: you aren't asked.
 <!-- } -->
 
 ## 5. Sending the results
