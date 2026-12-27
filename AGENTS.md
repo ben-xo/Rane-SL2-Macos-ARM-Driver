@@ -308,8 +308,8 @@ Which tests each kind of change needs:
   hooks (`sl2dbg stall`, `sl2dbg errpkts`) to reproduce stalls and errors instead of waiting for them.
 - Connect and status changes: unplug and replug while idle and while streaming; check Audio MIDI Setup
   and `sl2panel`.
-- Client changes: `sl2apitest` (both slices: `arch -x86_64 ./sl2apitest` is the one Serato loads), Rane's SL 2
-  control panel, and Serato DJ Pro 2.5.5, which loads `SL2Api`, where possible.
+- Client changes: `sl2apitest` (both slices: `arch -x86_64 ./sl2apitest` is the one Serato loads), and
+  Serato DJ Pro 2.5.5, which loads `SL2Api`, where possible.
 <!-- } -->
 - **Ask for a box run only when it proves something, and say what:** what changed since the last passing run,
   and what this run shows. Don't test again what a change can't affect, and don't test a build nobody is

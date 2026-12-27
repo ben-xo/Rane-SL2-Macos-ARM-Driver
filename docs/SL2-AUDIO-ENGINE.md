@@ -579,9 +579,11 @@ the SL 2 has one.
   calls as Serato makes them: the hardware-check answer, the state dump through the callback, and each
   deck's thru switched and restored. Serato 2.5.5 is Intel-only, so run it as `arch -x86_64 ./sl2apitest`
   as well as natively.
-- Tested with Rane's control panel, `sl2apitest` (both slices), and Serato DJ Pro 2.5.5 with turntables on
+- Tested with `sl2apitest` (both slices), and Serato DJ Pro 2.5.5 with turntables on
   macOS 27: the hardware check passes, Rel/Abs are unlocked, thru switches per deck, and an unplug and
   replug is picked up again.
+- Rane's control panel worked with it on 2026-11-08, when the package still shipped that panel. The SL 2 Control Panel
+  replaced it the same day, and it isn't tested any more.
 
 ## Bug catalogue
 

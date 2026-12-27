@@ -101,7 +101,7 @@ Kept for where the answer is recorded:
 - A stream's first two capture packets hold the previous stream's audio (`docs/SL2-COMMANDS.md`, "Audio streaming", "the two committed packets hold the end of the"); the
   driver discards them (`docs/SL2-AUDIO-ENGINE.md`, entry 72).
 - The capture pad byte is 0 on one box; FMT-01 asks it of every box.
-- SL2Api works with Rane's control panel and Serato DJ Pro 2.5.5 on macOS 27 (`docs/SL2-AUDIO-ENGINE.md`, "8. SL2Api", "Tested with Rane's control panel");
+- SL2Api works with Serato DJ Pro 2.5.5 on macOS 27, and worked with Rane's control panel on 2026-11-08 (`docs/SL2-AUDIO-ENGINE.md`, "8. SL2Api", "Rane's control panel worked with it");
   SYS-02 asks about an Intel Mac.
 - FW-02 (does the driver work the same on firmware 1.10 as on 2.00?): closed; the driver is built for 2.00, Rane's last
   (`tools/firmware/README.md`, "Firmware 2.00").
