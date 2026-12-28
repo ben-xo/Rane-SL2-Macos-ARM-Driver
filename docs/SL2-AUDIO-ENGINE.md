@@ -189,8 +189,10 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
 - **Where the early read doesn't work, the driver says so.**
   - Each stream judges the early read once it has a second of capture and ReadInput has asked for half a
     second of it (`early_read_judge`; an app that only plays doesn't read input, and leaves it unjudged).
-    It works if it placed frames and the completions found under 1% of them different. This needs no
-    signal at the inputs: silence is all zero bytes, distinct from the marks.
+    It works if it placed frames, and the completions placed at most 5% of the transfers it read from
+    differently. It counts transfers, not frames, because one errored packet can shift hundreds of the
+    frames after it. This needs no signal at the inputs: silence is all zero bytes, distinct from the
+    marks.
   - If it doesn't work (a USB controller that copies the data in only at completion, or a box whose pad
     bytes aren't 0), the driver logs it and reports it in the status, and the SL 2 Control Panel asks for an
     input safety offset of 8 ms, which covers completion delivery. The driver doesn't change the setting by
@@ -290,7 +292,7 @@ includes.
   and the tone written into them came through continuously.
 
 **The schedule ring.**
-- `g_dp_sched[512]` is indexed by USB frame. For each queued frame it holds the timeline position of its
+- `g_dp_sched[1024]` is indexed by USB frame. For each queued frame it holds the timeline position of its
   first sample, each packet's sample offset, its cumulative sent count and its buffer.
 - An entry is published, with its frame number as a sequence-lock tag, only after its enqueue succeeds.
 - WriteMix finds a sample's frame by estimating from the **newest published frame** (`g_dp_newest`) and
