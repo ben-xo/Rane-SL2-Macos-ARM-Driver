@@ -25,7 +25,7 @@ tools/latency/README.md                            marked   c9026c2fa6fe088141a9
 
 # The texts.
 .swift-format                                      whole    94c82a2e7afd112b37296e27896a1dd1 all
-CREDITS.md                                         whole    4a0ff12a20c6cd6470ff47981687d62d all
+CREDITS.md                                         whole    b8b879bfc7f35e748ae3f26cbc404ec3 all
 CLAUDE.md                                          whole    59d2f4edd68a67bf38016d9a50329e52 all
 .github/pull_request_template.md                   whole    74bc25734a8b510b0b60b0636c67d019 all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
