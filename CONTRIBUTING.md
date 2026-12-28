@@ -20,6 +20,8 @@ The other documents:
 - `AGENTS.md` holds the rules for the code and what we know about the box: safety, the box's facts, the
   platform lessons, the coding standards, and which tests each kind of change needs. Read it, and
   `docs/SL2-AUDIO-ENGINE.md`, before changing the driver. <!-- per-device: engine doc -->
+- `docs/early-read.html` shows how the drivers use input before macOS reports it, in an interactive diagram.
+  GitHub shows it as code, so download it and open it in a browser.
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a box or a person at one.
 - `docs/COMMUNITY-TESTING.md` is how owners test the driver with the test kit.
 - `docs/TO-TEST.md` is what is still to be tested on a box, a plain list.

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>The early read</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#111;--soft:#5a5a56;--empty:#d8d8d4;--line:#bdbdb8;--sent:#8d8d88;--red:#d3261a;}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#1a1a19;--ink:#f3f3ef;--soft:#b4b4ad;--empty:#40403d;--line:#5a5a56;--sent:#85857f;--red:#ff6a5c;}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1a1a19;--ink:#f3f3ef;--soft:#b4b4ad;--empty:#40403d;--line:#5a5a56;--sent:#85857f;--red:#ff6a5c;}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Helvetica Neue",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px max(4vw,16px) 56px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:500;margin:0 0 10px}
+h2{font-size:24px;line-height:1.15;font-weight:500;margin:0 0 4px}
+h3{font-size:16px;font-weight:600;margin:20px 0 0}
+p{margin:0 0 10px;max-width:68ch}.soft{color:var(--soft)}
+#bar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:22px}
+button{font:inherit;font-weight:600;min-height:44px;min-width:88px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+#t{flex:1 1 170px;height:44px;accent-color:var(--ink)}
+#now{font-variant-numeric:tabular-nums;width:9.5ch}
+label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink)}
+:focus-visible{outline:3px solid #1c6cff;outline-offset:2px}
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:36px 48px}
+@media(min-width:860px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:13px system-ui,-apple-system,"Helvetica Neue",sans-serif;fill:var(--ink)}
+.say{min-height:3em;margin:4px 0 0}
+section+section{margin-top:48px;padding-top:28px;border-top:1px solid var(--line)}
+ul,ol{margin:0;padding-left:22px;max-width:72ch}li{margin-bottom:8px}
+table{border-collapse:collapse;margin-top:14px;max-width:860px}th,td{text-align:left;vertical-align:top;padding:9px 16px 9px 0;border-bottom:1px solid var(--line)}code{font:14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+@media(max-width:600px){td,th{font-size:14px;padding-right:10px}}
+</style></head><body><main>
+<h1>The early read</h1>
+<p>The driver can use input as soon as it arrives, without waiting for macOS to report it. That keeps the input 1.5 ms behind the box instead of 8 ms, and stops late reports from causing dropouts.</p>
+<p>Two parts of macOS are involved, and neither waits for the other. Its USB system reports each finished transfer to the driver, sometimes late. Its audio system collects input for the app (Serato, say) on a fixed schedule. In the diagram, yellow is audio that has arrived but hasn’t been reported: only the early read can use it.</p>
+<noscript><p>The diagram needs JavaScript. The text below it doesn’t.</p></noscript>
+<div id="bar"><button id="play" type="button">Play</button><input id="t" type="range" min="3" max="27" step="0.05" value="17.5" aria-label="Time in milliseconds"><span id="now"></span><label><input id="off" type="checkbox">Turn the early read off</label></div>
+
+<section><div class="two" id="tapes"></div></section>
+
+<section><h2>How far behind the reports fall</h2>
+<p class="soft">Input only. The top edge is now, and lower is older. The dashed line is where the app reads, 1.5 ms behind.</p>
+<div class="two" id="charts"></div></section>
+
+<section><h2>How it works</h2>
+<ol>
+<li>Before a capture buffer is queued, the driver fills it with a mark that the box’s audio can’t be mistaken for.</li>
+<li>The USB controller writes each packet into the buffer as it arrives, one every 125 µs. Each packet overwrites some of the marks.</li>
+<li>When the app’s input is due, the driver picks up where its last read stopped, or at the last reported transfer if that is further on, and goes forward packet by packet. It stops short of any packet that ended less than 125 µs ago, which could still be half-written.</li>
+<li>The marks left in a packet show how many frames arrived. The driver copies those frames and moves on. It stops at a packet that is empty or in doubt.</li>
+<li>When the report comes, the driver writes the same audio again from it. The reports stay in charge: they alone move the timeline on, and fill with silence whatever didn’t arrive.</li>
+</ol></section>
+
+<section><h2>The mark depends on the box</h2>
+<table><thead><tr><th>Box</th><th>Mark</th><th>Why audio can’t be taken for it</th></tr></thead><tbody>
+<tr><td>SL&nbsp;2, SL&nbsp;4</td><td><code>0xFF</code> in every byte</td><td>The low byte of each 32-bit sample is always 0</td></tr>
+<tr><td>SL 3</td><td>A pattern that changes with the position</td><td>Its 24-bit samples have no spare byte. A whole frame would have to match values close to full scale exactly</td></tr>
+<tr><td>Sixty series</td><td><code>0xFFA5A5A5</code> in every sample</td><td>As a 32-bit float it isn’t a number, and the mixer sends only numbers</td></tr>
+</tbody></table></section>
+
+<section><h2>What it can’t do</h2>
+<ul>
+<li><b>Very long delays.</b> 256 ms of requests are queued. If no report comes for about 250 ms or more, the queues run out, and input and output both have a gap.</li>
+<li><b>Macs with USB 2 only.</b> The early read doesn’t work there, so it’s off, and the app reads 6 ms behind instead.</li>
+<li><b>Damaged packets.</b> USB doesn’t send audio again, so that input is silent.</li>
+<li><b>Output.</b> It has its own way round late reports: the driver writes audio straight into transfers that are already queued, at least 1 ms before each one starts.</li>
+</ul>
+<p style="margin-top:14px">About a second into a stream, the driver checks the early read against the reports. If more than 5% of transfers differ, or the early read found nothing, the Control Panel asks for an input safety offset of 8 ms, unless it’s already that long.</p></section>
+
+<section><h2>How the diagram is drawn</h2>
+<ul>
+<li>It follows the drivers’ timing rules at 48 kHz with a 64-frame buffer. It isn’t a recording. The measurements here are from an SL 2.</li>
+<li>Each block is 1 ms, and the strips are to scale. The 256 ms queue doesn’t fit: it would run about nine times the width of the strip.</li>
+<li>The delay is 12 ms. We measured 12 to 18 ms while a Mac was swapping memory. On an idle Mac, delays of 5 to 11 ms came about once a minute, so they are far rarer than they look here.</li>
+<li>macOS’s audio thread is drawn exactly on time. Under real load it varies, and the input’s margin falls from about 1.15 ms to about 0.6 ms.</li>
+</ul>
+<p style="margin-top:14px">The code is <code>cap_read_early</code> in the driver’s <code>Device.m</code> file, in <code>plugin</code>. The SL 2 driver’s audio engine document, <code>docs/SL2-AUDIO-ENGINE.md</code>, has the details and the measurements, under “2. Capture”.</p></section>
+</main>
+<script>{
+const $=i=>document.getElementById(i), NS=28, D=0, IO=64/48, OFF=1.5, S0=8.3, S1=20;
+const SC=[{id:'n',name:'Normal',load:false},{id:'l',name:'Under load',load:true}];
+// transfers reported by time t (each covers 1 ms, reported D after it ends: 0, as nearly all recorded reports came within 0.5 ms of the end; under load, none between S0 and S1)
+const done=(t,s)=>Math.max(0,Math.floor((s.load&&t>=S0&&t<S1?S0:t)-D+1e-9));
+const cycle=t=>Math.floor(t/IO+1e-9)*IO;                       // the last time macOS's audio thread ran
+const early=T=>Math.max(0,(Math.floor(T/.125+1e-9)-1)*.125);   // a packet is readable 125 us after it has arrived
+const head=(T,s)=>Math.max(done(T,s),$('off').checked?0:early(T));
+const silent=(t,s)=>{const out=[];for(let T=IO*2;T<=t+1e-9;T+=IO){const b=T-OFF,a=Math.max(0,b-IO),h=Math.max(a,head(T,s));if(b-h>1e-6)out.push([h,b])}return out};
+
+$('tapes').innerHTML=SC.map(s=>`<div><h2>${s.name}</h2><p class="soft">${s.load?'No reports from 8 to 20 ms, then all at once':'Each 1 ms transfer is reported as soon as it ends'}</p>
+<h3>Input</h3><svg id="i${s.id}" height="142" role="img" aria-label="Input strip, ${s.name}"></svg><p class="say" id="si${s.id}" ></p>
+<h3>Output</h3><svg id="o${s.id}" height="112" role="img" aria-label="Output strip, ${s.name}"></svg><p class="say" id="so${s.id}"></p></div>`).join('');
+$('charts').innerHTML=SC.map(s=>`<div><h3>${s.name}</h3><svg id="c${s.id}" height="282" role="img" aria-label="How far behind the reports are, ${s.name}"></svg></div>`).join('');
+
+const rect=(x,y,w,h,f)=>w>0?`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`:'';
+// a pointer above (up) or below the strip, its label on whichever side has room
+const ptr=(x,y,len,up,txt,W,side)=>{const e=up?y-len:y+len,a=up?y-7:y+7,w=txt.length*6.7+8;
+  let end=side==='l';if(end&&x-w<0)end=false;if(!end&&x+w>W)end=true;
+  return `<path d="M${x} ${y}L${x-5} ${a}H${x+5}Z" fill="var(--ink)"/><path d="M${x} ${a}V${e}" stroke="var(--ink)" stroke-width="1.5"/><text x="${end?x-6:x+6}" y="${up?e+10:e}" text-anchor="${end?'end':'start'}" style="paint-order:stroke;stroke:var(--bg);stroke-width:6px">${txt}</text>`};
+const grid=(W,y,h)=>{let g='';for(let i=1;i<NS;i++)g+=`<path d="M${i*W/NS} ${y}v${h}" stroke="var(--bg)" stroke-width="1"/>`;return g};
+
+function draw(){
+  const t=+$('t').value,off=$('off').checked,T=cycle(t);
+  $('now').textContent=t.toFixed(1)+' ms';
+  for(const s of SC){
+    let v=$('i'+s.id),W=v.clientWidth;if(!W)continue;
+    const k=W/NS,c=done(t,s),rd=Math.max(0,T-OFF),e=early(T),q=silent(t,s),Y=46,H=36;
+    v.innerHTML=rect(0,Y,W,H,'var(--empty)')+rect(0,Y,t*k,H,'#ffe600')+rect(0,Y,c*k,H,'var(--ink)')+grid(W,Y,H)
+      +q.map(([a,b])=>rect(a*k,Y+H-9,(b-a)*k,9,'var(--red)')).join('')
+      +ptr(t*k,Y,16,true,'Arrived',W,'r')+(off?'':ptr(e*k,Y,36,true,'Early read reaches',W,'l'))
+      +ptr(rd*k,Y+H,46,false,'App has read to',W,'l')+ptr(c*k,Y+H,24,false,'USB has reported to',W,c>rd?'r':'l');
+    const lag=T-OFF-done(T,s),bad=q.some(([a,b])=>b>rd-IO-1e-6);
+    $('si'+s.id).textContent=bad?'Silence (red): the app read audio that had arrived but hadn\u2019t been reported.'
+      :lag>1e-6?`The app is reading ${lag.toFixed(1)} ms past the last report. The early read supplies that audio, so there\u2019s no gap.`
+      :q.length?'Reports have caught up. The red part was heard as a dropout.':'Reports are ahead of the app\u2019s read, so the early read isn\u2019t needed.';
+    v=$('o'+s.id);W=v.clientWidth;
+    const w=Math.min(NS,T+3.5+2*IO),left=c+256-t,y=30;
+    v.innerHTML=rect(0,y,W,H,'var(--empty)')+rect(0,y,w*k,H,'var(--ink)')+rect(0,y,t*k,H,'var(--sent)')+grid(W,y,H)
+      +ptr(t*k,y,18,true,'Being sent now',W,'l')+ptr(w*k,y+H,24,false,'Audio written to',W,'l');
+    $('so'+s.id).textContent=`${left.toFixed(0)} ms of transfers still queued. ${s.load&&t>=S0+1&&t<S1?'None are being added, but audio still goes into the ones already there.':'New ones are added at the far end as old ones are reported.'}`;
+    chart(s,t,off);
+  }
+}
+function chart(s,t,off){
+  const v=$('c'+s.id),W=v.clientWidth,L=30,B=240,a=3,b=27,x=m=>L+(m-a)/(b-a)*(W-L-4),y=m=>8+m/13*(B-8);
+  let d='',f=`M${x(a)} ${y(OFF)}`;
+  for(let m=a;m<=b;m+=.05){const g=m-done(m,s);d+=(d?'L':'M')+x(m).toFixed(1)+' '+y(g).toFixed(1);f+=`L${x(m).toFixed(1)} ${y(Math.max(OFF,g)).toFixed(1)}`}
+  f+=`L${x(b)} ${y(OFF)}Z`;
+  const tick=[0,4,8,12].map(m=>`<text x="${L-8}" y="${y(m)+5}" text-anchor="end">${m}</text><path d="M${L} ${y(m)}H${W-4}" stroke="var(--line)" stroke-width=".6"/>`).join('')
+    +[5,10,15,20,25].map(m=>`<text x="${x(m)}" y="${B+18}" text-anchor="middle">${m}</text>`).join('');
+  const note=s.load?`<text x="${x(19.7)}" y="${y(3.6)}" text-anchor="end" style="fill:${off?'#fff':'#111'}">${off?'Silence':'Early read'}</text><text x="${x(19.7)}" y="${y(3.6)+16}" text-anchor="end" style="fill:${off?'#fff':'#111'}">${off?'here':'covers this'}</text><text x="${x(12)}" y="${y(10)}" text-anchor="middle">Last report</text>`
+    :`<text x="${x(4)}" y="${y(5.2)}">Reports stay above the dashed line,</text><text x="${x(4)}" y="${y(5.2)+17}">so the app always finds the audio there.</text>`;
+  v.innerHTML=tick+`<path d="${f}" fill="${off?'#d3261a':'#ffe600'}"/><path d="M${L} ${y(OFF)}H${W-4}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M${x(t)} 4V${B}" stroke="var(--soft)" stroke-width="1.5"/>${note}<text x="${W-4}" y="${B+18+16}" text-anchor="end">time, ms (side: ms behind now)</text>`;
+}
+let run=0,last=0;
+const stop=()=>{cancelAnimationFrame(run);run=0;$('play').textContent='Play'};
+const step=n=>{const v=+$('t').value+(n-last)/650;last=n;$('t').value=Math.min(27,v);draw();if(v>=27)stop();else run=requestAnimationFrame(step)};
+$('play').onclick=()=>{if(run)return stop();if(+$('t').value>=26.9)$('t').value=3;$('play').textContent='Pause';last=performance.now();run=requestAnimationFrame(step)};
+$('t').oninput=()=>{if(run)stop();draw()};
+$('off').onchange=draw;
+const ro=new ResizeObserver(draw);ro.observe($('tapes'));draw();
+}</script></body></html>

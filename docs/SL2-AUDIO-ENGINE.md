@@ -151,6 +151,8 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
   `DP_START_LEAD` frames ahead of the bus, and the frames skipped are filled when the next completion
   arrives (logged as "Capture: N ms not captured").
 - **ReadInput doesn't wait for completions (the early read).**
+  - [early-read.html][early-read] shows it in an interactive diagram: GitHub shows the page as code, so download it and
+    open it in a browser.
   - Completions are delivered late: capture handlers ran at most 1.5 ms after their frame's bus start
     99.99% of the time, but up to 7.6 ms idle, and 12–18 ms with the Mac swapping. An input that
     waited for them would need a safety offset that long, and a longer stall would still leave a gap.
@@ -1954,3 +1956,5 @@ Each was removed from the tip in its own commit.
   can't tell, as it adds the offset the driver reports). If it passes, the release build changes over to it.
 - The output side (2 ms safety offset + 1.5 ms output latency) is set by the 1 ms write guard and 1 ms
   transfers; shorter transfers or a smaller guard might save up to ~1 ms [untested].
+
+[early-read]: early-read.html
