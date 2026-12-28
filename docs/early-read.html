@@ -54,7 +54,7 @@ table{border-collapse:collapse;margin-top:14px;max-width:860px}th,td{text-align:
 <table><thead><tr><th>Box</th><th>Mark</th><th>Why audio can’t be taken for it</th></tr></thead><tbody>
 <tr><td>SL&nbsp;2, SL&nbsp;4</td><td><code>0xFF</code> in every byte</td><td>The low byte of each 32-bit sample is always 0</td></tr>
 <tr><td>SL 3</td><td>A pattern that changes with the position</td><td>Its 24-bit samples have no spare byte. A whole frame would have to match values close to full scale exactly</td></tr>
-<tr><td>Sixty series</td><td><code>0xFFA5A5A5</code> in every sample</td><td>As a 32-bit float it isn’t a number, and the mixer sends only numbers</td></tr>
+<tr><td>Sixty series</td><td><code>0xFFA5A5A5</code> in every sample</td><td>As a 32-bit float it isn’t a number, and audio is made of numbers. A whole frame would have to match it exactly</td></tr>
 </tbody></table></section>
 
 <section><h2>What it can’t do</h2>
