@@ -20,7 +20,8 @@
 #   STANDIN_NOTHRU=1        the status shows no thru
 #   STANDIN_USB_STUCK=1     the last deck stays on thru when the status tool's usb is asked
 #   STANDIN_PEAKS_LOW=1     the status tool's stream hears nothing back
-#   STANDIN_NOCABLE=1       the loopback cable isn't in, until the person connects it (setup.fix)
+#   STANDIN_NOCABLE=<w>     the loopback cable isn't in ("1"), or gives a weak signal whose level moves ("weak"), until
+#                           the person puts it right (setup.fix)
 #   STANDIN_SETUP=<list>    the device block has a setup_reported of its own, which gives these problems in turn
 #                           ("<what is wrong>|<what to do>", split by ";"), each put right by the person's setup.fix
 #   STANDIN_RATE_MOVED=<w>  the box's rate control moved with no prompt for it, "early" or "late" (standin-box.sh)
@@ -263,6 +264,9 @@ c_checksetup() {
     STANDIN_NOCABLE=1 hw checksetup --check-setup; ends 0; prompts setup.fix 1; says "the setup is right: "
     STANDIN_SKIP=setup.fix STANDIN_NOCABLE=1 hw checksetup-never --check-setup; ends 1; prompts setup.fix 1; says "still "
 }
+# setupweak: a weak signal whose level moves from one measurement to the next: still one problem, so one prompt.
+case_ setupweak
+c_setupweak() { STANDIN_SKIP=setup.fix STANDIN_NOCABLE=weak hw setupweak --check-setup; ends 1; prompts setup.fix 1; says "still a weak signal "; }
 # The rate control at the box, where the box sets the rate, moved with no prompt for it.
 # ratemoved: before the step, with nobody at the box: a SKIP, not a pass of the change it finds; with somebody, put back,
 # then changed.

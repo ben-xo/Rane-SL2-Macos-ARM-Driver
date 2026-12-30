@@ -57,7 +57,7 @@ box_lib() {
     case $facts in "" | "unset: "*) echo "$r: hwtest's device block doesn't set every fact it needs (${facts:-none read})"; return 1 ;; esac
     { printf '%s\n' "$facts"
       declare -f box_step std_head std_tail played drv_log drv_start drv_stop drv_stream drv_unplug drv_plug vol_get vol_level box_ev drv_alive \
-          drv_debug drv_down cabled
+          drv_debug drv_down cabled loop_back
       sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/test-hwtest.sh"; } > "$lib"
 }
 
@@ -80,7 +80,10 @@ drv_alive() { :; }
 drv_debug() { [ "${STANDIN_DBG_RC:-0}" = 0 ]; }
 drv_down() { return 1; }
 # cabled: the loopback cable is in: always, unless STANDIN_NOCABLE is set, and then once the person has connected it.
-cabled() { [ "${STANDIN_NOCABLE:-}" != 1 ] || [ -e "$S/cabled" ]; }
+# loop_back <level>: what comes back through it, in dB: that level, or nothing; or, with STANDIN_NOCABLE=weak, a weak
+# signal whose level moves with each second.
+cabled() { [ -z "${STANDIN_NOCABLE:-}" ] || [ -e "$S/cabled" ]; }
+loop_back() { if cabled; then echo "$1"; elif [ "$STANDIN_NOCABLE" = weak ]; then echo "-2$(date +%S | cut -c2).0"; else echo -90.0; fi; }
 # drv_log <message>: a line in the driver's log, as the system log gives it.
 drv_log() { printf '%s.000000+0000 0x1 Default 0x0 99 0 coreaudiod: [%s:HAL] [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SUBSYS" "$LOG_TAG" "$1" >> "$S/log"; }
 # played: something was played to the loopback (a latency tool that plays through it ran).
@@ -220,10 +223,10 @@ if l=$(vol_level "$c"); then echo "mean 1.0 ms, DVS round trip est. 9.3 ms ($n/$
 else for _ in $(seq "$n"); do echo "click not found"; done; fi'
     # cabled: the loop's cable is in (STANDIN_NOCABLE: not, until the person puts it in).
     sa "$B/meters" 'o=${SL_LOOP_OUT:-$H_LOOP_CH}; i=${SL_LOOP_IN:-$H_LOOP_IN}; ins=""; outs=""
-for c in $(seq "$H_NCH_IN"); do if [ "$c" = "$i" ] && cabled; then ins="$ins -8.0"; else ins="$ins -90.0"; fi; done
+for c in $(seq "$H_NCH_IN"); do if [ "$c" = "$i" ]; then ins="$ins $(loop_back -8.0)"; else ins="$ins -90.0"; fi; done
 for c in $(seq "$H_NCH_OUT"); do if [ "$c" = "$o" ]; then outs="$outs -8.0"; else outs="$outs -inf"; fi; done
 echo "in$ins dB, out$outs dB"'
-    sa "$B/chancheck" 'played; drv_stream 1 chancheck; i=0; for o in "$2" "$3"; do i=$((i + 1)); l=""; for c in $(seq "$4"); do if [ "$c" = "$o" ] && cabled; then l="$l -0.1"; else l="$l -90.0"; fi; done; echo "out $i:$l"; done'
+    sa "$B/chancheck" 'played; drv_stream 1 chancheck; i=0; for o in "$2" "$3"; do i=$((i + 1)); l=""; for c in $(seq "$4"); do if [ "$c" = "$o" ]; then l="$l $(loop_back -0.1)"; else l="$l -90.0"; fi; done; echo "out $i:$l"; done'
     sa "$B/volctl" 'case ${2:-get} in
     get) ;;
     mute) echo 1 > "$S/mute" ;; unmute) echo 0 > "$S/mute" ;;

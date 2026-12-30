@@ -665,17 +665,18 @@ setup_now() {
     [ -z "$LOOP_OUTS" ] || { CHANNELS=$(channels_now); NOW=$CHANNELS; }
 }
 # check_setup: each problem said once as an instruction, in the shared prompt format, and measured again every 2 s until
-# it's right, for up to WAIT_S. 0 right, 1 still wrong, 2 it can't be measured; NOW says which.
+# it's right, for up to WAIT_S. The gain in a problem's text moves between measurements, so it's left out to tell whether
+# the problem is another one. 0 right, 1 still wrong, 2 it can't be measured; NOW says which.
 check_setup() {
-    local said="" t0=$SECONDS
+    local found said="" t0=$SECONDS
     while :; do
-        setup_now
-        case ${NOW%%|*} in OK | ACCEPT) return 0 ;; SKIP) return 2 ;; esac
-        if [ "${NOW%%|*}" != "$said" ]; then
-            said=${NOW%%|*}
-            act setup.fix "${NOW#*|}"; echo "    (found: $said)"
+        setup_now; found=${NOW%%|*}
+        case $found in OK | ACCEPT) return 0 ;; SKIP) return 2 ;; esac
+        if [ "${found%% (gain *}" != "$said" ]; then
+            said=${found%% (gain *}
+            act setup.fix "${NOW#*|}"; echo "    (found: $found)"
         fi
-        [ $((SECONDS - t0)) -lt "$WAIT_S" ] || { echo "still $said after $WAIT_S s"; return 1; }
+        [ $((SECONDS - t0)) -lt "$WAIT_S" ] || { echo "still $found after $WAIT_S s"; return 1; }
         sleep 2
     done
 }
