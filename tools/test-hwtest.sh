@@ -23,6 +23,7 @@
 #   STANDIN_NOCABLE=1       the loopback cable isn't in, until the person connects it (setup.fix)
 #   STANDIN_SETUP=<list>    the device block has a setup_reported of its own, which gives these problems in turn
 #                           ("<what is wrong>|<what to do>", split by ";"), each put right by the person's setup.fix
+#   STANDIN_RATE_MOVED=<w>  the box's rate control moved with no prompt for it, "early" or "late" (standin-box.sh)
 #   STANDIN_STOPS_RC=<n>    stopstress.sh's exit status (0 PASS, 1 FAIL, 2 not run)
 #   STANDIN_SLEEP=1         the person sleeps the Mac (pmset's log shows a sleep and a full wake)
 #   STANDIN_PREVENT_SLEEP=1 something holds PreventSystemSleep
@@ -261,6 +262,20 @@ case_ checksetup
 c_checksetup() {
     STANDIN_NOCABLE=1 hw checksetup --check-setup; ends 0; prompts setup.fix 1; says "the setup is right: "
     STANDIN_SKIP=setup.fix STANDIN_NOCABLE=1 hw checksetup-never --check-setup; ends 1; prompts setup.fix 1; says "still "
+}
+# The rate control at the box, where the box sets the rate, moved with no prompt for it.
+# ratemoved: before the step, with nobody at the box: a SKIP, not a pass of the change it finds; with somebody, put back,
+# then changed.
+[ "$H_RATE_CONTROL" != box ] || case_ ratemoved
+c_ratemoved() {
+    STANDIN_RATE_MOVED=early STANDIN_SKIP=all hw ratemoved-nobody --loopback; ends 0; is "the rate set at the box followed" SKIP "nobody at the"; prompts phys.rate.flip 0
+    STANDIN_RATE_MOVED=early STANDIN_SLEEP=1 hw ratemoved --loopback; ends 0; prompts phys.rate.back 1; prompts phys.rate.flip 1; is "the rate set at the box followed" PASS
+}
+# rateagain: moved after the step: asked for again before the loopback tests at that rate, which then run.
+[ "$H_RATE_CONTROL" != box ] || case_ rateagain
+c_rateagain() {
+    STANDIN_RATE_MOVED=late STANDIN_SLEEP=1 hw rateagain --loopback; ends 0; none FAIL; prompts phys.rate.again 1
+    ok "$([ "$(printf '%s\n' "$OUT" | sed '/^  == summary/,$d' | grep -c '^PASS  restarts ')" = 2 ] && echo 0 || echo 1)" "$CASE: the restarts tested at both rates"
 }
 # noloop: no loopback: nothing is played through it, and nothing at the box is asked for.
 case_ noloop

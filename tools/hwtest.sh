@@ -1451,15 +1451,32 @@ if [ $PHYSICAL = 1 ]; then
     # nobody set from a driver not following. The run stays at the new rate: the rate-dependent tests run
     # there after the last step at the box. With thru, a stream runs across the change, and the decks must stay
     # on USB audio through it ("thru held across a rate change": rate_thru_start); the prompt is the same.
+    # The box is read before it's asked for: one no longer at the rate the run began at was changed since, so it's put
+    # back first. Else the change waited for would be there already, and pass with nobody at the box.
     if asked switches && [ $RATE_CONTROL = box ] && [ $nobody = 0 ]; then
-        new=$(rate_order | sed -n 2p)
+        new=$(rate_order | sed -n 2p); stuck=""; at=$(box_rate)
+        if [ -n "$at" ] && [ "$at" != "$orig" ]; then
+            act phys.rate.back "Set the $RATE_SWITCH${RATE_SWITCH_WHERE:+ ($RATE_SWITCH_WHERE)} to $((orig / 1000))." "$GATE_S"
+            if WAIT_S=$GATE_S wait_until "the $UNIT at $orig Hz" box_at "$orig"; then
+                at_box_mark start
+                at_box=1
+                WAIT_S=30 wait_until "the driver at $orig Hz" rate_is "$orig" || stuck="the $UNIT was put back to $orig Hz, but the driver didn't follow within 30 s"
+            else
+                gate_missed "no $RATE_SWITCH change"
+            fi
+        fi
+    fi
+    if asked switches && [ $RATE_CONTROL = box ] && [ $nobody = 0 ]; then
         [ "$NDECKS_THRU" != 0 ] && rate_thru_start
-        start=$(now)
-        act phys.rate.flip "Set the $RATE_SWITCH${RATE_SWITCH_WHERE:+ ($RATE_SWITCH_WHERE)} to $((new / 1000))." "$GATE_S"
-        if WAIT_S=$GATE_S wait_until "the $UNIT at $new Hz" box_at "$new"; then
-            at_box_mark start
+        start=$(now); w=$(step_wait)
+        act phys.rate.flip "Set the $RATE_SWITCH${RATE_SWITCH_WHERE:+ ($RATE_SWITCH_WHERE)} to $((new / 1000))." "$w"
+        if WAIT_S=$w wait_until "the $UNIT at $new Hz" box_at "$new"; then
+            [ $at_box = 1 ] || at_box_mark start
             at_box=1
-            if WAIT_S=30 wait_until "the driver at $new Hz" rate_is "$new"; then
+            if [ -n "$stuck" ]; then
+                followed=0
+                record FAIL "the rate set at the box followed" "$stuck"
+            elif WAIT_S=30 wait_until "the driver at $new Hz" rate_is "$new"; then
                 followed=1
                 changes=$(driver_log_since "$start" 'Sample rate changed to' | wc -l | tr -d ' ')
                 record PASS "the rate set at the box followed" "$orig -> $new Hz; the driver logged it $([ "$changes" = 1 ] && echo once || echo "$changes times")"
@@ -1470,7 +1487,11 @@ if [ $PHYSICAL = 1 ]; then
             [ "$NDECKS_THRU" = 0 ] || rate_thru_end $followed
         else
             [ "$NDECKS_THRU" = 0 ] || rate_thru_stop
-            gate_missed "no $RATE_SWITCH change"
+            if [ $at_box = 0 ]; then gate_missed "no $RATE_SWITCH change"
+            else
+                left_undone "the rate set at the box followed" "no $RATE_SWITCH change seen within $w s"
+                [ "$NDECKS_THRU" = 0 ] || left_undone "thru held across a rate change" "no $RATE_SWITCH change seen within $w s"
+            fi
         fi
     fi
     # The input switches (the device block's switch table): the status must follow each both ways, and only
@@ -1751,9 +1772,13 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     fi
 
     # Where the box set the rate: the rate-dependent tests again, at the rate set there, with nobody needed unless
-    # the loopback isn't set up (loop_open, as in step 2). The run ends at this rate.
+    # the box isn't at it any more, or the loopback isn't set up (loop_open, as in step 2). The run ends at this rate.
     SECTION=audio
     if [ $RATE_CONTROL = box ] && asked switches && asked audio; then
+        if [ $nobody = 0 ] && ! box_at "$new"; then
+            act phys.rate.again "Set the $RATE_SWITCH${RATE_SWITCH_WHERE:+ ($RATE_SWITCH_WHERE)} to $((new / 1000))."
+            wait_until "the $UNIT and the driver at $new Hz" rate_is "$new"
+        fi
         if rate_is "$new"; then
             echo "      the rate-dependent tests again, at $new Hz"
             loop_open
