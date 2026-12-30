@@ -72,7 +72,7 @@ kit_step() {
     ( eval "$(helpers "$KIT")"; SERATO_DIRS=("$HOME/Applications")
       eval "$(sed -n '/^serato_step() {/,/^}/p' "$KIT")"
       RUNNING=${2:-0}
-      serato_check() { echo "CHECKED"; }
+      now() { echo T; }; serato_check() { [ "$1" = T ] && echo "CHECKED"; }   # given the time before Serato was opened
       act() { echo "ACT $1 | $4 | $5"; case $1 in guided.serato.quit) RUNNING=0 ;; guided.serato.open) RUNNING=1 ;; esac; return 0; }
       msg() { echo "SAY $1 | $2"; }; OPENS=${3:-yes}; open() { echo "OPEN ${1#"$HOME"/}"; [ "$OPENS" = yes ] && RUNNING=1; }
       record() { echo "RECORD $1 $2 $3 | $4"; }
