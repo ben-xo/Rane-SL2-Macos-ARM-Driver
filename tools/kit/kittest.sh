@@ -544,7 +544,7 @@ printf '%s\n' '#!/bin/bash' 'case $1 in --version) echo "panel 99.0.0" ;; status
     'stream) [ $# = 2 ] || { echo $$ > "$HOME/tone.pid"; exec perl -e '"'"'$SIG{HUP} = "IGNORE"; $SIG{INT} = sub { exit 130 }; sleep 1 while 1'"'"'; } ;; esac' 'exit 0' > "$C/bin/panel"
 }
 chmod +x "$C/bin/"*
-sleep 45 2> /dev/null | env TMPDIR="$C" UI_LANG=en HOME="$C/home" PATH="$C/bin:/usr/bin:/bin:/usr/sbin:/sbin" script -q -F "$C/screen" /bin/bash "$CK/${SLUG}kit.sh" > /dev/null 2>&1 &
+env TMPDIR="$C" UI_LANG=en HOME="$C/home" PATH="$C/bin:/usr/bin:/bin:/usr/sbin:/sbin" script -q -F "$C/screen" /bin/bash "$CK/${SLUG}kit.sh" < <(exec sleep 45 2> /dev/null) > /dev/null 2>&1 &
 term=$!
 for _ in $(seq 60); do grep -q '; guided\.tone)' "$C/screen" 2>/dev/null && [ -s "$C/home/tone.pid" ] && break; sleep 0.5; done
 grep -q '; guided\.tone)' "$C/screen" 2>/dev/null; ok $? "kit, the window closed: it got as far as the tone's question"
