@@ -270,7 +270,7 @@ stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev
 # ---------------------------------------------------------------------------- the end: summary and zip
 
 finish() {
-    trap - INT TERM
+    trap - INT TERM; trap '' HUP
     stop_bg
     ports_check
     # shellcheck disable=SC1010  # done: the count of steps done, a name here, not the keyword
@@ -330,8 +330,16 @@ finish() {
     fi
     exit 0
 }
-trap 'echo ""; msg "Stopped: writing the results so far." "Detenido: escribiendo los resultados hasta ahora."
-      record SKIP kit.stopped - "the run was stopped before its end"; finish' INT TERM
+# Ended early, by Control-C or a closed window (HUP): the results so far, and the zip. With the window closed there is
+# nothing to print to or read from; and a second HUP, to this or to what finish runs, is ignored, or it would end them
+# before the zip.
+stopped() {   # <what happened>
+    trap '' HUP
+    echo ""; msg "Stopped: writing the results so far." "Detenido: escribiendo los resultados hasta ahora."
+    record SKIP kit.stopped - "$1 before the run's end"; finish
+}
+trap 'stopped "the run was stopped"' INT TERM
+trap 'exec < /dev/null > /dev/null 2>&1; stopped "the window was closed"' HUP
 
 # ---------------------------------------------------------------------------- automatic checks
 

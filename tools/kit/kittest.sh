@@ -7,6 +7,7 @@
 #   2. validate's check of the driver's log (check_driver_log, with tools/stoplog.sh) on made-up logs.
 #   3. The kit and the diagnostic find tools/device.sh in a checkout and in the download's folder, and stop with one
 #      line, in English or Spanish, without it. Only the kit's opening lines run, up to its helpers.
+#   4. The whole kit on stand-ins, its window closed at a question: the zip is made, and nothing is left running.
 # Every function this file defines stands in for one that the code it evals calls (SC2329), and `[ ... ]; ok $?` passes
 # a test's status to ok() on purpose (SC2319): both throughout.
 # shellcheck disable=SC2329,SC2319
@@ -503,5 +504,38 @@ for d in "checkout" "the download/$ZIP_TOP"; do
         ok $? "no tools/device.sh in ${d%%/*} (${l%%:*}): one line and exit 2 from each"
     done
 done
+
+# ---------------------------------------------------------------------------- 4. the window closed
+
+# The whole kit in a terminal of its own (script), on stand-ins: a box on USB, a panel whose tone plays until it's told to
+# stop and ignores a closed window. The window is closed (script killed, which ends its terminal) while the tone's question
+# waits: the zip is on the Desktop with the results so far and the diagnostic, the tone is stopped, and nothing is left.
+C=$D/closed; CK=$C/tools/kit; mkdir -p "$CK" "$C/bin" "$C/home/Desktop"
+cp "$R/tools/facts.sh" "$C/tools/"; echo 1.0.0 > "$C/VERSION"
+plutil -create xml1 "$C/Info.plist"; plutil -insert CFBundleVersion -string 99.0.0 "$C/Info.plist"
+{ cat "$R/tools/device.sh"; printf 'DRIVER_PLIST=%q\nPANEL_INSTALLED=%q\n' "$C/Info.plist" "$C/bin/panel"; } > "$C/tools/device.sh"
+sed "s#/usr/bin/log#$C/bin/log#" "$KIT" > "$CK/${SLUG}kit.sh"
+# shellcheck disable=SC2016  # the stand-ins' own lines, not expanded
+{
+printf '%s\n' '#!/bin/bash' 'while [ $# -gt 0 ]; do [ "$1" = --out ] && echo diagnostic > "$2/diagnostic.txt"; shift; done; sleep 1; exit 0' > "$CK/${SLUG}diag.sh"
+printf '%s\n' '#!/bin/bash' 'exit 0' > "$C/bin/log"
+cp "$C/bin/log" "$C/bin/open"; cp "$C/bin/log" "$C/bin/mdfind"; cp "$C/bin/log" "$C/bin/pgrep"
+printf '%s\n' '#!/bin/bash' "V=${USB_ID_ALL%% *}; P=$(echo "$USB_ID_ALL" | cut -d' ' -f2)" \
+    'printf "+-o Box@1\n  \"idVendor\" = %s\n  \"idProduct\" = %s\n  \"bcdDevice\" = 256\n  \"USB Product Name\" = \"Rane\"\n" "$V" "$P"' > "$C/bin/ioreg"
+printf '%s\n' '#!/bin/bash' 'case $1 in --version) echo "panel 99.0.0" ;; status) echo "  USB Connected : YES"; echo "  Firmware Ver  : 2.00" ;;' \
+    'stream) [ $# = 2 ] || { echo $$ > "$HOME/tone.pid"; exec perl -e '"'"'$SIG{HUP} = "IGNORE"; $SIG{INT} = sub { exit 130 }; sleep 1 while 1'"'"'; } ;; esac' 'exit 0' > "$C/bin/panel"
+}
+chmod +x "$C/bin/"*
+sleep 45 2> /dev/null | env TMPDIR="$C" UI_LANG=en HOME="$C/home" PATH="$C/bin:/usr/bin:/bin:/usr/sbin:/sbin" script -q -F "$C/screen" /bin/bash "$CK/${SLUG}kit.sh" > /dev/null 2>&1 &
+term=$!
+for _ in $(seq 60); do grep -q '; guided\.tone)' "$C/screen" 2>/dev/null && [ -s "$C/home/tone.pid" ] && break; sleep 0.5; done
+grep -q '; guided\.tone)' "$C/screen" 2>/dev/null; ok $? "kit, the window closed: it got as far as the tone's question"
+kill -KILL "$term"; wait "$term" 2>/dev/null
+for _ in $(seq 40); do ls -d "$C/rane-$SLUG-kit."* > /dev/null 2>&1 || break; sleep 0.5; done
+( cd "$C" && unzip -q -o "$C/home/Desktop/rane-$SLUG-results-"*.zip ) 2>/dev/null
+cat "$C/rane-$SLUG-results-"*/results.txt 2>/dev/null | grep -q "^SKIP.kit\.stopped.*the window was closed before the run's end" &&
+    [ -f "$(ls -d "$C/rane-$SLUG-results-"*/ 2>/dev/null)diagnostic.txt" ]; ok $? "kit, the window closed: a zip on the Desktop, with the results so far and the diagnostic"
+tone=$(cat "$C/home/tone.pid" 2>/dev/null); [ -n "$tone" ] && ! kill -0 "$tone" 2>/dev/null; ok $? "kit, the window closed: the tone stopped"
+! /usr/bin/pgrep -f "$C/" > /dev/null; ok $? "kit, the window closed: nothing of it left running"
 
 if [ $fails = 0 ]; then echo "kittest: PASS"; else echo "kittest: FAIL ($fails)"; exit 1; fi
