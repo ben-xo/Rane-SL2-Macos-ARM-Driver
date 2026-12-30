@@ -81,6 +81,19 @@ kit_step() {
 }
 block "$KIT" | grep -q '^serato_more() {'; ok $? "kit: the device block has serato_more"
 [ "$(grep -c '; else serato_step; fi$' "$KIT")" = 1 ]; ok $? "kit: the body runs serato_step once"
+# The automatic checks on a panel that says whether the driver has the box, and whose stream runs or not: what the box
+# reports, and what a stream's samples held, are read only where there was a box and a stream.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
+kit_auto() {   # <connected: yes or no> <the stream's status>
+    ( HAS=$1; RC=$2; NEW=1; NEEDS=1; Q_STREAM=ID-1; Q_PAD=ID-2; OUT=$D; NO_BOX_STEPS=("auto.usb ID-3" "auto.status ID-4 ID-5" "guided.tone ID-6")
+      connected() { [ "$HAS" = yes ]; }; t0=$SECONDS; device_auto() { echo "RECORD DONE auto.status"; }; now() { echo T; }; sleep() { SECONDS=$((SECONDS + 1)); }
+      panel() { return "$RC"; }; PANEL=panel; log_since() { :; }; record() { echo "RECORD $1 $2 $3 | $4"; }
+      eval "$(sed -n '/^until connected || /,/^# -*- steps for the tester$/p' "$KIT")" )
+}
+out=$(kit_auto yes 0); [ "$(echo "$out" | grep -c '^RECORD DONE ')" = 3 ] && ! echo "$out" | grep -qE '^RECORD (FAIL|SKIP)'; ok $? "kit: the driver has the box, a stream: all DONE"
+out=$(kit_auto no 1)
+echo "$out" | grep -q "^RECORD FAIL auto.status ID-4 ID-5 | the $DEV is on USB, but the driver doesn't have it" && echo "$out" | grep -q '^RECORD FAIL auto.stream ' &&
+    echo "$out" | grep -q "^RECORD SKIP auto.padbyte ID-2 | the stream didn't run" && ! echo "$out" | grep -q '^RECORD DONE'; ok $? "kit: on USB but not with the driver, no stream: nothing DONE"
 # What validate leaves out when it opens the kit (left_out, from the kit's leave-out file): nothing without one.
 # shellcheck disable=SC2034  # the names are for the code eval'd here
 leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$D/leave-out"
@@ -100,14 +113,15 @@ ok $? "kit: a copy open: quit, then open, then the questions"
 out=$(kit_step "$A/Serato DJ Pro.app")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | Serato DJ Pro 9.9.9 was opened, not 2.5.5' && ! echo "$out" | grep -q '^CHECKED'
 ok $? "kit: another version opened: SKIP, said plainly, no questions"
-# The questions: <what is typed at each> <listening left out: yes or no> <what the box adds>: each prompt's English, then the record.
+# The questions: <what is typed at each> <listening left out: yes or no> <what the box adds> <what the driver logged of a
+# stream; "-": nothing> <connected: yes, no, or streaming: yes, with a stream running>: each prompt's English, then the record.
 # shellcheck disable=SC2034  # the names are for the code eval'd here
 kit_asks() {
-    ( eval "$(sed -n '/^serato_check() {/,/^}/p' "$KIT")"; N=0; TYPED=("$1" "$2"); OUT=$3; ADDS=${4:-}
+    ( eval "$(sed -n '/^serato_check() {/,/^}/p' "$KIT")"; N=0; TYPED=("$1" "$2"); OUT=$3; ADDS=${4:-}; LOGGED=${5:-Streaming started}; HAS=${6:-yes}
       ask() { echo "ASK $1 | $2"; ANSWER_ALL=${TYPED[$N]}; ANSWER=${ANSWER_ALL%% *}; case $ANSWER in y) ANSWER=yes ;; n) ANSWER=no ;; esac; N=$((N + 1)); }
       left_out() { [ "$OUT" = yes ]; }; serato_more() { MORE=$ADDS; }; now() { echo T; }; sleep() { :; }
-      log_since() { case $2 in *captured*) echo "Capture: 12 ms not captured" ;; *) echo "Streaming started" ;; esac; }
-      record() { echo "RECORD $1 $2 $3 | $4"; }; serato_check )
+      log_since() { case $2 in *captured*) echo "Capture: 12 ms not captured" ;; *) [ "$LOGGED" = - ] || echo "$LOGGED" ;; esac; }
+      connected() { [ "$HAS" != no ]; }; streaming() { [ "$HAS" = streaming ]; }; record() { echo "RECORD $1 $2 $3 | $4"; }; serato_check T )
 }
 out=$(kit_asks "rel thru" y no)
 [ "$(echo "$out" | grep -c '^ASK')" = 2 ] && echo "$out" | grep -q '^ASK guided.serato.play | Play any track through the '"$DEV"' for about a minute' &&
@@ -118,6 +132,10 @@ kit_asks "" n yes "the switch held" | grep -q '^ASK guided.serato.play | Play an
     kit_asks "" n yes "the switch held" | grep -q '^RECORD DONE .*decks at launch: no answer; .*clean: no; .*; the switch held$'
 ok $? "kit: with the loopback in, a deck in INT; what the box adds ends the record"
 kit_asks "" "" no | grep -q '^RECORD SKIP guided.serato SERATO-01 | no answer'; ok $? "kit: nothing answered: SKIP"
+kit_asks "rel thru" y no "" - | grep -q '^RECORD FAIL guided.serato SERATO-01 | Serato opened no stream on the .*; decks at launch: rel thru; '; ok $? "kit: answered, but Serato opened no stream: FAIL, with the answers"
+kit_asks "rel thru" y no "" - no | grep -q "^RECORD SKIP guided.serato SERATO-01 | the $DEV wasn't connected; decks at launch: rel thru; "; ok $? "kit: answered, with no box connected: SKIP, with the answers"
+kit_asks "rel thru" y no "" - streaming | grep -q '^RECORD DONE '; ok $? "kit: answered, no start logged but a stream running (another app's first): the answers kept"
+kit_asks "rel thru" y no "" "not known: the system log couldn't be read" | grep -q '^RECORD DONE '; ok $? "kit: answered, the log not readable: the answers kept"
 mv "$A/_Serato DJ Pro 2.5.5.app" "$D/"; mv "$F/Downloads/Serato copy.app" "$D/"
 out=$(kit_step "")
 echo "$out" | grep -qF 'RECORD SKIP guided.serato SERATO-01 | no copy of Serato DJ Pro 2.5.5 on this Mac (found: ' && echo "$out" | grep -q '9.9.9' &&

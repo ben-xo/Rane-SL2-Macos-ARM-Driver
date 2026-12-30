@@ -229,6 +229,8 @@ on_usb() {
         ((v " " p) in want) && (fw == "name" ? n : b > 0) && (boot == "" || b != boot + 0) { f = 1 } END { exit !f }'
 }
 status() { "$PANEL" status 2>/dev/null; }
+connected() { case $(status) in *"  USB Connected : YES"*) return 0 ;; esac; return 1; }   # the driver has the box
+streaming() { case $(status) in *"  Streaming I/O : ACTIVE"*) return 0 ;; esac; return 1; }   # something streams through it
 field() { status | sed -nE "s/^  $1 *: //p" | head -1; }
 log_since() {   # <start> <pattern>: the driver's log lines since then that match, or that the log couldn't be read
     local l
@@ -333,6 +335,7 @@ finish() {
 # Ended early, by Control-C or a closed window (HUP): the results so far, and the zip. With the window closed there is
 # nothing to print to or read from; and a second HUP, to this or to what finish runs, is ignored, or it would end them
 # before the zip.
+# shellcheck disable=SC2329  # called by the traps
 stopped() {   # <what happened>
     trap '' HUP
     echo ""; msg "Stopped: writing the results so far." "Detenido: escribiendo los resultados hasta ahora."
@@ -390,18 +393,29 @@ ID=$(ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" -v all="$SERIA
 CFG_LINK=$(field 'USB Link')
 record DONE auto.usb "$Q_USB" "${ID:-not found in the registry}; the box's link (0x0a): ${CFG_LINK:-not known}"
 
-device_auto
+# What the box reports, through the driver, which may still be opening it. On USB, but the driver doesn't have it: there is
+# nothing to read.
+t0=$SECONDS
+until connected || [ $((SECONDS - t0)) -ge 10 ]; do sleep 1; done
+if connected; then device_auto
+else
+    for s in "${NO_BOX_STEPS[@]}"; do
+        [ "${s%% *}" != auto.status ] || record FAIL auto.status "${s#* }" "the $DEV is on USB, but the driver doesn't have it"
+    done
+fi
 
 if [ $NEW = 1 ]; then
-    t0=$(now)
+    t0=$(now); streamed=1
     if "$PANEL" stream 10 > "$OUT/stream-silence.txt" 2>&1; then
         record DONE auto.stream "$Q_STREAM" "10 s of silence through the driver; $(tail -1 "$OUT/stream-silence.txt")"
     else
+        streamed=0
         record FAIL auto.stream "$Q_STREAM" "the stream didn't run: $(tail -1 "$OUT/stream-silence.txt")"
     fi
     # The capture pad byte, if the box's samples have one: the driver logs one line at the stream's stop if
     # any sample's pad byte wasn't 0.
-    if [ -n "$Q_PAD" ]; then
+    if [ -n "$Q_PAD" ] && [ $streamed = 0 ]; then record SKIP auto.padbyte "$Q_PAD" "the stream didn't run"
+    elif [ -n "$Q_PAD" ]; then
         sleep 2
         pad=$(log_since "$t0" 'non-zero pad byte' | tail -1)
         record DONE auto.padbyte "$Q_PAD" "${pad:-no capture sample had a non-zero pad byte}"
@@ -437,10 +451,11 @@ device_guided
 
 # serato_check: what each deck shows as Serato opens (issue #56), then a track for about a minute, with the capture gaps the driver
 # logs in it, then what the box asks besides (serato_more). With the loopback cable in (left_out listening) there's no mixer to
-# hear it on and no timecode: a deck in INT plays by itself, and the screen shows it.
-serato_check() {
-    local t0 s0 seen launch played gaps MORE=""
-    t0=$(now)
+# hear it on and no timecode: a deck in INT plays by itself, and the screen shows it. The answers count only if Serato had a
+# stream on the box, which it opens by itself: without one, whatever played wasn't through it. The driver logs a stream's
+# start, but not a second app's, so one still running counts too.
+serato_check() {   # <when Serato was opened>
+    local t0=$1 s0 seen launch played gaps said MORE=""
     ask guided.serato "When Serato's decks appear, type what each shows, $SERATO_DECKS_EN: REL, ABS, INT or THRU (for example: rel thru)." \
         "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, $SERATO_DECKS_ES: REL, ABS, INT o THRU (por ejemplo: rel thru)."
     sleep 1
@@ -459,14 +474,17 @@ serato_check() {
     s0=$((SECONDS - s0))
     serato_more
     if [ -z "$launch$played$MORE" ]; then record SKIP guided.serato SERATO-01 "no answer (driver: ${seen:-nothing logged})"; return; fi
-    record DONE guided.serato SERATO-01 "decks at launch: ${launch:-no answer}; driver: ${seen:-nothing logged}; a track, $s0 s: ${played:+clean: }${played:-no answer}; capture gaps: ${gaps:-none logged}${MORE:+; $MORE}"
+    said="decks at launch: ${launch:-no answer}; driver: ${seen:-nothing logged}; a track, $s0 s: ${played:+clean: }${played:-no answer}; capture gaps: ${gaps:-none logged}${MORE:+; $MORE}"
+    if [ -n "$(log_since "$1" 'Streaming started')" ] || streaming; then record DONE guided.serato SERATO-01 "$said"
+    elif connected; then record FAIL guided.serato SERATO-01 "Serato opened no stream on the $DEV, so nothing played through it; $said"
+    else record SKIP guided.serato SERATO-01 "the $DEV wasn't connected; $said"; fi
 }
 
 # Serato DJ Pro 2.5.5 (SERATO-01): its copy, found by bundle ID whatever its name (serato_copies), is opened here, or by the
 # tester if macOS doesn't open it, and its version checked; serato_check then asks its questions. A copy already running
 # quits first, so the launch is seen.
 serato_step() {
-    local copies c name ver rc from_en from_es
+    local copies c name ver rc from_en from_es opened
     # The copy of 2.5.5; none: say so, with the versions found.
     copies=$(serato_copies)
     c=$(serato_pick "$copies" 2.5.5)
@@ -482,6 +500,7 @@ serato_step() {
         if ! wait_until "$WAIT_S" not_running "$SERATO_EXE"; then record SKIP guided.serato SERATO-01 "Serato not quit"; return; fi
     fi
     # Open the 2.5.5 copy, unless a copy is open; another version answers nothing for SERATO-01.
+    opened=$(now)
     if ! running "$SERATO_EXE"; then
         from_en=$(serato_from "$c" en); from_es=$(serato_from "$c" es)
         msg "Opening $name $from_en." "Abriendo $name $from_es."
@@ -496,7 +515,7 @@ serato_step() {
     fi
     ver=$(serato_running | cut -f1)
     if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
-    serato_check
+    serato_check "$opened"
 }
 if left_out serato; then record SKIP guided.serato SERATO-01 "left out of this run"; else serato_step; fi
 
