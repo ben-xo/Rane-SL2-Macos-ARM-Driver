@@ -50,7 +50,7 @@ tools/standin-box.sh                               whole    a6c486a7d0fec18113eb
 tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
 tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
-tools/latency/driver-host.sh                       whole    bbda3ed2df5761be82e9d7809ac60040 all
+tools/latency/driver-host.sh                       whole    a4056f9f64d939bc088eeec590fe0169 all
 tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all
 tools/latency/stopstress.sh                        whole    f2845ab30c86fb0df703bfb038c729ea all
 tools/latency/ratechange-thru.sh                   whole    50c3947c1436b5b18546af1b21c83574 sl2,sl3
@@ -144,16 +144,16 @@ tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad1
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     4826b81813fd73a41d4f4b233e23372a all
-tools/hwtest.sh                                    body     8e5703ab15a51e7185eab32225f9dfa9 all
-tools/kit/BOXkit.sh                                body     9eeb94ff9be4c9b3285dea5441a9c422 sl2,sl3,sl4
-tools/kit/BOXdiag.sh                               body     a4599df188914dcf3faace9c8f230912 all
+tools/hwtest.sh                                    body     86adf084d8b8e22d0b2e11a4ddbe026a all
+tools/kit/BOXkit.sh                                body     7421379f95f9dffba5009b2db7e09be5 sl2,sl3,sl4
+tools/kit/BOXdiag.sh                               body     93ba57740e18d2aea3edce534065fa63 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
 tools/check-package.sh                             body     9539339b765f7c1d739075ccbc4762fb all
-tools/kit/kittest.sh                               whole    07837266996bbaedc89040dbdf5075ed sl2,sl3,sl4
+tools/kit/kittest.sh                               whole    980e508e7d8b316a6b4bdd3c45c13253 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/test-hwtest.sh all FW_VER std_cases() std_facts() std_gone() std_init() std_mode() std_panel() std_status() std_step() std_tools() STD_BY_DESIGN
-keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_CONN Q_HOST Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S
+keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_CONN Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh all OURS RANES dev_head() dev_sections()
 keys tools/firmware/pi/pi-eeprom.py sl2,sl3 ADDR BOX CHIP IMAGE IMAGE_LEN PAGE SIZE
 keys tools/firmware/test-BOXflash-standin.sh sl4,sixty ALT_PID AN_ANY ANY BOX_VER CHECK_IMAGE DUMP_TOOL HAL_NAME IMAGE_KIND IMG_VER LEAVE_ASIDE MODEL MODEL_ARG MODEL_PID NEW_VER NSEC OLD_VER OTHER_ARG OTHER_MODEL OTHER_PID OTHER_VER QUERIES USB_DEVICES

@@ -235,8 +235,8 @@ probe_panel() {
     return 0
 }
 
-# The process that hosts the driver, and for how long: on macOS 27 its own, "Core Audio Driver (<bundle>)", earlier
-# coreaudiod. Other drivers' hosts are only counted.
+# The process macOS runs the driver in, "Core Audio Driver (<bundle>)", and for how long; with none, the driver isn't
+# loaded. Other drivers' hosts are only counted.
 # shellcheck disable=SC2329  # called by the probes, which section() calls by name
 processes() { ps -axo pid=,etime=,comm= 2>/dev/null; }
 # shellcheck disable=SC2329  # called by name, through section()
@@ -246,7 +246,7 @@ probe_host() {
         /Core Audio Driver \(/ { others++; next }
         $3 ~ /(^|\/)coreaudiod$/ { printf "coreaudiod: pid %s, running for %s\n", $1, $2; cad = 1 }
         END {
-            if (!own) print "driver_host: no process of its own (the driver isn'"'"'t loaded, or this macOS hosts drivers in coreaudiod)"
+            if (!own) print "driver_host: none (the driver isn'"'"'t loaded)"
             if (!cad) print "coreaudiod: not running"
             printf "other_driver_hosts: %d\n", others
         }'
@@ -270,17 +270,14 @@ probe_log() { printf '%s\n' "$DRIVER_LINES" | tail -n 3000; }
 # What the driver's host logged of its own, beyond the driver's log: its errors and faults, its lines about USB and
 # IOKit, and the sandbox's refusals of anything it asked. The host's processes are the ones the driver's log names
 # (its pid changes at each restart). A pid is used again by other programs, so a line also has to come from a host, or
-# be a refusal that names one. When coreaudiod hosts the driver, only lines that name the driver are kept, as
-# coreaudiod serves every device. Refusals are looked for only where they come from, the kernel and sandboxd: asking
+# be a refusal that names one. Refusals are looked for only where they come from, the kernel and sandboxd: asking
 # every process's messages for them takes minutes.
 # shellcheck disable=SC2329  # called by name, through section()
 probe_host_log() {
-    local tag="\\[${SUBSYS//./\\.}" own cad pids pred="" refused="" p
+    local tag="\\[${SUBSYS//./\\.}" pids pred="" refused="" p
     # The host's process, as the log names it: "com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]" on
-    # macOS 27, so the name is matched anywhere in its token.
-    own=$(printf '%s\n' "$DRIVER_LINES" | sed -nE "s/^.*Core-Audio-Driver-Service[^[ ]*\\[([0-9]+):[0-9a-fx]+\\] (\\([^)]*\\) )?$tag.*/\\1/p" | sort -un | tail -n 20)
-    cad=$(printf '%s\n' "$DRIVER_LINES" | sed -nE "s/^.* coreaudiod\\[([0-9]+):[0-9a-fx]+\\] (\\([^)]*\\) )?$tag.*/\\1/p" | sort -un | tail -n 20)
-    pids=$(printf '%s\n%s\n' "$own" "$cad" | grep -E '^[0-9]+$' || true)
+    # macOS 27, "Core-Audio-Driver-Service[pid:tid]" on 12.7.6, so the name is matched anywhere in its token.
+    pids=$(printf '%s\n' "$DRIVER_LINES" | sed -nE "s/^.*Core-Audio-Driver-Service[^[ ]*\\[([0-9]+):[0-9a-fx]+\\] (\\([^)]*\\) )?$tag.*/\\1/p" | sort -un | tail -n 20)
     # None found: where the driver's log couldn't be read, that is why, so say that.
     if [ -z "$pids" ]; then
         printf '%s\n' "$DRIVER_LINES" | grep "^(the system log couldn't be read" ||
@@ -292,16 +289,10 @@ probe_host_log() {
         pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"$SUBSYS\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"
         refused="$refused${refused:+ OR }eventMessage CONTAINS \"($p)\""
     done
-    syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s\n' "$cad" | tr '\n' ' ')" -v names="$(printf '%s|%s|%s|%s' "$DRIVER" "$DEV" "$SUBSYS" "$LOG_TAG" | tr '[:upper:]' '[:lower:]')" '
-        BEGIN { k = split(names, name, "|") }
+    syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk '
         /^\(the system log/ { print; next }
-        /Sandbox: (com\.apple\.audio|Core ?Audio|coreaudiod)/ { print; next }
-        !/Core-Audio-Driver-Service[^[ ]*\[/ && !/ coreaudiod\[/ { next }
-        { if (match($0, /\[[0-9]+:/)) {
-              p = substr($0, RSTART + 1, RLENGTH - 2)
-              if (index(cad, " " p " ")) { low = tolower($0); hit = 0; for (i = 1; i <= k; i++) if (index(low, name[i])) hit = 1; if (!hit) next }
-          }
-          print }' | tail -n 300
+        /Sandbox: (com\.apple\.audio|Core ?Audio)/ { print; next }
+        /Core-Audio-Driver-Service[^[ ]*\[/ { print }' | tail -n 300
 }
 
 # Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several

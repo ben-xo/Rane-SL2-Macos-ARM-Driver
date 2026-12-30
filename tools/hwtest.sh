@@ -736,13 +736,11 @@ if "$DBG" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
 tm "build $BUILD"
 echo "driver: $BUILD build; firmware $(field 'Firmware Ver'); serial $(field 'Serial Number')"
 CONFIG="$DEV${MODEL:+ ($MODEL)}, firmware $(field 'Firmware Ver'), $(field 'Sample Rate'), $(field 'USB Link') link, USB hubs $(field 'USB Hubs'), $BUILD driver, macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
-# The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
-# "Core Audio Driver" process, or coreaudiod on a macOS that runs none (tools/latency/driver-host.sh).
+# The driver's host process, which the survival checks watch: a crash in the driver restarts it
+# (tools/latency/driver-host.sh).
 hp=$(host_pid)
 if [ -z "$hp" ]; then
     echo "driver host: no \"Core Audio Driver ($DRIVER_BUNDLE)\" process found: the survival checks will fail"
-elif "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>&1 >/dev/null | grep -q 'hosted in coreaudiod'; then
-    echo "driver host: coreaudiod, pid $hp (this macOS runs no \"Core Audio Driver\" processes)"
 else
     echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
 fi

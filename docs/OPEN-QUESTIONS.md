@@ -87,7 +87,6 @@ the kit is built from this table.
 |---|---|---|---|---|---|
 | SYS-01 | Does the driver work on every Mac, macOS version (12 and later), USB port and hub? | Yes [inferred]; [measured] on an Apple-silicon Mac with macOS 27, directly and through hubs, and on an Intel MacBookPro13,2 with macOS 12.7.6, directly (issue #59, 2026-12-18: driver 1.5.0, the test kit, 11 done, 0 failed, 0 skipped). When busy, that Mac missed input with 1.5.0 (`docs/SL2-AUDIO-ENGINE.md`, entry 99); the fix isn't confirmed on it yet | `README.md`, "Why does this exist?" | auto: every run records the Mac, macOS, the link and the hub depth with its results | `auto.mac`; `auto.stream`; `guided.tone`; every record has the configuration |
 | SYS-02 | Does the driver, with Serato DJ Pro 2.5.5, work on an Intel Mac? | Yes [measured: one Intel Mac, macOS 12.7.6, hwtest and Serato's decks, 2026-12-17; and a MacBookPro13,2, macOS 12.7.6, driver 1.5.0, a track that played cleanly for 10 s in the test kit, 2026-12-18, issue #59]. On macOS 13 to 15 [unknown] | `README.md`, "Why does this exist?"; `Makefile`, `ARCH`; `docs/SL2-AUDIO-ENGINE.md`, "8. SL2Api" | special (an Intel Mac): the whole run | the whole run on an Intel Mac |
-| SYS-03 | Does a macOS that runs no "Core Audio Driver" host processes load the driver into coreaudiod itself? | Yes [inferred: not seen on a Mac yet] | `tools/latency/driver-host.sh`, its header comment, "a host process of its own" | auto: whether the host process exists, with the macOS version | `auto.host` |
 | SYS-05 | Is a playback transaction list fatal only when 192 bytes or more lie before a page boundary? | [inferred: every build checked]; moot, as no list crosses a page now | `docs/SL2-AUDIO-ENGINE.md`, entry 82, "a list is fatal when 192 bytes or more" | none | — |
 
 ## Answered
@@ -108,6 +107,9 @@ Kept for where the answer is recorded:
 - SYS-04: the installer follows the Mac's language: Spanish on a Spanish macOS 26.5.2 [reported: SL 3 #35], English on
   an English macOS 27.0.1 [measured: an SL 3 kit run, 2026-12-09]. How it picks is in `docs/LOCALISATION.md`, "How
   Installer picks".
+- SYS-03 (does any macOS load the driver into coreaudiod itself?): no. An AudioServerPlugIn "operates in its own process
+  separate from the system daemon" [read: Apple's `AudioServerPlugIn.h`], seen as "Core Audio Driver (<bundle>)" on macOS
+  12.7.6, 26.7.1 and 27 [measured]. With no such process, the driver isn't loaded (`tools/latency/driver-host.sh`).
 
 ## Counts
 
@@ -120,7 +122,7 @@ Kept for where the answer is recorded:
 | LAT | 2 | 0 | 1 | 0 | 0 | 1 |
 | FW | 6 | 1 | 0 | 4 | 1 | 0 |
 | SERATO | 1 | 0 | 1 | 0 | 0 | 0 |
-| SYS | 4 | 2 | 0 | 1 | 0 | 1 |
-| **All** | **25** | **8** | **2** | **6** | **1** | **8** |
+| SYS | 3 | 1 | 0 | 1 | 0 | 1 |
+| **All** | **24** | **7** | **2** | **6** | **1** | **8** |
 
 A row is counted by the first way its answer column gives.

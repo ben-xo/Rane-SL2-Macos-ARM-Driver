@@ -141,7 +141,8 @@ diag_part() {   # <probe>: what it prints
       usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8142USBXHCI, id 2>\n    +-o A Named Hub@01  <class IOUSBHostDevice, id 3>\n    |   "idVendor" = 1507\n    |   "idProduct" = 1552\n    |   "Device Speed" = 2\n    |   "bDeviceClass" = 9\n    |   "locationID" = 1048576\n      +-o Box@02  <class IOUSBHostDevice, id 4>\n          "idVendor" = %s\n          "idProduct" = %s\n          "Device Speed" = 2\n          "locationID" = 1179648\n' "$VID" "$PID"; }
       # macOS 12 to 15: the legacy classes, as on a 2010 MacBook Air with macOS 12.7.6 (its EHCI root hub, the box in one of its ports).
       [ -n "${PLANE12:-}" ] && usb_tree() { printf '+-o Root  <class IORegistryEntry, id 1>\n  +-o AppleUSBEHCI Root Hub Simulation@24000000  <class AppleUSBRootHubDevice, id 2>\n  | +-o FaceTime Camera (Built-in)@24600000  <class AppleUSBDevice, id 3>\n  |       "idVendor" = 1452\n  |       "idProduct" = 34064\n  | +-o Box@24100000  <class AppleUSBDevice, id 4>\n  |       "idProduct" = %s\n  |       "bDeviceClass" = 0\n  |       "locationID" = 605028352\n  |       "Device Speed" = 2\n  |       "idVendor" = %s\n' "$PID" "$VID"; }
-      processes() { printf '  123 01:00:00 /usr/sbin/coreaudiod\n  456 00:30:00 Core Audio Driver (%s)\n  457 00:30:00 Core Audio Driver (Other.driver)\n' "$DRIVER_BUNDLE"; }
+      if [ -n "${NO_HOST:-}" ]; then processes() { printf '  123 01:00:00 /usr/sbin/coreaudiod\n'; }; else
+      processes() { printf '  123 01:00:00 /usr/sbin/coreaudiod\n  456 00:30:00 Core Audio Driver (%s)\n  457 00:30:00 Core Audio Driver (Other.driver)\n' "$DRIVER_BUNDLE"; }; fi
       HELPER=com.apple.audio.Core-Audio-Driver-Service.helper
       DRIVER_LINES="2026-12-16 10:00:00.000 Df ${HELPER}[456:1a] ($DRIVER) [$SUBSYS:HAL] connected"
       syslog() { printf '%s\n' "Timestamp  Ty Process[PID:TID]" "2026-12-16 10:00:01.000 E  ${HELPER}[456:1a] (IOUSBHost) HOST-LINE" "2026-12-16 09:00:01.000 E  otherapp[456:2b] usb OTHER-LINE" \
@@ -199,6 +200,20 @@ kit_unplugs "$one" 0 yes | grep -q 'the tester unplugged it: yes$' && kit_unplug
 kit_unplugs "not known: the system log couldn't be read" 0 yes | grep -q '^RECORD SKIP guided.unplugged ID-1 | not known: '; ok $? "kit: the log not readable: SKIP, not asked"
 out=$(diag_part probe_host)
 echo "$out" | grep -q '^driver_host: Core Audio Driver (.*), pid 456, running for 00:30:00$' && echo "$out" | grep -q '^other_driver_hosts: 1$' && ! echo "$out" | grep -q 'Other.driver'; ok $? "diag: the driver's host, the others only counted"
+out=$(NO_HOST=1 diag_part probe_host); echo "$out" | grep -qx "driver_host: none (the driver isn't loaded)" && echo "$out" | grep -q '^coreaudiod: pid 123, '; ok $? "diag: no host process: the driver isn't loaded, coreaudiod running or not"
+# The driver's host process, on a stand-in pgrep: HOSTS are the processes' names; coreaudiod always runs, and is never
+# taken for the host. driver-host.sh's pid and status, and the kit's record.
+mkdir -p "$D/hostbin"
+# shellcheck disable=SC2016  # the stand-in's own lines, not expanded
+printf '%s\n' '#!/bin/bash' '[ "$1" = -x ] && { [ "$2" = coreaudiod ] && echo 88; exit; }' 'printf "%s\n" "$HOSTS" | grep -nE -- "$2" | cut -d: -f1 | grep .' > "$D/hostbin/pgrep"
+chmod +x "$D/hostbin/pgrep"
+host_of() {   # <the host processes' names>: driver-host.sh's output and status, then the kit's record
+    ( export HOSTS=$1 PATH="$D/hostbin:$PATH"; "$R/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; echo "status $?"
+      record() { echo "RECORD $1 $2"; }; eval "$(sed -n '/^if pgrep -f "^Core Audio Driver/,/; fi$/p' "$KIT")" )
+}
+[ "$(host_of "$(printf 'Core Audio Driver (Other.driver)\nCore Audio Driver (%s)' "$DRIVER_BUNDLE")")" = "$(printf '2\nstatus 0\nRECORD DONE auto.host')" ]; ok $? "the driver's host process: its pid, and the kit's DONE"
+[ "$(host_of "Core Audio Driver (Other.driver)")" = "$(printf 'status 1\nRECORD FAIL auto.host')" ] && [ "$(host_of "")" = "$(printf 'status 1\nRECORD FAIL auto.host')" ]
+ok $? "no host process, with another driver's or none at all: not loaded, and the kit's FAIL"
 out=$(diag_part probe_host_log)
 echo "$out" | grep -q '^host pids: 456 $' && echo "$out" | grep -q HOST-LINE && echo "$out" | grep -q ' REFUSED$' && ! echo "$out" | grep -q OTHER; ok $? "diag: the host's lines and refusals, and none from a program given its pid"
 
