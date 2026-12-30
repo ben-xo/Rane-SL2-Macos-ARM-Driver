@@ -20,7 +20,9 @@
 #   STANDIN_NOTHRU=1        the status shows no thru
 #   STANDIN_USB_STUCK=1     the last deck stays on thru when the status tool's usb is asked
 #   STANDIN_PEAKS_LOW=1     the status tool's stream hears nothing back
-#   STANDIN_NOCABLE=1       the meters hear nothing back on the loop's input
+#   STANDIN_NOCABLE=1       the loopback cable isn't in, until the person connects it (setup.fix)
+#   STANDIN_SETUP=<list>    the device block has a setup_reported of its own, which gives these problems in turn
+#                           ("<what is wrong>|<what to do>", split by ";"), each put right by the person's setup.fix
 #   STANDIN_STOPS_RC=<n>    stopstress.sh's exit status (0 PASS, 1 FAIL, 2 not run)
 #   STANDIN_SLEEP=1         the person sleeps the Mac (pmset's log shows a sleep and a full wake)
 #   STANDIN_PREVENT_SLEEP=1 something holds PreventSystemSleep
@@ -39,7 +41,7 @@ ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2${3:+: $3}"; fi
 # ==================================================================================================== device block
 # The SL 2's status tool, as the stand-ins give it: two decks, each with its mode, and the one CD/PHONO switch for
 # both, which the status reports as Deck 1's input. State: input (LINE or PHONO), mode1 and mode2.
-std_init() { echo LINE > "$S/input"; echo 'ANALOG THRU' > "$S/mode1"; echo 'ANALOG THRU' > "$S/mode2"; }
+std_init() { echo "${STANDIN_INPUT:-LINE}" > "$S/input"; echo 'ANALOG THRU' > "$S/mode1"; echo 'ANALOG THRU' > "$S/mode2"; }
 # std_gone: the status tool's status with the box gone.
 std_gone() { echo '  USB Connected : NO'; }
 # std_status: the status tool's status, connected (std_head and std_tail are the fields every driver's has).
@@ -66,7 +68,7 @@ std_panel() {
 std_step() {
     case $1 in
         phys.switch.flip) echo PHONO > "$S/input" ;;
-        phys.switch.back | setup.switch.cd) echo LINE > "$S/input" ;;
+        phys.switch.back | setup.fix) echo LINE > "$S/input" ;;
         *) return 1 ;;
     esac
 }
@@ -77,8 +79,12 @@ STD_BY_DESIGN=""
 std_facts() { :; }
 # std_tools <stand-in checkout> <its latency tools' folder>: the device's own stand-in tools, made with sa; none here.
 std_tools() { :; }
-# The SL 2's own cases: none beyond the shared ones.
-std_cases() { :; }
+# The SL 2's own cases: the CD/PHONO switch on PHONO at the start (STANDIN_INPUT), asked for before the loopback tests.
+std_cases() { case_ phono; }
+c_phono() {
+    STANDIN_INPUT=PHONO hw phono --loopback --no-physical; ends 0; none FAIL; prompts setup.fix 1
+    says "Set the CD/PHONO switch to CD."; says "(found: the CD/PHONO switch is on PHONO, which clips the loopback's tones)"
+}
 # ==================================================================================================== device block
 
 # ---------------------------------------------------------------------------------------------------- the box
@@ -104,6 +110,12 @@ make_case() {
     grep -q "^DRIVER_PATH=$O/HAL/" "$R/tools/device.sh" || { echo "FAIL  $CASE: device.sh's DRIVER_PATH line not found, so not stood in for"; return 1; }
     mkdir -p "$O/HAL/$DRIVER_BUNDLE/Contents/MacOS" "$O/HAL/${DRIVER_BUNDLE%.driver}.firmware"
     echo "the driver doesn't know: " > "$O/HAL/$DRIVER_BUNDLE/Contents/MacOS/$DRIVER"
+    # STANDIN_SETUP: a setup_reported in hwtest's device block, giving the first problem left in the state's list.
+    if [ -n "${STANDIN_SETUP:-}" ]; then
+        printf '%s\n' "$STANDIN_SETUP" | tr ';' '\n' > "$O/state/setup"
+        awk -v f="$O/state/setup" '/^# =====/ && ++n == 2 { print "setup_reported() { head -1 \"" f "\"; }" } { print }' "$R/tools/hwtest.sh" > "$R/tools/hwtest.new"
+        mv "$R/tools/hwtest.new" "$R/tools/hwtest.sh"
+    fi
     cp "$ROOT/tools/facts.sh" "$ROOT/tools/sections.sh" "$R/tools/"
     [ -f "$ROOT/tools/together.sh" ] && cp "$ROOT/tools/together.sh" "$R/tools/"
     cp "$ROOT/tools/firmware/rane-attached.sh" "$R/tools/firmware/"
@@ -137,15 +149,17 @@ exit 0'
     }
 }
 
-# person <dir>: the stand-in person, in the background, doing each step whose ID hwtest's output gives, once.
+# person <dir>: the stand-in person, in the background, doing each step whose ID hwtest's output gives, once a prompt.
 person() {
-    local O=$1 S=$1/state done_ids=" " id
+    local O=$1 S=$1/state done_ids=" " at id
     while :; do
-        for id in $(grep -oE '; (phys|loop|setup)\.[a-z0-9.]+\)$' "$O/raw.txt" 2>/dev/null | tr -d ';)'); do
-            case $done_ids in *" $id "*) continue ;; esac
-            done_ids="$done_ids$id "
+        for at in $(grep -noE '; (phys|loop|setup)\.[a-z0-9.]+\)$' "$O/raw.txt" 2>/dev/null | tr -d '; )'); do
+            case $done_ids in *" $at "*) continue ;; esac
+            done_ids="$done_ids$at "; id=${at#*:}
             case " ${STANDIN_SKIP:-} " in *" $id "* | *" all "*) continue ;; esac
             sleep 0.5
+            # What every box's setup prompt may ask for: the cable, or the first problem left in STANDIN_SETUP's list.
+            if [ "$id" = setup.fix ]; then touch "$S/cabled"; [ ! -e "$S/setup" ] || sed -i '' 1d "$S/setup"; fi
             std_step "$id" || box_step "$id" || case $id in
                 phys.sleep) [ "${STANDIN_SLEEP:-}" = 1 ] && { touch "$S/slept"; [ -z "$H_LOG_WOKE" ] || drv_log "$H_LOG_WOKE: the box answered, its routing as before"; } ;;
             esac
@@ -191,6 +205,8 @@ is() {
 }
 # says <text>: the run's output has it.
 says() { printf '%s\n' "$OUT" | grep -qF "$1"; ok $? "$CASE: says \"$1\""; }
+# prompts <step ID> <n>: the run printed that step's prompt n times.
+prompts() { local n; n=$(printf '%s\n' "$OUT" | grep -c "; $1)\$"); ok "$([ "$n" = "$2" ] && echo 0 || echo 1)" "$CASE: $1 asked for $2 time$([ "$2" = 1 ] || echo s)" "$n"; }
 # ends <exit status>: the run's exit status, and no shell error in it.
 ends() { [ "$RC" = "$1" ] && clean; ok $? "$CASE: exit $1, no shell error" "exit $RC$(clean || echo "; $(printf '%s\n' "$OUT" | grep -m1 -E 'line [0-9]+: |command not found|unbound variable|syntax error|bad substitution|integer expression expected')")"; }
 # none <RESULT> [<test>...]: a summary, and no test in it with that result but those named.
@@ -223,6 +239,28 @@ case_ release
 c_release() {
     STANDIN_DBG_RC=1 hw release --loopback --no-physical; ends 0; none FAIL
     is "early capture read" SKIP "release build"; is "stops under stress" SKIP; is "fault hook: USB stall" SKIP
+}
+# The setup the loopback tests need (loop_open): asked for only when it's wrong, each problem once, and waited for.
+# setup: two problems from the device block's own setup_reported, put right in turn.
+case_ setup
+c_setup() {
+    STANDIN_SETUP="the fader is down|Raise the fader.;the selector is wrong|Set the selector." hw setup --loopback --no-physical
+    ends 0; none FAIL; prompts setup.fix 2; says ">>> Raise the fader."; says "(found: the selector is wrong)"
+}
+# setupright: nothing wrong: no prompt.
+case_ setupright
+c_setupright() { STANDIN_SETUP="" hw setupright --loopback --no-physical; ends 0; none FAIL; prompts setup.fix 0; }
+# setupnever: nobody puts it right: it goes on after the wait, and the tests say what the loopback does.
+case_ setupnever
+c_setupnever() { STANDIN_SKIP=setup.fix STANDIN_NOCABLE=1 hw setupnever --loopback --no-physical; ends 1; prompts setup.fix 1; is "loopback gain" FAIL "no signal through the loopback"; }
+# cable: the cable connected when it's asked for.
+case_ cable
+c_cable() { STANDIN_NOCABLE=1 hw cable --loopback --no-physical; ends 0; none FAIL; prompts setup.fix 1; is "loopback gain" PASS; }
+# checksetup: --check-setup: put right, exit 0; never put right, exit 1.
+case_ checksetup
+c_checksetup() {
+    STANDIN_NOCABLE=1 hw checksetup --check-setup; ends 0; prompts setup.fix 1; says "the setup is right: "
+    STANDIN_SKIP=setup.fix STANDIN_NOCABLE=1 hw checksetup-never --check-setup; ends 1; prompts setup.fix 1; says "still "
 }
 # noloop: no loopback: nothing is played through it, and nothing at the box is asked for.
 case_ noloop

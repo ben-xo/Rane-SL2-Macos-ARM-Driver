@@ -4,8 +4,9 @@
 # which builds what it needs first. The sections (tools/sections.sh) are basics (step 1), audio (step 2), and
 # switches, sleep and replug (step 3). Without --loopback, which says the loopback is in, audio is left out;
 # --only-audio says it too. A section left out is named at the end, and its tests aren't listed.
-# --check-setup checks only the loopback's setup and exits (validate runs it before it installs anything):
-# what the box reports of it (setup_reported: its input switches), then the loop's gain while a tone plays;
+# --check-setup checks only the loopback's setup and exits (validate runs it before it installs anything, and before it
+# measures the round trip): what the box reports of it (setup_reported: its input switches), then the loop's gain while
+# a tone plays, as before each group of loopback tests here (loop_open);
 # anything wrong is said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong
 # after HWTEST_WAIT, 2 not run (it can't be measured, or no box).
 #
@@ -18,7 +19,7 @@
 #      working;
 #   2. with the audio section (LOOP_OUT to LOOP_IN, from the device's setting, described by loop_describe in the
 #      device block; the tests play clicks and a loud tone into that output, so pass it only when the cable
-#      is in): the loopback's gain (the
+#      is in): the setup they need, asked for if it isn't right (loop_open), and the loopback's gain (the
 #      cable in, and no preamp in the loop); then the tests whose result depends on the rate: restarts, no
 #      stale audio at stream start, a glitch test, IO buffer sizes, and in a debug build (installed with make
 #      install DEBUG=1) the glitch test under load, the capture packet sizes, the early capture read and the
@@ -33,7 +34,7 @@
 #      gate: the first step that runs (the rate where the box sets it, else the first input switch, else the
 #      sleep, else the idle unplug) waits up to HWTEST_GATE_WAIT (default 900 s) for someone to walk to the box,
 #      and if nobody does it every step at the box is skipped. Where the box set the rate, the rate-dependent tests then run again at the new
-#      rate, with nobody needed, and the run ends at that rate. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
+#      rate, and the run ends at that rate. Each later step waits up to HWTEST_WAIT (default 300 s) until it sees the
 #      change, so nothing needs typing. A step nobody does is recorded as SKIP with the reason, not FAIL.
 #      While the box is unplugged in the idle replug, the device's firmware flasher (FLASHER, if it has one)
 #      checks, changing nothing, that it finds no box; with no firmware images installed it is SKIP. It runs only
@@ -529,32 +530,17 @@ not_testable() {
     return 0
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
-# nothing when it's right; always status 0. Where it reports input switches (SWITCHES_REPORTED) and the loop goes
-# through one (LOOP_SWITCH), that switch in its second position (SWITCH_POSITIONS) puts a preamp in the loop:
-# LOUD_FIX says what to do.
-setup_reported() {
+# nothing when it's right; always status 0. One problem at a time, the first that matters, with no value in <what is
+# wrong> that moves while it's being put right: check_setup prompts again when that text changes. A device block may
+# define its own, for a mixer's faders say. This is the default, the input switches: where the box reports them
+# (SWITCHES_REPORTED) and the loop goes through one (LOOP_SWITCH), that switch in its second position
+# (SWITCH_POSITIONS) puts a preamp in the loop: LOUD_FIX says what to do.
+type setup_reported >/dev/null 2>&1 || setup_reported() {
     local a b
     [ "$SWITCHES_REPORTED" -gt 0 ] && [ -n "$LOOP_SWITCH" ] || return 0
     read -r a b <<< "$SWITCH_POSITIONS"
     if [ "$(switch_pos "$LOOP_SWITCH")" = "$b" ]; then
         echo "the $(switch_name "$LOOP_SWITCH") is on $(switch_label "$b"), which clips the loopback's tones|$LOUD_FIX"
-    fi
-}
-# setup_hold: before the loopback tests, the setup they need, held while they run. Where the box reports input
-# switches and the loop goes through one (LOOP_SWITCH), the line-level loopback signal clips a preamp: wait for
-# that switch to be in its first position and to stay there for 2 s (a box may not debounce its switches, so one
-# can flicker while it moves). Where there are several, the prompt asks for all of them to be left alone: moving
-# one can make its neighbour read wrong for a moment.
-setup_hold() {
-    local a b alone
-    [ "$SWITCHES_REPORTED" -gt 0 ] && [ -n "$LOOP_SWITCH" ] || return 0
-    read -r a b <<< "$SWITCH_POSITIONS"
-    # shellcheck disable=SC2329  # called through wait_until or wait_for, by name
-    first_steady() { [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ] && sleep 2 && [ "$(switch_pos "$LOOP_SWITCH")" = "$a" ]; }
-    alone=$([ "$SWITCHES_REPORTED" -gt 1 ] && echo "the switches" || echo it)
-    if [ "$(switch_pos "$LOOP_SWITCH")" != "$a" ]; then
-        act setup.switch.cd "Set the $(switch_name "$LOOP_SWITCH") on the $UNIT to $(switch_label "$a"), then leave $alone alone until the loopback tests have finished."
-        wait_until "the switch steady on $a" first_steady
     fi
 }
 # flasher_ready: the flasher can run: its images are installed and it is built; if not, fails saying why.
@@ -666,34 +652,45 @@ channels_now() {
             printf "OK|%s L and R (channels %d and %d): each tone came back on its own input, at %s and %s dB, and on no other input (%.0f dB at most); no other deck is tested\n", name, own[1], own[2], db(mine[1]), db(mine[2]), far
         }'
 }
-# The setup as it is now: what the box reports first, then the loop: its gain, then both its channels, where both are
-# looped. The gain comes first, as it tells a box that gives no sound at all from a loop with nothing in it; but a
-# problem with both channels looped is told by the channels, which name the lead.
+# setup_now: the setup as it is now, in NOW: what the box reports first, then the loop: its gain (GAIN), then both its
+# channels (CHANNELS), where both are looped; GAIN and CHANNELS are empty where they weren't measured. The gain comes
+# first, as it tells a box that gives no sound at all from a loop with nothing in it; but a problem with both channels
+# looped is told by the channels, which name the lead.
 setup_now() {
-    local r g
-    r=$(setup_reported 2>/dev/null)
-    if [ -n "$r" ]; then echo "$r"; return; fi
-    g=$(gain_now)
-    case ${g%%|*} in SKIP) echo "$g" ;; *) if [ -n "$LOOP_OUTS" ]; then channels_now; else echo "$g"; fi ;; esac
+    GAIN=""; CHANNELS=""
+    NOW=$(setup_reported 2>/dev/null)
+    [ -z "$NOW" ] || return 0
+    GAIN=$(gain_now); NOW=$GAIN
+    case ${GAIN%%|*} in SKIP) return 0 ;; esac
+    [ -z "$LOOP_OUTS" ] || { CHANNELS=$(channels_now); NOW=$CHANNELS; }
 }
-# --check-setup: each problem said once as an instruction, in the shared prompt format, and measured again
-# every few seconds until it's right, for up to WAIT_S.
+# check_setup: each problem said once as an instruction, in the shared prompt format, and measured again every 2 s until
+# it's right, for up to WAIT_S. 0 right, 1 still wrong, 2 it can't be measured; NOW says which.
 check_setup() {
-    local now what fix said="" t0=$SECONDS
+    local said="" t0=$SECONDS
     while :; do
-        now=$(setup_now); what=${now%%|*}; fix=${now#*|}
-        case $what in
-            OK) echo "the setup is right: $fix"; return 0 ;;
-            ACCEPT) echo "the setup is accepted: $fix"; return 0 ;;
-            SKIP) echo "not run: $fix"; return 2 ;;
-        esac
-        if [ "$what" != "$said" ]; then
-            act setup.fix "$fix"; echo "    (found: $what)"; said=$what
+        setup_now
+        case ${NOW%%|*} in OK | ACCEPT) return 0 ;; SKIP) return 2 ;; esac
+        if [ "${NOW%%|*}" != "$said" ]; then
+            said=${NOW%%|*}
+            act setup.fix "${NOW#*|}"; echo "    (found: $said)"
         fi
-        [ $((SECONDS - t0)) -ge "$WAIT_S" ] && { echo "still $what after $WAIT_S s"; return 1; }
+        [ $((SECONDS - t0)) -lt "$WAIT_S" ] || { echo "still $said after $WAIT_S s"; return 1; }
         sleep 2
     done
 }
+# loop_open: before each group of loopback tests, the one way to them: the output at full level, whatever the user's
+# volume and mute are (saved, set to 0 dB and unmuted, and put back by loop_close, or by a trap if the script is
+# interrupted), then the setup they need (check_setup, whose status it gives). A setup still wrong stops nothing: the
+# tests show what the loopback does.
+loop_open() {
+    if save_volume; then have_volume=1; else have_volume=0; fi
+    if [ "$VOLUME" = yes ] && { [ $have_volume = 0 ] || ! neutral_volume; }; then
+        echo "   (could not set the output to 0 dB, unmuted: the loopback tests may fail for that reason)"
+    fi
+    check_setup
+}
+loop_close() { [ $have_volume = 0 ] || restore_volume; }
 
 # ---------------------------------------------------------------------------- 0. preconditions
 
@@ -746,10 +743,12 @@ else
 fi
 # --check-setup: only that, then out.
 if [ $SETUP_ONLY = 1 ]; then
-    # The tones at full level, whatever the output volume is: it is put back after.
-    have_volume=0; if save_volume; then have_volume=1; neutral_volume; fi
-    check_setup; rc=$?
-    [ $have_volume = 0 ] || restore_volume
+    loop_open; rc=$?
+    loop_close
+    case $rc in
+        0) case $NOW in ACCEPT*) echo "the setup is accepted: ${NOW#*|}" ;; *) echo "the setup is right: ${NOW#*|}" ;; esac ;;
+        2) echo "not run: ${NOW#*|}" ;;
+    esac
     exit $rc
 fi
 # The driver's log, streamed to a file for the whole run with a sync every second (docs/TEST-DESIGN.md, goal 12),
@@ -1022,18 +1021,11 @@ if asked audio; then
     SECTION=audio
     echo "  == Step 2. loopback ($(date +%H:%M:%S))"
     step_mark 2 "loopback"
-    # The setup the loopback tests need (setup_hold), held while they run.
-    setup_hold
+    # The setup they need, and the output at full level.
+    loop_open
 
-    # Every test here plays at full level: the user's output volume and mute are saved, set to 0 dB
-    # and unmuted for the section, and put back at its end (by a trap if the script is interrupted).
-    if save_volume; then have_volume=1; else have_volume=0; fi
-    if [ "$VOLUME" = yes ] && { [ $have_volume = 0 ] || ! neutral_volume; }; then
-        echo "   (could not set the output to 0 dB, unmuted: the loopback tests may fail for that reason)"
-    fi
-
-    # The loop's gain first: the cable in, and no preamp in the loop.
-    lg=$(gain_now)
+    # The loop's gain first: the cable in, and no preamp in the loop. As loop_open measured it last.
+    lg=${GAIN:-$(gain_now)}
     case ${lg%%|*} in
         OK | ACCEPT) record PASS "loopback gain" "${lg#*|}" ;;
         SKIP) record SKIP "loopback gain" "${lg#*|}" ;;
@@ -1045,7 +1037,7 @@ if asked audio; then
     # in another's place. Both leads were asked for, so a silent one is a FAIL.
     if [ -z "$LOOP_OUTS" ]; then record SKIP "loopback channels" "only one channel is looped"
     else
-        lc=$(channels_now)
+        lc=${CHANNELS:-$(channels_now)}
         case ${lc%%|*} in
             OK) record PASS "loopback channels" "${lc#*|}" ;;
             SKIP) record FAIL "loopback channels" "not measured: ${lc#*|}" ;;
@@ -1342,7 +1334,7 @@ if asked audio; then
     fi
 
     dev_loop_tests
-    [ $have_volume = 1 ] && restore_volume
+    loop_close
 fi
 
 if asked basics; then
@@ -1758,19 +1750,15 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         fi
     fi
 
-    # Where the box set the rate: the rate-dependent tests again, at the rate set there, with nobody needed
-    # (the setup held, and the output at 0 dB, unmuted, as in step 2). The run ends at this rate.
+    # Where the box set the rate: the rate-dependent tests again, at the rate set there, with nobody needed unless
+    # the loopback isn't set up (loop_open, as in step 2). The run ends at this rate.
     SECTION=audio
     if [ $RATE_CONTROL = box ] && asked switches && asked audio; then
         if rate_is "$new"; then
-            echo "      the rate-dependent tests again, at $new Hz (nobody needed)"
-            setup_hold
-            if save_volume; then have_volume=1; else have_volume=0; fi
-            if [ "$VOLUME" = yes ] && { [ $have_volume = 0 ] || ! neutral_volume; }; then
-                echo "   (could not set the output to 0 dB, unmuted: the loopback tests may fail for that reason)"
-            fi
+            echo "      the rate-dependent tests again, at $new Hz"
+            loop_open
             rate_tests "$new"
-            [ $have_volume = 1 ] && restore_volume
+            loop_close
         else
             for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "IO buffer sizes"; do
                 record SKIP "$t" "$new Hz: the driver and the $UNIT aren't both at $new Hz (driver $(rate_now || :), $UNIT $(box_rate || :))"

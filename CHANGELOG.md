@@ -14,6 +14,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - If the SL 2 was disconnected during the test kit when no step asked for it, the kit asks once, at the end, whether you unplugged it.
 
 ### Changed
+- The hardware tests ask for the loopback cable, or a switch in the wrong position, before each group of loopback tests and wait until it's right, instead of failing the tests: `make hwtest ARGS="--loopback"`, and `make validate` before the round trip.
 - The test kit no longer asks Intel Mac owners about Rane's own SL 2 control panel: the installer removes it, and the SL 2 Control Panel replaces it.
 - The SL 2 Control Panel gives each warning in one short line, with a button that opens what it means and what to do about it over the window, which no longer grows with it.
 - Input that goes wrong is counted by its cause, at most once a second each: late (it came after it was needed), missed (the Mac didn't collect it) or damaged on the way (a poor cable, plug, port or hub). The SL 2 Control Panel's "Input dropped out" is now "Input late", `sl2panel status` says "Input Late" and "Input Missed" (they were "Input Dropouts" and "Input Lost"), and missed or damaged input no longer adds to it, so no warning hides another. The driver logs any damaged packets when a stream stops.
