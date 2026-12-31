@@ -10,7 +10,7 @@ docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6
 docs/COMMUNITY-TESTING.md                          marked   723aac153dca52578ba4155634488612 all
 docs/FIRMWARE-HISTORY.md                           marked   2c007f3f8c97f884e1369e7f1ca696b6 all
 docs/PLATFORM.md                                   marked   7b3bc1ac3384833414a21e93d685ce50 all
-tools/latency/README.md                            marked   bf9dea99a2f43cd70a5a4bfe0523b509 all
+tools/latency/README.md                            marked   4afb226c80efdc8796c7ebb2222f2cd7 all
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
@@ -45,24 +45,24 @@ tools/together.sh                                  whole    2fb6261530b20193440b
 tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e4157d60a0652 all
 tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
 tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
-tools/test-hwtest.sh                               body     772a1f2de7614c760626933071243abc all
+tools/test-hwtest.sh                               body     9a680fb58a632bf89e553caf2caa4546 all
 tools/standin-box.sh                               whole    3b65f0203cbbd52649c13b59c6b041b0 all
 tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
 tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    a4056f9f64d939bc088eeec590fe0169 all
-tools/latency/chancheck.c                          whole    b5ce30811f41c197e9db1b1e72fe78d1 all
+tools/latency/chancheck.c                          whole    9203798ab1134bb21f4409ee9037afdf all
 tools/latency/stopstress.sh                        whole    f2845ab30c86fb0df703bfb038c729ea all
 tools/latency/ratechange-thru.sh                   whole    50c3947c1436b5b18546af1b21c83574 sl2,sl3
 tools/latency/envelope.py                          whole    80c38a15f1c5c20bcab6b1dce3941011 all
-tools/latency/chrec.c                              whole    8079de3291d319a6cf6eb859af810255 all
+tools/latency/chrec.c                              whole    58a8550faf008f39efddb856cd3b4f7e all
 tools/latency/memload.c                            whole    b1e14416933077875145918b38706bdc all
 tools/latency/listencheck.c                        whole    f8e4988c56728ba42e7bf5812250b221 all
 tools/latency/devlist.c                            whole    c82bfa059a12bc4adaad179532b3c50f all
-tools/latency/run.h                                whole    5b2b7939026bc5bac1cc6d48346f584d all
+tools/latency/run.h                                whole    fdf34d9978279131111ab252a424a9cd all
 tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
 tools/latency/startcheck.c                         whole    5545541093d6374d77af54f58a6627bc all
-tools/latency/sinetest.c                           whole    d6e865e6a8596e94db4747e630508a4a all
+tools/latency/sinetest.c                           whole    2f7834b8da60b6d9b47ce08e974a5bdd all
 tools/latency/dptest.sh                            whole    3357dfa49be0461252ff2078cdc35059 all
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
 tools/latency/logq.sh                              whole    dd1c020a5bd2b267f3ede51364f15cdd all
@@ -76,8 +76,8 @@ tools/firmware/test-BOXflash-standin.sh            body     6acd0860cd44c402246c
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 # tools/latency/volctl.c: the SL drivers only: it sets the device's volume, which the Sixty-series driver has none of.
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
-tools/latency/rtlat.c                              whole    fd6cd354640cb0ed03cbafde70a9f3dd all
-tools/latency/chtone.c                             whole    a5ef5ca44fa01b56e91e79405150574b all
+tools/latency/rtlat.c                              whole    253729b545a8c642c68ef8863bc1183e all
+tools/latency/chtone.c                             whole    319cb373daa98222134cf56bda32a1d3 all
 tools/latency/meters.c                             whole    30be3d5bd38dde20cfec436b8ab7f5d0 all
 tools/latency/setrate.c                            whole    1be3c266305a52e272dd2fbfe2578152 all
 tools/latency/restartcheck.sh                      whole    d5af083714275e55cacb1fb83b0f4cbb all

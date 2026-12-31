@@ -81,6 +81,8 @@ driver reloaded) or its rate changes while they run, rather than report what the
 tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers.
 
+A stream that doesn't start is said, with CoreAudio's error, and is exit status 1: `run.h`'s `start_stream`.
+
 They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
 `sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and
 Ctrl-C (or SIGTERM) ends a run early, with the results so far marked "cut short" rather than nothing. A

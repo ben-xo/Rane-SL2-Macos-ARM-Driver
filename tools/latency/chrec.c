@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
     // Start IO from cold and capture, with 300 ms extra to cover start-up.
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
-    AudioDeviceStart(d, id);
+    if (start_stream(d, id, "chrec")) return 1;
     run_for(secs + 0.3, "chrec");   // Ctrl-C stops early and writes what was captured (run.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);

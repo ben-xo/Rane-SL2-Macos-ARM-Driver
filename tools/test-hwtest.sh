@@ -282,7 +282,8 @@ c_rateagain() {
     ok "$([ "$(printf '%s\n' "$OUT" | sed '/^  == summary/,$d' | grep -c '^PASS  restarts ')" = 2 ] && echo 0 || echo 1)" "$CASE: the restarts tested at both rates"
 }
 # captools: the latency tools themselves, built with CoreAudio's calls stood in for: a device named STANDIN, whose input is
-# its output looped back, or silence (CAP=silence).
+# its output looped back, or silence (CAP=silence), or whose stream doesn't start (CAP=nostart: the error a start held for
+# 180 s gave a tester).
 case_ captools
 c_captools() {
     local O=$D/captools t out
@@ -317,6 +318,7 @@ static OSStatus t_stop(AudioObjectID o, AudioDeviceIOProcID id) { return 0; }
 static OSStatus t_start(AudioObjectID o, AudioDeviceIOProcID id) {
     static float in[256], out[256];
     const char *cap = getenv("CAP");
+    if (cap && !strcmp(cap, "nostart")) return 0x10004003;
     for (int i = 0; i < 1125; i++) {
         AudioBufferList il = { 1, { { 2, sizeof in, in } } }, ol = { 1, { { 2, sizeof out, out } } };
         AudioTimeStamp now = { .mSampleTime = i * 128.0 };
@@ -342,6 +344,12 @@ EOF
     out=$(CAP=silence "$O/sinetest" STANDIN 1 1 2 2>&1); t=$?
     [ $t = 1 ] && case $out in *"0 glitches"*) false ;; *"RESULT: FAILED: the tone on output 1 didn't come back on input 1"*) true ;; *) false ;; esac
     ok $? "$CASE: sinetest, silence back: FAILED, not 0 glitches" "exit $t: $(echo "$out" | tail -1)"
+    for t in "sinetest 1 1 2" "rtlat 1 1 1" "chrec 1 -" "chtone 1 1" "chancheck 1 2 2"; do
+        # shellcheck disable=SC2086  # t: the tool's name and its arguments
+        set -- $t
+        captool "$1" && out=$(tool=$1; shift; CAP=nostart "$O/$tool" STANDIN "$@" 2>&1); [ $? = 1 ] && [ "$out" = "$1: the stream didn't start (error 268451843, 0x10004003)" ]
+        ok $? "$CASE: $1, a stream that doesn't start: said, exit 1" "$out"
+    done
 }
 # noloop: no loopback: nothing is played through it, and nothing at the box is asked for.
 case_ noloop

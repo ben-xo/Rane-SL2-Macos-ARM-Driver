@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
     g_in = calloc(g_len, sizeof(float));
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
-    AudioDeviceStart(d, id);
+    if (start_stream(d, id, "sinetest")) return 1;
     run_for(secs, "sinetest");   // Ctrl-C stops early and reports what was captured (run.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);

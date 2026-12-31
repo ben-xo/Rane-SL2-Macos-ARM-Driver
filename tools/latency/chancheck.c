@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
     g_in = calloc(g_len * g_nin, sizeof(float));
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
-    if (AudioDeviceStart(d, id)) { fprintf(stderr, "the stream didn't start\n"); return 1; }
+    if (start_stream(d, id, "chancheck")) return 1;
     run_for(SECS, "chancheck");
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);

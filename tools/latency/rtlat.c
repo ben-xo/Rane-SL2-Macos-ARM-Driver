@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
     // Start IO from cold, run until every click has had time to come back, then stop.
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
-    AudioDeviceStart(d, id);
+    if (start_stream(d, id, "rtlat")) return 1;
     run_for(secs, "rtlat");   // Ctrl-C stops early and reports the clicks written so far (run.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);

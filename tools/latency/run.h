@@ -90,6 +90,14 @@ static inline void stop_if_device_changes(AudioObjectID d, const char *tool) {
     AudioObjectAddPropertyListener(d, &rate, device_change_listener, (void *)tool);
 }
 
+// Starts a tool's stream: 0, or CoreAudio's error, which it says. The tool then ends, exit status 1: there is nothing to
+// measure. A start can be held for minutes before it fails (180 s, then 0x10004003, a Mach receive that timed out).
+static inline OSStatus start_stream(AudioObjectID d, AudioDeviceIOProcID id, const char *tool) {
+    OSStatus err = AudioDeviceStart(d, id);
+    if (err) fprintf(stderr, "%s: the stream didn't start (error %d, 0x%08x)\n", tool, (int)err, (unsigned)err);
+    return err;
+}
+
 // Results as the run goes (docs/TEST-DESIGN.md, goal 8). run_for() stands in for a tool's wait while it streams: it
 // makes stdout line-buffered (so a pipe gets each line as it's printed), says how far it has got on stderr
 // every 10 s when that's a terminal, and ends the wait early on Ctrl-C or SIGTERM, so the tool still reports
