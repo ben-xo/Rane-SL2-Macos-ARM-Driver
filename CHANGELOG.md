@@ -14,6 +14,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - If the SL 2 was disconnected during the test kit when no step asked for it, the kit asks once, at the end, whether you unplugged it.
 
 ### Changed
+- `sl2panel stream` gives CoreAudio's error when a stream can't start.
 - The hardware tests ask for the loopback cable, or a switch in the wrong position, before each group of loopback tests and wait until it's right, instead of failing the tests: `make hwtest ARGS="--loopback"`, and `make validate` before the round trip.
 - The test kit no longer asks Intel Mac owners about Rane's own SL 2 control panel: the installer removes it, and the SL 2 Control Panel replaces it.
 - The SL 2 Control Panel gives each warning in one short line, with a button that opens what it means and what to do about it over the window, which no longer grows with it.

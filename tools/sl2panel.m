@@ -422,8 +422,10 @@ static int stream(AudioObjectID dev, double secs, int pair) {
     AudioObjectAddPropertyListener(dev, &ar, stream_listen, NULL);
     AudioObjectAddPropertyListener(dev, &aa, stream_listen, NULL);
     AudioDeviceIOProcID proc = NULL;
-    if (AudioDeviceCreateIOProcID(dev, stream_io, NULL, &proc) != noErr || AudioDeviceStart(dev, proc) != noErr) {
-        printf("Error: could not start a stream on the SL 2.\n");
+    OSStatus err = AudioDeviceCreateIOProcID(dev, stream_io, NULL, &proc);
+    if (!err) err = AudioDeviceStart(dev, proc);
+    if (err) {
+        printf("Error: could not start a stream on the SL 2 (error %d, 0x%08x).\n", (int)err, (unsigned)err);
         if (proc) AudioDeviceDestroyIOProcID(dev, proc);
         return 1;
     }
