@@ -9,6 +9,8 @@
 # a tone plays, as before each group of loopback tests here (loop_open);
 # anything wrong is said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong
 # after HWTEST_WAIT, 2 not run (it can't be measured, or no box).
+# Before anything else, macOS has to let the app this runs in use the microphone, which it takes the box's inputs for
+# (tools/mic.sh): its question is announced and waited for, and with no permission nothing runs (exit 2).
 #
 # The tests run in the order that needs the fewest physical steps:
 #   1. with the box attached, nothing else: driver status, the firmware (the flasher's --check, which only
@@ -66,6 +68,7 @@ B="$ROOT/tools/latency/bin"
 . "$ROOT/tools/facts.sh"
 . "$ROOT/tools/together.sh"          # where this run waits for other boxes' runs, if it isn't by itself
 . "$ROOT/tools/sections.sh"          # the sections, and the options that choose them
+. "$ROOT/tools/mic.sh"               # macOS's permission for the microphone, which recording from the box needs
 PANEL="$ROOT/$PANEL_NAME"           # the status tool: "  <name> : <value>" lines (status, safety)
 
 # ============================================================================================================
@@ -742,6 +745,16 @@ if [ -z "$hp" ]; then
 else
     echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
 fi
+# macOS's permission for the microphone, and a first stream, before any test: every section records, or holds a stream.
+mic_act() { act setup.microphone "$1" "$MIC_WAIT"; }
+mic_say() { echo "$1"; }
+if ! mic_open "$B/chrec" "$DEV" 1 -; then
+    echo "microphone: $(mic_said)"
+    tx_passed
+    echo "not run: $(mic_why "the tests" them)"
+    exit 2
+fi
+echo "microphone: $(mic_said)"
 # --check-setup: only that, then out.
 if [ $SETUP_ONLY = 1 ]; then
     loop_open; rc=$?

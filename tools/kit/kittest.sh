@@ -85,7 +85,7 @@ block "$KIT" | grep -q '^serato_more() {'; ok $? "kit: the device block has sera
 # reports, and what a stream's samples held, are read only where there was a box and a stream.
 # shellcheck disable=SC2034  # the names are for the code eval'd here
 kit_auto() {   # <connected: yes or no> <the stream's status>
-    ( HAS=$1; RC=$2; NEW=1; NEEDS=1; Q_STREAM=ID-1; Q_PAD=ID-2; OUT=$D; NO_BOX_STEPS=("auto.usb ID-3" "auto.status ID-4 ID-5" "guided.tone ID-6")
+    ( HAS=$1; RC=$2; STREAMS=1; HEARS=1; mic_check() { :; }; NEW=1; NEEDS=1; Q_STREAM=ID-1; Q_PAD=ID-2; OUT=$D; NO_BOX_STEPS=("auto.usb ID-3" "auto.status ID-4 ID-5" "guided.tone ID-6")
       connected() { [ "$HAS" = yes ]; }; t0=$SECONDS; device_auto() { echo "RECORD DONE auto.status"; }; now() { echo T; }; sleep() { SECONDS=$((SECONDS + 1)); }
       panel() { return "$RC"; }; PANEL=panel; log_since() { :; }; record() { echo "RECORD $1 $2 $3 | $4"; }
       eval "$(sed -n '/^until connected || /,/^# -*- steps for the tester$/p' "$KIT")" )
@@ -94,6 +94,39 @@ out=$(kit_auto yes 0); [ "$(echo "$out" | grep -c '^RECORD DONE ')" = 3 ] && ! e
 out=$(kit_auto no 1)
 echo "$out" | grep -q "^RECORD FAIL auto.status ID-4 ID-5 | the $DEV is on USB, but the driver doesn't have it" && echo "$out" | grep -q '^RECORD FAIL auto.stream ' &&
     echo "$out" | grep -q "^RECORD SKIP auto.padbyte ID-2 | the stream didn't run" && ! echo "$out" | grep -q '^RECORD DONE'; ok $? "kit: on USB but not with the driver, no stream: nothing DONE"
+# macOS's permission for the microphone: what the kit says, and what its steps that stream then record. kit_mic <macOS's
+# answer: 0 undecided, 1 restricted, 2 refused, 3 allowed, x none> <what the prompt makes it> [<the streams' status>]: the
+# answer is in a file, and a stream's start is held while it's 0. The tone's step after it, which asks nothing where no
+# stream can start.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
+kit_mic() {
+    ( echo "$1" > "$D/mic"; THEN=$2; RC=${3:-0}; UI_LANG=${4:-en}; NEW=1; NEEDS=1; Q_STREAM=ID-1; Q_PAD=ID-2; Q_TONE=ID-3; OUT=$D; NO_BOX_STEPS=(); TMPDIR=$D; BG=""
+      . "$R/tools/mic.sh"; MIC_WAIT=20
+      osascript() { cat "$D/mic"; }; sleep() { SECONDS=$((SECONDS + 1)); command sleep 0.05; }; t0=$SECONDS
+      eval "$(sed -n '/^mic_act() {/,/^tone_step/p' "$KIT" | sed -n '/^mic_act() {/,/^}$/p')"
+      act() { echo "ACT $1 $2 | $4 | $5"; [ "$THEN" = - ] || echo "$THEN" > "$D/mic"; }; msg() { if [ "$UI_LANG" = es ]; then echo "SAY $2"; else echo "SAY $1"; fi; }
+      connected() { :; }; device_auto() { :; }; now() { echo T; }; log_since() { :; }; record() { echo "RECORD $1 $2 $3 | $4"; }
+      panel() { while [ "$(cat "$D/mic")" = 0 ]; do command sleep 0.05; done; echo "   1 s  inputs (dBFS):  A silent"; return "$RC"; }; PANEL=panel
+      eval "$(sed -n '/^until connected || /,/^# -*- steps for the tester$/p' "$KIT")"
+      eval "$(sed -n '/^tone_step() {/,/^}$/p' "$KIT")"; TONE_PAIR=x TONE_EN=T TONE_ES=T; ask() { echo "ASK $1"; ANSWER=yes; }; tone_step guided.tone ID-3 )
+}
+out=$(kit_mic 3 -); ! echo "$out" | grep -qE '^(ACT|SAY)' && echo "$out" | grep -q '^RECORD DONE auto.microphone - | allowed; the first stream started in about [0-9]* s$' && echo "$out" | grep -q '^RECORD DONE auto.stream .*A silent$' &&
+    echo "$out" | grep -q '^RECORD DONE guided.tone '; ok $? "kit: the microphone allowed: nothing said, the first stream timed"
+out=$(kit_mic 0 3); [ "$(echo "$out" | grep -c '^ACT ')" = 1 ] && [ "$(echo "$out" | head -1)" = "ACT auto.microphone 20 | When macOS asks about the microphone, click Allow (or OK): macOS treats the $DEV's input as one. | Cuando macOS pregunte por el micrófono, haz clic en Permitir (u OK): macOS trata la entrada de la $DEV como uno." ] &&
+    echo "$out" | grep -q '^RECORD DONE auto.microphone - | undecided, then allowed after [0-9]* s; the first stream started ' && echo "$out" | grep -q '^RECORD DONE auto.stream '; ok $? "kit: the microphone undecided: announced before the first stream, then every step"
+for a in "2 -" "1 -" "0 2"; do
+    # shellcheck disable=SC2086  # a: kit_mic's arguments
+    out=$(kit_mic $a); echo "$out" | grep -q '^RECORD SKIP auto.microphone ' && echo "$out" | grep -q '^SAY macOS has refused the microphone .* turn on Terminal in System Settings ' &&
+        echo "$out" | grep -q '^RECORD DONE auto.stream .*the inputs not read: macOS refused the microphone$' && ! echo "$out" | grep -q 'A silent' && echo "$out" | grep -q '^ASK guided.tone$'
+    ok $? "kit: the microphone refused or restricted ($a): said, no silence recorded as the inputs', the tone still asked about"
+done
+kit_mic 2 - 0 es | grep -q '^SAY macOS ha negado el micrófono .* activa Terminal en Ajustes del Sistema '; ok $? "kit: the microphone refused, said in Spanish"
+out=$(kit_mic 0 -); echo "$out" | grep -q '^RECORD SKIP auto.microphone - | undecided, no answer in ' && echo "$out" | grep -q '^RECORD SKIP auto.stream .*wasn.t answered' && echo "$out" | grep -q '^RECORD SKIP guided.tone ' && ! echo "$out" | grep -q '^ASK'
+ok $? "kit: the microphone's question never answered: no stream, and the tone isn't asked about"
+out=$(kit_mic x -); echo "$out" | grep -q '^SAY If macOS asks about the microphone, click Allow (or OK)' && ! echo "$out" | grep -q '^ACT' && echo "$out" | grep -q '^RECORD DONE auto.microphone - | not known; the first stream ' && echo "$out" | grep -q '^RECORD DONE auto.stream .*A silent$'
+ok $? "kit: macOS gives no answer: said that it may ask, then every step"
+out=$(kit_mic 3 - 1); echo "$out" | grep -q "^RECORD FAIL auto.microphone - | allowed; the first stream didn't start " && echo "$out" | grep -q "^RECORD SKIP guided.tone ID-3 | the stream didn't start: " && ! echo "$out" | grep -q '^ASK'
+ok $? "kit: a stream that doesn't start: FAIL, and the tone isn't asked about"
 # What validate leaves out when it opens the kit (left_out, from the kit's leave-out file): nothing without one.
 # shellcheck disable=SC2034  # the names are for the code eval'd here
 leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$D/leave-out"
@@ -510,7 +543,7 @@ facts() {
 }
 grep -q '^# -*- helpers$' "$KIT"; ok $? "kit: its helpers start at a \"helpers\" rule, where the cases below cut it"
 for d in "checkout" "the download/$ZIP_TOP"; do
-    mkdir -p "$D/$d/tools/kit"; cp "$R/tools/device.sh" "$R/tools/facts.sh" "$D/$d/tools/"
+    mkdir -p "$D/$d/tools/kit"; cp "$R/tools/device.sh" "$R/tools/facts.sh" "$R/tools/mic.sh" "$D/$d/tools/"
     out=$(UI_LANG=en facts "$D/$d")
     printf '%s\n' "$out" | grep -qF "kit: $DEV|$SLUG|$PANEL_INSTALLED|$USB_ID_ALL|rane-$SLUG-results-" &&
         printf '%s\n' "$out" | grep -qF "usage: ${SLUG}diag.sh " && ! printf '%s\n' "$out" | grep -qF 'no tools/device.sh'
@@ -529,7 +562,7 @@ done
 # stop and ignores a closed window. The window is closed (script killed, which ends its terminal) while the tone's question
 # waits: the zip is on the Desktop with the results so far and the diagnostic, the tone is stopped, and nothing is left.
 C=$D/closed; CK=$C/tools/kit; mkdir -p "$CK" "$C/bin" "$C/home/Desktop"
-cp "$R/tools/facts.sh" "$C/tools/"; echo 1.0.0 > "$C/VERSION"
+cp "$R/tools/facts.sh" "$R/tools/mic.sh" "$C/tools/"; echo 1.0.0 > "$C/VERSION"
 plutil -create xml1 "$C/Info.plist"; plutil -insert CFBundleVersion -string 99.0.0 "$C/Info.plist"
 { cat "$R/tools/device.sh"; printf 'DRIVER_PLIST=%q\nPANEL_INSTALLED=%q\n' "$C/Info.plist" "$C/bin/panel"; } > "$C/tools/device.sh"
 sed "s#/usr/bin/log#$C/bin/log#" "$KIT" > "$CK/${SLUG}kit.sh"
@@ -537,6 +570,7 @@ sed "s#/usr/bin/log#$C/bin/log#" "$KIT" > "$CK/${SLUG}kit.sh"
 {
 printf '%s\n' '#!/bin/bash' 'while [ $# -gt 0 ]; do [ "$1" = --out ] && echo diagnostic > "$2/diagnostic.txt"; shift; done; sleep 1; exit 0' > "$CK/${SLUG}diag.sh"
 printf '%s\n' '#!/bin/bash' 'exit 0' > "$C/bin/log"
+printf '%s\n' '#!/bin/bash' 'echo 3' > "$C/bin/osascript"
 cp "$C/bin/log" "$C/bin/open"; cp "$C/bin/log" "$C/bin/mdfind"; cp "$C/bin/log" "$C/bin/pgrep"
 printf '%s\n' '#!/bin/bash' "V=${USB_ID_ALL%% *}; P=$(echo "$USB_ID_ALL" | cut -d' ' -f2)" \
     'printf "+-o Box@1\n  \"idVendor\" = %s\n  \"idProduct\" = %s\n  \"bcdDevice\" = 256\n  \"USB Product Name\" = \"Rane\"\n" "$V" "$P"' > "$C/bin/ioreg"

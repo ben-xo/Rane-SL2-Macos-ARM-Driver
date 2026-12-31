@@ -121,6 +121,8 @@ echo release > "$S/build"; cat "$S/checkout-version" > "$S/version"; echo releas
         mkdir -p "$3/a.pkg/Payload$M/lib/$d.driver/Contents/MacOS"; echo release > "$3/a.pkg/Payload$M/lib/$d.driver/Contents/MacOS/$d" ;;
 esac; exit 0'
     sa "$B/lipo" 'echo arm64'
+    # macOS's answer for the microphone (STANDIN_MIC: 0 undecided, 2 refused, 3 allowed), one for the whole Mac.
+    sa "$B/osascript" 'cat "$M/mic" 2>/dev/null || echo "${STANDIN_MIC:-3}"'
     sa "$B/otool" 'for a; do f=$a; done; echo "      cmd LC_UUID"; echo " cmdsize 24"; echo "    uuid $(md5 -q "$f")"'
     sa "$B/open" 'ev - at open "$*"; exit 0'
     sa "$B/ditto" 'for a; do f=$a; done; t=$(cat "$PWD/.ziptop"); mkdir -p "$f/$t"; touch "$f/$t/Test-Kit.command"'
@@ -201,7 +203,7 @@ else echo "RESULT: 0 glitches, 0 level drops"; fi'
         grep -q /usr/bin/log "$R"/tools/*.sh "$R/tools/latency/dptest.sh"; then
         echo "test-together: $r's scripts don't take the stand-in Mac's paths"; return 1
     fi
-    for f in facts.sh together.sh sections.sh timings.sh stoplog.sh firmware/rane-attached.sh; do [ ! -f "$r/tools/$f" ] || cp "$r/tools/$f" "$R/tools/$f"; done
+    for f in facts.sh together.sh sections.sh mic.sh timings.sh stoplog.sh firmware/rane-attached.sh; do [ ! -f "$r/tools/$f" ] || cp "$r/tools/$f" "$R/tools/$f"; done
     cp "$r/VERSION" "$R/"; ( . "$R/tools/device.sh"; echo "$ZIP_TOP" > "$R/.ziptop" )
     # The Makefile's flashers' stand-in tests, the ones validate-together runs.
     grep -oE '^(flashstandintest|flashimagetest):' "$r/Makefile" > "$R/Makefile"
@@ -239,6 +241,7 @@ person() {
                     for x in "${BX[@]}"; do [ -e "$M/box/$x/dead" ] || ( S=$M/box/$x; . "$S/lib.sh"
                         if [ "$DEV" = "$only" ]; then [ "$(cat "$S/usb")" = 1 ] || drv_plug; else [ "$(cat "$S/usb")" = 0 ] || drv_unplug; fi ); done ;;
                 usb.none) for x in "${BX[@]}"; do ( S=$M/box/$x; . "$S/lib.sh"; [ "$(cat "$S/usb")" = 0 ] || drv_unplug ); done ;;
+                *.setup.microphone) echo "${STANDIN_MIC_THEN:-3}" > "$M/mic" ;;
                 *.client.serato) touch "$M/serato"
                     ( . "$M/mac.sh"; ev - begin serato "$(for x in "${BX[@]}"; do [ "$(cat "$M/box/$x/usb")" = 1 ] && printf '%s ' "$x"; done)" )
                     /bin/sleep 2; ( . "$S/lib.sh"; drv_stream 2 serato ); /bin/sleep 1; rm -f "$M/serato"; ( . "$M/mac.sh"; ev - end serato ) ;;
@@ -265,7 +268,7 @@ together() {
     person "$O" & p=$!
     while IFS= read -r e; do envs+=("$e"); done < <(env | grep '^STANDIN_')
     ( cd "${boxes[0]}" && exec env -i HOME="$O/mac/home" PATH="$O/mac/bin:/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$O/mac/tmp/" \
-        LANG=en_US.UTF-8 HWTEST_GATE_WAIT=60 HWTEST_WAIT=30 TOGETHER_STUCK="${STANDIN_STUCK:-600}" TOGETHER_BACK_WAIT=5 ${envs[@]+"${envs[@]}"} \
+        LANG=en_US.UTF-8 HWTEST_GATE_WAIT=60 HWTEST_WAIT=30 RANE_MIC_WAIT=20 TOGETHER_STUCK="${STANDIN_STUCK:-600}" TOGETHER_BACK_WAIT=5 ${envs[@]+"${envs[@]}"} \
         python3 -c "$PTYRUN" "$O/keys" /bin/bash tools/validate-together.sh "${boxes[@]}" "$@" ) > "$O/raw.txt" 2>&1 < /dev/null & run=$!
     ( /bin/sleep 1800; touch "$O/timedout"; kill -TERM "$run" ) > /dev/null 2>&1 & w=$!
     wait "$run"; e=$?; [ ! -e "$O/timedout" ] || e=124; echo "exit $e" >> "$O/raw.txt"; touch "$O/over"; exec 7>&-
@@ -407,6 +410,13 @@ case_ ctrlc; c_ctrlc() {
     ! pgrep -f "$O/" > /dev/null; ok $? "$CASE: every run stopped" "$(pgrep -fl "$O/" | head -3 | tr '\n' ' ')"
     judged -
 }
+# mic: macOS hasn't asked about the microphone yet: the first box's run asks once, for them all, and every test runs.
+# micno: it was refused before: no run starts, and nothing is installed. micnever: nobody answers: the first run waits, the
+# others don't.
+case_ mic; c_mic() { STANDIN_MIC=0 together mic --no-physical; verdicts "$(all_p)" 0; asked_mic 1; judged; }
+case_ micno; c_micno() { STANDIN_MIC=2 together micno --no-physical; verdicts - 2; asked_mic 0; has "Turn on Terminal in System Settings"; judged -; no_event "install"; no_event "begin stream"; }
+case_ micnever; c_micnever() { STANDIN_MIC=0 STANDIN_SKIP="$(for s in "${SLUGS[@]}"; do printf '%s.setup.microphone ' "$s"; done)" together micnever --no-physical; verdicts - 2; asked_mic 1; judged -; no_event "begin stream"; }
+asked_mic() { local n; n=$(grep -c 'setup\.microphone)$' "$O/raw.txt"); [ "$n" = "$1" ]; ok $? "$CASE: the microphone's question announced $1 times" "$n times"; }
 # noapproval: the approval is refused: nothing installed, "not run", exit 2.
 case_ noapproval; c_noapproval() { STANDIN_NO_SUDO=1 together noapproval; verdicts - 2; has "not run: sudo is needed"; judged -; no_event "install"; }
 

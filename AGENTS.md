@@ -31,6 +31,7 @@ don't quietly ignore it.**
 | `tools/validate.sh` | A whole validation pass in one run (`make validate`): builds, installs, hwtest at each rate, one summary |
 | `tools/device.sh` | The device's facts, one name each (its log subsystem, tools, package), for the scripts that source it |
 | `tools/facts.sh` | The facts the model table (`plugin/SL2Models.h`) holds, for the same scripts: the device's name, USB IDs, rates, channels, decks and switches. `make facts` writes it from the table; commit it with the table, as `make factstest` fails until it matches |
+| `tools/mic.sh` | macOS's permission for the microphone, which it takes the box's inputs for: read, and asked for before a run's first stream, for hwtest, validate and the test kit |
 | `tools/sl2apitest.c` | SL2Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl2.sh` | Installs a local build over an installed package and restarts what goes stale |
 | `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |

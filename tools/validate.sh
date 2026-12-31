@@ -41,6 +41,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/tools/facts.sh"
 . "$ROOT/tools/together.sh"                   # where this run waits for other boxes' runs, if it isn't by itself
 . "$ROOT/tools/sections.sh"                   # the sections, and the options that choose them
+. "$ROOT/tools/mic.sh"                        # macOS's permission for the microphone, which recording from the box needs
 PANEL=./$PANEL_NAME                          # the status tool (make panel): "Driver Build : release|DEBUG"
 
 # ============================================================================================================
@@ -576,6 +577,9 @@ if [ ! -d "$DRIVER_PATH" ]; then
     exit 2
 fi
 [ -z "$PACKAGE" ] || [ -f "$PACKAGE" ] || { echo "not run: no package at $PACKAGE"; exit 2; }
+# macOS has refused the microphone: nothing here could record. A question still to come is asked once the tools are built.
+MIC=$(mic_status)
+case $MIC in refused | restricted) echo "not run: $(mic_why "the tests" them)"; exit 2 ;; esac
 
 RUN_T0=$(date +%s)
 RUN="$ROOT/build/validate-$(date -r "$RUN_T0" +%Y%m%d-%H%M%S)"
@@ -641,6 +645,16 @@ capture_start
 # the device has any: each must pass, or nothing else runs. A setup that can't be measured is a FAIL, but the rest
 # runs: the tests show what the loopback does.
 [ -n "$TOOLS_BUILT" ] || tools_step || STOPPED=1
+# macOS's permission for the microphone, and a first stream: one box at a time, as one answer goes for them all.
+mic_act() { act setup.microphone "$1" "$MIC_WAIT"; }
+mic_say() { echo "$1"; }
+if [ -z "${STOPPED:-}" ]; then
+    turn microphone
+    mic_open "$B/chrec" "$DEV" 1 -; rc=$?
+    turn_done
+    echo "microphone: $(mic_said)"
+    [ $rc = 0 ] || { echo "not run: $(mic_why "the tests" them)"; exit 2; }
+fi
 if [ -z "${STOPPED:-}" ] && [ $LOOPED = 1 ]; then
     meet setup; turn setup
     step "setup checked" tools/hwtest.sh --check-setup; rc=$?

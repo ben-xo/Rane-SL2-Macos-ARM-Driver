@@ -74,6 +74,14 @@ only a good packet after it tells the two apart.
 - Under a load that makes the Mac swap (six 4K x264 encodes, 48 GB RAM), the HAL reports IO overloads
   at a 64-frame buffer whatever the driver's safety offsets; the driver had every frame ready
   [measured on an SL 2].
+- macOS takes every audio input for a microphone, so an app's first stream on a box with inputs raises its question
+  about the microphone. The answer is kept for the app a command-line tool was started from (Terminal), and
+  `AVCaptureDevice`'s `authorizationStatusForMediaType:` reads it without asking [measured on macOS 27: a test app read
+  "allowed" run from Terminal, and "undecided" opened by itself]. With nobody to answer, the log said the question was up
+  and gave no result, and `AudioDeviceStart` failed with `0x10004003` [measured with a Sixty-series mixer]. A tester's
+  first start failed with the same error after 180 s; that it was held for the question is [inferred]. An app that was
+  refused gets silence for input [inferred: no refused run has been measured].
+  `tools/mic.sh` reads the answer for the tests.
 - When a device disappears while a client streams, the HAL sends that client's StopIO afterwards.
 - A HAL client's property query can be answered by the HAL from its own model of the device without reaching
   the plug-in (e.g. `OwnedObjects` with a class qualifier).

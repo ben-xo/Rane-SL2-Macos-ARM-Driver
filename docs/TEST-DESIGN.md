@@ -28,6 +28,13 @@ word for word, in all four drivers.
    as a step in an approved run plan. A script that exercises the flasher's other paths refuses while a box is
    attached (`rane-attached.sh`).
 
+4a. **macOS's question about the microphone comes first.** macOS takes a box's inputs for a microphone, and until it has
+    an answer no stream starts; once refused, everything recorded is silence. So a run reads the answer before its first
+    stream (`tools/mic.sh`, which changes no setting and raises no question itself), says the question is coming
+    where it hasn't been answered, and waits up to 900 s. Refused, or never answered: `hwtest` and `validate` are "not
+    run", with how to allow it, and the test kit records no silence as a result. The answer, and how long the first
+    stream took to start, are in the run's output. A test whose tone doesn't come back fails: silence has no glitches.
+
 ## Prompts
 
 5. **Each physical prompt is clear and stands alone.** It leads with the instruction, names the control by the

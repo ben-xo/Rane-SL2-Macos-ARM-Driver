@@ -59,6 +59,10 @@ If you close the window or press Control-C, the kit stops and still writes the z
 ## 4. What each step asks, and what to expect
 
 <!-- per-device { -->
+- **The microphone** (only if macOS hasn't asked before). macOS treats the SL 2's inputs as a microphone, so it asks
+  whether Terminal may use it. Click **Allow** (or **OK**). If you refuse, the kit still plays its tone, but can't check
+  what the SL 2 records, and says how to allow it.
+  - What's normal: macOS asks once, or not at all if you've allowed it before.
 - **Automatic checks.** Lines starting `DONE`: your Mac, the driver, the SL 2's firmware and USB link, its state,
   then 10 seconds of silence played through the driver.
   - What's normal: all `DONE`. A `FAIL` line says what went wrong.

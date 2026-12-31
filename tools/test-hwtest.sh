@@ -30,6 +30,10 @@
 #   STANDIN_PREVENT_SLEEP=1 something holds PreventSystemSleep
 #   STANDIN_SKIP=<ids>      the person doesn't do these steps (space-separated step IDs; "all": none)
 #   STANDIN_OTHER_RANE=1    another Rane device on USB as well
+#   STANDIN_MIC=<n>         macOS's answer for the microphone: 0 undecided, 1 restricted, 2 refused, 3 allowed (the default),
+#                           "none" no answer at all; STANDIN_MIC_THEN=<n>: what the person's setup.microphone makes it (3);
+#                           STANDIN_MIC_HOLD=<s>: how long a start is held before it fails (180)
+#   STANDIN_NOSTART=1       chrec's streams don't start
 #   STANDIN_USB_PID=<n>     the box's USB product ID, decimal (default facts.sh's first, or the device block's)
 set -u
 ONLY="$*"
@@ -118,7 +122,8 @@ make_case() {
         awk -v f="$O/state/setup" '/^# =====/ && ++n == 2 { print "setup_reported() { head -1 \"" f "\"; }" } { print }' "$R/tools/hwtest.sh" > "$R/tools/hwtest.new"
         mv "$R/tools/hwtest.new" "$R/tools/hwtest.sh"
     fi
-    cp "$ROOT/tools/facts.sh" "$ROOT/tools/sections.sh" "$R/tools/"
+    cp "$ROOT/tools/facts.sh" "$ROOT/tools/sections.sh" "$ROOT/tools/mic.sh" "$R/tools/"
+    echo "${STANDIN_MIC:-3}" > "$O/state/mic"
     [ -f "$ROOT/tools/together.sh" ] && cp "$ROOT/tools/together.sh" "$R/tools/"
     cp "$ROOT/tools/firmware/rane-attached.sh" "$R/tools/firmware/"
     # The box's stand-ins in the checkout, and dptest (whose glitch tests the cases leave to sinetest's).
@@ -126,6 +131,7 @@ make_case() {
     # shellcheck disable=SC2016  # the stand-ins' own scripts, from here to the end of make_case: not expanded here
     {
     sa "$R/tools/latency/dptest.sh" 'exit 0'
+    sa "$ST/osascript" 'm=$(cat "$S/mic"); [ "$m" != none ] || { echo "execution error" >&2; exit 1; }; echo "$m"'
     # The Mac: the USB registry, sleep, Rosetta, coreaudiod's pid (constant), the driver's host process (started an hour
     # ago), and the system log.
     sa "$ST/ioreg" 'printf "+-o Root  <class IORegistryEntry, id 0x100000100>\n  +-o AppleT8142USBXHCI@00000000  <class AppleT8142USBXHCI, id 0x1000004bb>\n"
@@ -162,6 +168,7 @@ person() {
             sleep 0.5
             # What every box's setup prompt may ask for: the cable, or the first problem left in STANDIN_SETUP's list.
             if [ "$id" = setup.fix ]; then touch "$S/cabled"; [ ! -e "$S/setup" ] || sed -i '' 1d "$S/setup"; fi
+            if [ "$id" = setup.microphone ]; then echo "${STANDIN_MIC_THEN:-3}" > "$S/mic"; continue; fi
             std_step "$id" || box_step "$id" || case $id in
                 phys.sleep) [ "${STANDIN_SLEEP:-}" = 1 ] && { touch "$S/slept"; [ -z "$H_LOG_WOKE" ] || drv_log "$H_LOG_WOKE: the box answered, its routing as before"; } ;;
             esac
@@ -181,7 +188,7 @@ hw() {
     while IFS= read -r e; do envs+=("$e"); done < <(env | grep '^STANDIN_')
     person "$O" & p=$!
     ( cd "$O/root" && env -i PATH="$O/stub:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$HOME" TMPDIR="$O/tmp/" LANG=en_US.UTF-8 \
-        HWTEST_GATE_WAIT=3 HWTEST_WAIT=5 ${envs[@]+"${envs[@]}"} /bin/bash tools/hwtest.sh "$@" > "$O/raw.txt" 2>&1 < /dev/null ); RC=$?
+        HWTEST_GATE_WAIT=3 HWTEST_WAIT=5 RANE_MIC_WAIT="${MIC_WAIT_S:-20}" ${envs[@]+"${envs[@]}"} /bin/bash tools/hwtest.sh "$@" > "$O/raw.txt" 2>&1 < /dev/null ); RC=$?
     # hwtest's output goes through tee, which may finish after it: its last line, the verdict, is waited for.
     for _ in 1 2 3 4 5 6 7 8 9 10; do tail -1 "$O/raw.txt" | grep -qE '^(PASS|FAIL|not run)' && break; sleep 0.5; done
     kill "$p" 2>/dev/null; wait "$p" 2>/dev/null
@@ -281,6 +288,49 @@ c_rateagain() {
     STANDIN_RATE_MOVED=late STANDIN_SLEEP=1 hw rateagain --loopback; ends 0; none FAIL; prompts phys.rate.again 1
     ok "$([ "$(printf '%s\n' "$OUT" | sed '/^  == summary/,$d' | grep -c '^PASS  restarts ')" = 2 ] && echo 0 || echo 1)" "$CASE: the restarts tested at both rates"
 }
+# macOS's permission for the microphone (tools/mic.sh). micallowed: nothing asked, and the first stream timed. micasked: the
+# question announced once, answered, and the run goes on; a start that gives up meanwhile is made again. micno: answered with
+# no, or refused before the run, or restricted: "not run", with how to allow it, no test and no verdict. micnobody: nobody
+# answers. micunknown: no answer from macOS: a line that it may ask, and the run goes on. nostart: allowed, but the stream
+# doesn't start: said, with the error.
+case_ micallowed
+c_micallowed() { hw micallowed --no-physical; ends 0; prompts setup.microphone 0; says "microphone: allowed; the first stream started in about 0 s"; }
+case_ micasked
+c_micasked() {
+    STANDIN_MIC=0 STANDIN_MIC_HOLD=0 hw micasked --no-physical; ends 0; none FAIL; prompts setup.microphone 1
+    says ">>> When macOS asks about the microphone, click Allow (or OK): macOS treats the $DEV's input as one."
+    says "microphone: undecided, then allowed after "; says "; the first stream started in about 0 s"
+    STANDIN_MIC=0 hw micasked-setup --check-setup; ends 0; prompts setup.microphone 1; says "the setup is right: "
+}
+case_ micno
+c_micno() {
+    local c m
+    for c in "refused 2" "restricted 1"; do
+        m=${c% *}; STANDIN_MIC=${c#* } hw "micno-$m" --loopback --no-physical; stopped_for_mic; prompts setup.microphone 0; says "microphone: $m"
+    done
+    STANDIN_MIC=0 STANDIN_MIC_THEN=2 hw micno-asked --loopback --no-physical; stopped_for_mic; prompts setup.microphone 1; says "microphone: undecided, then refused after "
+    STANDIN_MIC=2 hw micno-setup --check-setup; stopped_for_mic
+}
+# stopped_for_mic: the run ended there: exit 2, why and how to allow it in its last line, and no stream, test or verdict.
+stopped_for_mic() {
+    ends 2
+    case $(printf '%s\n' "$OUT" | tail -1) in "not run: macOS has refused the microphone "*" Turn on Terminal in System Settings "*) true ;; *) false ;; esac
+    ok $? "$CASE: the last line says why, and how to allow it" "$(printf '%s\n' "$OUT" | tail -1)"
+    ok "$(printf '%s\n' "$OUT" | grep -v 'transaction lists' | grep -qE '^(PASS|FAIL)|== Step' && echo 1 || echo 0)" "$CASE: no test and no verdict"
+    ok "$(grep -q 'Streaming started' "$D"/micno*/state/log && echo 1 || echo 0)" "$CASE: nothing recorded"
+}
+case_ micnobody
+c_micnobody() {
+    MIC_WAIT_S=3 STANDIN_SKIP=setup.microphone STANDIN_MIC=0 hw micnobody --loopback --no-physical; ends 2; prompts setup.microphone 1
+    says "microphone: undecided, no answer in "; says "not run: macOS's question about the microphone wasn't answered"
+}
+case_ micunknown
+c_micunknown() {
+    STANDIN_MIC=none hw micunknown --no-physical; ends 0; none FAIL; prompts setup.microphone 0
+    says "If macOS asks about the microphone, click Allow (or OK)"; says "microphone: not known; the first stream started in "
+}
+case_ nostart
+c_nostart() { STANDIN_NOSTART=1 hw nostart --no-physical; ends 1; says "didn't start (after 0 s): chrec: the stream didn't start (error 35, 0x00000023)"; is "channels" FAIL; }
 # captools: the latency tools themselves, built with CoreAudio's calls stood in for: a device named STANDIN, whose input is
 # its output looped back, or silence (CAP=silence), or whose stream doesn't start (CAP=nostart: the error a start held for
 # 180 s gave a tester).

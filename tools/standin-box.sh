@@ -237,7 +237,13 @@ echo "in$ins dB, out$outs dB"'
 esac
 vol_get'
     sa "$B/startcheck" 'played; drv_stream 1 startcheck; echo "RESULT: 0 of 10 starts with stale audio"'
-    sa "$B/chrec" 'drv_stream "${2:-1}" chrec
+    sa "$B/chrec" 'if [ "$(osascript)" = 0 ]; then
+    # Held for macOS'"'"'s question, as a start is, until this gives up (STANDIN_MIC_HOLD seconds).
+    e=$((SECONDS + ${STANDIN_MIC_HOLD:-180})); while [ "$(osascript)" = 0 ] && [ $SECONDS -lt $e ]; do sleep 0.2; done
+    echo "chrec: the stream didn'"'"'t start (error 268451843, 0x10004003)" >&2; exit 1
+fi
+[ "${STANDIN_NOSTART:-}" != 1 ] || { echo "chrec: the stream didn'"'"'t start (error 35, 0x00000023)" >&2; exit 1; }
+drv_stream "${2:-1}" chrec
 echo "captured 48000 frames, $H_NCH_IN channels at $(cat "$S/rate") Hz"'
     # memload: a load on the Mac until it's stopped, or for 30 s.
     sa "$B/memload" 'box_ev begin memload; trap "box_ev end memload; exit 0" TERM INT

@@ -34,6 +34,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 }
 . "$HERE/../device.sh"
 . "$HERE/../facts.sh"
+. "$HERE/../mic.sh"
 PANEL=$PANEL_INSTALLED
 
 # ============================================================================================================
@@ -267,7 +268,29 @@ unplug_check() {
     case $ANSWER in yes | no) ;; *) ANSWER="no answer" ;; esac
     record DONE guided.unplugged "$Q_CONN" "disconnects: $n, asked for: $UNPLUGS_ASKED; the tester unplugged it: $ANSWER"
 }
-stop_bg() { if [ -n "$BG" ]; then kill -INT "$BG" 2>/dev/null; wait "$BG" 2>/dev/null; BG=; fi; }
+stop_bg() { if [ -n "$BG" ]; then kill "$BG" 2>/dev/null; wait "$BG" 2>/dev/null; BG=; fi; }
+# mic.sh's prompt and its plain line.
+mic_act() { act auto.microphone "$MIC_WAIT" answer "$1" "$2"; }
+mic_say() { msg "$1" "$2"; }
+# mic_check: macOS's permission for the microphone, and a first stream, before the steps that stream. STREAMS: whether they
+# can (1), or why not; HEARS: whether what the panel says of the inputs is the box's (1), or silence that macOS put there (0).
+STREAMS=1; HEARS=1
+mic_check() {
+    if mic_open "$PANEL" stream 1; then
+        if [ "$FIRST_RC" = 0 ]; then record DONE auto.microphone - "$(mic_said)"
+        else record FAIL auto.microphone - "$(mic_said)"; STREAMS="the stream didn't start: $FIRST_SAID"; fi
+        return
+    fi
+    record SKIP auto.microphone - "$(mic_said)"
+    if [ "$MIC" = undecided ]; then
+        STREAMS="macOS's question about the microphone wasn't answered, so no stream can start"
+        msg "$(mic_why "the kit" it)" "La pregunta de macOS sobre el micrófono quedó sin respuesta, así que no se puede abrir el audio. Vuelve a ejecutar el kit y haz clic en Permitir (u OK) cuando macOS pregunte."
+    else
+        HEARS=0
+        msg "macOS has refused the microphone to the app running the kit, so everything it records is silence: the steps that measure a recording are skipped. To include them, turn on Terminal in System Settings → Privacy & Security → Microphone, quit Terminal, and run the kit again." \
+            "macOS ha negado el micrófono a la app que ejecuta el kit, así que todo lo que graba es silencio: se saltan los pasos que miden una grabación. Para incluirlos, activa Terminal en Ajustes del Sistema → Privacidad y seguridad → Micrófono, cierra Terminal y vuelve a ejecutar el kit."
+    fi
+}
 
 # ---------------------------------------------------------------------------- the end: summary and zip
 
@@ -405,9 +428,15 @@ else
 fi
 
 if [ $NEW = 1 ]; then
+    if connected; then mic_check; fi
     t0=$(now); streamed=1
-    if "$PANEL" stream 10 > "$OUT/stream-silence.txt" 2>&1; then
-        record DONE auto.stream "$Q_STREAM" "10 s of silence through the driver; $(tail -1 "$OUT/stream-silence.txt")"
+    if [ "$STREAMS" != 1 ]; then
+        streamed=0
+        record SKIP auto.stream "$Q_STREAM" "$STREAMS"
+    elif "$PANEL" stream 10 > "$OUT/stream-silence.txt" 2>&1; then
+        said=$(tail -1 "$OUT/stream-silence.txt")
+        [ $HEARS = 1 ] || said="the inputs not read: macOS refused the microphone"
+        record DONE auto.stream "$Q_STREAM" "10 s of silence through the driver; $said"
     else
         streamed=0
         record FAIL auto.stream "$Q_STREAM" "the stream didn't run: $(tail -1 "$OUT/stream-silence.txt")"
@@ -431,6 +460,7 @@ msg "== A few steps for you. Each one waits. Press Return without typing anythin
     "== Unos pasos para ti. Cada uno espera. Pulsa Retorno sin escribir nada para saltar una pregunta."
 
 tone_step() {   # <step id> <question IDs>
+    [ "$STREAMS" = 1 ] || { record SKIP "$1" "$2" "$STREAMS"; return; }
     "$PANEL" stream "$WAIT_S" "$TONE_PAIR" > "$OUT/$1.txt" 2>&1 &
     BG=$!
     ask "$1" "$TONE_EN" "$TONE_ES"

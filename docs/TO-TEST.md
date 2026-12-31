@@ -50,6 +50,14 @@ tested").
   box no routing and no rate (FW-06; bug catalogue entry 46).
 - A second SL 2 in its bootloader attached while the first streams (FW-07).
 
+### The tests themselves
+
+- macOS's question about the microphone, on a user account that hasn't been asked: `make hwtest` and the test kit announce
+  it, wait, and carry on once it's allowed; whether it stays on screen after the first stream gives up (180 s on a
+  tester's Mac); and its buttons' names, in English and Spanish.
+- The same, refused: both say so, and how to allow it.
+- `tools/mic.sh`'s `mic_status` on macOS 12: one of its four answers, not "not known".
+
 ### Timings
 
 - The whole test kit, on an SL 2 (`docs/COMMUNITY-TESTING.md`; README.md gives none until then).

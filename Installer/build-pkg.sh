@@ -156,12 +156,12 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
 # The download zip, one folder, ZIP_TOP (tools/check-package.sh, check 14, checks its layout): at its top the English
 # commands, the repository's README.md (English, then Spanish) and the new package; Español/, the Spanish commands,
 # each of which runs its English twin in Spanish; tools/device.sh and tools/facts.sh, the device's names and facts,
-# which the commands read, as they are in the repository; and the device's own files (zip_more).
+# and tools/mic.sh, which the commands read, as they are in the repository; and the device's own files (zip_more).
 T="$WORK/zip/$ZIP_TOP"
 mkdir -p "$T/Español" "$T/tools"
 cp Installer/*.command README.md "$OUT/$PKG_FILE" "$T/"
 cp Installer/Español/*.command "$T/Español/"
-cp tools/device.sh tools/facts.sh "$T/tools/"
+cp tools/device.sh tools/facts.sh tools/mic.sh "$T/tools/"
 zip_more "$T"
 rm -f "$OUT/$ZIPNAME"
 (cd "$WORK/zip" && zip -qry "$OUT/$ZIPNAME" "$ZIP_TOP")

@@ -9,7 +9,7 @@ docs/RELEASING.md                                  marked   d41955ac4585040218be
 docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6ded9b434fe18 all
 docs/COMMUNITY-TESTING.md                          marked   723aac153dca52578ba4155634488612 all
 docs/FIRMWARE-HISTORY.md                           marked   2c007f3f8c97f884e1369e7f1ca696b6 all
-docs/PLATFORM.md                                   marked   7b3bc1ac3384833414a21e93d685ce50 all
+docs/PLATFORM.md                                   marked   23ee30d32efae411b0547d182e7fe012 all
 tools/latency/README.md                            marked   4afb226c80efdc8796c7ebb2222f2cd7 all
 #
 # A file line: <path> <kind> <md5> <drivers>
@@ -33,7 +33,7 @@ docs/early-read.html                               whole    600180b272f4e6ec9d72
 docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
 docs/MAINTAINING.md                                whole    d49ded32df1166abbf63fe86c0134ee6 all
 docs/PHRASES.md                                    whole    d8c4f98d157c82235aea6b4ca48a7962 all
-docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
+docs/TEST-DESIGN.md                                whole    44de94d47dba2a4ee4dc77b3a6bc2499 all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    bddd1053f65b659e4b54bcf60dae362c all
@@ -43,12 +43,13 @@ tools/restart-audio.sh                             whole    0ad856fe6b44e6bff82d
 tools/stoplog.sh                                   whole    acc05380b992a47e5b96ebc99f7d48ad all
 tools/together.sh                                  whole    2fb6261530b20193440bdbad6c1472b5 all
 tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e4157d60a0652 all
+tools/mic.sh                                       whole    f3f3ce29d5362273e4b2531593ccb36a all
 tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
 tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
-tools/test-hwtest.sh                               body     9a680fb58a632bf89e553caf2caa4546 all
-tools/standin-box.sh                               whole    3b65f0203cbbd52649c13b59c6b041b0 all
-tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
-tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
+tools/test-hwtest.sh                               body     ae553a2ebe6b2884244f438db0c6e810 all
+tools/standin-box.sh                               whole    fbee7d024dd1c94ffbcafd6cd367f832 all
+tools/test-together.sh                             whole    caad552daf4c0cdaa7061048cef89989 all
+tools/validate-together.sh                         whole    82182ab6ff198ed26f7604350d463bd4 all
 tools/timings.sh                                   whole    f31f81ae5676a740bead7a17d335c274 all
 tools/latency/driver-host.sh                       whole    a4056f9f64d939bc088eeec590fe0169 all
 tools/latency/chancheck.c                          whole    9203798ab1134bb21f4409ee9037afdf all
@@ -100,7 +101,7 @@ Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b7
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
 Installer/package/resources/en.lproj/Localizable.strings whole    8571a4574c459b629c4aec1eef0da499 all
 Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1e9fa1082c7f532ad9f all
-Installer/build-pkg.sh                             body     39fad65a717bea9a438b10a95232163e all
+Installer/build-pkg.sh                             body     e2879fd34e30fe50420245b63c1c07e9 all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
@@ -143,13 +144,13 @@ tools/controlpanel/test-panel-core.swift           whole    153aca0244dfb3cedd06
 tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
-tools/validate.sh                                  body     29d88172af7b466e51e9694a82bf0c95 all
-tools/hwtest.sh                                    body     196acc45d6099f35e29931a618a563b5 all
-tools/kit/BOXkit.sh                                body     ecab53183227e4afca88ec569452dd24 sl2,sl3,sl4
+tools/validate.sh                                  body     d5664efc089462312b25bde004b7d1cd all
+tools/hwtest.sh                                    body     8ae03b22427573623a54685284083fd5 all
+tools/kit/BOXkit.sh                                body     bab5188778bd31b5e66c749e62353548 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     93ba57740e18d2aea3edce534065fa63 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
-tools/check-package.sh                             body     9539339b765f7c1d739075ccbc4762fb all
-tools/kit/kittest.sh                               whole    67a7adfb5ab2802b1a187b5129c740e0 sl2,sl3,sl4
+tools/check-package.sh                             body     adebf3c9bc5fd94516b6c4bee605e3ca all
+tools/kit/kittest.sh                               whole    233a8a964c0b3c1ca176ae0acddc12d1 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/test-hwtest.sh all FW_VER std_cases() std_facts() std_gone() std_init() std_mode() std_panel() std_status() std_step() std_tools() STD_BY_DESIGN

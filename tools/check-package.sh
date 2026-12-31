@@ -145,7 +145,7 @@ VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "usr/local/bin/$PANEL_NA
 VERSION_BUNDLES=("${DRIVER_PATH#/}" "${APP_PATH#/}")                                 # it is in the Info.plist
 KIT_SH=tools/kit/sl2kit.sh                   # the test kit, from the repository's top; "": it isn't a script
 ZIP_SCRIPTS=(tools/kit/sl2diag.sh tools/kit/sl2kit.sh)                   # what an owner runs from the zip, stamped
-ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/device.sh tools/facts.sh)          # the zip's files besides the commands,
+ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/device.sh tools/facts.sh tools/mic.sh)          # the zip's files besides the commands,
 ZIP_TREES=(tools/firmware)                                               # and its folders, as git tracks them
 # The Spanish commands and their English twins; Diagnostic-Capture.command has no twin.
 ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Actualizar-Firmware:Update-Firmware
@@ -361,7 +361,7 @@ check_tools_zip() {
         [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
     if [ -d "$WORK/zip" ]; then
-        for f in tools/device.sh tools/facts.sh; do
+        for f in tools/device.sh tools/facts.sh tools/mic.sh; do
             [ ! -f "$TOP/$f" ] || cmp -s "$TOP/$f" "$ROOT/$f" || fail "the zip's $f isn't the repository's"
         done
         # The scripts an owner runs: their version stamped in, and nothing in them that writes firmware.

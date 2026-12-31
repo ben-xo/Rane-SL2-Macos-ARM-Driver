@@ -88,6 +88,7 @@ LAST_STEPS=$(sec_list ${things[@]+"${things[@]}"})
 LAST_S=$(($(s_if 75 serato) + $(s_if 135 kit) + $(s_if 90 power)))
 STAGES=(
     "ready|auto|0|"
+    "microphone|auto|0|"
     "setup|auto|$(if asked audio || left_in audio; then echo "15|Checking each loopback"; else echo "0|"; fi)"
     "debug-install|auto|$(s_if 27 debug)|$(t_if "Installing the debug builds" debug)"
     "debug-installed|auto|$(($(left_in basics && echo 38 || echo 0) + $(left_in audio && echo 604 || echo 0)))|$(t_if "Testing the debug builds" debug)"
@@ -618,12 +619,14 @@ bad=0; tested=0
     else echo "No summary: $(grep . "$T/${SLUGS[$i]}/out" | tail -1)"; fi
 done
 echo; echo "==== Together ($(list "${DEVS[@]}"))"
+# Whether any box was tested: if none was (macOS refused the microphone, say), nothing failed, and each is "not run".
+some=0; for i in $ALL; do [ "${STATUS[$i]}" = 2 ] || some=1; done
 [ $BOXES = 0 ] || for i in $ALL; do
     v=$(verdict "${STATUS[$i]}")
-    # A box given but not tested is a failure too: the PASS at the end is for every box asked for.
+    # A box given but not tested, where another was, is a failure too: the PASS at the end is for every box asked for.
     # A box's verdict is its run's own last line, which says what ran where not everything was asked for.
     ran_there "$T/${SLUGS[$i]}/told.ran"
-    case $v in PASS) tested=1; v=$(tail -1 "$T/${SLUGS[$i]}/out") ;; FAIL) bad=1; tested=1 ;; *) bad=1; v="FAIL, not run: $(grep . "$T/${SLUGS[$i]}/out" | tail -1 | sed 's/^not run: //')" ;; esac
+    case $v in PASS) tested=1; v=$(tail -1 "$T/${SLUGS[$i]}/out") ;; FAIL) bad=1; tested=1 ;; *) bad=1; v="$([ $some = 0 ] || echo "FAIL, ")not run: $(grep . "$T/${SLUGS[$i]}/out" | tail -1 | sed 's/^not run: //')" ;; esac
     [ "${STUCK[$i]}" = 0 ] || v="FAIL, stopped: nothing happened for $STUCK_S s"
     echo "${DEVS[$i]}: $v"
 done
