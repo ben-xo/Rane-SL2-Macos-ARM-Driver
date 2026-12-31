@@ -297,6 +297,7 @@ mic_say() { msg "$1" "$2"; }
 # can (1), or why not; HEARS: whether what the panel says of the inputs is the box's (1), or silence that macOS put there (0).
 STREAMS=1; HEARS=1
 mic_check() {
+    local why
     if mic_open "$PANEL" stream 1; then
         if [ "$FIRST_RC" = 0 ]; then record DONE auto.microphone - "$(mic_said)"
         else record FAIL auto.microphone - "$(mic_said)"; STREAMS="the stream didn't start: $FIRST_SAID"; fi
@@ -305,7 +306,8 @@ mic_check() {
     record SKIP auto.microphone - "$(mic_said)"
     if [ "$MIC" = undecided ]; then
         STREAMS="macOS's question about the microphone wasn't answered, so no stream can start"
-        msg "$(mic_why "the kit" it)" "La pregunta de macOS sobre el micrófono quedó sin respuesta, así que no se puede abrir el audio. Vuelve a ejecutar el kit y haz clic en Permitir (u OK) cuando macOS pregunte."
+        why=$(mic_why "the kit" it)
+        msg "$why" "La pregunta de macOS sobre el micrófono quedó sin respuesta, así que no se puede abrir el audio. Vuelve a ejecutar el kit y haz clic en Permitir (u OK) cuando macOS pregunte."
     else
         HEARS=0
         msg "macOS has refused the microphone to the app running the kit, so everything it records is silence: the steps that measure a recording are skipped. To include them, turn on Terminal in System Settings → Privacy & Security → Microphone, quit Terminal, and run the kit again." \
