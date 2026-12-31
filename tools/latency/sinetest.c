@@ -5,7 +5,8 @@
 //     x[n+1] - 2 cos(w) x[n] + x[n-1] = 0
 // which holds for any amplitude and phase (and survives the linear DAC/ADC filtering). A dropout,
 // repeat, skip or click breaks it. Reports glitches (residual far above the noise floor) after the
-// first second, and the HAL's own IO overloads. Each glitch and level drop is given with the Mac's time, to set
+// first second, and the HAL's own IO overloads. Silence breaks nothing, so a tone that didn't come back is a failure of its
+// own: nothing was tested. Each glitch and level drop is given with the Mac's time, to set
 // beside the driver's log and other tests; where there are any, a "FOUND:" line sums them up, and [samples-file]
 // gets the captured samples around each of the first 10.
 #include <CoreAudio/CoreAudio.h>
@@ -19,6 +20,7 @@
 
 #define FREQ 997.0
 #define AMP  0.4
+#define TONE_HEARD (AMP / 100)     // a captured level at or under this, 40 dB below the tone played, isn't the tone
 
 static int g_out_ch, g_in_ch;
 static double g_sr, g_phase;
@@ -179,6 +181,11 @@ int main(int argc, char **argv) {
     qsort(ws, nw, sizeof(float), cmpf);
     float typical = ws[nw / 2];
     free(ws);
+    if (typical <= TONE_HEARD) {
+        free(wp);
+        printf("RESULT: FAILED: the tone on output %d didn't come back on input %d (typical level %.4f), so nothing was tested\n", g_out_ch, g_in_ch, typical);
+        return 1;
+    }
     int drops = 0; size_t drop_frames = 0;
     for (size_t j = 0; j < nw; j++) {
         if (wp[j] < typical * 0.5f) {

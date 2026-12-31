@@ -52,6 +52,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 
 ### Fixed
+- The glitch test (`make hwtest`, `make validate`) fails when its tone doesn't come back at all; it passed on silence.
 - The test kit counts a step as answered only if the driver had the SL 2 and something played through it: Serato with no stream on the SL 2 is a FAIL, and what a stream that didn't run would have shown is a SKIP.
 - The test kit still writes its zip, and stops what it was playing, when its window is closed before the end; it ended with nothing.
 - The test kit and the diagnostic say so when the driver is installed but macOS isn't running it (the kit's `auto.host` is a FAIL); they, and the hardware tests' check that the driver survived, could take coreaudiod for the driver's process and find nothing wrong.

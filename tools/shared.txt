@@ -10,7 +10,7 @@ docs/TESTING-STATUS.md                             marked   013a96cf1f44750e1bc6
 docs/COMMUNITY-TESTING.md                          marked   723aac153dca52578ba4155634488612 all
 docs/FIRMWARE-HISTORY.md                           marked   2c007f3f8c97f884e1369e7f1ca696b6 all
 docs/PLATFORM.md                                   marked   7b3bc1ac3384833414a21e93d685ce50 all
-tools/latency/README.md                            marked   c9026c2fa6fe088141a9b845f9b004c9 all
+tools/latency/README.md                            marked   bf9dea99a2f43cd70a5a4bfe0523b509 all
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)
@@ -45,7 +45,7 @@ tools/together.sh                                  whole    2fb6261530b20193440b
 tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e4157d60a0652 all
 tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
 tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
-tools/test-hwtest.sh                               body     b14fcc8070f28d4a7091b98249d56918 all
+tools/test-hwtest.sh                               body     772a1f2de7614c760626933071243abc all
 tools/standin-box.sh                               whole    3b65f0203cbbd52649c13b59c6b041b0 all
 tools/test-together.sh                             whole    b45bb4bb8aabf214b6bdeaf85cfe164e all
 tools/validate-together.sh                         whole    6ad2a0e8f77b3a7922354136f8c9cfd8 all
@@ -62,7 +62,7 @@ tools/latency/devlist.c                            whole    c82bfa059a12bc4adaad
 tools/latency/run.h                                whole    5b2b7939026bc5bac1cc6d48346f584d all
 tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
 tools/latency/startcheck.c                         whole    5545541093d6374d77af54f58a6627bc all
-tools/latency/sinetest.c                           whole    49d19e3de24ac2411c0c20d2396a6dfc all
+tools/latency/sinetest.c                           whole    d6e865e6a8596e94db4747e630508a4a all
 tools/latency/dptest.sh                            whole    3357dfa49be0461252ff2078cdc35059 all
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
 tools/latency/logq.sh                              whole    dd1c020a5bd2b267f3ede51364f15cdd all

@@ -281,6 +281,68 @@ c_rateagain() {
     STANDIN_RATE_MOVED=late STANDIN_SLEEP=1 hw rateagain --loopback; ends 0; none FAIL; prompts phys.rate.again 1
     ok "$([ "$(printf '%s\n' "$OUT" | sed '/^  == summary/,$d' | grep -c '^PASS  restarts ')" = 2 ] && echo 0 || echo 1)" "$CASE: the restarts tested at both rates"
 }
+# captools: the latency tools themselves, built with CoreAudio's calls stood in for: a device named STANDIN, whose input is
+# its output looped back, or silence (CAP=silence).
+case_ captools
+c_captools() {
+    local O=$D/captools t out
+    mkdir -p "$O"
+    cat > "$O/standin.h" <<'EOF'
+#include <CoreAudio/CoreAudio.h>
+#include <stdlib.h>
+#include <string.h>
+static AudioDeviceIOProc t_proc;
+static OSStatus t_get(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qs, const void *q, UInt32 *size, void *out) {
+    switch (a->mSelector) {
+        case kAudioHardwarePropertyDevices: *(AudioObjectID *)out = 2; *size = sizeof(AudioObjectID); return 0;
+        case kAudioObjectPropertyName: *(CFStringRef *)out = CFStringCreateCopy(NULL, CFSTR("STANDIN")); return 0;
+        case kAudioDevicePropertyNominalSampleRate: *(Float64 *)out = 48000; return 0;
+        case kAudioDevicePropertyBufferFrameSize: *(UInt32 *)out = 128; return 0;
+        case kAudioDevicePropertyStreamConfiguration: {
+            AudioBufferList *bl = out;
+            bl->mNumberBuffers = 1; bl->mBuffers[0].mNumberChannels = 2; return 0;
+        }
+        default: return kAudioHardwareUnknownPropertyError;
+    }
+}
+static OSStatus t_size(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qs, const void *q, UInt32 *size) {
+    *size = a->mSelector == kAudioDevicePropertyStreamConfiguration ? sizeof(AudioBufferList) : sizeof(AudioObjectID);
+    return 0;
+}
+static OSStatus t_set(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qs, const void *q, UInt32 size, const void *in) { return 0; }
+static OSStatus t_listen(AudioObjectID o, const AudioObjectPropertyAddress *a, AudioObjectPropertyListenerProc p, void *c) { return 0; }
+static OSStatus t_create(AudioObjectID o, AudioDeviceIOProc p, void *c, AudioDeviceIOProcID *id) { t_proc = p; *id = p; return 0; }
+static OSStatus t_stop(AudioObjectID o, AudioDeviceIOProcID id) { return 0; }
+// A start: 3 s of 128-frame cycles at once, each one's input the output of the cycle before.
+static OSStatus t_start(AudioObjectID o, AudioDeviceIOProcID id) {
+    static float in[256], out[256];
+    const char *cap = getenv("CAP");
+    for (int i = 0; i < 1125; i++) {
+        AudioBufferList il = { 1, { { 2, sizeof in, in } } }, ol = { 1, { { 2, sizeof out, out } } };
+        AudioTimeStamp now = { .mSampleTime = i * 128.0 };
+        t_proc(o, &now, &il, &now, &ol, &now, NULL);
+        if (cap && !strcmp(cap, "silence")) memset(in, 0, sizeof in); else memcpy(in, out, sizeof in);
+    }
+    return 0;
+}
+#define AudioObjectGetPropertyData t_get
+#define AudioObjectGetPropertyDataSize t_size
+#define AudioObjectSetPropertyData t_set
+#define AudioObjectAddPropertyListener t_listen
+#define AudioObjectRemovePropertyListener t_listen
+#define AudioDeviceCreateIOProcID t_create
+#define AudioDeviceDestroyIOProcID t_stop
+#define AudioDeviceStart t_start
+#define AudioDeviceStop t_stop
+EOF
+    captool() { cc -O1 -w -include "$O/standin.h" -I"$ROOT/plugin" -framework CoreAudio -framework CoreFoundation "$ROOT/tools/latency/$1.c" -o "$O/$1"; }
+    captool sinetest; ok $? "$CASE: sinetest builds on the stand-in"
+    out=$("$O/sinetest" STANDIN 1 1 2 2>&1); t=$?
+    [ $t = 0 ] && case $out in *"RESULT: 0 glitches, 0 level drops"*) true ;; *) false ;; esac; ok $? "$CASE: sinetest, the tone back: 0 glitches" "exit $t: $(echo "$out" | tail -1)"
+    out=$(CAP=silence "$O/sinetest" STANDIN 1 1 2 2>&1); t=$?
+    [ $t = 1 ] && case $out in *"0 glitches"*) false ;; *"RESULT: FAILED: the tone on output 1 didn't come back on input 1"*) true ;; *) false ;; esac
+    ok $? "$CASE: sinetest, silence back: FAILED, not 0 glitches" "exit $t: $(echo "$out" | tail -1)"
+}
 # noloop: no loopback: nothing is played through it, and nothing at the box is asked for.
 case_ noloop
 c_noloop() {
