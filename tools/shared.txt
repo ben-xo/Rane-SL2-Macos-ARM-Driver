@@ -46,7 +46,7 @@ tools/sections.sh                                  whole    d54fb0f5fc66fd6f8e1e
 tools/mic.sh                                       whole    f3f3ce29d5362273e4b2531593ccb36a all
 tools/lifecycle.sh                                 whole    80b5da4d08cbecc99e09611ee8b2f732 all
 tools/test-lifecycle.sh                            whole    ae5072cf99670da0165595d9bad0b3d0 all
-tools/test-hwtest.sh                               body     ae553a2ebe6b2884244f438db0c6e810 all
+tools/test-hwtest.sh                               body     04700db799dc025abf5d7c7b659f0fd8 all
 tools/standin-box.sh                               whole    fbee7d024dd1c94ffbcafd6cd367f832 all
 tools/test-together.sh                             whole    caad552daf4c0cdaa7061048cef89989 all
 tools/validate-together.sh                         whole    82182ab6ff198ed26f7604350d463bd4 all

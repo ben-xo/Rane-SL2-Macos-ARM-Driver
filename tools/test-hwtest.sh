@@ -214,6 +214,12 @@ is() {
 }
 # says <text>: the run's output has it.
 says() { printf '%s\n' "$OUT" | grep -qF "$1"; ok $? "$CASE: says \"$1\""; }
+# timed <text> [<text after>]: the run's output has the text, a number of seconds, then the text after. The number is a
+# measurement, which a busy Mac makes longer, so any will do.
+timed() {
+    printf '%s\n' "$OUT" | A=$1 B=${2:-} perl -ne '$f = 1 if /\Q$ENV{A}\E\d+ s\Q$ENV{B}\E/; END { exit !$f }'
+    ok $? "$CASE: says \"$1<seconds> s${2:-}\""
+}
 # prompts <step ID> <n>: the run printed that step's prompt n times.
 prompts() { local n; n=$(printf '%s\n' "$OUT" | grep -c "; $1)\$"); ok "$([ "$n" = "$2" ] && echo 0 || echo 1)" "$CASE: $1 asked for $2 time$([ "$2" = 1 ] || echo s)" "$n"; }
 # ends <exit status>: the run's exit status, and no shell error in it.
@@ -294,12 +300,12 @@ c_rateagain() {
 # answers. micunknown: no answer from macOS: a line that it may ask, and the run goes on. nostart: allowed, but the stream
 # doesn't start: said, with the error.
 case_ micallowed
-c_micallowed() { hw micallowed --no-physical; ends 0; prompts setup.microphone 0; says "microphone: allowed; the first stream started in about 0 s"; }
+c_micallowed() { hw micallowed --no-physical; ends 0; prompts setup.microphone 0; timed "microphone: allowed; the first stream started in about "; }
 case_ micasked
 c_micasked() {
     STANDIN_MIC=0 STANDIN_MIC_HOLD=0 hw micasked --no-physical; ends 0; none FAIL; prompts setup.microphone 1
     says ">>> When macOS asks about the microphone, click Allow (or OK): macOS treats the $DEV's input as one."
-    says "microphone: undecided, then allowed after "; says "; the first stream started in about 0 s"
+    says "microphone: undecided, then allowed after "; timed "; the first stream started in about "
     STANDIN_MIC=0 hw micasked-setup --check-setup; ends 0; prompts setup.microphone 1; says "the setup is right: "
 }
 case_ micno
@@ -330,7 +336,7 @@ c_micunknown() {
     says "If macOS asks about the microphone, click Allow (or OK)"; says "microphone: not known; the first stream started in "
 }
 case_ nostart
-c_nostart() { STANDIN_NOSTART=1 hw nostart --no-physical; ends 1; says "didn't start (after 0 s): chrec: the stream didn't start (error 35, 0x00000023)"; is "channels" FAIL; }
+c_nostart() { STANDIN_NOSTART=1 hw nostart --no-physical; ends 1; timed "didn't start (after " "): chrec: the stream didn't start (error 35, 0x00000023)"; is "channels" FAIL; }
 # captools: the latency tools themselves, built with CoreAudio's calls stood in for: a device named STANDIN, whose input is
 # its output looped back, or silence (CAP=silence), or whose stream doesn't start (CAP=nostart: the error a start held for
 # 180 s gave a tester).
