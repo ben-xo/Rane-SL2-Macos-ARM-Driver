@@ -460,7 +460,8 @@ rerun_alone() {
 # The last steps, for the one box left attached: the test kit, in its own window, which shares validate's Serato
 # session, then the power supply. only_box waits for this box's turn and opens the kit; NOT_ALONE is why they can't
 # run, NOT_ALONE_IS their result: SKIP, or FAIL if the box is missing; KIT_T0 is a file made as the kit was opened.
-# The kit leaves out what needs the box on a mixer, as the loopback cable is in (its leave-out file).
+# The kit leaves out what needs the box on a mixer, as the loopback cable is in, and its last question, which is for a
+# tester (its leave-out file).
 NOT_ALONE=""; NOT_ALONE_IS=SKIP; KIT_T0=""
 # gone_away: a wait for the person ran out, so nobody is there any more: the steps after it don't wait again, nor does
 # validate-together at the next box. nobody_there: whether that happened. A file, as each step runs in a shell of its own.
@@ -477,7 +478,7 @@ only_box() {
     if asked kit && [ -f "build/$ZIP_FILE" ]; then
         rm -rf "$RUN/kit"; KIT_T0="$RUN/kit-opened"; touch "$KIT_T0"
         ditto -x -k "build/$ZIP_FILE" "$RUN/kit" && mkdir -p "$RUN/kit/$ZIP_TOP/tools/kit" &&
-            { echo listening; asked serato || echo serato; } > "$RUN/kit/$ZIP_TOP/tools/kit/leave-out" && open "$RUN/kit/$ZIP_TOP/Test-Kit.command" || KIT_T0=""
+            { echo listening; echo heard; asked serato || echo serato; } > "$RUN/kit/$ZIP_TOP/tools/kit/leave-out" && open "$RUN/kit/$ZIP_TOP/Test-Kit.command" || KIT_T0=""
     fi
 }
 only_box_end() {

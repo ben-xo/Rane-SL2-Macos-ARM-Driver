@@ -75,6 +75,8 @@ If you close the window or press Control-C, the kit stops and still writes the z
   - What's normal: for the decks, either: we're collecting what happens. For the track, yes.
 - **Did you unplug the SL 2?** Only if it was disconnected during the test. Type **y** if you unplugged it, **n** if not.
   - What's normal: you aren't asked.
+- **Where did you hear about this project?** The last question, and it's optional. Type your answer, or press Return to
+  skip it.
 <!-- } -->
 
 ## 5. Sending the results
@@ -100,6 +102,7 @@ The zip holds:
   seen), then a summary and your setup: the SL 2's firmware and USB link, the driver's version, macOS, and the
   Mac's model;
 - `steps.txt` and `timings.txt`: how long each step took, and the whole run and the steps for you;
+- where you heard about the project, if you said;
 - the diagnostic: which of the driver's and Rane's files are installed, the SL 2's USB details, `sl2panel`'s
   status, the USB hubs between it and the Mac (by their IDs), how often macOS says each of those ports has connected or
   failed, the process that runs the driver, Serato DJ Pro's

@@ -80,7 +80,7 @@ device_special() { :; }
 
 # What validate leaves out when it opens the kit in a run with the loopback cable in (tools/validate.sh writes the
 # file; a tester's download has none, so a tester is asked everything): "listening", what needs the box on a
-# mixer, and "serato", the Serato step. left_out <name>: whether it is.
+# mixer, "serato", the Serato step, and "heard", the last question. left_out <name>: whether it is.
 LEAVE_OUT=" $(cat "$HERE/leave-out" 2>/dev/null | tr '\n' ' ') "
 left_out() { case $LEAVE_OUT in *" $1 "*) return 0 ;; esac; return 1; }
 
@@ -111,7 +111,9 @@ PROMPTED=0
 AT_BOX_P=; AT_BOX_T0=; AT_BOX_T1=
 # responded: the tester has responded to a prompt (a change seen, an answer typed); the first one starts the
 # time at the box.
-responded() { if [ $PROMPTED = 1 ] && [ -z "$AT_BOX_T0" ]; then AT_BOX_T0=$(date +%s); fi; return 0; }
+# NOBODY: whether the last wait for the tester ran out (1), so nobody is there.
+NOBODY=0
+responded() { NOBODY=0; if [ $PROMPTED = 1 ] && [ -z "$AT_BOX_T0" ]; then AT_BOX_T0=$(date +%s); fi; return 0; }
 record() {
     printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$RES"
     printf '%-4s  %s (%s): %s\n' "$1" "$2" "$3" "$4"
@@ -146,7 +148,7 @@ ANSWER_ALL=
 ask() {
     act "$1" "$WAIT_S" answer "$2" "$3"
     ANSWER=
-    if read -r -t "$WAIT_S" ANSWER; then responded; else ANSWER=; fi
+    if read -r -t "$WAIT_S" ANSWER; then responded; else ANSWER=; NOBODY=1; fi
     ANSWER_ALL=$(printf '%s' "$ANSWER" | tr '[:upper:]' '[:lower:]' | tr -s ' ' | sed 's/^ //; s/ $//')
     ANSWER=$(printf '%s' "$ANSWER_ALL" | awk '{ print $1 }')
     case "$ANSWER" in y | yes | s | si | sí | sÍ) ANSWER=yes ;; n | no) ANSWER=no ;; esac
@@ -166,6 +168,7 @@ wait_until() {
         if [ $rc = 0 ]; then case "$k" in n | N | no | NO) responded; return 2 ;; esac
         elif [ $SECONDS = "$r0" ]; then sleep 1; fi   # read returned at once (no terminal to read): wait the second anyway
     done
+    NOBODY=1
     return 1
 }
 ver_ge() {   # <a> <b>: a is b or later (x.y.z)
@@ -268,6 +271,24 @@ unplug_check() {
     case $ANSWER in yes | no) ;; *) ANSWER="no answer" ;; esac
     record DONE guided.unplugged "$Q_CONN" "disconnects: $n, asked for: $UNPLUGS_ASKED; the tester unplugged it: $ANSWER"
 }
+# heard_step: the last question, which isn't a test: where the tester heard about the project. HEARD is the answer as
+# typed, for the summary: one line, with no control characters, cut at 300 characters; "" if it was skipped. It has no
+# result, and its wait is in no step's time. Not asked where nobody is there.
+HEARD=
+LAST_QUESTION=0                  # 1 once the tests are over: a run stopped from there on isn't one ended early
+heard_step() {
+    local p=$AT_BOX_P line=""
+    LAST_QUESTION=1
+    if left_out heard || [ $NOBODY = 1 ]; then return 0; fi
+    act guided.heard "$WAIT_S" answer "Optional: where did you hear about this project? Type your answer, or press Return to skip." \
+        "Opcional: ¿dónde oíste hablar de este proyecto? Escribe tu respuesta, o pulsa Retorno para saltarla."
+    IFS= read -r -t "$WAIT_S" line || line=""
+    # iconv drops what isn't whole UTF-8, half a character at the cut included.
+    line=$(printf '%s' "$line" | LC_ALL=C tr -d '\000-\037\177' | iconv -c -f UTF-8 -t UTF-8 2>/dev/null)
+    [ ${#line} -le 300 ] || line="$(printf '%s' "${line:0:300}" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null)..."
+    case $line in *[![:space:]]*) HEARD=$line ;; esac
+    AT_BOX_P=$p; PROMPTED=0; T_MARK=$(date +%s)
+}
 stop_bg() { if [ -n "$BG" ]; then kill "$BG" 2>/dev/null; wait "$BG" 2>/dev/null; BG=; fi; }
 # mic.sh's prompt and its plain line.
 mic_act() { act auto.microphone "$MIC_WAIT" answer "$1" "$2"; }
@@ -327,6 +348,7 @@ finish() {
         if [ "${fail:-0}" != 0 ]; then printf 'Failed:\n'; awk -F'\t' '$1 == "FAIL" { print "  " $2 ": " $4 }' "$RES"; fi
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
         printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
+        [ -z "$HEARD" ] || printf 'Heard about the project: %s\n' "$HEARD"
         if [ -n "$at" ]; then
             msg "Time: $all min in all; $at min of it with the $DEV." "Tiempo: $all min en total; $at min de ellos con la $DEV."
         else
@@ -362,7 +384,8 @@ finish() {
 stopped() {   # <what happened>
     trap '' HUP
     echo ""; msg "Stopped: writing the results so far." "Detenido: escribiendo los resultados hasta ahora."
-    record SKIP kit.stopped - "$1 before the run's end"; finish
+    [ "$LAST_QUESTION" = 1 ] || record SKIP kit.stopped - "$1 before the run's end"
+    finish
 }
 trap 'stopped "the run was stopped"' INT TERM
 trap 'exec < /dev/null > /dev/null 2>&1; stopped "the window was closed"' HUP
@@ -554,5 +577,7 @@ if left_out serato; then record SKIP guided.serato SERATO-01 "left out of this r
 device_special
 
 unplug_check
+
+heard_step
 
 finish

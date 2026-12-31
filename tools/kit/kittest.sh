@@ -127,6 +127,25 @@ out=$(kit_mic x -); echo "$out" | grep -q '^SAY If macOS asks about the micropho
 ok $? "kit: macOS gives no answer: said that it may ask, then every step"
 out=$(kit_mic 3 - 1); echo "$out" | grep -q "^RECORD FAIL auto.microphone - | allowed; the first stream didn't start " && echo "$out" | grep -q "^RECORD SKIP guided.tone ID-3 | the stream didn't start: " && ! echo "$out" | grep -q '^ASK'
 ok $? "kit: a stream that doesn't start: FAIL, and the tone isn't asked about"
+# The last question: <what is typed> [<whether the wait before it ran out>] [<left out>]: its prompt, then its line in the
+# summary, as finish prints it.
+# shellcheck disable=SC2034  # the names are for the code eval'd here
+kit_heard() {
+    ( eval "$(sed -n '/^HEARD=$/,/^}$/p' "$KIT")"; NOBODY=${2:-0}; OUTS=${3:-}; WAIT_S=5; AT_BOX_P=""; PROMPTED=0
+      left_out() { [ "$1" = "$OUTS" ]; }; act() { AT_BOX_P=1; PROMPTED=1; echo "ACT $1 | $4 | $5"; }; record() { echo "RECORD $*"; }
+      heard_step < <(printf '%b' "$1"); eval "$(grep 'Heard about the project' "$KIT")"; echo "[$AT_BOX_P$PROMPTED$LAST_QUESTION]" )
+}
+said="A \"friend\" 'n' \\ back|slash \$(id) \`id\` %s, a café, señor 🎧"
+out=$(kit_heard "$(printf '%s' "$said" | sed 's/\\/\\\\/g')\t\033[31m\a\nFAIL\tsecond line\n")
+[ "$(echo "$out" | sed -n 2,3p)" = "Heard about the project: ${said}[31m
+[01]" ] && [ "$(echo "$out" | wc -l | tr -d ' ')" = 3 ]; ok $? "kit: where they heard of the project: kept as typed, on one line, no control characters"
+[ "$(echo "$out" | head -1)" = "ACT guided.heard | Optional: where did you hear about this project? Type your answer, or press Return to skip. | Opcional: ¿dónde oíste hablar de este proyecto? Escribe tu respuesta, o pulsa Retorno para saltarla." ]; ok $? "kit: the last question, in English and Spanish"
+out=$(kit_heard "$(printf 'ñ%.0s' $(seq 400))\n" | sed -n 2p); [ "${#out}" -le 700 ] && [ "$(printf '%s' "$out" | grep -o ñ | grep -c .)" -ge 150 ] && case $out in *...) true ;; *) false ;; esac && printf '%s' "$out" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1
+ok $? "kit: a very long answer is cut, with no half character"
+for t in '\n' '  \n' ''; do
+    out=$(kit_heard "$t"); [ "$(echo "$out" | grep -c '^ACT')" = 1 ] && [ "$(echo "$out" | tail -1)" = "[01]" ] && ! echo "$out" | grep -qE '^(Heard|RECORD)'; ok $? "kit: the last question skipped ('$t'): asked once, no line and no result"
+done
+[ "$(kit_heard 'x\n' 1)" = "[01]" ] && [ "$(kit_heard 'x\n' 0 heard)" = "[01]" ]; ok $? "kit: the last question isn't asked where nobody is there, or in validate's run"
 # What validate leaves out when it opens the kit (left_out, from the kit's leave-out file): nothing without one.
 # shellcheck disable=SC2034  # the names are for the code eval'd here
 leaves() { ( HERE=$D; printf '%s' "$1" > "$D/leave-out"; [ -n "$1" ] || rm -f "$D/leave-out"

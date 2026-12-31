@@ -5,6 +5,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 ## [Unreleased]
 
 ### Added
+- The test kit ends with an optional question: where you heard about the project.
 - The test kit, `make hwtest` and `make validate` say when macOS is about to ask about the microphone, which it takes the SL 2's inputs for, and wait for the answer; if it's refused, they say how to allow it, and record no silence as a result.
 - `CREDITS.md` names the project's contributors and testers. The README links to it, the installer's last page thanks them by name, and the test report form says that whoever sends one is added unless they'd rather not be.
 - The SL 2 Control Panel's About box shows the app's version and links to the project's page on GitHub.
