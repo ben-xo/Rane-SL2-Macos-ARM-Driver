@@ -814,7 +814,7 @@ static _Atomic uint64_t g_dp_newest;          /* newest published frame: where W
 static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
 static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or a debug hook's (dp_alloc) */
 static bool     g_dp_far_logged;              /* a slot left out as too far ahead was logged this stream (g_q) */
-static bool     g_dp_started;
+static _Atomic bool g_dp_started;             /* playback's slots are queued (dp_start, on g_q); ReadInput reads it too */
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
 static int      g_dp_reserve, g_dp_reserve_left;   /* this stream's reserve (DP_RESERVE), and how much of it its first packets still carry */
@@ -1233,9 +1233,10 @@ static uint64_t g_er_xfers, g_er_xfers_differ;    /* g_q: transfers holding earl
 static _Atomic bool g_er_judged;                  /* this stream has been judged (set on g_q, read on the IO thread too):
                                                      a release build stops counting for the judgement then */
 static _Atomic uint64_t g_rd_frames;              /* frames ReadInput asked for in this stream, after the first capture */
-static _Atomic bool     g_rd_served;              /* this stream's input has caught up with ReadInput once: only after that
-                                                     can a read it can't fill mean late input. Before, the stream is
-                                                     still starting: on a USB 2 controller, one cycle in every stream */
+static _Atomic bool     g_rd_served;              /* this stream's input has caught up with ReadInput once since playback
+                                                     started: only after that can a read it can't fill mean late input.
+                                                     Before, the stream is still starting: queuing playback's slots holds
+                                                     up the capture handler (on a 2010 MacBook Air, for about 25 ms) */
 #if ENGINE_DEBUG
 static _Atomic uint32_t dbg_er_restarts, dbg_er_torn, dbg_er_cc_differs, dbg_er_errored;
 static _Atomic uint64_t dbg_rd_early, dbg_rd_short;   /* ReadInput, after the first capture */
@@ -3138,12 +3139,15 @@ static OSStatus SL2_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oi
         uint64_t done_head = atomic_load_explicit(&g_cap_head, memory_order_acquire);
         uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);
         uint64_t head = early_head > done_head ? early_head : done_head;
-        /* After the first capture: count what ReadInput asked for, and, once capture has caught up with it, note a cycle
-           it has to fill with silence because the frames aren't there (cap_fault_late finds out why). */
+        /* After the first capture: count what ReadInput asked for, and, once playback has started and capture has caught up
+           with it, note a cycle it has to fill with silence because the frames aren't there (cap_fault_late finds out why). */
         if (done_head) {
             if (ENGINE_DEBUG || !atomic_load_explicit(&g_er_judged, memory_order_relaxed))
                 atomic_fetch_add_explicit(&g_rd_frames, frames, memory_order_relaxed);
-            if (pos + frames <= head) atomic_store_explicit(&g_rd_served, true, memory_order_relaxed);
+            if (pos + frames <= head) {
+                if (atomic_load_explicit(&g_dp_started, memory_order_acquire))
+                    atomic_store_explicit(&g_rd_served, true, memory_order_relaxed);
+            }
             else if (atomic_load_explicit(&g_rd_served, memory_order_relaxed)) cap_fault_short(gen, head);
         }
 #if ENGINE_DEBUG

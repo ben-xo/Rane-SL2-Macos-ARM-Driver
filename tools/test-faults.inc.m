@@ -888,6 +888,25 @@ int main(void) { @autoreleasepool {
     };
     #define COUNTS(want, what) do { const char *c = counts(); check(reading && !strcmp(c, want), what, c); } while (0)
     const unsigned all = (1u << CAP_PKTS) - 1;
+    // A stream's start: a read capture can fill, then one it can't before playback has started. Starting it holds up the
+    // capture handler, so nothing read until then says anything of the input safety offset.
+    atomic_store(&g_total_cap_frames, 1);
+    counts();   // from here
+    g_cap_next_fc = cap_at;
+    while (HEAD < 128) capture(0, 0);
+    READ_AT(HEAD - 128); READ_AT(HEAD - 50);
+    bool waiting = !g_dp_started;
+    capture(0, 0);
+    check(waiting, "late input: a stream whose playback hasn't started yet", "");
+    COUNTS("0 0 0", "  a read that comes up short before playback has started: nothing");
+    for (int i = 0; i < 20 && !g_dp_started; i++) capture(0, 0);
+    READ_AT(HEAD - 50);
+    capture(0, 0);
+    COUNTS("0 0 0", "  one just after, before capture has caught up again: nothing");
+    READ_AT(HEAD - 128); READ_AT(HEAD - 50);
+    capture(0, 0);
+    COUNTS("0 0 1", "  once it has caught up, one that comes up short: late");
+    atomic_store(&g_rd_served, false);   // the cases below start from a stream whose input hasn't caught up
     atomic_store(&g_total_cap_frames, 1000);
     counts();   // from here
     g_cap_next_fc = cap_at;
