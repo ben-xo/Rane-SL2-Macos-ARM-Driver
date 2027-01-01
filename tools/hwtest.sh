@@ -1009,16 +1009,17 @@ if asked basics; then
 
     # The early capture read: after 3 s of capture (any input, no cable needed), the driver
     # must judge it working, and no input must have come late during it (the count of late input runs from
-    # when the box connected, so compare before and after; the offset set above started it again). On a USB 2 (EHCI) controller it isn't possible, the
-    # driver says so, and the input has a longer offset instead: the status says whether the offset in use allows for it
-    # (at least the driver's own for that controller).
+    # when the box connected, so compare before and after; the offset set above started it again). On a USB 2
+    # (EHCI) controller only finished packets are read early, the driver says so, and the input has a longer
+    # offset: the status says whether the offset in use allows for it (at least the driver's own for that
+    # controller).
     late0=$(field 'Input Late')
     "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
     er=$(field 'Early Read'); late1=$(field 'Input Late')
     late=$(( ${late1:-0} - ${late0:-0} ))
     if [ "$er" = "working" ] && [ -n "$late1" ] && [ "$late" = 0 ]; then
         record PASS "early capture read working" "USB hubs: $(field 'USB Hubs')"
-    elif [ "${er#not possible on this Mac}" != "$er" ] && [ "${er%allows for it)}" != "$er" ] && [ -n "$late1" ] && [ "$late" = 0 ]; then
+    elif [ "${er#finished packets only}" != "$er" ] && [ "${er%allows for it)}" != "$er" ] && [ -n "$late1" ] && [ "$late" = 0 ]; then
         record PASS "early capture read working" "$er; input safety offset $(field 'Input Safety')"
     else
         record FAIL "early capture read working" "early read '$er', input late '$late' times"
@@ -1217,12 +1218,6 @@ if asked audio; then
         # glitch test at a 64-frame buffer, must make no gap (ReadInput takes the packets from the queued
         # buffers, not from the late completions), and the driver's early-read counters must show no frame
         # placed differently from the completion and none missing when ReadInput asked for it.
-        # Not on a controller where the early read isn't possible (USB 2, EHCI): input held up by a stall reaches the HAL late
-        # there, as silence, whatever the driver does, so the test would only measure that.
-        er_status=$(field 'Early Read')
-        if [ "${er_status#not possible on this Mac}" != "$er_status" ]; then
-            record SKIP "early capture read" "$r Hz: $er_status"
-        else
         running "early capture read under a 20 ms stall, $r Hz $(about "$T_EARLY")"
         start=$(now)
         ( sleep 3; "$DBG" stall 20 >/dev/null ) &
@@ -1238,7 +1233,6 @@ if asked audio; then
             kept 0; record PASS "early capture read" "$r Hz: 20 ms stall, no gap; $margin"
         else
             kept 1; record FAIL "early capture read" "$r Hz: $(found), different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}$KEPT"
-        fi
         fi
 
         # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 300 ms stall in USB
@@ -1328,7 +1322,7 @@ if asked audio; then
     # Mac where it can't work), a stream must judge it not working, and leave the input safety offset
     # alone; setting the setting again has the next stream judge it afresh.
     er=$(field 'Early Read')
-    if [ $BUILD = debug ] && [ "${er#not possible on this Mac}" != "$er" ]; then
+    if [ $BUILD = debug ] && [ "${er#finished packets only}" != "$er" ]; then
         record SKIP "early read reported not working" "$er"
     elif [ $BUILD = debug ]; then
         set_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)

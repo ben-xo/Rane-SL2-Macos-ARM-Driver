@@ -34,6 +34,7 @@
 #                           "none" no answer at all; STANDIN_MIC_THEN=<n>: what the person's setup.microphone makes it (3);
 #                           STANDIN_MIC_HOLD=<s>: how long a start is held before it fails (180)
 #   STANDIN_NOSTART=1       chrec's streams don't start
+#   STANDIN_EARLY=<text>    what the status says of the early read (default "working", once judged)
 #   STANDIN_USB_PID=<n>     the box's USB product ID, decimal (default facts.sh's first, or the device block's)
 set -u
 ONLY="$*"
@@ -254,6 +255,13 @@ case_ release
 c_release() {
     STANDIN_DBG_RC=1 hw release --loopback --no-physical; ends 0; none FAIL
     is "early capture read" SKIP "release build"; is "stops under stress" SKIP; is "fault hook: USB stall" SKIP
+}
+# usb2: a Mac whose USB controller is a USB 2 one: the early read's test runs there too, and only the one that
+# switches the early read off is left out.
+case_ usb2
+c_usb2() {
+    STANDIN_EARLY="finished packets only, on this Mac's USB (the input safety offset allows for it)" hw usb2 --loopback --no-physical; ends 0; none FAIL
+    is "early capture read working" PASS; is "early capture read" PASS; is "early read reported not working" SKIP "finished packets only"
 }
 # The setup the loopback tests need (loop_open): asked for only when it's wrong, each problem once, and waited for.
 # setup: two problems from the device block's own setup_reported, put right in turn.

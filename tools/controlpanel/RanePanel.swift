@@ -412,7 +412,7 @@ struct BoxState: Equatable {
     struct InputHealth: Equatable {
         let safetyUs: Int   // the input safety offset (the setting, as CoreAudio is using it)
         let safetyAutoUs: Int   // what the driver chooses with no setting, for this USB controller; 0 from an older driver
-        let earlyRead: UInt32   // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
+        let earlyRead: UInt32   // 0 not judged yet, 1 working, 2 not working, 3 finished packets only, on this Mac's USB controller
         let hubs: Int   // USB hubs between the box and the Mac
         let late: UInt64   // times input came too late to use, since the box connected or the input safety offset changed
         let lost: Int   // times the Mac missed input from the box altogether, since it connected
@@ -1322,7 +1322,7 @@ struct PanelView: View {
         return "The sample rate, \(list) kHz, is set on the \(thisBox.name); the computer follows it. "
     }
 
-    /// What the driver chooses with nothing set, as its status says: more on a USB controller whose input can't be read early.
+    /// What the driver chooses with nothing set, as its status says: more on a USB 2 controller, whose input can be read only later.
     /// An older driver doesn't say, and chose 1.5 ms everywhere.
     static func safetyDefault(_ input: BoxState.InputHealth) -> Int { input.safetyAutoUs > 0 ? input.safetyAutoUs : 1500 }
     /// The input safety offsets to choose from, with the current setting and the driver's own choice among them.
@@ -1360,7 +1360,7 @@ struct PanelView: View {
                     fault: .notReadEarly, line: "Input can drop out at \(ms(input.safetyUs))",
                     explanation: "On this Mac, input reaches the driver too late for this setting. Set the input safety offset to 8 ms."))
         }
-        // Where it isn't possible (a USB 2 controller), the driver's own offset allows for that; a setting under it (one kept
+        // Where only finished packets can be read (a USB 2 controller), the driver's own offset allows for that; a setting under it (one kept
         // from an older version, say) doesn't.
         if input.earlyRead == 3 && input.safetyAutoUs > 0 && input.safetyUs < input.safetyAutoUs {
             w.append(

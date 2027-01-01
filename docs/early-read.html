@@ -60,7 +60,7 @@ table{border-collapse:collapse;margin-top:14px;max-width:860px}th,td{text-align:
 <section><h2>What it can’t do</h2>
 <ul>
 <li><b>Very long delays.</b> 256 ms of requests are queued. If no report comes for about 250 ms or more, the queues run out, and input and output both have a gap.</li>
-<li><b>Macs with USB 2 only.</b> The early read doesn’t work there, so it’s off, and the app reads 6 ms behind instead.</li>
+<li><b>Macs with USB 2 only.</b> The marks can’t be trusted there: the bytes after a packet’s audio can be another packet’s. So the driver reads a packet early only once macOS has finished it and given its size, and the app reads 6 ms behind.</li>
 <li><b>Damaged packets.</b> USB doesn’t send audio again, so that input is silent.</li>
 <li><b>Output.</b> It has its own way round late reports: the driver writes audio straight into transfers that are already queued, at least 1 ms before each one starts.</li>
 </ul>

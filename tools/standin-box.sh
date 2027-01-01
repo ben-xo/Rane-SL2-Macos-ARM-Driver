@@ -163,7 +163,7 @@ box_state() {
     local zeros
     S=$1; mkdir -p "$S"
     echo "${STANDIN_RATE:-${H_RATES%% *}}" > "$S/rate"; echo "${STANDIN_RATE:-${H_RATES%% *}}" > "$S/boxrate"
-    echo 1.5 > "$S/safety"; echo 1 > "$S/usb"; echo working > "$S/early"; echo no > "$S/power"; : > "$S/log"
+    echo 1.5 > "$S/safety"; echo 1 > "$S/usb"; echo "${STANDIN_EARLY:-working}" > "$S/early"; echo no > "$S/power"; : > "$S/log"
     zeros=$(printf ' 0%.0s' $(seq "$H_NCH_OUT")); echo "0$zeros" > "$S/vol"; echo 0 > "$S/mute"
     std_init
 }
@@ -196,7 +196,7 @@ box_tools() {
     sa "$R/$PANEL_NAME" '[ "$(cat "$S/usb")" = 1 ] && ! drv_down || { std_gone; exit 0; }
 case ${1:-status} in
     status) std_status ;;
-    safety) if [ -n "${2:-}" ]; then echo "$2" > "$S/safety"; echo "not judged yet" > "$S/early"; else echo "Input safety offset: $(cat "$S/safety") ms"; fi ;;
+    safety) if [ -n "${2:-}" ]; then echo "$2" > "$S/safety"; echo "${STANDIN_EARLY:-not judged yet}" > "$S/early"; else echo "Input safety offset: $(cat "$S/safety") ms"; fi ;;
     usb) std_mode "USB AUDIO"; echo "USB audio (analogue thru off)" ;;
     thru) std_mode "ANALOG THRU"; echo "Analogue thru on" ;;
     *) std_panel "$@" ;;

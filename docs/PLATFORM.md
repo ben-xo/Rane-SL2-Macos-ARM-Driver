@@ -68,9 +68,13 @@ only a good packet after it tells the two apart.
   with plain heap buffers too: the controller writes straight into them. The kernel also updates the
   transaction list in our own array (`completeCount`, `timeStamp`) before the completion, 0–2 ms after
   the microframe; the completion handler is passed that same array [measured on an SL 2; that the data is
-  there before the completion, on an SL 3 and an SL 4 too]. A USB 2 (EHCI) controller is the exception: at 48 kHz about 70% of the
-  frames read before the completion were wrong, waiting 2 to 8 microframes after a packet's own didn't get them right,
-  and at 44.1 kHz under 1% could be read at all [measured on an SL 2, on a 2010 MacBook Air; the cause isn't known].
+  there before the completion, on an SL 3 and an SL 4 too].
+- On a USB 2 (EHCI) controller a packet is written in whole 64-byte blocks, and the rest of its last block comes with it:
+  where it could be traced, audio of earlier packets, input and output. So a mark left in the buffer can't show where a
+  packet ends, unless it ends on a block's edge. The kernel's `completeCount` can: for the eight packets of a 1 ms transfer
+  it came together, about 0.9 ms after the USB frame began, long before a completion handler held up by other work
+  [measured on an SL 2, on a 2010 MacBook Air with macOS 12.7.6; that the controller itself writes the blocks is inferred;
+  no other USB 2 controller measured].
 - Under a load that makes the Mac swap (six 4K x264 encodes, 48 GB RAM), the HAL reports IO overloads
   at a 64-frame buffer whatever the driver's safety offsets; the driver had every frame ready
   [measured on an SL 2].

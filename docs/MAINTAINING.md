@@ -137,7 +137,9 @@ concerns only some of the drivers says so.
   the box is opened ends the open and undoes it (check the box's firmware accepts a halt clear on both HID endpoints);
   139 a refused streaming setting named in the log; 140 input that goes wrong counted by its cause (each box's capture
   loop calls `cap_fault_packet`, `cap_fault_filled` and `cap_fault_late`, and its ReadInput `cap_fault_short`); 141 a
-  stream's start not counted as late input until playback has started.
+  stream's start not counted as late input until playback has started; 142 on USB 2, input read from the packets the kernel has
+  finished, by its count (each box's own check that a counted frame has arrived: its marks), and turned off if it's wrong
+  there (`g_er_off`).
 
 - **With the deep schedule** (late writes into queued transfers): 7, 9, 10, 11, 12, 13, 14, 16, 17, 18.
 

@@ -14,7 +14,7 @@
      4. The decks' thru (a box with decks): set by the first stream and by the end of the last, and by nothing in between:
         a second app, a brief stop, a rate change, a replug. Serato's as it left them (PROP_APP_DECKS), over a restart of
         the Mac too, and over the openings Serato DJ Pro 2.5.5 makes.
-     5. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
+     5. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and the early read off where it's wrong.
      6. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
      7. A removal arriving while the box closes: the box's identity (g_dev_regid) is gone before it is marked
         disconnected. And a box that restarts while idle stays listed.
@@ -853,9 +853,9 @@ int main(void) { @autoreleasepool {
     DRIVER(StopIO)(NULL, kObjDevice, 7);
 
     // Input that is late: a read capture can't fill counts only once capture has caught up with ReadInput in this stream. Before,
-    // the stream is still starting (on a USB 2 controller, where nothing is read early, one cycle in every stream: 20 of 20 on the
-    // Monterey Mac, 2026-12-17). Nothing is read early here: capture has got to where the last completion put it (g_cap_head), or
-    // where a test says the early reader did. The HAL reads 128 frames at a time.
+    // the stream is still starting. Nothing is read early here, as the stand-in controller is a USB 2 one and finishes no packet
+    // before its completion: capture has got to where the last completion put it (g_cap_head), or where a test says the early
+    // reader did. The HAL reads 128 frames at a time.
     throw_at = "";
     plug_in();
     atomic_store(&g_late_input, true);
@@ -932,8 +932,10 @@ int main(void) { @autoreleasepool {
     COUNTS("0 0 0", "  an overrun, and a request the driver took back: nothing");
     // The early reader stopped at the damaged packet, with good ones behind it: a read that starts past it is held up by it.
     int packet = (int)(g_sr / 8000);
+    atomic_store(&g_er_busy, true);   // the early reader itself kept out, so that its position stays as given
     atomic_store(&g_cap_early_head, HEAD + 2 * packet);
     READ_AT(HEAD + 2 * packet - 100); READ_AT(HEAD + 3 * packet);
+    atomic_store(&g_er_busy, false);
     capture(1u << 2, kIOReturnNotResponding);
     COUNTS("1 0 0", "  reads held up by a damaged packet: damaged, not late");
     READ_AT(HEAD - 50);
@@ -1224,7 +1226,7 @@ int main(void) { @autoreleasepool {
     }
 
     // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
-    // comes first, and nothing is read early. Set as an app sets it.
+    // comes first, and an early read that is wrong is turned off until the box is opened again. Set as an app sets it.
     throw_at = "";
     AudioObjectPropertyAddress ia = { PROP_IN_SAFETY, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     #define CHOOSE(us) ({ int v_ = (us); CFNumberRef n_ = CFNumberCreate(NULL, kCFNumberIntType, &v_); \
@@ -1246,8 +1248,17 @@ int main(void) { @autoreleasepool {
     check(SETTING() == 1500, "  so it is 1.5 ms again on another controller", "");
     atomic_store(&g_late_input, true);
     atomic_store(&g_early_state, EARLY_UNKNOWN);
+    uint64_t had_xfers = g_er_xfers, had_differ = g_er_xfers_differ, had_placed = atomic_load(&g_er_placed);
+    g_er_xfers = g_er_xfers_differ = 0; atomic_store(&g_er_placed, 0);
     early_read_judge();
-    check(atomic_load(&g_early_state) == EARLY_NONE, "the early read isn't judged there: it isn't possible", "");
+    check(atomic_load(&g_early_state) == EARLY_NONE && !atomic_load(&g_er_off), "the early read judged there with nothing read early: left on", "");
+    g_er_xfers = 1000; g_er_xfers_differ = 50; atomic_store(&g_er_placed, 1);
+    early_read_judge();
+    check(atomic_load(&g_early_state) == EARLY_NONE && !atomic_load(&g_er_off), "  and with 50 of 1000 transfers placed differently", "");
+    g_er_xfers_differ = 51;
+    early_read_judge();
+    check(atomic_load(&g_early_state) == EARLY_NONE && atomic_load(&g_er_off), "  but with more, it is turned off", "");
+    g_er_xfers = had_xfers; g_er_xfers_differ = had_differ; atomic_store(&g_er_placed, had_placed); atomic_store(&g_er_off, false);
     check(CHOOSE(8000) == 0 && atomic_load(&g_early_state) == EARLY_NONE,
           "  and a new setting leaves it so, without a stream (not \"not judged yet\")", "");
     check(CHOOSE(6000) == 0, "  (the setting given back)", "");

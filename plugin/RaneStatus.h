@@ -38,7 +38,8 @@ typedef struct {
     /* Input health (see "Early read" and the input safety offset) */
     uint32_t in_safety_us;          /* the input safety offset the HAL is using, in us */
     uint32_t early_read;            /* 0 = not judged yet on this connection, 1 = working, 2 = not working,
-                                       3 = not possible on this Mac's USB controller (the driver chose the input offset for it) */
+                                       3 = only packets the kernel has finished, on this Mac's USB controller (the driver chose the input
+                                       offset for it) */
     uint32_t hub_depth;             /* USB hubs between the box and the Mac: 0 = connected directly */
     /* Input that went wrong, by its cause; each counts at most once a second (engine/capture-faults.inc.m) */
     uint64_t in_late;               /* times the box's input came whole, but too late to use, since the device was

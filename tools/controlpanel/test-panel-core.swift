@@ -35,7 +35,8 @@ enum Standin {
     static var deviceID = AudioObjectID(77)
     static var late: UInt64 = 0, lost: UInt32 = 0, damaged: UInt64 = 0   // the input counts the status gives
     static var safety: UInt32 = 1500   // the input safety offset in use
-    static var early: UInt32 = 1   // whether the early read works: 1 yes, 2 no, 3 not possible (USB 2)
+    static var debug = false   // the driver is a debug build
+    static var early: UInt32 = 1   // whether the early read works: 1 yes, 2 no, 3 finished packets only (USB 2)
     static var simulated: UInt32 = 0   // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
     static var model = 0   // which of Boxes.all is attached: the driver lists its UID only
     // The app's listeners, by property, for a box's check to call one as the HAL would.
@@ -298,7 +299,7 @@ enum ControlPanelTest {
         check(
             "an explanation is the same however often it happened",
             explained(warned(1, 1, damaged: 1)) == explained(warned(7, 900, at: now, damaged: 40)) ? "yes" : "no", "yes")
-        // The input safety offset against the early read: where it doesn't work, under 8 ms; where it isn't possible (USB 2),
+        // The input safety offset against the early read: where it doesn't work, under 8 ms; where only finished packets are (USB 2),
         // under the driver's own offset, a setting kept from an older version, say; at the driver's own, nothing.
         check("the early read not working, at 1.5 ms", lines(warned(0, 0, early: 2)), "Input can drop out at 1.5 ms")
         check(

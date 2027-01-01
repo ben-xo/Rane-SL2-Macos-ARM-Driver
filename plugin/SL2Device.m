@@ -65,8 +65,7 @@ _Static_assert(FRAME_BYTES == NCH * SAMPLE_BYTES, "a frame is a sample per chann
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      256     /* capture transfers kept queued: a completion stall up to about 250 ms loses no input [inferred: #59's
                                 gaps of 5 to 108 ms under load came from stalls of about 60 to 170 ms]. On EHCI too [measured: the 2010
-                                MacBook Air took 256 with no refusal, entry 102], where input held up by a stall still reaches the HAL
-                                late, as silence, as there is no early read there */
+                                MacBook Air took 256 with no refusal, entry 102] */
 #define PLAY_PKTS    8       /* 1 ms per transfer */
 #define RING_FRAMES  65536   /* ~1.36s @ 48kHz */
 #define RING_MASK    (RING_FRAMES - 1)
@@ -291,10 +290,9 @@ static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_tra
    - g_in_safety_set_us is the setting somebody chose: 'sl2i', kept in the plug-in's storage so it survives
      restarts; 0: none, and the driver chooses (in_safety_setting).
    - The driver's choice is IN_SAFETY_DEFAULT_US, but IN_SAFETY_LATE_US on a Mac whose USB controller is an EHCI one
-     (g_late_input: USB 2 only, in older Macs). The early read is off there (cap_read_early): at 48 kHz most of
-     what it placed was wrong, however long it waited after a packet's microframe, and what it placed rightly was
-     too little to help. So the offset covers completion delivery. That is known when the box is opened, before
-     any app sees the device.
+     (g_late_input: USB 2 only, in older Macs). A packet can't be read there until the kernel has finished it
+     (cap_frames_ready), so the offset covers that. It is known when the box is opened, before any app sees the
+     device.
    - Where the early read turns out not to work on another controller (early_read_judge), the driver says so (the
      log and the status) and IN_SAFETY_SAFE_US is the setting to choose; it doesn't change it by itself then,
      as a stream is running, and setting the device up again takes it away from apps holding it.
@@ -1182,6 +1180,9 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   packet, placing each frame at the position the completion will. It stops at the first packet
  *   it can't read yet, a packet with no frames (missing or errored: the completion fills it with
  *   silence), or a USB frame with no transfer queued.
+ * - On an EHCI controller (USB 2 only) it reads only the packets the kernel has finished
+ *   (cap_frames_ready). That is too late for a short input safety offset, but before a completion
+ *   whose handler is started late, which the offset there would otherwise have to cover.
  * - The completion stays in charge. It writes every frame again (the same values), and keeps the
  *   clock tracking, the playback steering, the meters and the silence fills. If it places frames
  *   differently (an errored packet that still carried data), the early reader's position for the
@@ -1201,6 +1202,20 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 static inline int cap_marked_frames(const volatile uint8_t *p) {
     int n = 0;
     while (n < PKT_MAX / FRAME_BYTES && p[n * FRAME_BYTES] == 0x00 && p[n * FRAME_BYTES + (NCH - 1) * 4] == 0x00) n++;
+    return n;
+}
+/* The frames of packet slot p that can be read before its completion, 0 if none can yet. On an EHCI controller the marks
+   alone don't tell: a packet is written in whole 64-byte blocks, and the rest of its last block holds other packets'
+   audio, which reads as more frames [measured on an SL 2, on a 2010 MacBook Air with macOS 12.7.6; entry 142]. So there
+   only a packet the kernel has finished is read, and its own count says how many frames it holds: cc, the packet's
+   completeCount, which cap_submit set to 0 and the kernel fills in as it finishes the packet (IOUSBHostDefinitions.h).
+   Apple doesn't say that the audio is there by then, so each sample is checked for itself: its pad byte must read 0, not
+   the mark. The fence keeps the caller's read of the audio after these checks. */
+static inline int cap_frames_ready(const volatile uint8_t *p, uint32_t cc, bool ehci) {
+    if (!ehci) return cap_marked_frames(p);
+    int n = (int)(cc / FRAME_BYTES);
+    for (int i = 0; i < n * NCH; i++) if (p[4 * i] != 0x00) return 0;
+    atomic_thread_fence(memory_order_acquire);
     return n;
 }
 static int  g_cap_nxf = CAP_NXF;   /* this stream's capture transfers: CAP_NXF, or a debug hook's (cap_alloc) */
@@ -1224,9 +1239,11 @@ static uint64_t g_er_at_fc[CAP_MAP_N], g_er_at_pos[CAP_MAP_N];   /* position at 
    frames and the completions found few of the transfers it read from placed differently. (Counted by
    transfer, not frame: an errored packet the early reader had placed shifts every frame after it, so
    one packet can make hundreds of frames differ, but only the few transfers they lie in.) If it doesn't, the log and the
-   status say so, with the count of late input. */
-enum { EARLY_UNKNOWN = 0, EARLY_WORKING = 1, EARLY_FAILED = 2, EARLY_NONE = 3 };   /* NONE: an EHCI controller (g_late_input) */
+   status say so, with the count of late input. On an EHCI controller the offset allows for no early read, so there only
+   frames placed differently count against it, and it is then off until the box is opened again (g_er_off). */
+enum { EARLY_UNKNOWN = 0, EARLY_WORKING = 1, EARLY_FAILED = 2, EARLY_NONE = 3 };   /* NONE: an EHCI controller (g_late_input): only finished packets */
 static _Atomic uint32_t g_early_state;            /* this connection's latest judgement */
+static _Atomic bool     g_er_off;                 /* an EHCI controller where the early read placed frames wrongly: off */
 static _Atomic uint64_t g_er_placed;              /* frames placed early in this stream */
 static uint64_t g_er_differ;                      /* g_q: of those, frames the completion found different */
 static uint64_t g_er_xfers, g_er_xfers_differ;    /* g_q: transfers holding early-placed frames, and those with any different */
@@ -1267,7 +1284,8 @@ static void cap_read_early(void) {
 #if ENGINE_DEBUG
     if (atomic_load_explicit(&dbg_no_early, memory_order_relaxed)) return;   /* test hook 0xF5 */
 #endif
-    if (atomic_load_explicit(&g_late_input, memory_order_relaxed)) return;   /* an EHCI controller: nothing to rely on */
+    if (atomic_load_explicit(&g_er_off, memory_order_relaxed)) return;
+    bool ehci = atomic_load_explicit(&g_late_input, memory_order_relaxed);
     /* Busy, then check the stream is running, both seq_cst: usb_stop_streaming clears g_io_running
        before cap_release waits for g_er_busy, so either cap_release waits for this read, or this read
        sees the stream stopped and touches no capture buffer. */
@@ -1308,13 +1326,14 @@ static void cap_read_early(void) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_errored, 1, memory_order_relaxed));
             break;
         }
-        /* Count the frames that arrived by their marks; none means missing or errored. The settle time
-           (CAP_SETTLE_UF) keeps the early reader clear of a packet still being written. */
+        /* Count the frames that arrived (cap_frames_ready); none means missing or errored, or, on an EHCI controller, not
+           finished yet. The settle time (CAP_SETTLE_UF) keeps the early reader clear of a packet still being written. */
         const volatile uint8_t *p = g_cap_bytes[idx] + k * PKT_MAX;
-        int n = cap_marked_frames(p);
+        int n = cap_frames_ready(p, cc, ehci);
         if (n == 0) break;
-        /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
-        if (!cap_bytes_live((uint32_t)n * FRAME_BYTES)) break;
+        /* Not live audio at this rate, by the kernel's count where it has given one (an odd length isn't whole frames):
+           the completion fills it with silence (cap_bytes_live). */
+        if (!cap_bytes_live(cc ? cc : (uint32_t)n * FRAME_BYTES)) break;
         if (cc && (int)(cc / FRAME_BYTES) != n) {   /* the kernel's count disagrees: let the completion decide */
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_cc_differs, 1, memory_order_relaxed));
             break;
@@ -1375,12 +1394,19 @@ static uint64_t cap_frames_in(uint64_t uframes) {
 }
 
 /* Judge whether the early read works on this connection (g_q; see g_early_state), and if it doesn't,
-   say so, once per connection. */
+   say so, once per connection; on an EHCI controller, turn it off as well. */
 static void early_read_judge(void) {
     atomic_store(&g_er_judged, true);
-    if (atomic_load(&g_late_input)) { atomic_store(&g_early_state, EARLY_NONE); return; }   /* nothing to judge */
     uint64_t placed = atomic_load(&g_er_placed);
-    bool works = placed > 0 && g_er_xfers > 0 && g_er_xfers_differ * 20 <= g_er_xfers;   /* under 5% */
+    bool wrong = placed > 0 && g_er_xfers_differ * 20 > g_er_xfers;   /* over 5% */
+    if (atomic_load(&g_late_input)) {
+        atomic_store(&g_early_state, EARLY_NONE);
+        if (wrong && !atomic_exchange(&g_er_off, true))
+            LOG("Capture read early was wrong on this USB 2 (EHCI) controller (%llu of %llu transfers placed differently from "
+                "their completion): the early read is off until the box is connected again", g_er_xfers_differ, g_er_xfers);
+        return;
+    }
+    bool works = placed > 0 && g_er_xfers > 0 && !wrong;
     uint32_t was = atomic_exchange(&g_early_state, works ? EARLY_WORKING : EARLY_FAILED);
     if (!works && was != EARLY_FAILED)
         LOG("Capture can't be read early on this connection (%llu frames placed early; %llu of %llu transfers "
@@ -1597,7 +1623,8 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
         memset(g_cap_bytes[idx], CAP_MARK, CAP_PKTS * PKT_MAX);
         IOUSBHostIsochronousTransaction *tx = g_cap_xf[idx].tx;
         for (int k = 0; k < CAP_PKTS; k++)
-            tx[k] = (IOUSBHostIsochronousTransaction){ .requestCount = PKT_MAX, .offset = (uint32_t)(k * PKT_MAX) };
+            /* No count, and no success, until the kernel gives them: the early reader looks at both (cap_read_early). */
+            tx[k] = (IOUSBHostIsochronousTransaction){ .status = kIOReturnInvalid, .requestCount = PKT_MAX, .offset = (uint32_t)(k * PKT_MAX) };
 
         /* Queue it for frame f; its completion hands the packets to cap_complete. */
         NSError *e = nil;
@@ -1757,10 +1784,11 @@ static bool usb_open_hid_do(bool idle_routing, bool *routed) {
         bool ehci;
         uint32_t hubs = usb_hub_depth(svc, &ehci);
         atomic_store(&g_late_input, ehci);
-        if (ehci) atomic_store(&g_early_state, EARLY_NONE);   /* known now: nothing to judge on this controller */
+        atomic_store(&g_er_off, false);
+        if (ehci) atomic_store(&g_early_state, EARLY_NONE);   /* known now, before any stream is judged */
         atomic_store(&g_hub_depth, hubs);
         if (hubs) LOG(SL2_PRODUCT " is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
-        if (ehci) LOG("The SL 2 is on a USB 2 (EHCI) controller, where input can't be read early: input safety offset %.1f ms",
+        if (ehci) LOG("The SL 2 is on a USB 2 (EHCI) controller, where only finished packets can be read early: input safety offset %.1f ms",
                       in_safety_setting() / 1000.0);
         IOObjectRelease(svc);
         if (!g_dev) { LOG("Failed to open IOUSBHostDevice: %{public}@", e); return false; }
