@@ -4,14 +4,41 @@
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# >>> ui-lang: the same in every end-user script; tools/check-package.sh (check 8) checks the
 # copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
 # this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
-# that language, with a newline.
+# that language, with a newline, through wrap80.
+# wrap80 prints what it reads in lines of 80 columns at most, the width of a new Terminal window: a longer line is
+# broken at its spaces, and carries on under its own text, past a list's dash, a prompt's >>> or a result's DONE. A
+# word is never cut: one longer than a line, as an address can be, has a line to itself. A "..." stays with the word
+# before it. An accented letter counts as one column in any locale (awk in the C locale sees bytes: a letter's second
+# and later ones aren't counted).
+# keep TEXT, in a message: TEXT isn't broken at its own spaces, for a path or a command someone may copy.
 [ "${UI_LANG:-}" = es ] || UI_LANG=en
 export UI_LANG
+wrap80() {
+    LC_ALL=C awk '
+        function cols(s) { gsub(/[\200-\277]/, "", s); return length(s) }
+        function out(s) { gsub(/\037/, " ", s); print s }
+        {
+            match($0, /^ *((-|>>>|==|DONE|FAIL|SKIP) +)?/)
+            lead = RLENGTH; line = substr($0, 1, lead); rest = substr($0, lead + 1); words = 0
+            while (match(rest, /^ *[^ ]+( \.\.\.)?/)) {
+                word = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+                if (words++ && cols(line word) > 80) {
+                    out(line); sub(/^ +/, "", word)
+                    line = lead + cols(word) > 80 ? "" : sprintf("%*s", lead, "")
+                }
+                line = line word
+            }
+            out(line rest)
+        }'
+}
+# shellcheck disable=SC2329  # not every script calls each of these two
+keep() { printf '%s' "$1" | tr ' ' '\037'; }
+# shellcheck disable=SC2329
 msg() {
-    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi | wrap80
 }
 # <<< ui-lang
 
@@ -66,8 +93,9 @@ echo ""
 notice
 
 if [ ! -f "$PKG" ]; then
-    msg "Error: $PKG isn't in this folder." \
-        "Error: No se encuentra $PKG en esta carpeta."
+    AT=$(keep "$PKG")
+    msg "Error: $AT isn't in this folder." \
+        "Error: No se encuentra $AT en esta carpeta."
     read -r -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")"
     exit 1
 fi
@@ -141,15 +169,17 @@ fi
 msg " - CoreAudio driver: $DRIVER_PATH" \
     " - Driver CoreAudio: $DRIVER_PATH"
 if [ -n "$MIDI_DRIVER" ]; then
-    msg " - MIDI driver: /Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin" \
-        " - Driver MIDI: /Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
+    MIDI_AT=$(keep "/Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin")
+    msg " - MIDI driver: $MIDI_AT" \
+        " - Driver MIDI: $MIDI_AT"
 fi
 for fw in $API_FRAMEWORKS; do
     msg " - Serato DJ (2.5.5) library: /Library/Frameworks/$fw.framework" \
         " - Librería Serato DJ (2.5.5): /Library/Frameworks/$fw.framework"
 done
-msg " - Control app: $APP_PATH" \
-    " - App de control: $APP_PATH"
+APP_AT=$(keep "$APP_PATH")
+msg " - Control app: $APP_AT" \
+    " - App de control: $APP_AT"
 msg " - Terminal tools: /usr/local/bin/${BIN_TOOLS// /, }" \
     " - Utilidades de Terminal: /usr/local/bin/${BIN_TOOLS// /, }"
 msg " - The audio engine (coreaudiod) has been restarted." \

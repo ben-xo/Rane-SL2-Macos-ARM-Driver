@@ -86,6 +86,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - On a Mac with a USB 2 controller, a stream's start no longer counts as late input: every start of an app's audio could add one, and the SL 2 Control Panel then advised a longer input safety offset, which doesn't help (bug catalogue entry 141).
 - On a Mac with a USB 2 controller, the SL 2's input no longer has gaps about every 5.5 s while the SL 2 Control Panel is open: input is read as soon as macOS has each packet, not when it tells the driver (bug catalogue entry 142).
 - Installing an older version over a newer one installs it: the installer used to report success and leave no driver on the Mac.
+- What the download's commands print fits a Terminal window of 80 columns, in English and Spanish: longer lines were cut in the middle of a word. `sl2flash` keeps to 80 columns too, but for its last line.
 
 ## [1.5.0] — 2026-12-18
 

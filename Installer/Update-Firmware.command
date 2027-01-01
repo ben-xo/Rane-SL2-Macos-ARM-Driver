@@ -43,14 +43,41 @@ FW_BOOT=sl2_bootstrap_firmware.deobfuscated.bin
 FW_FINAL=sl2_final_firmware.deobfuscated.bin
 # ============================================================================================================
 
-# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# >>> ui-lang: the same in every end-user script; tools/check-package.sh (check 8) checks the
 # copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
 # this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
-# that language, with a newline.
+# that language, with a newline, through wrap80.
+# wrap80 prints what it reads in lines of 80 columns at most, the width of a new Terminal window: a longer line is
+# broken at its spaces, and carries on under its own text, past a list's dash, a prompt's >>> or a result's DONE. A
+# word is never cut: one longer than a line, as an address can be, has a line to itself. A "..." stays with the word
+# before it. An accented letter counts as one column in any locale (awk in the C locale sees bytes: a letter's second
+# and later ones aren't counted).
+# keep TEXT, in a message: TEXT isn't broken at its own spaces, for a path or a command someone may copy.
 [ "${UI_LANG:-}" = es ] || UI_LANG=en
 export UI_LANG
+wrap80() {
+    LC_ALL=C awk '
+        function cols(s) { gsub(/[\200-\277]/, "", s); return length(s) }
+        function out(s) { gsub(/\037/, " ", s); print s }
+        {
+            match($0, /^ *((-|>>>|==|DONE|FAIL|SKIP) +)?/)
+            lead = RLENGTH; line = substr($0, 1, lead); rest = substr($0, lead + 1); words = 0
+            while (match(rest, /^ *[^ ]+( \.\.\.)?/)) {
+                word = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+                if (words++ && cols(line word) > 80) {
+                    out(line); sub(/^ +/, "", word)
+                    line = lead + cols(word) > 80 ? "" : sprintf("%*s", lead, "")
+                }
+                line = line word
+            }
+            out(line rest)
+        }'
+}
+# shellcheck disable=SC2329  # not every script calls each of these two
+keep() { printf '%s' "$1" | tr ' ' '\037'; }
+# shellcheck disable=SC2329
 msg() {
-    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi | wrap80
 }
 # <<< ui-lang
 
@@ -122,8 +149,8 @@ if [ -z "$ZIP" ]; then
     echo
     msg "Download Rane's $FW_ZIP (firmware $FW_VERSION) into your Downloads folder, then run this again:" \
         "Descarga $FW_ZIP de Rane (firmware $FW_VERSION) en tu carpeta Descargas y vuelve a ejecutar esto:"
-    msg "        $url" \
-        "        $url"
+    msg "    $url" \
+        "    $url"
     open "$url" 2>/dev/null || true
     exit 1
 fi
@@ -136,7 +163,8 @@ PKG="$WORK/rane/$FW_PKG"
 [ -f "$PKG" ] || { msg "The zip has no $FW_PKG." "El zip no contiene $FW_PKG."; exit 1; }
 msg "Extracting firmware from $FW_PKG ..." \
     "Extrayendo el firmware de $FW_PKG ..."
-python3 "$EXTRACT" "$PKG" "$WORK/out"
+# The tools' own text goes through wrap80 too; what stops this script is the tool's status, not wrap80's.
+python3 "$EXTRACT" "$PKG" "$WORK/out" | wrap80; [ "${PIPESTATUS[0]}" = 0 ] || exit 1
 BOOT="$WORK/out/$FW_BOOT"
 FINAL="$WORK/out/$FW_FINAL"
 [ -f "$BOOT" ] && [ -f "$FINAL" ] || { msg "Extraction did not produce the expected firmware images." \
@@ -147,26 +175,23 @@ msg "Installing the firmware next to the driver..." \
     "Instalando el firmware junto al driver..."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
-sudo "$INSTALL" "$BOOT" "$FINAL"
+sudo "$INSTALL" "$BOOT" "$FINAL" | wrap80; [ "${PIPESTATUS[0]}" = 0 ] || exit 1
 
 echo
 if [ ! -x "$FLASH" ]; then
-    msg "$FLASHER, which writes the firmware over USB, is missing: install the driver package, or" \
-        "Falta $FLASHER, que escribe el firmware por USB: instala el paquete del driver, o"
-    msg "build it with 'make flash', and run this again." \
-        "compílalo con 'make flash', y vuelve a ejecutar esto."
+    BUILD=$(keep "make flash")
+    msg "$FLASHER, which writes the firmware over USB, is missing: install the driver package, or build it with '$BUILD', and run this again." \
+        "Falta $FLASHER, que escribe el firmware por USB: instala el paquete del driver, o compílalo con '$BUILD', y vuelve a ejecutar esto."
     exit 0
 fi
 msg "Checking the $PRODUCT ..." \
     "Comprobando la $PRODUCT_ES ..."
-rc=0; "$FLASH" --check || rc=$?
+"$FLASH" --check | wrap80; rc=${PIPESTATUS[0]}
 case $rc in
     0)  ;;   # already holds this firmware, or runs newer
     3)  echo
-        msg "Stop any audio on the $PRODUCT and quit Serato and $PANEL_NAME before continuing. The $PRODUCT" \
-            "Para el audio de la $PRODUCT_ES y cierra Serato y $PANEL_NAME antes de continuar. El $PRODUCT_ES"
-        msg "Control Panel can stay open; change nothing in it until this has finished." \
-            "Control Panel puede seguir abierto; no cambies nada en él hasta que esto termine."
+        msg "Stop any audio on the $PRODUCT and quit Serato and $PANEL_NAME before continuing. The $PRODUCT Control Panel can stay open; change nothing in it until this has finished." \
+            "Para el audio de la $PRODUCT_ES y cierra Serato y $PANEL_NAME antes de continuar. El $PRODUCT_ES Control Panel puede seguir abierto; no cambies nada en él hasta que esto termine."
         # Yes is y in English and s (sí) in Spanish: either is accepted in both.
         read -r -p "$(msg "Write the firmware to the $PRODUCT now? [y/N] " "¿Escribir ahora el firmware en la $PRODUCT_ES? [s/N] ")" answer
         if [[ "$answer" =~ ^[YySs] ]]; then "$FLASH" --update --yes; else msg "Nothing written." "No se ha escrito nada."; fi ;;

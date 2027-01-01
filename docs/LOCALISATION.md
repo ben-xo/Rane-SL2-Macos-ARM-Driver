@@ -56,20 +56,33 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
   runs its English twin in the folder above, resolved from its own path, so it works from wherever the folder
   was unzipped, a path with spaces included. It holds nothing else, so the two can't drift.
 - **A command with no Spanish twin is English only,** and says so: it sets `export UI_LANG=en`, and holds
-  neither the snippet nor `msg` (the Sixty-series' `Diagnostic-Capture.command`, which both halves of
+  the snippet for its `wrap80`, but no `msg` (the Sixty-series' `Diagnostic-Capture.command`, which both halves of
   the instructions name).
-- **Every other English `.command` holds the ui-lang snippet**, the same in every copy, between its
+- **Every English `.command` holds the ui-lang snippet**, the same in every copy, between its
   `# >>> ui-lang` and `# <<< ui-lang` lines, near the top, before the first message:
   ```bash
   [ "${UI_LANG:-}" = es ] || UI_LANG=en
   export UI_LANG
+  wrap80() { ... }
+  keep() { ... }
   msg() {
-      if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+      if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi | wrap80
   }
   ```
   `UI_LANG` is `es` only when it comes in as `es` (from a wrapper), and `en` otherwise; it is exported, so
   the tools the command runs (the diagnostic, the test kit) speak the same. It works under `bash` with
   `set -euo pipefail`. `msg EN ES` prints the message in that language.
+- **80 columns:** a new Terminal window is 80 columns wide, and cuts a longer line in mid-word. So everything a
+  double-clicked command prints goes through `wrap80`, which breaks lines at their spaces: `msg` does it by itself, and
+  another tool's text is piped into it (`"$PANEL_INSTALLED" status | wrap80`).
+  - Give each paragraph one `msg`, however long, and never break it by hand: names and languages change its length.
+  - `keep` holds a path or a command together: `AT=$(keep "$APP_PATH")`, then `$AT` in the message.
+  - Where the tool's status matters, read `${PIPESTATUS[0]}`.
+  - A tool that shows its progress on one line as it works isn't piped, or the line would be held back to its end: it
+    keeps its own lines to 80 columns. The firmware flasher's `--update` does. Only its last line, the verdict, can be
+    longer.
+  - `tools/check-package.sh` runs each command on stand-ins, in both languages, with the longest device names, and fails
+    on a line over 80 columns, a cut word or a message broken by hand.
 - **Copied, not sourced:** a `.command` is double-clicked from wherever the user put it, and the
   control-panel one is often copied out of the folder alone. A sourced file that's missing would stop a
   `set -e` script before it says anything. `tools/check-package.sh` compares every copy with

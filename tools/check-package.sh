@@ -36,10 +36,11 @@
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
 #   8. The end-user scripts' language: the ui-lang snippet, the same in every copy, takes UI_LANG from the
 #      environment, es only when it is es and en otherwise (unset, en, es_ES, fr), under set -u, and exports
-#      it; every English .command in the zip but Diagnostic-Capture.command holds it and prints every message
+#      it; every English .command in the zip holds it, and each but Diagnostic-Capture.command prints every message
 #      through msg, in English and Spanish; Diagnostic-Capture.command, English only, sets UI_LANG=en and
 #      has no msg; the zip's scripts (the test kit's, the diagnostic) hold the snippet and give every msg both
-#      languages (the diagnostic's report, which stays English, it writes with printf).
+#      languages (the diagnostic's report, which stays English, it writes with printf). The commands, run on
+#      stand-ins in both languages, print no line over 80 columns, cut no word and have no message broken by hand.
 #   9. The instructions: the zip's README.md is the repository's. Its English half names every English command, its
 #      Spanish half every Spanish one and Diagnostic-Capture.command, and its first lines link to the Spanish. It
 #      sends nobody to xattr: "Open Anyway" is enough, as Install.command unblocks the rest of the folder.
@@ -411,8 +412,8 @@ check_lproj
 
 # 8. The end-user scripts' language. The ui-lang snippet takes UI_LANG from the environment (es when an
 # Español/ command runs its twin, en otherwise), checked here from Install.command's copy, which every other copy
-# must equal. Every English .command but Diagnostic-Capture.command holds it and prints only through msg, each
-# message in English and Spanish; Diagnostic-Capture.command is English only. The scripts aren't run.
+# must equal. Every English .command holds it, and each but Diagnostic-Capture.command prints only through msg,
+# each message in English and Spanish; Diagnostic-Capture.command is English only. The scripts aren't run here.
 snippet() { sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$1"; }
 check_ui_lang() {
     local mark=$FAILS SNIP="$WORK/ui-lang.sh" in want got f name n=0 dc=0 bad calls ok
@@ -436,14 +437,15 @@ fr|en
 EOF
     # Each English script: the snippet as Install.command's; outside it (comments dropped, continuation lines
     # joined), echo only for blank and ruled lines, no printf, read -p prompts from msg, and two non-empty strings
-    # to each msg. Diagnostic-Capture.command instead: English only, UI_LANG=en, no snippet and no msg.
+    # to each msg. Diagnostic-Capture.command instead: English only, UI_LANG=en, the snippet and no msg.
     for f in "$TOP"/*.command; do
         [ -f "$f" ] || continue
         name=${f##*/}
         if [ "$name" = Diagnostic-Capture.command ]; then
             dc=$((dc + 1))
             grep -qx 'export UI_LANG=en' "$f" || fail "$name doesn't set UI_LANG=en"
-            grep -qE '(^|[^[:alnum:]_])msg([[:space:]]|$)|ui-lang' "$f" && fail "$name, English only, has a msg or the ui-lang snippet"
+            snippet "$f" | cmp -s - "$SNIP" || fail "$name's ui-lang snippet isn't Install.command's"
+            grep -qE '(^|[^[:alnum:]_])msg([[:space:]]|$)' <<< "$(sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f")" && fail "$name, English only, has a msg"
             continue
         fi
         n=$((n + 1))
@@ -476,6 +478,117 @@ EOF
     if [ "$FAILS" = "$mark" ]; then pass "the ui-lang snippet speaks Spanish only with UI_LANG=es and exports it; the English commands and the zip's scripts, $n files, hold it (Diagnostic-Capture.command is English only) and give every message in both"; fi
 }
 check_ui_lang
+
+# 8, continued. 80 columns, the width of a new Terminal window: what the commands print has no line over that and no
+# word cut, and no message is broken by hand (one msg, or one line of wrap80's, for each paragraph). The zip's commands
+# are run on stand-ins, in both languages, with the longest names a driver has, the Sixty-series': nothing is installed,
+# removed, downloaded or opened.
+# columns_over <file>: its lines over 80 columns, but for one that's a single word: an address is never cut.
+columns_over() { LC_ALL=C awk '{ s = $0; gsub(/[\200-\277]/, "", s); sub(/ +$/, "", s); t = s; sub(/^ +/, "", t); if (length(s) > 80 && t ~ / /) print }' "$1"; }
+# hand_broken <file>: the lines that the next one carries on: it ends in a comma, or it ends no sentence and the
+# next starts in lower case.
+hand_broken() { LC_ALL=C awk 'NR > 1 && last != "" && (last ~ /,$/ || (last !~ /[.!?]$/ && $0 ~ /^[a-z]/)) && $0 != "" { print last " / " $0 } { last = $0 }' "$1"; }
+# unwrapped <script>: the script, its wrap80 leaving each line whole.
+unwrapped() { awk '/^wrap80\(\) \{/ { print "wrap80() { tr \"\\037\" \" \"; }"; cut = 1 } !cut { print } /^}/ { cut = 0 }' "$1"; }
+check_columns() {
+    local mark=$FAILS C="$WORK/columns" SNIP="$WORK/ui-lang.sh" f name lang how case_ before after has says out want LONG n=0
+    [ -s "$SNIP" ] || { fail "no ui-lang snippet to check at 80 columns"; return; }
+    mkdir -p "$C/bin" "$C/dl/tools" "$C/home/Downloads" "$C/driver"
+    # wrap80 itself, in a UTF-8 locale and in the C locale: where it breaks, what it carries on under, accented letters,
+    # a path kept whole, an address longer than a line, and a prompt's last space.
+    want='>>> Busca el canal de tu mezclador para la salida Left Deck de la SL 2. Bájalo
+    del todo y después súbelo un poco.
+ - áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú áéíóú
+   ñ
+ - The app, with a name that takes it past the end of the line, is this one:
+   /Applications/SL 2 Control Panel.app
+See
+https://example.com/a-long-address/a-long-address/a-long-address/a-long-address/a-long-address
+Now? [y/N] |'
+    for lang in en_US.UTF-8 C; do
+        # shellcheck disable=SC2016  # the script's own text, not expanded here
+        out=$(LC_ALL=$lang /bin/bash -c '. "$1"; A="áéíóú áéíóú áéíóú áéíóú"
+              { echo ">>> Busca el canal de tu mezclador para la salida Left Deck de la SL 2. Bájalo del todo y después súbelo un poco."
+                echo " - $A $A $A áéíóú ñ"
+                echo " - The app, with a name that takes it past the end of the line, is this one: $(keep "/Applications/SL 2 Control Panel.app")"
+                echo "See https://example.com/a-long-address/a-long-address/a-long-address/a-long-address/a-long-address"; } | wrap80
+              printf "%s|" "$(msg "Now? [y/N] " x)"' _ "$SNIP" 2>&1 || true)
+        [ "$out" = "$want" ] || fail "wrap80 in the locale $lang breaks its stand-in lines wrongly: $(printf '%s' "$out" | tr '\n' '/')"
+    done
+    # The two rules find what they're for.
+    printf '%s\n' "$(printf 'word %.0s' $(seq 17))" 'A line broken by hand,' 'Then this.' 'Another, broken' 'by hand.' 'A whole one.' 'Another.' > "$C/bad"
+    [ "$(columns_over "$C/bad" | wc -l | tr -d ' ')" = 1 ] && [ "$(hand_broken "$C/bad" | wc -l | tr -d ' ')" = 2 ] || fail "check 8 misses a line over 80 columns, or one broken by hand, in its stand-in"
+    # The stand-ins: a command that says nothing and works, for each that would change or open something.
+    printf '%s\n' '#!/bin/bash' 'exit 0' > "$C/bin/open"
+    for f in xattr clear kmutil killall; do cp "$C/bin/open" "$C/bin/$f"; done
+    # shellcheck disable=SC2016  # the stand-ins' own lines, not expanded
+    {
+    printf '%s\n' '#!/bin/bash' '[ "$HAS_ZIP" = yes ] || exit 22' 'while [ "$1" != -o ]; do shift; done; touch "$2"' > "$C/bin/curl"
+    LONG="a long line of a tool's own text, with a file's name in it, that goes past the end of the line."
+    printf '%s\n' '#!/bin/bash' "case \$1 in *firmware-install.sh) echo \"Installed: $LONG\" ;; esac" > "$C/bin/sudo"
+    # The installed version: none, one before the install and the package's after it, or the same old one after.
+    printf '%s\n' '#!/bin/bash' 'case $2 in CFBundleShortVersionString) ;; *) exec /usr/bin/plutil "$@" ;; esac' \
+        'n=$(cat "$CASE_DIR/asked" 2>/dev/null || echo 0); echo $((n + 1)) > "$CASE_DIR/asked"' \
+        'if [ "$n" = 0 ]; then v=$V_BEFORE; else v=$V_AFTER; fi; [ -n "$v" ] || exit 1; echo "$v"' > "$C/bin/plutil"
+    printf '%s\n' '#!/bin/bash' 'echo "$FW_SHA_WANTED  x"' > "$C/bin/shasum"
+    printf '%s\n' '#!/bin/bash' 'while [ $# -gt 1 ]; do shift; done; mkdir -p "$1"; touch "$1/$FW_PKG_WANTED"' > "$C/bin/unzip"
+    printf '%s\n' '#!/bin/bash' 'mkdir -p "$3"; for f in $FW_OUT_WANTED; do touch "$3/$f"; done' "echo \"Extracted: $LONG\"" > "$C/bin/python3"
+    printf '%s\n' '#!/bin/bash' '[ "$1" = --check ] || exit 0' "echo \"Checked: $LONG\"" 'exit "$FLASHER_SAYS"' > "$C/bin/flasher"
+    printf '%s\n' '#!/bin/bash' 'echo "  Firmware Ver  : 1.10 (older than 2.00, the last: Update-Firmware.command or the Control Panel updates it)"' > "$C/bin/panel"
+    }
+    chmod +x "$C/bin/"*
+    # The longest names, and nowhere real: an app and a driver that aren't installed, and the stand-in flasher and panel.
+    { cat "$ROOT/tools/device.sh"
+      printf '%s\n' 'PRODUCT=Sixty-series' 'PRODUCT_ES="serie Sixty"' 'APP_NAME="Sixty Control Panel"' 'API_FRAMEWORKS="SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi"' \
+          'MIDI_DRIVER=SixtyMidiDriver' 'BIN_TOOLS="sixtypanel sixtydump"' 'APP_PATH="/Applications/Sixty Control Panel (a stand-in).app"' 
+      # shellcheck disable=SC2028  # the lines hold no escapes
+      echo "PANEL_INSTALLED=\${PANEL_WANTED}"; echo "DRIVER_PATH=\${DRIVER_WANTED}"; echo "FLASHER=\${FLASHER_WANTED}"; } > "$C/dl/tools/device.sh"
+    for f in "$TOP"/*.command; do
+        [ -f "$f" ] || continue
+        sed "s#/usr/local/bin/\$FLASHER#$C/bin/\$FLASHER#" "$f" > "$C/dl/${f##*/}"
+    done
+    ! grep -n 'FLASH=/usr/local/bin' "$C/dl/"*.command > /dev/null || { fail "check 8 would run the installed flasher: $(grep -l 'FLASH=/usr/local/bin' "$C/dl/"*.command)"; return; }
+    ln -sf "$PKG" "$C/dl/$PKG_FILE"
+    # Each command, in its cases: <command> <case> <the driver's version before> <after> <zip there> <the flasher's status>.
+    while read -r name case_ before after has says; do
+        f=$C/dl/$name
+        [ -f "$f" ] || continue
+        [ "$after" != VER ] || after=$VERSION
+        for lang in en es; do
+            [ "$name" != Diagnostic-Capture.command ] || [ $lang = en ] || continue
+            n=$((n + 1))
+            # Once as it is, and once with its lines left unbroken, to compare.
+            for how in wrapped whole; do
+                rm -rf "$C/case"; mkdir -p "$C/case"
+                if [ $how = whole ]; then unwrapped "$f"; else cat "$f"; fi > "$C/dl/this.command"
+                env -i HOME="$C/home" TMPDIR="$C/case" PATH="$C/bin:/usr/bin:/bin:/usr/sbin:/sbin" UI_LANG=$lang CASE_DIR="$C/case" V_BEFORE="${before#-}" V_AFTER="${after#-}" \
+                    HAS_ZIP="$has" FLASHER_SAYS="$says" FLASHER_WANTED="$([ "$case_" = no-flasher ] && echo none || echo flasher)" PANEL_WANTED="$C/bin/$([ "$case_" = status ] && echo panel || echo none)" DRIVER_WANTED="$C/driver" \
+                    FW_SHA_WANTED="$([ "$has" = yes ] && sed -nE 's/^FW_SHA=//p' "$f")" FW_PKG_WANTED="$(sed -nE 's/^FW_PKG=//p' "$f")" \
+                    FW_OUT_WANTED="$(sed -nE 's/^FW_(BOOT|FINAL)=//p' "$f" | tr '\n' ' ')" \
+                    /bin/bash "$C/dl/this.command" < /dev/null > "$C/$how" 2>&1 || true
+            done
+            [ -s "$C/wrapped" ] && [ "$(grep -c . "$C/wrapped")" -ge 4 ] || fail "$name ($case_, $lang) printed almost nothing on its stand-ins: $(head -n 3 "$C/wrapped" | tr '\n' '/')"
+            out=$(columns_over "$C/wrapped" | head -n 2); [ -z "$out" ] || fail "$name ($case_, $lang) prints a line over 80 columns: $out"
+            out=$(hand_broken "$C/whole" | head -n 2); [ -z "$out" ] || fail "$name ($case_, $lang) has a message broken by hand: $out"
+            [ "$(tr -s ' \n' ' ' < "$C/wrapped")" = "$(tr -s ' \n' ' ' < "$C/whole")" ] || fail "$name ($case_, $lang): its words at 80 columns aren't the words it prints"
+        done
+    done <<'EOF'
+Install.command new - VER - 0
+Install.command over 1.5.0 VER - 0
+Install.command failed 1.5.0 1.5.0 - 0
+Uninstall.command it - - - 0
+Control-Panel.command status - - - 0
+Control-Panel.command nothing - - - 0
+Diagnostic-Capture.command it - - - 0
+Test-Kit.command it - - - 0
+Update-Firmware.command no-zip - - no 0
+Update-Firmware.command no-flasher - - yes 0
+Update-Firmware.command to-write - - yes 3
+Update-Firmware.command no-box - - yes 1
+EOF
+    if [ "$FAILS" = "$mark" ]; then pass "the commands' text fits 80 columns, no word cut and no message broken by hand: $n runs on stand-ins, with the longest names"; fi
+}
+check_columns
 
 # 9. The instructions: one README.md, the page on GitHub and the file in the download, English and then Spanish. Each
 # half names every command its reader can open, so a reader of either finds them all; Diagnostic-Capture.command,
@@ -583,7 +696,7 @@ check_hwtest_prompts() {
         kits=" and the kit's"
         for lang in en es; do
             # shellcheck disable=SC2034  # UI_LANG: read by the act() eval'd here
-            out=$(UI_LANG=$lang; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
+            out=$(UI_LANG=$lang; eval "$(snippet "$K")"; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
                   act kit.check 300 change "Do a step." "Haz un paso."; act kit.ask 300 answer "Answer." "Responde.")
             if [ $lang = en ]; then
                 want=$'>>> Do a step.\n    (waits up to 300 s for the change; kit.check)\n>>> Answer.\n    (waits up to 300 s for your answer; kit.ask)'
@@ -593,7 +706,8 @@ check_hwtest_prompts() {
             [ "$out" = "$want" ] || fail "the kit's act() in $lang doesn't print the instruction, then its wait and id: $(printf '%s\n' "$out" | head -2 | tr '\n' '|')"
         done
         [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
-        if grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null; then fail "the kit prints a '>>>' line outside act()"; fi
+        # (The ui-lang snippet's wrap80 knows the mark, to carry on a prompt's text under it, and prints none.)
+        if sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$K" | grep -nE '>>>' | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null; then fail "the kit prints a '>>>' line outside act()"; fi
         grep -qE '^WAIT_S=\$\{[A-Z0-9]+KIT_WAIT_S:-300\}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
     fi
     # The latency scripts' prompts (hwtest runs them; some ask for a step at the device): only from an act() the same as
@@ -679,7 +793,7 @@ check_recorders() {
         kits=", the kit's record()"
         # shellcheck disable=SC2034,SC2015  # the names are for the record() eval'd here; A && record PASS || record FAIL is the pattern under test
         out=$(RES=$tmp/results.txt; OUT=$tmp; T_MARK=$(date +%s); PROMPTED=0; AT_BOX_T0=; AT_BOX_T1=
-              eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/$KIT_SH")"
+              eval "$(snippet "$ROOT/$KIT_SH")"; eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/$KIT_SH")"
               { true && record DONE k.a - x || record FAIL k.a - x; } >/dev/null
               cut -f1,2 "$tmp/results.txt" | tr '\t' '|')
         [ "$out" = "DONE|k.a" ] || fail "the kit's record() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"

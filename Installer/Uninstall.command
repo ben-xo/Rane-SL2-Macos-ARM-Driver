@@ -3,14 +3,41 @@
 # Rane driver but for its device block; the names come from tools/device.sh (tools/shared.txt).
 DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# >>> ui-lang: the same in every end-user script; tools/check-package.sh (check 8) checks the
 # copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
 # this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
-# that language, with a newline.
+# that language, with a newline, through wrap80.
+# wrap80 prints what it reads in lines of 80 columns at most, the width of a new Terminal window: a longer line is
+# broken at its spaces, and carries on under its own text, past a list's dash, a prompt's >>> or a result's DONE. A
+# word is never cut: one longer than a line, as an address can be, has a line to itself. A "..." stays with the word
+# before it. An accented letter counts as one column in any locale (awk in the C locale sees bytes: a letter's second
+# and later ones aren't counted).
+# keep TEXT, in a message: TEXT isn't broken at its own spaces, for a path or a command someone may copy.
 [ "${UI_LANG:-}" = es ] || UI_LANG=en
 export UI_LANG
+wrap80() {
+    LC_ALL=C awk '
+        function cols(s) { gsub(/[\200-\277]/, "", s); return length(s) }
+        function out(s) { gsub(/\037/, " ", s); print s }
+        {
+            match($0, /^ *((-|>>>|==|DONE|FAIL|SKIP) +)?/)
+            lead = RLENGTH; line = substr($0, 1, lead); rest = substr($0, lead + 1); words = 0
+            while (match(rest, /^ *[^ ]+( \.\.\.)?/)) {
+                word = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+                if (words++ && cols(line word) > 80) {
+                    out(line); sub(/^ +/, "", word)
+                    line = lead + cols(word) > 80 ? "" : sprintf("%*s", lead, "")
+                }
+                line = line word
+            }
+            out(line rest)
+        }'
+}
+# shellcheck disable=SC2329  # not every script calls each of these two
+keep() { printf '%s' "$1" | tr ' ' '\037'; }
+# shellcheck disable=SC2329
 msg() {
-    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi | wrap80
 }
 # <<< ui-lang
 
@@ -45,14 +72,13 @@ msg "   RANE $PRODUCT_UP DRIVER UNINSTALLER" \
 echo "=========================================================="
 echo ""
 APIS=${API_FRAMEWORKS// /, }
-msg "This removes the $DRIVER_BUNDLE driver, the firmware image on this Mac, $APIS.framework," \
-    "Se eliminarán el driver $DRIVER_BUNDLE, la imagen de firmware de este Mac, $APIS.framework,"
+MIDI_EN=""; MIDI_ES=""
 if [ -n "$MIDI_DRIVER" ]; then
-    msg "the $MIDI_DRIVER.plugin MIDI driver," \
-        "el driver MIDI $MIDI_DRIVER.plugin,"
+    MIDI_EN=" the $MIDI_DRIVER.plugin MIDI driver,"
+    MIDI_ES=" el driver MIDI $MIDI_DRIVER.plugin,"
 fi
-msg "the $APP_NAME app and the Terminal tools (${BIN_TOOLS// /, })." \
-    "la app $APP_NAME y las utilidades de Terminal (${BIN_TOOLS// /, })."
+msg "This removes the $DRIVER_BUNDLE driver, the firmware image on this Mac, $APIS.framework,$MIDI_EN the $APP_NAME app and the Terminal tools (${BIN_TOOLS// /, })." \
+    "Se eliminarán el driver $DRIVER_BUNDLE, la imagen de firmware de este Mac, $APIS.framework,$MIDI_ES la app $APP_NAME y las utilidades de Terminal (${BIN_TOOLS// /, })."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""

@@ -23,6 +23,9 @@ D=$(mktemp -d "${TMPDIR:-/tmp}/kittest.XXXXXX") || exit 1; trap 'rm -rf "$D"' EX
 mkdir -p "$F/home/Applications" "$F/bin" "$F/Downloads" "$D/logs"
 fails=0
 ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2"; fails=$((fails + 1)); fi; }
+# fits80: whether no line it reads is over 80 columns, but for one that's a single word, as an address is never cut. A
+# terminal's recording has carriage returns, and accented letters are more than one byte.
+fits80() { LC_ALL=C awk '{ gsub(/\r/, ""); gsub(/[\200-\277]/, ""); sub(/ +$/, ""); t = $0; sub(/^ +/, "", t); if (length($0) > 80 && t ~ / /) { print "over 80 columns: " $0; bad = 1 } } END { exit bad }'; }
 block() { sed -n '/^# =====/,/^# =====/p' "$1"; }
 
 # ---------------------------------------------------------------------------- 1. Serato DJ Pro
@@ -570,8 +573,9 @@ for d in "checkout" "the download/$ZIP_TOP"; do
     rm "$D/$d/tools/device.sh"
     for l in "en:no tools/device.sh" "es:falta tools/device.sh"; do
         out=$(UI_LANG=${l%%:*} facts "$D/$d")
-        [ "$out" = "$(printf '%s\n' "$out" | grep -E "^(${SLUG}(kit|diag)\.sh: ${l#*:} |exit 2\$)")" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 4 ]
-        ok $? "no tools/device.sh in ${d%%/*} (${l%%:*}): one line and exit 2 from each"
+        # Each message is one sentence, which wrap80 breaks at 80 columns.
+        printf '%s' "$out" | tr '\n' ' ' | grep -qE "^${SLUG}kit\.sh: ${l#*:} [^:]*: [^:]* checkout\. exit 2 ${SLUG}diag\.sh: ${l#*:} [^:]*: [^:]* checkout\. exit 2\$" && fits80 <<< "$out"
+        ok $? "no tools/device.sh in ${d%%/*} (${l%%:*}): one sentence and exit 2 from each"
     done
 done
 
@@ -609,6 +613,20 @@ cat "$C/rane-$SLUG-results-"*/results.txt 2>/dev/null | grep -q "^SKIP.kit\.stop
 tone=$(cat "$C/home/tone.pid" 2>/dev/null); [ -n "$tone" ] && ! kill -0 "$tone" 2>/dev/null; ok $? "kit, the window closed: the tone stopped"
 ! /usr/bin/pgrep -f "$C/" > /dev/null; ok $? "kit, the window closed: nothing of it left running"
 
+# The whole kit with nobody there, each wait 1 s, in both languages: every prompt and result it prints fits 80 columns, and
+# its results file keeps each result on one line.
+for l in en es; do
+    rm -rf "$C/home3"; mkdir -p "$C/home3/Desktop"
+    env TMPDIR="$C" UI_LANG=$l "$(tr '[:lower:]' '[:upper:]' <<< "$SLUG")KIT_WAIT_S=1" HOME="$C/home3" PATH="$C/bin:/usr/bin:/bin:/usr/sbin:/sbin" /bin/bash "$CK/${SLUG}kit.sh" < /dev/null > "$C/alone" 2>&1 &
+    run=$!
+    for _ in $(seq 240); do kill -0 "$run" 2>/dev/null || break; sleep 0.5; done
+    kill -KILL "$run" 2>/dev/null; wait "$run" 2>/dev/null
+    grep -q '; guided\.tone)' "$C/alone" && grep -q '^== Summary' "$C/alone" && fits80 < "$C/alone"; ok $? "kit, nobody there ($l): it runs to its summary, and every line fits 80 columns"
+    unzip -p "$C/home3/Desktop/rane-$SLUG-results-"*.zip '*/results.txt' > "$C/alone-results" 2>/dev/null
+    # Before the summary: nothing but results, each with its four fields.
+    [ "$(sed '/^== Summary/,$d' "$C/alone-results" | grep -c .)" -ge 8 ] && ! sed '/^== Summary/,$d' "$C/alone-results" | grep . | grep -vqE "^(DONE|FAIL|SKIP)"$'\t[^\t]+\t[^\t]+\t.'; ok $? "kit, nobody there ($l): the results file's lines are whole"
+done
+
 # The same kit where the panel is installed and the driver isn't, with a plutil that prints its error as macOS 12's does.
 mkdir -p "$C/home2/Desktop"; rm "$C/Info.plist"
 # shellcheck disable=SC2016  # the stand-in's own lines, not expanded
@@ -618,6 +636,6 @@ env TMPDIR="$C" UI_LANG=en HOME="$C/home2" PATH="$C/bin:/usr/bin:/bin:/usr/sbin:
 run=$!
 for _ in $(seq 120); do kill -0 "$run" 2>/dev/null || break; sleep 0.5; done
 kill -KILL "$run" 2>/dev/null; wait "$run" 2>/dev/null
-grep -q "Install the driver first" "$C/nodriver"; ok $? "kit, no driver installed: it says so and stops, whatever plutil prints"
+grep -q "Install the driver first" "$C/nodriver" && fits80 < "$C/nodriver"; ok $? "kit, no driver installed: it says so and stops, whatever plutil prints"
 
 if [ $fails = 0 ]; then echo "kittest: PASS"; else echo "kittest: FAIL ($fails)"; exit 1; fi

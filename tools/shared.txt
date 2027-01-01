@@ -30,7 +30,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    74bc25734a8b510b0b60b0636c67d019 all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/early-read.html                               whole    6c0c327a0d20bcc72d7eb68c8ce12131 all
-docs/LOCALISATION.md                               whole    5555a2bb9fcc5ec512a6fd2eb9c1cf41 all
+docs/LOCALISATION.md                               whole    d43a88e166dd3ee9f833e41b86323704 all
 docs/MAINTAINING.md                                whole    cf0b9fd51be3c74d96f7166aa819e4d8 all
 docs/PHRASES.md                                    whole    d8c4f98d157c82235aea6b4ca48a7962 all
 docs/TEST-DESIGN.md                                whole    44de94d47dba2a4ee4dc77b3a6bc2499 all
@@ -92,10 +92,10 @@ Installer/Español/Instalar.command                whole    61419cfb31a5c0f0d34b
 Installer/Español/Panel-de-Control.command        whole    adad3ae15f44c26ec1511f53de9543aa all
 Installer/Español/Pruebas.command                 whole    2b5ae9ea040c64222910c7b33ee14458 all
 Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efddca2909afac25 sl2,sl3
-Installer/Install.command                          body     f904d65797e25feb2e7118de78c5a68b all
-Installer/Uninstall.command                        body     71c09fc768a576a2b0ea139186b7d6f7 all
-Installer/Control-Panel.command                    body     f1a82e42193fec52d400ae257c74ed82 all
-Installer/Update-Firmware.command                  body     7920d49471ed7b5024f664ac8822edbd sl2,sl3
+Installer/Install.command                          body     b5af7898fd44d094871b616eb249277a all
+Installer/Uninstall.command                        body     143dd19f39605c4b491ebb0266ab8498 all
+Installer/Control-Panel.command                    body     4e8664c9d832cd945e7da1f8498bb8d8 all
+Installer/Update-Firmware.command                  body     5fa8e38daa44436324a9f7c3de82caa3 sl2,sl3
 Installer/package/scripts/preinstall               body     4cf5588a5c628531435091bb68e64a3c all
 Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b71a4cc1d2361f all
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
@@ -146,11 +146,11 @@ tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad1
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     766aab2ec5da2d6b2335c04baf49820d all
 tools/hwtest.sh                                    body     bc347fc6439f5fecf06f39c9180a5747 all
-tools/kit/BOXkit.sh                                body     0f6a99651b1d9e3ced9b83de9e9ae3cb sl2,sl3,sl4
-tools/kit/BOXdiag.sh                               body     93ba57740e18d2aea3edce534065fa63 all
+tools/kit/BOXkit.sh                                body     8bfeab635f31d003352abd3c504c253c sl2,sl3,sl4
+tools/kit/BOXdiag.sh                               body     6f6127305b2ed37e1c967f2034fe9eaf all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
-tools/check-package.sh                             body     a0aa3eaa4cde057b7d6ec8c8fc3db0ef all
-tools/kit/kittest.sh                               whole    eb28bbdc24c39e5ec369e1d74f81220d sl2,sl3,sl4
+tools/check-package.sh                             body     c978ce27c0793b7ae2990b8ef5a887c2 all
+tools/kit/kittest.sh                               whole    c2346b05295e3ac0f0f9e95147075c57 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/test-hwtest.sh all FW_VER std_cases() std_facts() std_gone() std_init() std_mode() std_panel() std_status() std_step() std_tools() STD_BY_DESIGN

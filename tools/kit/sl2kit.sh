@@ -14,14 +14,41 @@
 # driver's kit. <BOX>KIT_WAIT_S sets every wait (default 300 s); a test with no tester sets it low.
 set -uo pipefail
 
-# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# >>> ui-lang: the same in every end-user script; tools/check-package.sh (check 8) checks the
 # copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
 # this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
-# that language, with a newline.
+# that language, with a newline, through wrap80.
+# wrap80 prints what it reads in lines of 80 columns at most, the width of a new Terminal window: a longer line is
+# broken at its spaces, and carries on under its own text, past a list's dash, a prompt's >>> or a result's DONE. A
+# word is never cut: one longer than a line, as an address can be, has a line to itself. A "..." stays with the word
+# before it. An accented letter counts as one column in any locale (awk in the C locale sees bytes: a letter's second
+# and later ones aren't counted).
+# keep TEXT, in a message: TEXT isn't broken at its own spaces, for a path or a command someone may copy.
 [ "${UI_LANG:-}" = es ] || UI_LANG=en
 export UI_LANG
+wrap80() {
+    LC_ALL=C awk '
+        function cols(s) { gsub(/[\200-\277]/, "", s); return length(s) }
+        function out(s) { gsub(/\037/, " ", s); print s }
+        {
+            match($0, /^ *((-|>>>|==|DONE|FAIL|SKIP) +)?/)
+            lead = RLENGTH; line = substr($0, 1, lead); rest = substr($0, lead + 1); words = 0
+            while (match(rest, /^ *[^ ]+( \.\.\.)?/)) {
+                word = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+                if (words++ && cols(line word) > 80) {
+                    out(line); sub(/^ +/, "", word)
+                    line = lead + cols(word) > 80 ? "" : sprintf("%*s", lead, "")
+                }
+                line = line word
+            }
+            out(line rest)
+        }'
+}
+# shellcheck disable=SC2329  # not every script calls each of these two
+keep() { printf '%s' "$1" | tr ' ' '\037'; }
+# shellcheck disable=SC2329
 msg() {
-    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi | wrap80
 }
 # <<< ui-lang
 
@@ -116,7 +143,7 @@ NOBODY=0
 responded() { NOBODY=0; if [ $PROMPTED = 1 ] && [ -z "$AT_BOX_T0" ]; then AT_BOX_T0=$(date +%s); fi; return 0; }
 record() {
     printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$RES"
-    printf '%-4s  %s (%s): %s\n' "$1" "$2" "$3" "$4"
+    printf '%-4s  %s (%s): %s\n' "$1" "$2" "$3" "$4" | wrap80
     local t st sec; t=$(date +%s)
     case $1 in DONE) st="done" ;; FAIL) st=failed ;; *) st=not-run ;; esac
     case $2 in guided.*) sec="Steps for the tester" ;; special.*) sec="Special setups" ;; *) sec="Automatic checks" ;; esac
@@ -138,7 +165,7 @@ act() {
     else
         if [ "$3" = change ]; then w="waits up to $2 s for the change"; else w="waits up to $2 s for your answer"; fi
         printf '>>> %s\n    (%s; %s)\n' "$4" "$w" "$1"
-    fi
+    fi | wrap80
 }
 # ask <id> <EN> <ES>: ANSWER becomes the tester's first word, in lower case: y or n (s, si, sí and no in
 # Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Return or nothing
@@ -359,13 +386,14 @@ finish() {
         printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$DEV" "$(device_config)" \
             "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
             "$(sysctl -n hw.model 2>/dev/null)"
-    } | tee -a "$RES"
+    } | tee -a "$RES" | wrap80   # the file keeps each line whole
     echo ""
     msg "Collecting the diagnostic for the results..." "Recogiendo el diagnóstico para los resultados..."
     /bin/bash "$HERE/${SLUG}diag.sh" --out "$OUT" --since "$START" > /dev/null
-    local zip="$HOME/Desktop/$NAME.zip"
+    local shown zip="$HOME/Desktop/$NAME.zip"
     if (cd "$WORK" && zip -qr "$zip" "$NAME"); then
-        msg "Your results: $zip" "Tus resultados: $zip"
+        shown=$(keep "$zip")
+        msg "Your results: $shown" "Tus resultados: $shown"
         msg "Attach that zip to a new issue (the \"$DEV test report\" form):" \
             "Adjunta ese zip a un issue nuevo (el formulario \"$DEV test report\"):"
         msg "  https://github.com/$REPO/issues/new/choose" "  https://github.com/$REPO/issues/new/choose"
