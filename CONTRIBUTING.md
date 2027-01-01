@@ -129,8 +129,9 @@ Center, QuickLookUIService). Reopen Audio MIDI Setup if it was open. To try a bu
 2.5.5, `make api` and then `sudo tools/install-sl2.sh --api`; `sudo tools/install-sl2.sh --restore-api` puts <!-- per-device: the Api framework and the install script -->
 the previous one back. <!-- per-device: the Api framework and the install script -->
 
-To go back to the released driver, run `Installer/Install.command` from `main` again. To remove the driver
-completely, run `Installer/Uninstall.command`.
+To go back to the released driver, run `Installer/Uninstall.command`, then `Installer/Install.command` from `main`
+again. Uninstall first: a release's installer can leave no driver on the Mac if a newer version is there. To remove
+the driver completely, run `Installer/Uninstall.command` alone.
 
 ## 4. Read the driver's log
 
