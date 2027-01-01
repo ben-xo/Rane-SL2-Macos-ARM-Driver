@@ -397,7 +397,8 @@ trap 'exec < /dev/null > /dev/null 2>&1; stopped "the window was closed"' HUP
 msg "== Automatic checks (nothing to do yet)" "== Comprobaciones automáticas (aún no hay que hacer nada)"
 record DONE auto.mac "$Q_MAC" "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
 
-DRV_VER=$(plutil -extract CFBundleVersion raw -o - "$DRIVER_PLIST" 2>/dev/null)
+# Nothing if there is no driver: macOS 12's plutil prints why it failed where the version would be.
+DRV_VER=$(plutil -extract CFBundleVersion raw -o - "$DRIVER_PLIST" 2>/dev/null) || DRV_VER=
 PANEL_VER=$("$PANEL" --version 2>/dev/null | awk '{ print $2 }')
 if [ -z "$DRV_VER" ] || [ -z "$PANEL_VER" ]; then
     record SKIP auto.driver - "the driver isn't installed"

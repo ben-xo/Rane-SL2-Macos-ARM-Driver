@@ -609,4 +609,15 @@ cat "$C/rane-$SLUG-results-"*/results.txt 2>/dev/null | grep -q "^SKIP.kit\.stop
 tone=$(cat "$C/home/tone.pid" 2>/dev/null); [ -n "$tone" ] && ! kill -0 "$tone" 2>/dev/null; ok $? "kit, the window closed: the tone stopped"
 ! /usr/bin/pgrep -f "$C/" > /dev/null; ok $? "kit, the window closed: nothing of it left running"
 
+# The same kit where the panel is installed and the driver isn't, with a plutil that prints its error as macOS 12's does.
+mkdir -p "$C/home2/Desktop"; rm "$C/Info.plist"
+# shellcheck disable=SC2016  # the stand-in's own lines, not expanded
+printf '%s\n' '#!/bin/bash' 'for f; do :; done; [ -f "$f" ] && exec /usr/bin/plutil "$@"; echo "$f: file does not exist or is not readable"; exit 1' > "$C/bin/plutil"
+chmod +x "$C/bin/plutil"
+env TMPDIR="$C" UI_LANG=en HOME="$C/home2" PATH="$C/bin:/usr/bin:/bin:/usr/sbin:/sbin" /bin/bash "$CK/${SLUG}kit.sh" < /dev/null > "$C/nodriver" 2>&1 &
+run=$!
+for _ in $(seq 120); do kill -0 "$run" 2>/dev/null || break; sleep 0.5; done
+kill -KILL "$run" 2>/dev/null; wait "$run" 2>/dev/null
+grep -q "Install the driver first" "$C/nodriver"; ok $? "kit, no driver installed: it says so and stops, whatever plutil prints"
+
 if [ $fails = 0 ]; then echo "kittest: PASS"; else echo "kittest: FAIL ($fails)"; exit 1; fi

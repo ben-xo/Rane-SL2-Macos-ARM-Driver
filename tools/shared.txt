@@ -146,11 +146,11 @@ tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad1
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     766aab2ec5da2d6b2335c04baf49820d all
 tools/hwtest.sh                                    body     bc347fc6439f5fecf06f39c9180a5747 all
-tools/kit/BOXkit.sh                                body     a0ef053f6100aaec61359a2f04309ed0 sl2,sl3,sl4
+tools/kit/BOXkit.sh                                body     0f6a99651b1d9e3ced9b83de9e9ae3cb sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     93ba57740e18d2aea3edce534065fa63 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
 tools/check-package.sh                             body     a0aa3eaa4cde057b7d6ec8c8fc3db0ef all
-tools/kit/kittest.sh                               whole    4f2c622e47a8174447c98a0752a1c634 sl2,sl3,sl4
+tools/kit/kittest.sh                               whole    eb28bbdc24c39e5ec369e1d74f81220d sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/test-hwtest.sh all FW_VER std_cases() std_facts() std_gone() std_init() std_mode() std_panel() std_status() std_step() std_tools() STD_BY_DESIGN
