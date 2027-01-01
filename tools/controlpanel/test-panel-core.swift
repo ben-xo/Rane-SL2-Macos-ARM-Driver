@@ -83,7 +83,7 @@ enum Standin {
         case Driver.propStatus:
             // What every driver's status has, the decks' thru included; then the box's own part (power supply, serial...).
             var p = RaneStatusPacket()
-            p.connected = 1; p.sample_rate = 48000; p.usb_link = 2; p.simulated = simulated
+            p.connected = 1; p.sample_rate = 48000; p.usb_link = 2; p.simulated = simulated; p.debug_build = debug ? 1 : 0
             if firmware == (0, 0) { firmware = thisBox.latestFirmware }
             p.version_maj = UInt32(firmware.major); p.version_min = UInt32(firmware.minor)
             p.in_safety_us = safety; p.early_read = early; p.hub_depth = 1; p.in_late = late; p.in_lost = lost
@@ -317,6 +317,19 @@ enum ControlPanelTest {
         check("three refreshes of a box that hasn't changed: the window told", "\(told)", "0")
         BoxStandin.change(); wait(0.8)
         check("  and of one that has", told > 0 ? "told" : "not told", "told")
+        // A debug build of the driver, whose version on the window is its bundle's with a note: a bundle of the test's own.
+        let bundle = FileManager.default.temporaryDirectory.appendingPathComponent("panel-test-\(getpid()).driver")
+        try? FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try? (["CFBundleShortVersionString": "1.2.3"] as NSDictionary).write(to: bundle.appendingPathComponent("Info.plist"))
+        let models = Boxes.all
+        Boxes.all[0] = model(0, driver: bundle.path); Standin.debug = true
+        m.refresh()
+        check("a debug build of the driver, in its version", m.driverVersion ?? "none", "1.2.3 (debug build)")
+        told = 0
+        m.refresh(); m.refresh(); m.refresh()
+        check("  three refreshes of it: the window told", "\(told)", "0")
+        Boxes.all = models; Standin.debug = false; m.refresh()
+        try? FileManager.default.removeItem(at: bundle)
         watcher.cancel()
         // What a meter tick costs: the window on screen, transparent and out of sight, as the app hosts it; 100 new levels, each
         // drawn; the CPU time they took, printed (an old Mac's top and sample give the real figure). The least of three rounds:
@@ -500,6 +513,14 @@ enum ControlPanelTest {
         let credits = About.options[.credits] as? NSAttributedString
         print("about version \(About.options[.applicationVersion] ?? "none")\(About.options[.version] ?? " and a build number")")
         print("about link \(credits?.attribute(.link, at: 0, effectiveRange: nil) ?? "none")")
+    }
+    /// The driver's model i, its driver at another path.
+    static func model(_ i: Int, driver path: String) -> BoxModel {
+        let b = Boxes.all[i]
+        return BoxModel(
+            rane_model_at(i).pointee, family: b.family, driverID: String(cString: kDriverID), pluginBundleID: b.pluginBundleID,
+            driverBundlePath: path, propertyPrefix: b.propertyPrefix, projectPage: b.projectPage, vendorID: b.vendorID,
+            loaderTitle: b.loaderTitle, loaderText: b.loaderText, reportNotice: b.reportNotice)
     }
     /// A stand-in second model of the driver: the first's row with twice its channels each way, in pairs, and its own UID.
     static func biggerModel() -> BoxModel {

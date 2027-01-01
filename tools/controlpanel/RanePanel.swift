@@ -553,9 +553,10 @@ final class PanelModel: ObservableObject {
     }
 
     func refresh() {
-        driverVersion = Driver.driverVersion()
+        let version = Driver.driverVersion()
         // No driver device: no box, a box the driver doesn't list, or no driver to list one.
         guard let dev = Driver.device(), let s = Driver.status(dev) else {
+            driverVersion = version
             device = nil
             watch(nil)
             forgetOwn()
@@ -570,8 +571,8 @@ final class PanelModel: ObservableObject {
         meters.fit()
         watch(dev)
         // The bundle's version can't tell a debug build (make install DEBUG=1 replaces only the
-        // binary in it); the running driver says so in its status.
-        if s.debug_build != 0, let version = driverVersion { driverVersion = version + " (debug build)" }
+        // binary in it); the running driver says so in its status. Set once: each new value draws the window again.
+        driverVersion = s.debug_build != 0 ? version.map { $0 + " (debug build)" } : version
         if s.boot_mode != 0 { forgetOwn(); state = .bootloader; return }
         if s.connected == 0 { forgetOwn(); state = .noBox; return }
         if thisBox.usbPorts > 1 { readReports(dev) }
