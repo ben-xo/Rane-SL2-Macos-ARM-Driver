@@ -115,15 +115,19 @@ stage_tools "$STAGE/usr/local/bin"
 # Anything else this device's package installs.
 stage_more "$STAGE"
 
-# The component package. Bundles install where listed: not relocated to a copy found elsewhere.
+# The component package. Bundles install where listed, not relocated to a copy found elsewhere, and over any version:
+# with its version check, the installer leaves out each bundle that is older than the one on the Mac, and the
+# preinstall script has removed the driver by then, so an older package would leave no driver.
 pkgbuild --analyze --root "$STAGE" "$WORK/components.plist" >/dev/null
 i=0
 while plutil -replace "$i.BundleIsRelocatable" -bool NO "$WORK/components.plist" 2>/dev/null; do
+    plutil -replace "$i.BundleIsVersionChecked" -bool NO "$WORK/components.plist"
     i=$((i + 1))
 done
-# The install scripts, with tools/device.sh beside them: they read the names from it.
+# The install scripts, with tools/device.sh beside them, which they read the names from, and the package's version.
 mkdir -p "$WORK/pkgs" "$WORK/scripts"
 cp -X "$PKGSRC"/scripts/* tools/device.sh "$WORK/scripts/"
+echo "$VERSION" > "$WORK/scripts/version"
 CORE_PKG=${PKG_FILE%-macOS-Universal.pkg}-Core.pkg
 pkgbuild --root "$STAGE" --component-plist "$WORK/components.plist" --scripts "$WORK/scripts" \
     --identifier "$PKG_ID" --version "$VERSION" --install-location / \

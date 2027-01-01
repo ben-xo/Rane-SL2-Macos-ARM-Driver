@@ -23,6 +23,13 @@ rane_files() {
 }
 # ============================================================================================================
 
+# What is replaced, and with what, in the installer's log (/var/log/install.log).
+new=$(cat "$(dirname "$0")/version")
+if old=$(plutil -extract CFBundleShortVersionString raw -o - "$DRIVER_PLIST" 2>/dev/null); then
+    echo "preinstall: replacing version $old with $new"
+else
+    echo "preinstall: installing version $new; no earlier version was found"
+fi
 rm -rf "$DRIVER_PATH"
 rane_daemon
 # Rane's kext, under each name; say so in the installer's log if it is still loaded (a restart unloads it, as its

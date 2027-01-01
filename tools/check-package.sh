@@ -13,6 +13,8 @@
 #      the binaries that hold it and the Api frameworks, in both slices; the bundles' Info.plists; the package, its
 #      Distribution and its Welcome pages; and the test kit. No page is left with @VERSION@; the installer's
 #      background (drawn from the app's icon) is a PNG in its resources.
+#      The package installs over any version: its PackageInfo lists no bundle whose version the installer checks,
+#      which would leave out the driver where a newer one was installed (Installer/build-pkg.sh).
 #   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
 #      valid signature, both slices signed (a release once shipped tools with an unsigned x86_64 slice); the
 #      driver is a release build (no debug log lines); every bundle and Api framework has a valid signature.
@@ -210,6 +212,10 @@ check_versions() {
     local mark=$FAILS a b f k v
     v=$(sed -nE '/<pkg-info /s/.* identifier="([^"]*)".*/\1/p' "$COMP/PackageInfo")
     [ "$v" = "$PKG_ID" ] || fail "the package's receipt ID is '$v', not $PKG_ID"
+    # Its bundles whose version is checked: an empty <bundle-version/>, or none at all.
+    v=$(sed -n '/<bundle-version>/,/<\/bundle-version>/s/.*<bundle id="\([^"]*\)".*/\1/p' "$COMP/PackageInfo" | tr '\n' ' ')
+    [ -z "$v" ] || fail "the installer would keep a newer copy of: ${v% } (PackageInfo's bundle-version)"
+    same_version "the preinstall script's version" "$(cat "$COMP/Scripts/version" 2>/dev/null || true)"
     # The version a tool prints or logs, from its binary: it is a string of its own there.
     for b in "${VERSION_BINS[@]}"; do
         for a in arm64 x86_64; do

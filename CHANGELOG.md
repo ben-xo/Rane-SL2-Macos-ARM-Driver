@@ -53,6 +53,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - When a USB device is removed, the driver tells whether it was the SL 2 it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the box.
 - SL2Api no longer polls the driver: it learns of the SL 2 arriving and going from macOS's USB notifications, as Rane's did, and of its reports and connection from the driver, which now says when they change. Serato and other clients hear "unplugged" only when the SL 2 is, not when the driver reopens it, coreaudiod restarts or one read fails, and a command at connect that gets no reply is asked again.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
+- `Install.command` says which version it replaces and with which, and the installed version at the end, and says the installation failed if the driver on the Mac isn't the package's; the installer's log (`/var/log/install.log`) has the versions too.
 
 ### Fixed
 - The glitch test (`make hwtest`, `make validate`) fails when its tone doesn't come back at all; it passed on silence.
@@ -84,6 +85,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - The SL 2 Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 1.4.6; in 1.5.0 the whole bar took the colour of its level.
 - On a Mac with a USB 2 controller, a stream's start no longer counts as late input: every start of an app's audio could add one, and the SL 2 Control Panel then advised a longer input safety offset, which doesn't help (bug catalogue entry 141).
 - On a Mac with a USB 2 controller, the SL 2's input no longer has gaps about every 5.5 s while the SL 2 Control Panel is open: input is read as soon as macOS has each packet, not when it tells the driver (bug catalogue entry 142).
+- Installing an older version over a newer one installs it: the installer used to report success and leave no driver on the Mac.
 
 ## [1.5.0] — 2026-12-18
 

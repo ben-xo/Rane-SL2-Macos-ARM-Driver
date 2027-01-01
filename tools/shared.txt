@@ -92,16 +92,16 @@ Installer/Español/Instalar.command                whole    61419cfb31a5c0f0d34b
 Installer/Español/Panel-de-Control.command        whole    adad3ae15f44c26ec1511f53de9543aa all
 Installer/Español/Pruebas.command                 whole    2b5ae9ea040c64222910c7b33ee14458 all
 Installer/Español/Actualizar-Firmware.command     whole    b5c72e85c3fb0204efddca2909afac25 sl2,sl3
-Installer/Install.command                          body     3b35fb4f1d738634d0863885dcf3b95c all
+Installer/Install.command                          body     f904d65797e25feb2e7118de78c5a68b all
 Installer/Uninstall.command                        body     71c09fc768a576a2b0ea139186b7d6f7 all
 Installer/Control-Panel.command                    body     f1a82e42193fec52d400ae257c74ed82 all
 Installer/Update-Firmware.command                  body     7920d49471ed7b5024f664ac8822edbd sl2,sl3
-Installer/package/scripts/preinstall               body     743464a133efdce9939a84bd3cb37304 all
+Installer/package/scripts/preinstall               body     4cf5588a5c628531435091bb68e64a3c all
 Installer/package/scripts/postinstall              whole    4199bf5e2df380c1f4b71a4cc1d2361f all
 Installer/package/Distribution.xml                 whole    ad845571b698b13c2d354aa6eca74bb1 all
 Installer/package/resources/en.lproj/Localizable.strings whole    8571a4574c459b629c4aec1eef0da499 all
 Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1e9fa1082c7f532ad9f all
-Installer/build-pkg.sh                             body     e2879fd34e30fe50420245b63c1c07e9 all
+Installer/build-pkg.sh                             body     77a56cde9cc5ca557564bc1a9576010f all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
@@ -149,7 +149,7 @@ tools/hwtest.sh                                    body     bc347fc6439f5fecf06f
 tools/kit/BOXkit.sh                                body     a0ef053f6100aaec61359a2f04309ed0 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     93ba57740e18d2aea3edce534065fa63 all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
-tools/check-package.sh                             body     adebf3c9bc5fd94516b6c4bee605e3ca all
+tools/check-package.sh                             body     a0aa3eaa4cde057b7d6ec8c8fc3db0ef all
 tools/kit/kittest.sh                               whole    4f2c622e47a8174447c98a0752a1c634 sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_SWITCH RATE_SWITCH_WHERE switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME

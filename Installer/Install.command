@@ -76,20 +76,68 @@ msg "Removing macOS's quarantine block (Gatekeeper)..." \
     "Eliminando bloqueo de cuarentena de macOS (Gatekeeper)..."
 xattr -cr "$DIR" 2>/dev/null || true
 
+# The package's version, and the installed driver's (empty: there is none).
+NEW=$(tar -xOf "$PKG" Distribution | sed -nE '/<pkg-ref .*version=/s/.* version="([^"]*)".*/\1/p')
+# macOS 12's plutil prints why it failed where the version would be, so only what it prints on success counts.
+installed_version() {
+    local v
+    if v=$(plutil -extract CFBundleShortVersionString raw -o - "$DRIVER_PLIST" 2>/dev/null); then echo "$v"; fi
+}
+OLD=$(installed_version)
+
 APIS=${API_FRAMEWORKS// /, }
 msg "Installing the Rane $PRODUCT CoreAudio driver, $APIS (Serato DJ) and the Control Panel..." \
     "Instalando el driver CoreAudio de Rane $PRODUCT_ES, $APIS (Serato DJ) y el Panel de Control..."
+if [ -z "$OLD" ]; then
+    msg "Installing version $NEW. No earlier version was found." \
+        "Instalando la versión $NEW. No se ha encontrado ninguna versión anterior."
+elif [ "$OLD" = "$NEW" ]; then
+    msg "Replacing version $OLD with another copy of $NEW." \
+        "Reemplazando la versión $OLD por otra copia de la $NEW."
+else
+    msg "Replacing version $OLD with $NEW." \
+        "Reemplazando la versión $OLD por la $NEW."
+fi
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
-sudo installer -pkg "$PKG" -target /
+# It worked if the installer says so and the driver on the disk is the package's.
+failed=""
+sudo installer -pkg "$PKG" -target / || failed=yes
+NOW=$(installed_version)
+[ "$NOW" = "$NEW" ] || failed=yes
 
 echo ""
+if [ -n "$failed" ]; then
+    echo "=========================================================="
+    msg "   THE INSTALLATION FAILED" \
+        "   LA INSTALACIÓN HA FALLADO"
+    echo "=========================================================="
+    if [ -z "$NOW" ]; then
+        msg " - No driver is installed." \
+            " - No hay ningún driver instalado."
+    else
+        msg " - Installed version: $NOW. This package is $NEW." \
+            " - Versión instalada: $NOW. Este paquete es la $NEW."
+    fi
+    msg " - Open Install.command again." \
+        " - Abre Instalar.command otra vez."
+    echo ""
+    read -r -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true
+    exit 1
+fi
 echo "=========================================================="
 msg "   INSTALLATION COMPLETE" \
     "   INSTALACIÓN COMPLETADA"
 closing
 echo "=========================================================="
+if [ -z "$OLD" ]; then
+    msg " - Installed version: $NOW" \
+        " - Versión instalada: $NOW"
+else
+    msg " - Installed version: $NOW (it was $OLD)" \
+        " - Versión instalada: $NOW (antes: $OLD)"
+fi
 msg " - CoreAudio driver: $DRIVER_PATH" \
     " - Driver CoreAudio: $DRIVER_PATH"
 if [ -n "$MIDI_DRIVER" ]; then
