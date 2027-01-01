@@ -4,6 +4,7 @@
 # - The box is looked for before the images are read, and the images are checked before anything is written.
 # - Every way out ends on its verdict, whole on the last line, with the right exit status; and nothing is
 #   written to the box but by an --update that goes ahead.
+# - No line before the verdict is over 80 columns, the width of a new Terminal window, but for one naming a folder here.
 # Not covered: loading the bootstrap into a box in its bootloader, which opens the device itself, and what needs
 # one of Rane's images (a box on the bootstrap with a newer build in its EEPROM).
 # It runs the flasher's writing paths, so it refuses while a Rane device is attached (rane-attached.sh).
@@ -51,16 +52,16 @@ open(t + "/other", "wb").write(b"\xC2" + pay[1:-1] + b"\x00")
 PY
 # run_ <want exit> <the last line, a pattern> <writes: the commands sent, in order, or ""> <VAR=value...> -- <args...>
 run_() {
-    local want=$1 last=$2 writes=$3 rc got w vars=(); shift 3
+    local want=$1 last=$2 writes=$3 rc got w over vars=(); shift 3
     while [ "$1" != -- ]; do vars+=("$1"); shift; done; shift
     : > "$T/wrote"
     (cd "$T/run" && env BOX=running DRIVER= VERSION=2.00 AFTER=2.00 EEPROM="$T/same" STREAMING= FAIL= WROTE="$T/wrote" \
         "${vars[@]}" "$T/standin" "$@") > "$T/out" 2>&1 </dev/null; rc=$?
-    got=$(tail -n 1 "$T/out"); w=$(tr '\n' ' ' < "$T/wrote")
-    if [ "$rc" = "$want" ] && printf '%s\n' "$got" | grep -qE "^$last\$" && [ "${w% }" = "$writes" ]; then
+    got=$(tail -n 1 "$T/out"); w=$(tr '\n' ' ' < "$T/wrote"); over=$(sed '$d' "$T/out" | awk -v t="$T" 'length($0) > 80 && !index($0, t)')
+    if [ "$rc" = "$want" ] && printf '%s\n' "$got" | grep -qE "^$last\$" && [ "${w% }" = "$writes" ] && [ -z "$over" ]; then
         echo "PASS  ${vars[*]/$T\//} sl2flash ${*/$T\//}  -> exit $rc: $got"
     else
-        echo "FAIL  ${vars[*]/$T\//} sl2flash ${*/$T\//}  -> exit $rc (want $want), sent '${w% }' (want '$writes'), last line: $got"
+        echo "FAIL  ${vars[*]/$T\//} sl2flash ${*/$T\//}  -> exit $rc (want $want), sent '${w% }' (want '$writes'), last line: $got${over:+; over 80 columns: $over}"
         fails=$((fails + 1))
     fi
 }

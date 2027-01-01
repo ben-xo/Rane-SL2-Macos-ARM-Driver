@@ -122,7 +122,7 @@ static void check_bootstrap(image_t *boot) {
     char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
     sha256_hex(boot->data.bytes, boot->data.length, hex);
     boot->known = !strcmp(hex, kKnownBootstrapSHA256);
-    printf("bootstrap   %s: %lu bytes, %s\n", boot->name.UTF8String, (unsigned long)boot->data.length,
+    printf("bootstrap   %s:\n  %lu bytes, %s\n", boot->name.UTF8String, (unsigned long)boot->data.length,
            boot->known ? "Rane's known build" : "NOT Rane's known build");
 }
 
@@ -166,7 +166,7 @@ static bool load_images(const char *dir, image_t *final, image_t *boot) {
     sha256_hex(img, final->data.length, hex);
     for (size_t i = 0; i < sizeof kKnownFinals / sizeof kKnownFinals[0]; i++)
         if (!strcmp(hex, kKnownFinals[i].image_sha256)) final->known = true;
-    printf("final image %s: firmware %u.%02u, CRC %08x, %s\n", name, img[0x27], img[0x28], pcrc,
+    printf("final image %s:\n  firmware %u.%02u, CRC %08x,\n  %s\n", name, img[0x27], img[0x28], pcrc,
            final->known ? "a known Rane build" : "NOT a known Rane build (it passes the checks above)");
     check_bootstrap(boot);
     return true;
@@ -507,8 +507,8 @@ int main(int argc, char **argv) {
         n = find_boxes(b, 4);
         if (n > 1) { printf("%d " BOX_NAME "s (or blank FX2s) are connected; connect only the one to flash\n", n); release_boxes(b, n); return 1; }
         if (n == 1 && b[0].vid == FX2_DEFAULT_VID && !blank_ok) {
-            printf("a Cypress FX2 with a blank EEPROM (04b4:8613) is connected. It may be an " BOX_NAME " whose EEPROM is\n"
-                   "blank, or any other device built on an FX2.\n");
+            printf("a Cypress FX2 with a blank EEPROM (04b4:8613) is connected. It may be an " BOX_NAME "\n"
+                   "whose EEPROM is blank, or any other device built on an FX2.\n");
             printf("not touching it: if you are sure it is the " BOX_NAME ", run again with --blank-fx2\n");
             release_boxes(b, n);
             return 1;
@@ -564,10 +564,10 @@ int main(int argc, char **argv) {
         if (check) { printf("check: would load the bootstrap, then program the EEPROM\n"); release_boxes(b, n); return EXIT_WOULD_WRITE; }
         if (!boot.known && !force) { printf("not loading a bootstrap that isn't Rane's known build without --force\n"); release_boxes(b, n); return 1; }
         /* Ask once, before the bootstrap goes into RAM; the answer covers the rest of the job. */
-        if (backup_only) printf(FLASHER " will load Rane's bootstrap into the box's RAM to read the EEPROM; the box runs it until\n"
-                                "it is power-cycled, and its EEPROM is not changed\n");
-        else printf(FLASHER " will load Rane's bootstrap into the box's RAM, save the EEPROM to a backup file here, and\n"
-                    "write firmware %u.%02u to it\n", hdr[0x27], hdr[0x28]);
+        if (backup_only) printf(FLASHER " will load Rane's bootstrap into the box's RAM to read the EEPROM;\n"
+                                "the box runs it until it is power-cycled, and its EEPROM is not changed\n");
+        else printf(FLASHER " will load Rane's bootstrap into the box's RAM, save the EEPROM to a\n"
+                    "backup file here, and write firmware %u.%02u to it\n", hdr[0x27], hdr[0x28]);
         if (!confirm(yes)) { printf("nothing changed\n"); release_boxes(b, n); return 1; }
         asked = true;
         bool ok = stage1(b[0].svc, boot.data);
@@ -629,10 +629,11 @@ int main(int argc, char **argv) {
     }
     /* Ask before the backup and the write, unless that was asked before the bootstrap went in. */
     if (!asked) {
-        if (same && !force) printf(FLASHER " will save the EEPROM to a backup file here, then mark it bootable (0x16); the box restarts\n");
-        else printf(FLASHER " will save the EEPROM to a backup file here, then write firmware %u.%02u to it. From the first\n"
-                    "write until the end, the box " TXT_COMES_UP_NO_FW " if it is power-cycled; if anything fails, run\n"
-                    FLASHER " --update again\n", hdr[0x27], hdr[0x28]);
+        if (same && !force) printf(FLASHER " will save the EEPROM to a backup file here, then mark it bootable (0x16);\n"
+                                  "the box restarts\n");
+        else printf(FLASHER " will save the EEPROM to a backup file here, then write firmware %u.%02u\n"
+                    "to it. From the first write until the end, the box " TXT_COMES_UP_NO_FW "\n"
+                    "if it is power-cycled; if anything fails, run " FLASHER " --update again\n", hdr[0x27], hdr[0x28]);
         if (!confirm(yes)) { printf("nothing changed\n"); free(cur); return 1; }
     }
     bool saved = save_backup(cur);

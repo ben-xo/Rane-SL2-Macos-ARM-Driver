@@ -128,7 +128,7 @@ tools/test-reports.inc.m                           whole    37f123dec3ac21a47e8e
 tools/RaneApiCore.inc.m                            whole    7961948795cfa8feb3b18c74114d227e all
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all
 tools/check-api-exports.sh                         whole    99b863d319b425bf7d8fce0d2e1a6f05 all
-tools/firmware/fx2flash.inc.m                      whole    013041e15137fec1ebfb55a8be7cbc71 sl2,sl3
+tools/firmware/fx2flash.inc.m                      whole    816b3e8663f7e462988129b44c3d6733 sl2,sl3
 tools/firmware/RECOVERY.md                         marked   41644e33008339ce42c3ef0a90372c89 sl2,sl3
 tools/firmware/pi/pi-eeprom.py                     body     fa422485cfc9b961e3cd99be81dd3e92 sl2,sl3
 tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf47719c4f6bd562b4 sl2,sl3
