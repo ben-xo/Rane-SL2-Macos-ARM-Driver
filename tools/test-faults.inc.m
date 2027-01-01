@@ -310,9 +310,18 @@ static _Atomic int list_changes, cfg_asked, alive_unlisted, alive_listed;
 static _Atomic int queue_told, status_told;   // calls telling the HAL of the report queue, and of the status (prop_notify)
 #ifdef PROP_SETTINGS
 static _Atomic int settings_told;             // and of the settings property, where the driver has one
+// Holds the next call in the HAL, and so prop_notify's queue: told_in says it's there, and it returns at told_go.
+static _Atomic bool tell_held;
+static dispatch_semaphore_t told_in, told_go;
 #endif
 static _Atomic UInt64 cfg_action;
 static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
+#ifdef PROP_SETTINGS
+    if (atomic_exchange(&tell_held, false)) {
+        dispatch_semaphore_signal(told_in);
+        dispatch_semaphore_wait(told_go, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+    }
+#endif
     for (UInt32 i = 0; i < n; i++) {
         if (a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&list_changes, 1);
         if (o == kObjDevice && a[i].mSelector == kAudioDevicePropertyDeviceIsAlive)
@@ -1033,9 +1042,15 @@ int main(void) { @autoreleasepool {
           "the HAL told of queued reports (a burst sharing calls) and of the status, never while the device is out of its list",
           "");
 #ifdef PROP_SETTINGS
-    // A driver's settings property: two changes in quick succession share one call; nothing while out of the HAL's list.
-    atomic_store(&settings_told, 0);
+    // A driver's settings property: two changes made before the HAL is told share one call; nothing while out of the HAL's
+    // list. The queue that tells it is held in an earlier call while both are made: left running, it can tell the HAL of the
+    // first before the second is made, and two calls are right then.
+    told_in = dispatch_semaphore_create(0); told_go = dispatch_semaphore_create(0);
+    atomic_store(&settings_told, 0); atomic_store(&tell_held, true);
+    prop_notify(PROP_NOTIFY_QUEUE);
+    bool telling = dispatch_semaphore_wait(told_in, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0;
     prop_notify(PROP_NOTIFY_SETTINGS); prop_notify(PROP_NOTIFY_SETTINGS);
+    dispatch_semaphore_signal(told_go);
     usleep(50 * 1000);
     int settings_burst = atomic_load(&settings_told);
     atomic_store(&g_hal_listed, false);
@@ -1043,7 +1058,7 @@ int main(void) { @autoreleasepool {
     usleep(50 * 1000);
     int settings_unlisted = atomic_load(&settings_told) - settings_burst;
     atomic_store(&g_hal_listed, true);
-    check(settings_burst == 1 && settings_unlisted == 0, "the HAL told of the settings property: two quick changes in one call, none while unlisted", "");
+    check(telling && settings_burst == 1 && settings_unlisted == 0, "the HAL told of the settings property: two quick changes in one call, none while unlisted", "");
 #endif
 
     // The status packet in the shared layout (plugin/RaneStatus.h): its whole length, the layout's mark, and the fields every
