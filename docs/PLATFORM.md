@@ -73,8 +73,8 @@ only a good packet after it tells the two apart.
   where it could be traced, audio of earlier packets, input and output. So a mark left in the buffer can't show where a
   packet ends, unless it ends on a block's edge. The kernel's `completeCount` can: for the eight packets of a 1 ms transfer
   it came together, about 0.9 ms after the USB frame began, long before a completion handler held up by other work
-  [measured on an SL 2, on a 2010 MacBook Air with macOS 12.7.6; that the controller itself writes the blocks is inferred;
-  no other USB 2 controller measured].
+  [measured on an SL 2, on a 2010 MacBook Air with macOS 12.7.6, whose USB 2 controllers are NVIDIA's (PCI 10de:0d9d);
+  that the controller itself writes the blocks is inferred; no other USB 2 controller measured].
 - Under a load that makes the Mac swap (six 4K x264 encodes, 48 GB RAM), the HAL reports IO overloads
   at a 64-frame buffer whatever the driver's safety offsets; the driver had every frame ready
   [measured on an SL 2].
