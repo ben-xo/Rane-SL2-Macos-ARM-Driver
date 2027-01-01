@@ -42,13 +42,13 @@ word for word, in all four drivers.
    back, a Sixty-Four's leftmost fader, printed DECK 3), and makes sense without reading anything else. It asks
    only for checks the box can show: the SL 2 has no THRU lamps, so its thru is checked by ear at the mixer,
    in Serato's deck display or with the panel; only the SL 4 has THRU lamps. Machine detail (the wait, the step
-   id) goes on the next line, after it, never translated:
+   id) goes on the next line, after it (which of it is translated: `docs/LOCALISATION.md`, section 4):
    ```text
    >>> Flip the LEFT (3-4) switch to PHONO.
        (waits up to 300 s for the change; phys.switch.left.flip)
    ```
    A typed answer, where a tool asks for one, ends its instruction with the keys to press, and its second line
-   is `    (waits for your answer; <id>)`.
+   is `    (waits up to <n> s for your answer; <id>)`, or `    (waits for your answer; <id>)` where it has no limit.
 6. **Easy for a session to detect.** Sessions read the output line by line, so a prompt must be a complete
    line, newline-terminated and flushed at once, starting with the fixed marker `>>>`. A prompt left at the
    end of a line without a newline isn't seen until after the step, which defeats the point.

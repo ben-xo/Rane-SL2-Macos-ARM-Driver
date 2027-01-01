@@ -128,11 +128,14 @@ The diagnostic and the one-click test kit follow the same rules with the same co
 - **results that come back to the maintainers stay English** whatever the user's language: the report's
   field names, values and log lines, so reports from every user can be read and parsed the same way. Only
   what the user is told and asked is localised;
-- **a prompt's second line is never translated**: in the test kit and every `hwtest`, each prompt is two
-  lines, the instruction first, `>>> <instruction>`, then `    (waits up to <n> s for the change; <id>)`, or
-  in the test kit `    (waits for your answer; <id>)` for a typed answer (`docs/TEST-DESIGN.md`, goals 5 and 6;
-  `CONTRIBUTING.md`, section 7). Only the instruction is in the user's language (a typed answer's keys end it); the
-  wait and the id are not, so one pattern finds every prompt in either;
+- **a prompt's second line has one form in every language**, `    (<wait>; <id>)`, and its id is never translated, so
+  one pattern finds every prompt: in the test kit and every `hwtest`, each prompt is two lines, the instruction first,
+  `>>> <instruction>`, then `    (waits up to <n> s for the change; <id>)` (`docs/TEST-DESIGN.md`, goals 5 and 6;
+  `CONTRIBUTING.md`, section 7). `hwtest` is English only. In the test kits the instruction is in the user's language
+  (a typed answer's keys end it):
+  - the SL drivers' kit gives the wait in it too: `waits up to <n> s for the change` is `espera hasta <n> s el cambio`,
+    and a typed answer's `waits up to <n> s for your answer` is `espera hasta <n> s tu respuesta`;
+  - the Sixty-series' kit leaves the wait in English, and a typed answer's is `waits for your answer`;
 - their commands are named in the instructions of their language (check 9 fails otherwise);
 - the GitHub issue forms that ask for their files (`.github/ISSUE_TEMPLATE`) are English only: maintainers
   read them, and what they collect is English already.
