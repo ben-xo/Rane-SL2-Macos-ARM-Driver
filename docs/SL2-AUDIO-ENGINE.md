@@ -485,6 +485,12 @@ the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` 1 = A, the
 a box running its firmware the reports turned on (0x36) and the state it reports (`box_read_state`, the SL 2's state
 dump).
 
+Every read and write of a USB buffer goes through a second mapping of its memory, the driver's own (`iobuf_map`,
+`plugin/engine/io-buffer.inc.m`, the same in the four drivers, and in their firmware flashers). On macOS 12 to 14 the
+kernel takes the buffer's own mapping out of the process as the box goes, before the driver hears of it: a use of `bytes`
+or `mutableBytes` after that crashes the driver. The driver's own stays until it lets go of it (`iobuf_unmap`), and the
+requests are still given the buffer itself. Entry 144.
+
 Closing the box and telling the HAL the device list changed (`usb_release_hid` to `notify_device_list_changed`) is
 `plugin/engine/usb-close.inc.m`, the same in the four drivers. What a USB device is to the driver comes from the box
 table, `plugin/engine/models.inc.m`: one row per model (the SL 2 has one), with its product ID and name, the bcdDevice of
@@ -1943,6 +1949,29 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Later in a stream such a transfer would still be counted as before. None has been seen there. That would need another
       check on the SL 3, where a loud sample can match its template by chance: at a start that costs 1 ms, later it would silence a packet.
     - Test: `make faulttest`, "a stream's start" and the six cases after it, at both rates.
+144. **Unplugging the box could crash the driver, on macOS 12 to 14.**
+    - Symptom: on the SL 3, on the 2010 MacBook Air (macOS 12.7.6), the driver's process ended by SIGSEGV as the box lost
+      contact, in `hid_cmd`'s copy into the command buffer: once as a stream started, and once, in a test that unplugs the box,
+      in a client's command [both 2027-01-02]. macOS starts the driver again. The code was the same in the four drivers.
+    - Cause: the memory of an `ioDataWithCapacity:` buffer is the kernel's, mapped into the process. On macOS 12 to 14 the
+      kernel's side of IOUSBHost keeps that mapping itself and removes it as the box's entry stops, whoever still holds the
+      object [read in Apple's kernel, 12.6 to 14.6.1]. From then until the driver has closed the box, `bytes` points at nothing. A
+      check beforehand can't help: the box can go between the check and the use. From macOS 15 the mapping is the
+      process's, and stays until the connection is closed [read in 15.0 to 27.2].
+    - Every use was open to it, each shown in the stand-in: a command, a report's completion, capture's completion, early
+      read and next request, and playback's write and next request.
+    - Fix: `plugin/engine/io-buffer.inc.m`, shared: the driver maps each buffer's pages a second time (`mach_vm_remap`) and reads
+      and writes only through that. That mapping holds the memory, so after the box has gone a write goes to memory nobody
+      reads, and the request after it is refused. On that MacBook Air, with the SL 3, the box's answer to a USB request was read
+      through such a mapping, which kept its contents once the buffer was let go of; mapping as many buffers as a stream
+      has took 4.8 ms [measured, 2027-01-02].
+    - With it: `usb_fault` waits for WriteMix again (`dp_stop`) before it lets go of the playback buffers. Without that, a stop
+      whose aborts throw just as playback starts let go of them under it.
+    - Not covered: the moment between a buffer being given and its second mapping being made. macOS normally refuses the mapping
+      then, and the open fails with a line in the log.
+    - Test: `make faulttest`: "the box goes …" at a buffer, a command and in mid-stream (on the code before, each access
+      ends the test by a signal), "a stream maps each of its USB buffers once", and "a stop whose aborts throw, as playback
+      starts". On a box: unplug it while streaming and while idle, with a client sending commands, on macOS 12 to 14.
 
 ## Testing
 

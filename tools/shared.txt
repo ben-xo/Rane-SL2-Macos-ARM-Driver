@@ -82,7 +82,7 @@ tools/latency/chtone.c                             whole    319cb373daa98222134c
 tools/latency/meters.c                             whole    30be3d5bd38dde20cfec436b8ab7f5d0 all
 tools/latency/setrate.c                            whole    1be3c266305a52e272dd2fbfe2578152 all
 tools/latency/restartcheck.sh                      whole    d5af083714275e55cacb1fb83b0f4cbb all
-tools/macos12-calls.txt                            whole    e74d11d434db1273a455a0bb46545843                                all
+tools/macos12-calls.txt                            whole    f45e19390d8042993bd98ce753c04a43                                all
 tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all
 tools/check-macos-calls.sh                         whole    c8358573dbee68c2775342db6abb2c48                                all
 
@@ -105,7 +105,8 @@ Installer/build-pkg.sh                             body     77a56cde9cc5ca557564
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
 plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
-plugin/engine/usb-close.inc.m                      whole    f2549c8fc3b043764afaac5571409986 all
+plugin/engine/io-buffer.inc.m                      whole    7f08208d1e7efab87a97bcca424cea73 all
+plugin/engine/usb-close.inc.m                      whole    e57a59f94870b3ab5d94962d274098fe all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
 plugin/RaneStatus.h                                whole    081799028eeda2b17e0dd2948da319a9 all
 plugin/RaneModel.h                                 whole    b44020c581bfa522b1d353cf18c8a656 all
@@ -118,7 +119,7 @@ plugin/engine/rate.inc.m                           whole    ca3dce2a39c959e71f05
 plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e31bf98465f04a sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    96de3ccf5e94174d97bb700af51d5b11 all
+tools/test-faults.inc.m                            whole    6a69c3fa75c1ec204dfc43e689ed811e all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all

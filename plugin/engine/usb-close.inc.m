@@ -2,7 +2,7 @@
    changed (usb_release_hid, usb_fault, usb_close_all, device_published, usb_matching, find_box_service, scan_attached,
    notify_device_list_changed), and that the device's report queue or status changed (prop_notify),
    the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
-   globals it uses (g_boot_mode, g_box_present, g_box_settled, g_hal_safety_us, g_loader_open, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hid, g_host,
+   globals it uses (g_boot_mode, g_box_present, g_box_settled, g_hal_safety_us, g_loader_open, g_cap, g_cpipe, g_dev, g_dev_regid, g_hbuf_in, g_hbuf_out, g_hin_bytes, g_hout_bytes, g_hid, g_host,
    g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
    names of its report queue and status properties (PROP_UNSOL_QUEUE, PROP_STATUS), prop_notify's declaration and its
    bits (`enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 }`, before the first file that calls it; a driver whose
@@ -38,6 +38,7 @@ static void usb_release_hid(void) {
         pthread_mutex_lock(&g_hout_mtx);
         g_hpipe_in = nil; g_hpipe_out = nil;
         g_hbuf_in = nil; g_hbuf_out = nil;
+        iobuf_unmap(&g_hin_bytes, HID_REPORT_LEN); iobuf_unmap(&g_hout_bytes, HID_REPORT_LEN);
         pthread_mutex_unlock(&g_hout_mtx);
     });
     /* Then the HID interface and the device itself; the next box is opened from scratch. */
@@ -59,14 +60,17 @@ static void usb_fault(void) {
     atomic_fetch_add(&g_stream_gen, 1);
     usb_guard("closing the audio interfaces", ^{ usb_release_audio(); });
     usb_guard("closing the HID interface", ^{ usb_release_hid(); });
-    /* What a step that threw left: on g_q, as in the two functions above. */
+    /* What a step that threw left: on g_q, as in the two functions above. The schedule off again first, as
+       usb_release_audio has it: that may have thrown before its own dp_stop, and a dp_start can have let WriteMix back in. */
     if (g_q) dispatch_sync(g_q, ^{
+        dp_stop();
         dp_release();
         cap_release();
         g_cpipe = nil; g_ppipe = nil;
         pthread_mutex_lock(&g_hout_mtx);
         g_hpipe_in = nil; g_hpipe_out = nil;
         g_hbuf_in = nil; g_hbuf_out = nil;
+        iobuf_unmap(&g_hin_bytes, HID_REPORT_LEN); iobuf_unmap(&g_hout_bytes, HID_REPORT_LEN);
         pthread_mutex_unlock(&g_hout_mtx);
     });
     g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;

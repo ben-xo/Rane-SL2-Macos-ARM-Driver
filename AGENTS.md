@@ -154,6 +154,9 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
       waits for the early reader).
     - `make check-kernel-buffers` fails if `plugin/` or `tools/firmware/` makes an `NSMutableData`
       itself.
+    - Read and write it only through `iobuf_map`'s mapping (`plugin/engine/io-buffer.inc.m`), never
+      its `bytes` or `mutableBytes`: on macOS 12 to 14 those point at nothing once the box has gone,
+      and touching them crashes the driver. Undo it with `iobuf_unmap` once nobody can be using it.
 
 ## Coding standards
 

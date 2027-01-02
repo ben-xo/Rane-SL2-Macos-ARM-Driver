@@ -22,12 +22,16 @@
         and lets go; or keeps the device, where only its HID interface is still to come. And as a stream starts: the
         streaming setting of either audio interface.
      9. A stream whose second capture transfer comes wrong, or whose every transfer does (start_cases, which box_cases calls
-        at each of the box's rates). */
+        at each of the box's rates).
+    10. The memory of the USB buffers gone while the driver still holds them, as macOS 12 to 14 takes it away when the box goes:
+        as the box is opened, as a stream starts, and in mid-stream, under every reader and writer of a buffer. */
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
 #import <objc/runtime.h>
+#include <signal.h>
 #include <stdio.h>
+#include <sys/mman.h>
 // A registry search finds nothing, unless a case says how many devices are attached (attached): then it gives them on an
 // iterator of its own (2), once (the search after it, for the box to open, finds none).
 static int attached;
@@ -114,6 +118,23 @@ static void keep(const char *fmt, ...) {
 }
 #undef os_log
 #define os_log(log, fmt, ...) keep(fmt, ##__VA_ARGS__)
+// The driver's own mappings of its USB buffers (engine/io-buffer.inc.m), counted: each one made is let go of once the buffer is.
+#include <mach/mach_vm.h>
+static _Atomic int views;       // made and not let go of
+static _Atomic int views_made;  // made in all
+static kern_return_t map_view(vm_map_t t, mach_vm_address_t *at, mach_vm_size_t n, mach_vm_offset_t mask, int flags, vm_map_t from,
+                              mach_vm_address_t src, boolean_t copy, vm_prot_t *now, vm_prot_t *most, vm_inherit_t i) {
+    kern_return_t kr = mach_vm_remap(t, at, n, mask, flags, from, src, copy, now, most, i);
+    if (kr == KERN_SUCCESS) { atomic_fetch_add(&views, 1); atomic_fetch_add(&views_made, 1); }
+    return kr;
+}
+static kern_return_t unmap_view(vm_map_t t, mach_vm_address_t at, mach_vm_size_t n) {
+    kern_return_t kr = mach_vm_deallocate(t, at, n);
+    if (kr == KERN_SUCCESS) atomic_fetch_sub(&views, 1);
+    return kr;
+}
+#define mach_vm_remap map_view
+#define mach_vm_deallocate unmap_view
 #include DRIVER_SOURCE
 #undef IOServiceMatching
 
@@ -122,6 +143,7 @@ static const char *throw_at = "";   // the method that throws
 static int thrown;                  // how often it did
 static bool frames_stuck;           // the frame number never changes
 static int frame_asks;              // calls of frameNumberWithTime:
+static dispatch_semaphore_t frame_held, frame_go;   // set, the next of them says it has come, and waits to be let go
 static int thru_sent;               // thru commands sent to the box
 static uint64_t seed_at_start;      // the timeline's number for the HAL as a stream's interfaces were last claimed
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
@@ -144,6 +166,9 @@ static const char *refuse_at = "";  // the method that is refused (an error, no 
 static int refuse_nth, refuse_n;    // from which of its calls on, and how many of them
 static int refuse_calls;            // its calls so far
 static bool configured;             // the device has a configuration already
+static bool device_gone;            // the box has gone: macOS refuses every request, and its buffers' memory is gone
+static int gone_at_cmd;             // the command, counted from here on, at which it goes (0: none)
+static int gone_at_buffer;          // the buffer, counted from here on, that it goes as soon as it has given (0: none)
 
 static void maybe_throw(SEL s) {
     if (strcmp(sel_getName(s), throw_at)) return;
@@ -155,9 +180,58 @@ static void arm_refusal(const char *method, int nth, int n) {
     refuse_at = method; refuse_nth = nth; refuse_n = n; refuse_calls = refused_lines = 0;
 }
 static bool refused(SEL s, NSError **e) {
-    if (strcmp(sel_getName(s), refuse_at) || ++refuse_calls < refuse_nth || refuse_calls >= refuse_nth + refuse_n) return false;
+    if (!device_gone && (strcmp(sel_getName(s), refuse_at) || ++refuse_calls < refuse_nth || refuse_calls >= refuse_nth + refuse_n)) return false;
     if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnNotResponding userInfo:nil];
     return true;
+}
+
+/* A buffer as IOUSBHost gives one: pages that macOS maps into the process, and on macOS 12 to 14 takes out again as the box
+   goes, whoever still holds the object (memory_goes). */
+typedef struct Pages { void *at; size_t bytes; struct Pages *next, **link; } Pages;
+static Pages *mapped;   // every buffer's that is still held
+static pthread_mutex_t mapped_mtx = PTHREAD_MUTEX_INITIALIZER;
+@interface KernelBuffer : NSMutableData
+@end
+@implementation KernelBuffer { Pages *pages; NSUInteger length; }
+- (instancetype)initWithLength:(NSUInteger)n {
+    if (!(self = [super init])) return nil;
+    length = n;
+    pages = calloc(1, sizeof *pages);
+    pages->bytes = (n + vm_page_mask) & ~(size_t)vm_page_mask;
+    pages->at = mmap(NULL, pages->bytes, PROT_READ | PROT_WRITE, MAP_ANON | MAP_SHARED, -1, 0);
+    pthread_mutex_lock(&mapped_mtx);
+    pages->next = mapped; pages->link = &mapped;
+    if (mapped) mapped->link = &pages->next;
+    mapped = pages;
+    pthread_mutex_unlock(&mapped_mtx);
+    return self;
+}
+- (void)dealloc {
+    pthread_mutex_lock(&mapped_mtx);
+    *pages->link = pages->next;
+    if (pages->next) pages->next->link = pages->link;
+    pthread_mutex_unlock(&mapped_mtx);
+    munmap(pages->at, pages->bytes);
+    free(pages);
+}
+- (NSUInteger)length { return length; }
+- (const void *)bytes { return pages->at; }
+- (void *)mutableBytes { return pages->at; }
+@end
+static void memory_goes(void) {
+    device_gone = true;
+    pthread_mutex_lock(&mapped_mtx);
+    for (Pages *p = mapped; p; p = p->next)   // nothing else may come to be at these addresses, so that touching one is always caught
+        mmap(p->at, p->bytes, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
+    pthread_mutex_unlock(&mapped_mtx);
+}
+// Touching memory that is gone ends the process, as it ends coreaudiod's host for the driver: the test says where.
+static const char *touching = "a case before the memory goes";
+static void touched(int sig) {
+    char line[256];
+    int n = snprintf(line, sizeof line, "FAIL: the driver touched a USB buffer whose memory was gone (signal %d): %s\n", sig, touching);
+    write(STDOUT_FILENO, line, (size_t)n);
+    _exit(1);
 }
 
 // A command that sets a deck's routing, by the driver's deck facts (engine/deck.inc.m).
@@ -188,6 +262,7 @@ static bool is_deck_cmd(const uint8_t *c) {
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
                          options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h {
     maybe_throw(_cmd);
+    if (device_gone) return !refused(_cmd, e);
     if ((id)self == (id)g_ppipe) {
         if (refuse_play_ahead && f > [self frameNumberWithTime:NULL] + refuse_play_ahead) {
             play_refused++;
@@ -209,6 +284,8 @@ static bool is_deck_cmd(const uint8_t *c) {
 }
 - (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
     maybe_throw(_cmd);
+    if (gone_at_cmd && !--gone_at_cmd) memory_goes();
+    if (device_gone) { cmds_sent++; return !refused(_cmd, e); }
     const uint8_t *c = b.bytes;
     if (cmds_sent < (int)sizeof cmd_log) { cmd_log[cmds_sent] = c[0]; cmd_deck[cmds_sent] = is_deck_cmd(c); }
     cmds_sent++;
@@ -246,11 +323,16 @@ static bool is_deck_cmd(const uint8_t *c) {
 - (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return refused(_cmd, e) ? nil : [Standin new]; }
 - (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e {
     maybe_throw(_cmd);
-    return refused(_cmd, e) ? nil : [NSMutableData dataWithLength:n];
+    if (refused(_cmd, e)) return nil;
+    NSMutableData *d = [[KernelBuffer alloc] initWithLength:n];
+    if (gone_at_buffer && !--gone_at_buffer) memory_goes();
+    return d;
 }
 - (uint64_t)frameNumberWithTime:(uint64_t *)t {
     maybe_throw(_cmd);
     frame_asks++;
+    dispatch_semaphore_t held = frame_held;
+    if (held) { frame_held = nil; dispatch_semaphore_signal(held); dispatch_semaphore_wait(frame_go, DISPATCH_TIME_FOREVER); }
     uint64_t now = mach_absolute_time();
     if (t) *t = now;
     return 1000 + (frames_stuck ? 0 : (uint64_t)((double)(now - frame_zero) / ticks_per_ms()));
@@ -367,13 +449,18 @@ static bool unlocked(pthread_mutex_t *m) {
 static bool all_unlocked(void) { return unlocked(&g_mutex) && unlocked(&g_hid_mtx) && unlocked(&g_hout_mtx) && unlocked(&g_reply_mtx); }
 static bool nothing_held(void) {
     return !g_dev && !g_hid && !g_play && !g_cap && !g_hpipe_in && !g_hpipe_out && !g_cpipe && !g_ppipe && !g_dp_data[0] &&
-           !g_cap_xf[0].buf && !atomic_load(&g_io_running) && !atomic_load(&g_hw_connected);
+           !g_cap_xf[0].buf && !atomic_load(&views) && !atomic_load(&g_io_running) && !atomic_load(&g_hw_connected);
 }
 // A box to open: the device and its interfaces, as find_box_service and usb_open_interface would leave them.
 static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
+    if (g_q) dispatch_sync(g_q, ^{   // a connection the case before left open: the driver's own close isn't asked to end it
+        g_hbuf_in = nil; g_hbuf_out = nil;
+        iobuf_unmap(&g_hin_bytes, HID_REPORT_LEN); iobuf_unmap(&g_hout_bytes, HID_REPORT_LEN);
+    });
     configured = false;
+    device_gone = false; gone_at_cmd = gone_at_buffer = 0;
     atomic_store(&g_hw_connected, false);
     g_has_microframes = false;
     atomic_store(&g_box_present, true);
@@ -515,6 +602,147 @@ static void start_cases(int rate) {
 #if !RATE_FIXED
     pthread_mutex_lock(&g_mutex); g_sr = had_rate; pthread_mutex_unlock(&g_mutex);
 #endif
+}
+
+static bool no_buffers(void) { return !g_hbuf_in && !g_hbuf_out && !g_dp_data[0] && !g_cap_xf[0].buf && !atomic_load(&views) && !atomic_load(&g_hw_connected); }
+/* The box goes, and macOS takes the buffers' memory out of the process before the driver hears of it: nothing the driver does
+   until then may touch that memory. */
+static void gone_cases(void) {
+    unplug();
+    int before = atomic_load(&views_made);
+    bool all = stream_runs();
+    unplug();
+    check(all && atomic_load(&views_made) - before == 2 + DP_SLOTS + CAP_NXF && no_buffers(),
+          "a stream maps each of its USB buffers once, and lets go of every one as the box goes", "");
+    signal(SIGSEGV, touched); signal(SIGBUS, touched);
+    throw_at = "";
+
+    // As a buffer is given: the box isn't opened, or the stream not started, and the log says why.
+    const struct { int nth; const char *what; } given[] = {
+        { 1, "the box's report buffer" }, { 2, "its command buffer" }, { 3, "playback's first" }, { 3 + DP_SLOTS, "capture's first" } };
+    for (size_t i = 0; i < sizeof given / sizeof *given; i++) {
+        touching = given[i].what;
+        plug_in();
+        gone_at_buffer = given[i].nth; refused_lines = 0;
+        OSStatus st = DRIVER(StartIO)(NULL, kObjDevice, 7);
+        check(device_gone && st != 0 && refused_lines && g_io_clients == 0 && all_unlocked(),
+              "the box goes as a buffer is made: no stream, and a line in the log", given[i].what);
+        unplug();
+        check(no_buffers() && stream_runs(), "  and the next stream starts", "");
+    }
+
+    // At the first command as the box is opened, and as a stream starts on an open box: the commands after it fail.
+    for (int open = 0; open < 2; open++) {
+        touching = open ? "a command as a stream starts" : "a command as the box is opened";
+        unplug();
+        plug_in();
+        if (open) usb_ensure_hid();
+        cmds_sent = 0; gone_at_cmd = 1;
+        DRIVER(StartIO)(NULL, kObjDevice, 7);
+        uint8_t reply[HID_REPORT_LEN];
+        bool answered = hid_cmd(CMD_VERSION, NULL, 0, reply, NULL) || hid_cmd(CMD_VERSION, NULL, 0, reply, NULL);
+        check(device_gone && cmds_sent > 1 && !answered && all_unlocked(), "the box goes at a command: those after it fail", touching);
+        unplug();
+        check(no_buffers() && stream_runs(), "  and the next stream starts", "");
+    }
+
+    // In mid-stream, under everything that reads or writes a buffer.
+    unplug();
+    plug_in();
+    bool ran = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
+    uint32_t gen = atomic_load(&g_stream_gen);
+    dispatch_sync(g_q, ^{ dp_start(gen); });
+    // Before it goes, what the driver writes is in the buffer macOS sends, and it reads what macOS puts in its own.
+    enum { MOST_CHANNELS = 16 };   // more than any of the boxes plays
+    static float mix[4096 * MOST_CHANNELS];
+    for (size_t i = 0; i < sizeof mix / sizeof *mix; i++) mix[i] = 0.5f;
+    uint64_t from = atomic_load(&g_dp_x0);
+    dp_write(mix, 4096, from);
+    int heard = 0;
+    for (int i = 0; i < g_dp_slots; i++) {
+        const uint8_t *b = g_dp_data[i].bytes;
+        for (NSUInteger k = 0; k < g_dp_data[i].length; k++) if (b[k]) { heard++; break; }
+    }
+    ((uint8_t *)g_cap_xf[0].buf.mutableBytes)[1] = 0xA5;
+    bool same = g_cap_bytes[0][1] == 0xA5;
+    check(ran && heard > 0 && same, "the driver's view of a USB buffer and macOS's are the same memory", "");
+
+    memory_goes();
+    touching = "playback's write on the IO thread";
+    dp_write(mix, 4096, from);
+    // A transfer whose frame is over on the bus, for the early read.
+    touching = "capture's early read on the IO thread";
+    uint64_t fc = (uint64_t)dp_frame_at(mach_absolute_time()) + 1000, pos = 20000;
+    for (int k = 0; k < CAP_PKTS; k++) { g_cap_xf[0].tx[k].status = kIOReturnSuccess; g_cap_xf[0].tx[k].completeCount = FRAME_BYTES * (uint32_t)(g_sr / 8000); }
+    atomic_store(&g_cap_idx_of[fc & (CAP_MAP_N - 1)], 0);
+    atomic_store(&g_cap_tag[0], fc);
+    dp_ref_publish(8 * (fc + 10), mach_absolute_time());
+    cap_prog_publish(fc, pos);
+    g_er_gen = 0;
+    cap_read_early();
+    bool looked = g_er_gen == gen;
+    touching = "a capture transfer's completion";
+    for (int i = 0; i < 4; i++) dispatch_sync(g_q, ^{
+        IOUSBHostIsochronousTransaction t[CAP_PKTS] = {0};
+        for (int k = 0; k < CAP_PKTS; k++) t[k].completeCount = FRAME_BYTES * (uint32_t)(g_sr / 8000);
+        if (i) memset(g_cap_bytes[0], 0, g_cap_xf[0].buf.length);   // after the one always discarded, audio as the box sends it, not the driver's fill
+        cap_complete(0, fc + (uint64_t)i, t, gen);
+    });
+    touching = "capture's next request";
+    dispatch_sync(g_q, ^{ cap_submit(0, gen); });
+    touching = "playback's next request";
+    dispatch_sync(g_q, ^{ dp_submit(0, gen); });
+    touching = "a report's completion";
+    Done report = pending; pending = nil;
+    if (report) dispatch_sync(g_q, ^{ report(kIOReturnSuccess, HID_REPORT_LEN); });
+    touching = "a command in mid-stream";
+    uint8_t reply[HID_REPORT_LEN];
+    bool answered = hid_cmd(CMD_VERSION, NULL, 0, reply, NULL);
+    check(looked && report && !answered && all_unlocked(), "the box goes in mid-stream: nothing touches the memory that went with it", "");
+    touching = "the removal";
+    unplug();
+    g_io_clients = 0;
+    check(no_buffers() && stream_runs(), "  and the next stream starts", "");
+    signal(SIGSEGV, SIG_DFL); signal(SIGBUS, SIG_DFL);
+}
+
+/* A stream stopped while playback is starting on g_q, and each abort throws: the playback buffers are kept until the
+   WriteMix that the start let back in is out of them. */
+static void writer_case(void) {
+    unplug();
+    plug_in();
+    bool ran = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
+    uint32_t gen = atomic_load(&g_stream_gen);
+    dispatch_semaphore_t held = dispatch_semaphore_create(0), stopped = dispatch_semaphore_create(0);
+    dispatch_time_t (^in_ms)(int) = ^(int ms) { return dispatch_time(DISPATCH_TIME_NOW, ms * (int64_t)NSEC_PER_MSEC); };
+    // dp_start past its check that the stream is live, and held there, as it looks for a frame's start.
+    g_has_microframes = false;
+    frame_go = dispatch_semaphore_create(0);
+    frame_held = held;
+    dispatch_async(g_q, ^{ g_fn_edge_at = 0; dp_start(gen); });
+    bool starting = dispatch_semaphore_wait(held, in_ms(5000)) == 0;
+    // The stop, whose aborts throw (three: its own, and those of the close after it), and which then waits for g_q.
+    throw_at = "abortWithError:"; thrown = 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        DRIVER(StopIO)(NULL, kObjDevice, 7);
+        dispatch_semaphore_signal(stopped);
+    });
+    for (int i = 0; i < 500 && thrown < 3; i++) usleep(10000);
+    usleep(50000);
+    // A WriteMix inside the schedule, as dp_start lets it in again.
+    atomic_fetch_add(&g_dp_writers, 1);
+    dispatch_semaphore_signal(frame_go);
+    bool early = dispatch_semaphore_wait(stopped, in_ms(200)) == 0;
+    bool kept = g_dp_ptr[0] != NULL;
+    atomic_fetch_sub(&g_dp_writers, 1);
+    bool ended = early || dispatch_semaphore_wait(stopped, in_ms(5000)) == 0;
+    char where[96];
+    snprintf(where, sizeof where, "started %d, held %d, thrown %d, kept %d, ended %d", ran, starting, thrown, kept, ended);
+    throw_at = "";
+    check(ran && starting && thrown >= 3 && kept && !early && ended && !atomic_load(&g_dp_active) && all_unlocked(),
+          "a stop whose aborts throw, as playback starts: its buffers are kept until WriteMix is out of them", where);
+    unplug();
+    check(no_buffers() && stream_runs(), "  and the next stream starts", "");
 }
 
 int main(void) { @autoreleasepool {
@@ -1790,6 +2018,10 @@ int main(void) { @autoreleasepool {
     check(DRIVER(StartIO)(NULL, kObjDevice, 7) != 0 && all_unlocked() && !atomic_load(&g_io_running), "a frame number that never changes: no stream, and an error", "");
     frames_stuck = false;
     check(stream_runs(), "  and the next stream starts", "");
+
+    // The box's memory gone before the driver hears of it.
+    gone_cases();
+    writer_case();
 
     // The driver's own cases.
     box_cases();

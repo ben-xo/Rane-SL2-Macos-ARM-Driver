@@ -222,7 +222,10 @@ sym _log10
 sym _log10f
 sym _lround
 sym _mach_absolute_time
+sym _mach_task_self_
 sym _mach_timebase_info
+sym _mach_vm_deallocate
+sym _mach_vm_remap
 sym _malloc
 sym _memcmp
 sym _memcpy
@@ -278,3 +281,4 @@ sym _sysctlbyname
 sym _time
 sym _unlink
 sym _usleep
+sym _vm_page_mask
