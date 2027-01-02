@@ -135,7 +135,7 @@ tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf4771
 tools/mark-old-releases.sh                         whole    4ca05e684fa8c2b9157056e3a806e906 all
 plugin/engine/capture-faults.inc.m                 whole    292051588b5e10b9d74d74cd02922cd1 all
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
-plugin/engine/capture-start.inc.m                  whole    0fb1a9452a632dc1966457e3b0dcbc27 all
+plugin/engine/capture-start.inc.m                  whole    6e3ccaba2f029f3902360885eb8cb7c6 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all

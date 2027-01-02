@@ -40,11 +40,11 @@ static bool cap_start_discard(const uint8_t *b, const IOUSBHostIsochronousTransa
     g_cap_start_n++;
 #if ENGINE_DEBUG
     if (g_cap_start_n > 1) {   /* after the first, which always is: each packet's length, and whether it was written */
-        char line[CAP_PKTS * 24] = "";
+        char line[CAP_PKTS * 32] = "";   /* a packet's entry is 25 characters at most */
+        size_t at = 0;
         for (int k = 0; k < CAP_PKTS; k++) {
             uint32_t cc = done[k].completeCount;
-            size_t at = strlen(line);
-            snprintf(line + at, sizeof line - at, " %u%s", cc, cap_bytes_live(cc) && !cap_packet_written(b, k, cc) ? " (not written)" : "");
+            at += (size_t)snprintf(line + at, sizeof line - at, " %u%s", cc, cap_bytes_live(cc) && !cap_packet_written(b, k, cc) ? " (not written)" : "");
         }
         DBG_LOG("DBG stream start: transfer %d discarded, not whole; its packets' bytes:%{public}s", g_cap_start_n, line);
     }
