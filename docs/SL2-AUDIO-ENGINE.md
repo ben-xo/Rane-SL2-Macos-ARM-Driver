@@ -497,7 +497,7 @@ table, `plugin/engine/models.inc.m`: one row per model (the SL 2 has one), with 
 its bootloader (0x0000) and of its firmware (0x0100), and the version Rane's bootstrap answers (1.02); `svc_model`,
 `svc_kind`, `svc_name`, `usb_match_pid` and `version_is_loader` read it. The box arriving and leaving, the settle check after connecting and after a wake, and setting the device up again
 for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`, `on_power`,
-`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. Its part for the decks and
+`relist_device`) are `plugin/engine/lifecycle.inc.m`, also the same in the four drivers. (`take_other_model` is for a driver of several models: the SL 2's has one.) Its part for the decks and
 the rate at connect (`box_before_open`, `box_connected`), the decks at an unplug (`box_leaving`, `box_left`) and what
 the settle check checks (`settle_box`) is `plugin/engine/deck.inc.m`. A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when the device is
 opened and cleared when it closes), which a terminated service still has, so it needs no lock. A box that is attached but not running its firmware is one state: the device is listed in

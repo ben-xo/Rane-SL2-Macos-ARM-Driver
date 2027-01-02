@@ -207,6 +207,24 @@ static bool open_device_removed(io_iterator_t iter, bool *removed) {
     return ours;
 }
 
+/* No box of the model the driver drives is left, but one of another model is (several models): take that one, half a
+   second later (as relist_device). The HAL knows the device by its object ID, the same for every model: if it read the
+   list only once the device was back, it would keep the old model's formats, and its IO buffers, which can be smaller
+   than the new one's channels need. A box that arrives meanwhile waits for the list too. */
+static void take_other_model(void) {
+    atomic_store(&g_unlisted, true);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
+        atomic_store(&g_unlisted, false);
+        io_iterator_t it = 0;
+        CFMutableDictionaryRef m = atomic_load(&g_box_present) || atomic_load(&g_boot_mode) ? NULL : usb_matching();
+        if (m && IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) == KERN_SUCCESS) {
+            on_usb_added(NULL, it);
+            IOObjectRelease(it);
+        }
+        hal_sync();
+    });
+}
+
 /* Hot-plug: the box's USB devices went away (on the hot-plug queue). */
 static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* Which devices went; stop if nothing was actually removed. */
@@ -253,15 +271,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     atomic_store(&g_boot_mode, bootloader || (atomic_load(&g_box_present) && atomic_load(&g_loader_open)));
     prop_notify(PROP_NOTIFY_STATUS);
     hal_sync();
-    /* No box of the model the driver drives is left, but one of another model is (several models): take that one. */
-    if (!audio && !bootloader && other) {
-        io_iterator_t it = 0;
-        CFMutableDictionaryRef m = usb_matching();
-        if (m && IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) == KERN_SUCCESS) {
-            on_usb_added(NULL, it);
-            IOObjectRelease(it);
-        }
-    }
+    if (!audio && !bootloader && other) take_other_model();
 }
 
 /* System sleep and wake: the box is suspended with the Mac and resumed after it (see settle_check).
