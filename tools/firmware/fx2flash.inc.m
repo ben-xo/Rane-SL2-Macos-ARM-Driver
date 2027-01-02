@@ -25,6 +25,8 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#define LOG(fmt, ...) printf(fmt "\n", ##__VA_ARGS__)   /* io-buffer.inc.m's one line */
+#include "../../plugin/engine/io-buffer.inc.m"
 
 /* ---- the FX2 and Rane's EEPROM protocol, the same in every FX2-based Rane box ---- */
 
@@ -248,37 +250,44 @@ static bool stage1(io_service_t svc, NSData *boot) {
     /* The requests' buffers, from the device's ioDataWithCapacity: (kernel memory the controller uses
        without bouncing; AGENTS.md, "Platform lessons"). Its length is fixed, and each request's wLength
        is its buffer's length (fx2_request), so each buffer is exactly one request's size: one byte for
-       CPUCS, one RAM_CHUNK reused for every full chunk, and one for the image's last chunk if shorter. */
+       CPUCS, one RAM_CHUNK reused for every full chunk, and one for the image's last chunk if shorter.
+       Each is read and written through a mapping of our own (engine/io-buffer.inc.m), which is still there
+       if the box goes: then the next request fails, and says so. */
     size_t tail = len % RAM_CHUNK;
     NSMutableData *one = [dev ioDataWithCapacity:1 error:&e];
     NSMutableData *chunk = [dev ioDataWithCapacity:RAM_CHUNK error:&e];
     NSMutableData *last = tail ? [dev ioDataWithCapacity:tail error:&e] : nil;
+    uint8_t *one_b = one ? iobuf_map(one, 1) : NULL, *chunk_b = chunk ? iobuf_map(chunk, RAM_CHUNK) : NULL;
+    uint8_t *last_b = last ? iobuf_map(last, tail) : NULL;
     if (!one || !chunk || (tail && !last)) { printf("cannot allocate the requests' buffers: %s\n", e.localizedDescription.UTF8String); goto done; }
+    if (!one_b || !chunk_b || (tail && !last_b)) { printf("cannot allocate the requests' buffers: their memory could not be mapped\n"); goto done; }
     /* Halt the 8051. */
-    ((uint8_t *)one.mutableBytes)[0] = 1;
+    one_b[0] = 1;
     if (!fx2_request(dev, 0x40, FX2_CPUCS, one, "halt 8051")) goto done;
     /* Write the bootstrap into RAM, a chunk at a time. */
     for (size_t off = 0; off < len; off += RAM_CHUNK) {
         size_t n = (len - off < RAM_CHUNK) ? len - off : RAM_CHUNK;
         NSMutableData *d = n == RAM_CHUNK ? chunk : last;
-        memcpy(d.mutableBytes, img + off, n);
+        memcpy(n == RAM_CHUNK ? chunk_b : last_b, img + off, n);
         if (!fx2_request(dev, 0x40, (uint16_t)off, d, "write RAM")) goto done;
     }
     /* Read it back and compare. */
     for (size_t off = 0; off < len; off += RAM_CHUNK) {
         size_t n = (len - off < RAM_CHUNK) ? len - off : RAM_CHUNK;
         NSMutableData *d = n == RAM_CHUNK ? chunk : last;
-        memset(d.mutableBytes, 0, n);
+        uint8_t *b = n == RAM_CHUNK ? chunk_b : last_b;
+        memset(b, 0, n);
         if (!fx2_request(dev, 0xC0, (uint16_t)off, d, "read RAM")) goto done;
-        if (memcmp(d.bytes, img + off, n) != 0) { printf("bootstrap RAM verify failed at 0x%04zx\n", off); goto done; }
+        if (memcmp(b, img + off, n) != 0) { printf("bootstrap RAM verify failed at 0x%04zx\n", off); goto done; }
     }
     printf("bootstrap written to RAM and verified; starting it\n");
-    ((uint8_t *)one.mutableBytes)[0] = 0;
+    one_b[0] = 0;
     if (!fx2_request(dev, 0x40, FX2_CPUCS, one, "run 8051"))
         printf("(the run request did not complete cleanly; the box may already be restarting)\n");
     ok = true;
 done:
-    /* Release the buffers before their device goes. */
+    /* Release the buffers, and our mappings of them, before their device goes. */
+    iobuf_unmap(&one_b, 1); iobuf_unmap(&chunk_b, RAM_CHUNK); iobuf_unmap(&last_b, tail);
     one = chunk = last = nil;
     [dev destroy];
     return ok;

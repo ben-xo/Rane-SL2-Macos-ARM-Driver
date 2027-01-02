@@ -70,10 +70,10 @@ tools/latency/logq.sh                              whole    dd1c020a5bd2b267f3ed
 tools/firmware/rane-attached.sh                    whole    13fb01763308cb968cdf9519da6ab0f0 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/firmware/armflash.h                          whole    d8cd213432686df34d9119bcf7018649 sl4,sixty
-tools/firmware/armflash.inc.m                      whole    a83291aeb7e3f9797c677e3dc3d3e287 sl4,sixty
+tools/firmware/armflash.inc.m                      whole    5d0606f36738f614801adebb4e5c39ba sl4,sixty
 tools/firmware/test-armflash-standin.h             whole    dc9651dfbfccf80b78cfd4e70c0f23e8 sl4,sixty
-tools/firmware/test-armflash-standin.inc.m         whole    59909fad06033beec7085c415639e29b sl4,sixty
-tools/firmware/test-BOXflash-standin.sh            body     6acd0860cd44c402246c5569d18ed0a3 sl4,sixty
+tools/firmware/test-armflash-standin.inc.m         whole    c6d96137a68eccdf5a284c51b53e9dd4 sl4,sixty
+tools/firmware/test-BOXflash-standin.sh            body     9de0bec13016acd43d823aead1b0e891 sl4,sixty
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 # tools/latency/volctl.c: the SL drivers only: it sets the device's volume, which the Sixty-series driver has none of.
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
@@ -129,7 +129,9 @@ tools/test-reports.inc.m                           whole    37f123dec3ac21a47e8e
 tools/RaneApiCore.inc.m                            whole    7961948795cfa8feb3b18c74114d227e all
 tools/test-api-core.inc.m                          whole    94e30a56658239e5e244ecf0f35496a8 all
 tools/check-api-exports.sh                         whole    99b863d319b425bf7d8fce0d2e1a6f05 all
-tools/firmware/fx2flash.inc.m                      whole    816b3e8663f7e462988129b44c3d6733 sl2,sl3
+tools/firmware/fx2flash.inc.m                      whole    dff8de42e3c661d8e734a3e72655d2a5 sl2,sl3
+tools/firmware/test-fx2flash-standin.h             whole    ae84c7f8b57687a82f8facf35b94de40 sl2,sl3
+tools/firmware/test-fx2flash-standin.inc.m         whole    a3d857e2a82cbd2f6cf1551dde49e660 sl2,sl3
 tools/firmware/RECOVERY.md                         marked   41644e33008339ce42c3ef0a90372c89 sl2,sl3
 tools/firmware/pi/pi-eeprom.py                     body     fa422485cfc9b961e3cd99be81dd3e92 sl2,sl3
 tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf47719c4f6bd562b4 sl2,sl3

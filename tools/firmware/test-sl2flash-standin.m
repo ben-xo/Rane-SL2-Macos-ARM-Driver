@@ -2,14 +2,16 @@
 /*
  * Stand-ins for what sl2flash reads the box through, for tools/firmware/test-sl2flash-standin.sh: the USB registry
  * (the calls sl2flash.m makes are renamed to fake_* when it is built for the test) and the driver's passthrough
- * (tools/SL2Passthrough.h, in place of SL2Passthrough.m). Nothing here opens a device, so the test can't reach one.
+ * (tools/SL2Passthrough.h, in place of SL2Passthrough.m), and, for a box in its bootloader, the device the flasher opens
+ * (test-fx2flash-standin.inc.m). Nothing here opens a device, so the test can't reach one.
  * The box is what the environment says:
  *   BOX        none, running, loader, blank, odd (an unknown bcdDevice) or two
  *   DRIVER     no: the driver has no device for the box
  *   VERSION    the firmware version the box gives, "2.00"; 1.02 is the bootstrap's; "": it doesn't answer
  *   EEPROM     a 64 KiB file, the box's EEPROM; AFTER, the version it gives once 0x16 has restarted it
  *   STREAMING  yes: an app is using the box
- *   FAIL       read, write, verify or restart: what goes wrong
+ *   FAIL       read, write, verify or restart: what goes wrong; or, as the bootstrap is loaded, one of
+ *              test-fx2flash-standin.inc.m's
  * Each command that changes the box is logged to the file WROTE, so a test can tell that none was sent.
  */
 #import <Foundation/Foundation.h>
@@ -24,6 +26,8 @@ static bool is(const char *k, const char *v) { return strcmp(env(k), v) == 0; }
 static bool g_restarted;
 static uint8_t g_eeprom[SL2_EEPROM_SIZE];
 static void wrote(const char *what) { FILE *f = fopen(env("WROTE"), "a"); if (f) { fprintf(f, "%s\n", what); fclose(f); } }
+#include "test-fx2flash-standin.inc.m"
+int fake_usleep(useconds_t us) { return 0; }
 static void load_eeprom(void) {
     static bool loaded;
     if (loaded) return;
@@ -40,7 +44,7 @@ kern_return_t fake_match(mach_port_t port, CFDictionaryRef m, io_iterator_t *it)
     CFRelease(m);
     bool blank = is("BOX", "blank");
     g_left = is("BOX", "none") || (vid == 0x04b4) != blank ? 0 : is("BOX", "two") ? 2 : 1;
-    if (g_restarted && is("FAIL", "restart")) g_left = 0;
+    if (g_gone || (g_restarted && is("FAIL", "restart"))) g_left = 0;
     *it = 1;
     return KERN_SUCCESS;
 }
@@ -48,7 +52,7 @@ io_object_t fake_next(io_iterator_t it) { return g_left ? (io_object_t)(10 + g_l
 kern_return_t fake_release(io_object_t o) { return KERN_SUCCESS; }
 kern_return_t fake_id(io_registry_entry_t e, uint64_t *id) { *id = e + (g_restarted ? 100 : 0); return KERN_SUCCESS; }
 CFTypeRef fake_prop(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
-    int bcd = is("BOX", "loader") ? 0 : is("BOX", "odd") ? 0x0200 : 0x0100;
+    int bcd = is("BOX", "loader") && !g_loaded ? 0 : is("BOX", "odd") ? 0x0200 : 0x0100;
     return CFNumberCreate(NULL, kCFNumberIntType, &bcd);
 }
 
@@ -56,6 +60,7 @@ CFTypeRef fake_prop(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IO
 AudioObjectID sl2h_find_device(void) { return is("DRIVER", "no") ? kAudioObjectUnknown : 42; }
 bool sl2h_version(AudioObjectID dev, uint8_t *maj, uint8_t *min) {
     unsigned a, b;
+    if (g_gone) return false;
     if (sscanf(env(g_restarted ? "AFTER" : "VERSION"), "%u.%u", &a, &b) != 2) return false;
     *maj = (uint8_t)a; *min = (uint8_t)b;
     return true;
