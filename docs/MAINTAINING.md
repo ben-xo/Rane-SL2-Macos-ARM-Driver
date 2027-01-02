@@ -153,6 +153,31 @@ concerns only some of the drivers says so.
   backup removed); 48 the link speed (`0x0a`); 32–34, 40–43, 81 SL2Api, `sl2panel` and the test tools (each device's
   API has its own signatures).
 
+### Debug command numbers
+
+A debug build's hooks, which the driver handles itself and never sends to the box (`tools/latency/`, each driver's `dbg`
+tool). One list for the four drivers, so a number means the same on every box. A hook that only one box's driver has goes
+under `0xF7`, with the next free number there, whichever driver has it. Arguments start at byte 5; two bytes are
+big-endian. None above `0xFC`: `0xFD` to `0xFF` are a box's refusals in a reply.
+
+| Number | Hook | Arguments |
+|---|---|---|
+| `0xF0` | `capdepth`: capture requests in flight | [5..6] n, 0 the driver's own |
+| `0xF1` | `caplead`: how far ahead a stream's first capture request is | [5] frames, 0 the driver's own |
+| `0xF2` | `cfgsafety`: a new input safety offset by a configuration change (not the Sixty-series) | [5] 1 or 0 |
+| `0xF3` | `stall`: hold the USB queue, once | [5..6] ms |
+| `0xF4` | `errpkts`: the next capture packets treated as damaged | [5] n |
+| `0xF5` | `noearly`: the early capture read places nothing | [5] 1 or 0 |
+| `0xF6` | `oldclock`: the USB clock from frame numbers | [5] 1 or 0 |
+| `0xF7`, [5] = 1 | `hold` (SL 2): the next playback packets sent empty | [6] n |
+| `0xF7`, [5] = 2 | `other` (SL 4): a pretend computer on the other USB port | [6] 1 or 0 |
+| `0xF7`, [5] = 3 | `packet` (SL 4): a bridge packet from that computer | [6..63] the packet's first 58 bytes |
+| `0xF8` | `reserve`: samples more or fewer in the box's playback reserve | [5] n, signed |
+| `0xF9` | `lose`: the next capture request skips USB frames, once | [5..6] ms |
+| `0xFA` | `fault`: close the box as after an exception in a USB call | none |
+| `0xFB` | `relist`: set the device up again | none |
+| `0xFC` | `playdepth`: playback transfers queued | [5..6] n, 0 the driver's own |
+
 ## 6. Box runs
 
 - **One validation run per batch**, not one per change. `CONTRIBUTING.md`, section 6, says how to run it.

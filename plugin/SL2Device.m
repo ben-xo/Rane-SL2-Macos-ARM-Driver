@@ -95,11 +95,12 @@ enum {
     /* Reports the driver makes itself (not from the box), queued for clients like the box's: */
     SL2_EVT_SAMPLE_RATE    = 0x4F,   /* [5..7] rate, big-endian */
     /* Debug commands (debug build only): handled by the driver, never sent to the box. */
-    SL2_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them */
+    SL2_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them. One list for the
+                                        Rane drivers: docs/MAINTAINING.md, "Debug command numbers" */
     SL2_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SL2_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as damaged on the way */
     SL2_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
-    SL2_CMD_DBG_HOLD       = 0xF7,   /* [5] n: send the next n playback packets empty */
+    SL2_CMD_DBG_OWN        = 0xF7,   /* a hook that only this box's driver has: [5] which (SL2_DBG_OWN_*), [6..] its arguments */
     SL2_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the box's playback reserve than DP_RESERVE */
     SL2_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
     SL2_CMD_DBG_LOSE       = 0xF9,   /* [5..6] ms, big-endian: the next capture request skips this many USB frames, once */
@@ -111,6 +112,7 @@ enum {
     SL2_CMD_DBG_RELIST     = 0xFB,   /* set the device up again (relist_device), as a new input safety offset does */
     SL2_CMD_DBG_PLAYDEPTH  = 0xFC,   /* [5..6] n, big-endian: the next streams' playback transfers queued (0: the driver's own) */
 };
+enum { SL2_DBG_OWN_HOLD = 1 };    /* [6] n: send the next n playback packets empty */
 
 
 enum {
@@ -175,7 +177,7 @@ static double   dbg_dp_err_max;
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
 static _Atomic int      dbg_reserve;       /* 0xF8: samples more (or fewer) than DP_RESERVE in the box's playback reserve; from the next stream */
-static _Atomic uint32_t dbg_hold_pkts;     /* 0xF7: send this many more playback packets empty */
+static _Atomic uint32_t dbg_hold_pkts;     /* 0xF7, 1: send this many more playback packets empty */
 static _Atomic uint32_t dbg_lose_ms;       /* 0xF9: the next capture request skips this many USB frames, once */
 static _Atomic uint32_t dbg_cap_depth, dbg_cap_lead, dbg_play_depth;   /* 0xF0, 0xF1, 0xFC: the next streams' (0: the driver's own) */
 static int      dbg_cap_inflight;          /* capture requests queued and not yet completed (g_q) */
@@ -909,7 +911,7 @@ static void dp_submit(int slot, uint32_t gen) {
            state before it, to give the frame back as it was if the controller won't take it this far ahead). */
         double acc0 = g_dp_acc; int reserve0 = g_dp_reserve_left;
         uint16_t off = 0;
-#if ENGINE_DEBUG   /* hold packets back (0xF7): their samples go in later packets, as the sent count says */
+#if ENGINE_DEBUG   /* hold packets back (0xF7, 1): their samples go in later packets, as the sent count says */
         uint32_t hold = atomic_exchange(&dbg_hold_pkts, 0);
         if (hold) DBG_LOG("DBG playback held back: %u packets from frame %llu, %.1f ms from now", hold, f, (double)f - dp_frame_at(mach_absolute_time()));
         if (hold > PLAY_PKTS) atomic_store(&dbg_hold_pkts, hold - PLAY_PKTS);
@@ -2964,9 +2966,11 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
             dispatch_async(g_hotplug_q, ^{ relist_device(); });
             DBG_LOG("DBG the device set up again (nothing happens while a stream runs)");
             return 0;
-        case SL2_CMD_DBG_HOLD:
-            atomic_store(&dbg_hold_pkts, c[5]);
-            DBG_LOG("DBG next %u playback packets sent empty", c[5]);
+        case SL2_CMD_DBG_OWN:
+            if (len < 7) return kAudioHardwareBadPropertySizeError;
+            if (c[5] != SL2_DBG_OWN_HOLD) return kAudioHardwareIllegalOperationError;
+            atomic_store(&dbg_hold_pkts, c[6]);
+            DBG_LOG("DBG next %u playback packets sent empty", c[6]);
             return 0;
         case SL2_CMD_DBG_RESERVE:
             atomic_store(&dbg_reserve, (int8_t)c[5]);

@@ -43,7 +43,7 @@ enum {
     SL2_CMD_DBG_STALL   = 0xF3,   /* [5..6] ms, big-endian */
     SL2_CMD_DBG_ERRPKTS = 0xF4,   /* [5] n */
     SL2_CMD_DBG_NOEARLY = 0xF5,   /* [5] 1 = off, 0 = on */
-    SL2_CMD_DBG_HOLD    = 0xF7,   /* [5] n */
+    SL2_CMD_DBG_OWN     = 0xF7,   /* [5] which of the SL 2's own hooks (SL2_DBG_OWN_*), [6..] its arguments */
     SL2_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SL2_CMD_DBG_OLDCLOCK = 0xF6,  /* [5] 1 = from frame numbers, 0 = as this macOS has it */
     SL2_CMD_DBG_LOSE    = 0xF9,   /* [5..6] ms, big-endian */
@@ -54,6 +54,7 @@ enum {
     SL2_CMD_DBG_FAULT     = 0xFA, /* no argument */
     SL2_CMD_DBG_RELIST    = 0xFB, /* no argument */
 };
+enum { SL2_DBG_OWN_HOLD = 1 };    /* [6] n */
 
 int main(int argc, char **argv) {
     // Every command but fault and relist takes one argument.
@@ -75,7 +76,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "caplead"))   { if (v != 0 && (v < 8 || v > 200)) return usage(); cmd[0] = SL2_CMD_DBG_CAPLEAD; cmd[5] = (UInt8)v; }
     else if (!strcmp(argv[1], "lose"))      { if (v < 1 || v > 1000) return usage(); cmd[0] = SL2_CMD_DBG_LOSE; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "noearly"))   { cmd[0] = SL2_CMD_DBG_NOEARLY; cmd[5] = v ? 1 : 0; }
-    else if (!strcmp(argv[1], "hold"))      { if (v < 1 || v > 255) return usage(); cmd[0] = SL2_CMD_DBG_HOLD; cmd[5] = (UInt8)v; }
+    else if (!strcmp(argv[1], "hold"))      { if (v < 1 || v > 255) return usage(); cmd[0] = SL2_CMD_DBG_OWN; cmd[5] = SL2_DBG_OWN_HOLD; cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "reserve"))   { if (v < -6 || v > 12) return usage(); cmd[0] = SL2_CMD_DBG_RESERVE; cmd[5] = (UInt8)(int8_t)v; }
     else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SL2_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "cfgsafety")) { cmd[0] = SL2_CMD_DBG_CFGSAFETY; cmd[5] = v ? 1 : 0; }
