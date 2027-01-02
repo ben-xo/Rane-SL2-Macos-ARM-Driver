@@ -241,6 +241,7 @@ Para trabajar en el código: [CONTRIBUTING.md][contributing] (en inglés).
   `sl2flash`), hardware test suite & protocol documentation:** **Ben XO** — GitHub:
   [@ben-xo][benxo-github] · Instagram: [@benxo][benxo]
 * **Colaboradores y testers / Contributors and testers:** [CREDITS.md][credits]
+* **Proyectos de los que aprendimos, y otros drivers / Projects we learned from, and other drivers:** [CREDITS.md][credits]
 * **Licencia:** [GPL-3.0-or-later][license].
 * *Disclaimer:* Proyecto independiente no afiliado con Rane ni Serato.
 

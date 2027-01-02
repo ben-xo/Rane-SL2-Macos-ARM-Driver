@@ -298,6 +298,8 @@ includes.
 - The controller reads a transfer's buffer when the transfer starts, not when it is submitted. Apple DTS
   describes this as the intended use of the isochronous API (developer forums thread 853369), while noting
   that exactly when a controller reads the buffer is implementation-specific.
+- Queueing transfers well ahead and writing the audio into them late comes from that thread and from the
+  [E-MU Tracker Pre plug-in](https://github.com/bbatarelo/emu-apple-silicon) (MIT), which plays this way.
 - It was verified on the SL 2: 59,473 transfers were written 1–2 frames before their start, with 0 missed,
   and the tone written into them came through continuously.
 
