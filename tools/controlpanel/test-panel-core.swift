@@ -2,11 +2,11 @@
 // (tools/shared.txt; make controlpaneltest): the firmware update view, the simulator's banner, another model attached, a
 // deck that doesn't switch, what it says about the input (damaged, missed, late, the offset against the early read), a
 // warning's explanation opened and kept open, the window's refreshes, the meters (their cost, their scale, their picture),
-// the input safety offsets offered, a two-port box's USB ports, macOS 12's Sound pane, the menus (where their text and edges
-// are, and a choice made in one), whether the meters line up, whether the window fits a small screen, and why it has no box
-// (the driver, the USB registry). No box and no CoreAudio: test-control-panel.sh builds it with the app's own source and the
-// box's test file (test-control-panel.swift), where the functions below take the place of CoreAudio's, as a module's own do
-// over an imported one's.
+// the input safety offsets offered, a two-port box's USB ports, the Outputs footer, macOS 12's Sound pane, the menus (where
+// their text and edges are, and a choice made in one), whether the meters line up, whether the window fits a small screen,
+// and why it has no box (the driver, the USB registry). No box and no CoreAudio: test-control-panel.sh builds it with the
+// app's own source and the box's test file (test-control-panel.swift), where the functions below take the place of
+// CoreAudio's, as a module's own do over an imported one's.
 // The box's test file gives BoxStandin (its box: its part of the driver's status, its driver's
 // own properties, read and written, whether its driver has a volume, its power supply, its older firmware) and BoxTest (its
 // own checks, its meters' CPU limit).
@@ -486,8 +486,18 @@ enum ControlPanelTest {
                 check("the \(Boxes.all[i].name)'s USB ports, \(what)", rows.isEmpty ? "no rows" : rows.joined(separator: ", "), Boxes.all[i].usbPorts > 1 ? want : "no rows")
             }
         }
-        assistive(false)
         Standin.model = 0; Standin.plugged(); Standin.ports = nil
+        // The Outputs footer, with the driver's volume and without, its link to Audio MIDI Setup in both; and in the window.
+        func footer(_ volume: Bool) -> String {
+            let text = PanelView.outputsFooter(volume: volume)
+            let links = text.runs.compactMap { run in run.link.map { "[\(String(text[run.range].characters)): \($0.lastPathComponent)]" } }
+            return String(text.characters) + " " + links.joined()
+        }
+        check("under Outputs, with a volume", footer(true), "Set each output channel's own volume in Audio MIDI Setup. [Audio MIDI Setup: Audio MIDI Setup.app]")
+        check("  and without", footer(false), "See more in Audio MIDI Setup. [Audio MIDI Setup: Audio MIDI Setup.app]")
+        let under = String(PanelView.outputsFooter(volume: BoxStandin.volume).characters)
+        check("  and in the \(Boxes.all[0].name)'s window", texts(laidOut(power: true)).contains(under) ? "shown" : "not shown", "shown")
+        assistive(false)
         // System Preferences' Sound pane, which a newer Mac's panel doesn't otherwise open.
         Legacy.views = true
         check("macOS 12: the Sound pane's link", Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")

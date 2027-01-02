@@ -1409,10 +1409,10 @@ struct PanelView: View {
         return w
     }
 
-    /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found); none where the
-    /// driver has no volume.
-    private var outputsFooter: AttributedString {
-        var text = AttributedString("Set each output channel's own volume in ")
+    /// The Outputs footer: where the channels' own volumes are, or, where the driver has no volume, where there is more to
+    /// see. "Audio MIDI Setup" is a link that opens it (plain text if it can't be found).
+    static func outputsFooter(volume: Bool) -> AttributedString {
+        var text = AttributedString(volume ? "Set each output channel's own volume in " : "See more in ")
         var app = AttributedString("Audio MIDI Setup")
         if let url = Driver.audioMIDISetup { app.link = url }
         text.append(app)
@@ -1495,18 +1495,16 @@ struct PanelView: View {
         } header: {
             Text("Outputs")
         } footer: {
-            if box.volume != nil {
-                Text(outputsFooter)
-                    .foregroundStyle(.secondary)
-                    // The link is the app's bundle: launch it (the default handler does nothing with an .app).
-                    .environment(
-                        \.openURL,
-                        OpenURLAction { url in
-                            guard url.pathExtension == "app" else { return .systemAction }
-                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-                            return .handled
-                        })
-            }
+            Text(Self.outputsFooter(volume: box.volume != nil))
+                .foregroundStyle(.secondary)
+                // The link is the app's bundle: launch it (the default handler does nothing with an .app).
+                .environment(
+                    \.openURL,
+                    OpenURLAction { url in
+                        guard url.pathExtension == "app" else { return .systemAction }
+                        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                        return .handled
+                    })
         }
     }
 }
