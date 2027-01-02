@@ -54,6 +54,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - SL2Api no longer polls the driver: it learns of the SL 2 arriving and going from macOS's USB notifications, as Rane's did, and of its reports and connection from the driver, which now says when they change. Serato and other clients hear "unplugged" only when the SL 2 is, not when the driver reopens it, coreaudiod restarts or one read fails, and a command at connect that gets no reply is asked again.
 - The SL 2 Control Panel's level meters follow the volume slider's curve, from -64 dB (the bottom of the volume's range) to 0 dB: a full-scale signal with the slider at a quarter reaches a quarter of the meter. They were linear in dB from -60 dB, so a slider near the bottom still showed the meters half full.
 - `Install.command` says which version it replaces and with which, and the installed version at the end, and says the installation failed if the driver on the Mac isn't the package's; the installer's log (`/var/log/install.log`) has the versions too.
+- The Control Panel is more compact, has the same layout on every version of macOS, and fits on a 13-inch MacBook Air's screen.
 
 ### Fixed
 - The glitch test (`make hwtest`, `make validate`) fails when its tone doesn't come back at all; it passed on silence.

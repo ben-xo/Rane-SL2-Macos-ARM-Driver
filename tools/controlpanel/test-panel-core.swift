@@ -2,17 +2,19 @@
 // (tools/shared.txt; make controlpaneltest): the firmware update view, the simulator's banner, another model attached, a
 // deck that doesn't switch, what it says about the input (damaged, missed, late, the offset against the early read), a
 // warning's explanation opened and kept open, the window's refreshes, the meters (their cost, their scale, their picture),
-// the input safety offset menu, the macOS 12 views, and why it has no box (the driver, the USB registry). No box and no
-// CoreAudio: test-control-panel.sh builds it with the app's own source and the box's test file (test-control-panel.swift),
-// where the functions below take the place of CoreAudio's, as a module's own do over an imported one's.
+// the input safety offsets offered, a two-port box's USB ports, macOS 12's Sound pane, the menus (where their text and edges
+// are, and a choice made in one), whether the meters line up, whether the window fits a small screen, and why it has no box
+// (the driver, the USB registry). No box and no CoreAudio: test-control-panel.sh builds it with the app's own source and the
+// box's test file (test-control-panel.swift), where the functions below take the place of CoreAudio's, as a module's own do
+// over an imported one's.
 // The box's test file gives BoxStandin (its box: its part of the driver's status, its driver's
 // own properties, read and written, whether its driver has a volume, its power supply, its older firmware) and BoxTest (its
 // own checks, its meters' CPU limit).
 //   (no arguments)         the checks; PASS or FAIL for each, exit 1 if any failed
-//   --picture yes|no <png> [12] the window as it looks with the supply in or out (12: with the macOS 12 views)
+//   --picture yes|no <png> the window as it looks with the supply in or out
 //   --picture update|nobox|simulated <png> the firmware update view (a box on older firmware), the notice with no box, or
 //                          the window with the driver's simulator in place of the box
-//   --picture warning|warnings <png> [12] the window with one warning, or with more at once
+//   --picture warning|warnings <png> the window with one warning, or with more at once
 //   --facts                the box's BoxModel, one fact a line, as driver-facts.m prints the driver's and device.sh has
 //                          the rest (test-control-panel.sh compares them)
 
@@ -35,9 +37,11 @@ enum Standin {
     static var deviceID = AudioObjectID(77)
     static var late: UInt64 = 0, lost: UInt32 = 0, damaged: UInt64 = 0   // the input counts the status gives
     static var safety: UInt32 = 1500   // the input safety offset in use
+    static var takesSafety = true   // the driver takes a new one; false: it says so, and keeps its own
     static var debug = false   // the driver is a debug build
     static var early: UInt32 = 1   // whether the early read works: 1 yes, 2 no, 3 finished packets only (USB 2)
     static var simulated: UInt32 = 0   // the status's simulated: a stand-in for the box (RANE_SIMULATED_*)
+    static var ports: (mac: UInt8, other: UInt8)?   // the status's port_a and port_b: 1 A, 2 B, 0 none; nil: as BoxStandin has them
     static var model = 0   // which of Boxes.all is attached: the driver lists its UID only
     // The app's listeners, by property, for a box's check to call one as the HAL would.
     static var listeners: [AudioObjectPropertySelector: AudioObjectPropertyListenerBlock] = [:]
@@ -90,6 +94,7 @@ enum Standin {
             p.in_lost_at = lost > 0 ? 1797500000 : 0; p.in_damaged = damaged; p.in_damaged_at = damaged > 0 ? 1797503600 : 0
             p.thru = (thru[0], thru[1], thru[2], thru[3])
             BoxStandin.status(&p)
+            if let ports { (p.port_a, p.port_b) = (ports.mac, ports.other) }
             return give(data(withUnsafeBytes(of: &p) { [UInt8]($0) }), size, out)
         // The box's reports the driver has queued for the app (read for a box with two USB ports): none.
         case Driver.propQueue: return give(data([]), size, out)
@@ -109,6 +114,10 @@ enum Standin {
             guard answers else { return kAudioHardwareUnspecifiedError }
             thruSet.append((deck: Int(v[0]), on: v[1] == 1))
             thru[Int(v[0])] = v[1]
+            return noErr
+        }
+        if s == Driver.propInSafety {
+            if takesSafety { safety = (value.load(as: Unmanaged<CFNumber>.self).takeUnretainedValue() as NSNumber).uint32Value }
             return noErr
         }
         if s == Driver.fourCC(thisBox.propertyPrefix + "h") { commands += 1; return kAudioHardwareUnknownPropertyError }
@@ -156,7 +165,6 @@ enum ControlPanelTest {
         setvbuf(stdout, nil, _IOLBF, 0)
         let args = CommandLine.arguments
         if args.count == 2, args[1] == "--facts" { facts(); return }
-        Legacy.views = args.count == 5 && args[4] == "12"
         Driver.boxOnUSB = { Standin.onUSB ?? Standin.attached }   // the stand-in box, never this Mac's own USB devices
         if args.count >= 4, args[1] == "--picture", ["update", "nobox", "simulated", "warning", "warnings"].contains(args[2]) {
             switch args[2] {
@@ -460,22 +468,73 @@ enum ControlPanelTest {
         check("  after a setting of 2 ms", menu(2000, 0), ehci)
         let older = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, late: 0, lost: 0, lostAt: nil, damaged: 0, damagedAt: nil)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
-        // The macOS 12 views (Legacy), which a newer Mac doesn't otherwise run: System Preferences' Sound pane, and the window
-        // drawn with its own layout (the sections a plain stack, each row an HStack), as tall as the macOS 13 one or taller.
-        let drawn13 = render(power: false)
+        // A two-port box's USB ports, as the window's rows show them: this Mac on either, with another computer or none on the
+        // other, and before the box has said. A box with one port has no such rows.
+        assistive(true)
+        for i in Boxes.all.indices {
+            let states: [(String, (UInt8, UInt8), String)] = [
+                ("not said yet", (0, 0), "Port A —, Port B —"),
+                ("this Mac on A, alone", (1, 0), "Port A This Mac, Port B Disconnected"),
+                ("this Mac on A, a computer on B", (1, 2), "Port A This Mac, Port B Connected"),
+                ("this Mac on B, alone", (2, 0), "Port A Disconnected, Port B This Mac"),
+                ("this Mac on B, a computer on A", (2, 1), "Port A Connected, Port B This Mac"),
+            ]
+            for (what, ports, want) in states {
+                Standin.model = i; Standin.plugged(); Standin.ports = ports
+                let shown = texts(laidOut(power: true))
+                let rows = ["Port A", "Port B"].compactMap { row in shown.firstIndex(of: row).map { "\(row) \(shown[$0 + 1])" } }
+                check("the \(Boxes.all[i].name)'s USB ports, \(what)", rows.isEmpty ? "no rows" : rows.joined(separator: ", "), Boxes.all[i].usbPorts > 1 ? want : "no rows")
+            }
+        }
+        assistive(false)
+        Standin.model = 0; Standin.plugged(); Standin.ports = nil
+        // System Preferences' Sound pane, which a newer Mac's panel doesn't otherwise open.
         Legacy.views = true
         check("macOS 12: the Sound pane's link", Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
-        let drawn12 = render(power: false)
-        check(
-            "macOS 12: the window drawn with its own layout",
-            drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
-        // On macOS 12 the meters line up in one column, as the form lays them out from macOS 13: every pair's meter starts at the
-        // same x, inputs and outputs. (A plain row lets each meter start where its pair's name ends.)
+        Legacy.views = false
+        // The menus: each one's text ends beside its arrows and its edge is the column's, VoiceOver has its name, and a choice
+        // reaches the driver; one the driver didn't take doesn't stay chosen.
+        for i in Boxes.all.indices {
+            Standin.model = i; Standin.plugged()
+            let found = menus(laidOut(power: true))
+            let edges = Set(found.map { Int($0.convert($0.alignmentRect(forFrame: $0.bounds), to: nil).maxX.rounded()) })
+            check(
+                "the \(Boxes.all[i].name)'s menus: the text at the arrows, and one right edge",
+                found.isEmpty ? "no menus" : found.allSatisfy { $0.alignment == .right } && edges.count == 1 ? "yes" : "no, edges at \(edges.sorted())", "yes")
+        }
+        Standin.model = 0; Standin.plugged()
+        let names = menus(laidOut(power: true)).map { $0.cell?.accessibilityLabel() ?? "" }
+        check("the menus' names for VoiceOver", names.contains("") || !names.contains("Input safety offset") ? "missing: \(names)" : "yes", "yes")
+        for takes in [true, false] {
+            Standin.safety = 1500; Standin.takesSafety = takes
+            let window = laidOut(power: true)
+            let offsets = menus(window).first { $0.itemTitles.contains("3 ms") }
+            offsets?.selectItem(withTitle: "3 ms")
+            offsets.map { _ = $0.sendAction($0.action, to: $0.target) }
+            wait(1.5)
+            check(
+                "3 ms chosen in the input safety offset's menu, \(takes ? "taken" : "not taken") by the driver: the driver's, and the menu's",
+                "\(Standin.safety), \(offsets?.titleOfSelectedItem ?? "no menu")", takes ? "3000, 3 ms" : "1500, 1.5 ms (default)")
+        }
+        Standin.safety = 1500; Standin.takesSafety = true
+        // The meters line up in one column: every pair's meter starts at the same x, inputs and outputs, however long its name.
         let starts = meterStarts()
         check(
-            "macOS 12: every meter starts at the same x",
+            "every meter starts at the same x",
             starts.isEmpty ? "no meters" : Set(starts).count == 1 ? "yes" : "no, at \(Array(Set(starts)).sorted().map { Int($0) })", "yes")
-        Legacy.views = false
+        // The window fits the smallest screen it is for, whichever model is attached: as it is, and with every warning that can
+        // show at once.
+        for i in Boxes.all.indices {
+            for warned in [false, true] {
+                Standin.model = i; Standin.plugged()
+                Standin.damaged = warned ? 3 : 0; Standin.lost = warned ? 3 : 0; Standin.late = warned ? 3 : 0; Standin.early = warned ? 2 : 1
+                let height = laidOut(power: true).fittingSize.height
+                check(
+                    "the \(Boxes.all[i].name)'s window\(warned ? " with every warning" : "") fits a 1440 x 900 screen",
+                    height <= room ? "yes" : "no, \(Int(height)) points tall, \(Int(height - room)) too many", "yes")
+            }
+        }
+        Standin.model = 0; Standin.plugged(); Standin.damaged = 0; Standin.lost = 0; Standin.late = 0; Standin.early = 1
         // With no device from the driver: why not, from whether its plug-in is loaded and whether a box is on USB.
         Standin.answers = true
         let states: [(String, Bool, Bool?, Bool, PanelState)] = [
@@ -544,6 +603,9 @@ enum ControlPanelTest {
         else { exit(1) }
         print("wrote \(path)")
     }
+    /// The height, in points, that a window's content has on a MacBook Air's 1440 x 900 screen with macOS 12 and the Dock
+    /// hidden: the 875 the menu bar leaves, less the window's title bar (28).
+    static let room: CGFloat = 875 - 28
     /// The window's content, laid out in a window that isn't shown.
     @MainActor static func laidOut(power: Bool) -> NSView {
         BoxStandin.supply(power)
@@ -558,6 +620,10 @@ enum ControlPanelTest {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = thisBox.appName; window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded(); wait(1)
         return view
+    }
+    /// The window's menus.
+    @MainActor static func menus(_ view: NSView) -> [NSPopUpButton] {
+        (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap { menus($0) }
     }
     /// Where each meter starts in the window: its bar's left edge, rounded to a point.
     @MainActor static func meterStarts() -> [CGFloat] {

@@ -20,7 +20,7 @@ let boxModels = (0..<rane_model_count()).map { i in
 extension PanelView {
     /// The SL 2's own section: its Decks, with its CD/PHONO switch after the thru switches.
     func boxSections(_ box: BoxState) -> some View {
-        decksSection(box, footer: "CD / Phono is the switch on the box, for both decks.") {
+        decksSection(box) {
             LabeledRow("Input", value: box.phono[0] ? "Phono" : "CD (line)")
         }
     }

@@ -24,7 +24,7 @@ import SwiftUI
 /// model rows (BoxModel(_:...), below: the box's facts, read through its bridging header) with what the rows don't hold
 /// (the driver's own names, the panel's wording), and draws its own sections at the end of the left column (PanelView's
 /// boxSections, an instance method, so they can use the model): the Decks section (decksSection) for a box with thru,
-/// and any others. Each such section holds at least one row: macOS 12's layout draws an empty section as an empty box.
+/// and any others. Each such section holds at least one row: an empty section is drawn as an empty box.
 /// The shared sections always have rows (Audio and Inputs their own, Outputs its meters, Decks a thru switch for each
 /// deck); a box's own section with nothing to show says what isn't known, as the Sixty's MIDI section's "Settings —" does
 /// where the driver has no settings. The window shows one model at a time: thisBox, the one attached (Boxes).
@@ -56,19 +56,15 @@ struct BoxModel {
     let inPairs: [String], outPairs: [String]
     /// How many PHONO/CD switches it reports, in the status's phono[0...].
     let phonoSwitches: Int
-    /// Its sample rates, the first until the driver reports one; and what sets the rate (the row's rate_owner): the
-    /// computer, through CoreAudio (a menu); the box, by its own control (the computer follows it, so the window shows it);
-    /// or nothing, as the box has one rate.
+    /// Its sample rates, the first until the driver reports one; and whether the computer sets the rate, through CoreAudio
+    /// (a menu), or the window only shows it, as the box sets it or has one (the row's rate_owner).
     let rates: [Int]
-    let rateOwner: RateOwner
-    enum RateOwner { case host, box, fixed }
+    let setsRate: Bool
     /// Its USB ports, for a computer each: with two, the window shows which this Mac is on and whether another computer is
     /// on the other, and tells of a computer coming to it or going (the box's reports 0x49 and 0x46).
     let usbPorts: Int
     /// It reports whether its power supply is plugged in (the status's ext_power).
     let reportsPower: Bool
-    /// It presents a MIDI device beside its audio device (the row's midi_name).
-    let hasMIDI: Bool
     /// Its firmware has been written by the driver's tools on a box of its kind, so the panel offers the update.
     let flasherProven: Bool
     /// What the window says of a report of the box's own, read from the driver's queue with the other port's (only for a box
@@ -137,8 +133,8 @@ extension BoxModel {
             loaderTitle: loaderTitle, loaderText: loaderText,
             decks: Array(inPairs.prefix(thru)),
             inPairs: inPairs, outPairs: outPairs, phonoSwitches: Int(m.phono_switches),
-            rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, rateOwner: m.rate_owner == RANE_RATE_BOX ? .box : m.rate_owner == RANE_RATE_FIXED ? .fixed : .host,
-            usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, hasMIDI: m.midi_name != nil, flasherProven: m.flasher_proven,
+            rates: (0..<Int(m.nrates)).map { Int(m.rates[$0]) }, setsRate: m.rate_owner == RANE_RATE_HOST,
+            usbPorts: Int(m.usb_ports), reportsPower: m.reports_power, flasherProven: m.flasher_proven,
             reportNotice: reportNotice, overloadFlags: Int(m.overload_flags),
             readOwn: readOwn, ownProperty: ownProperty)
     }
@@ -146,7 +142,7 @@ extension BoxModel {
 
 // MARK: - The driver, through CoreAudio
 
-/// The macOS 12 views on any macOS: set only by controlpaneltest, which runs on a newer Mac, so that it draws them too.
+/// What differs on macOS 12, on any macOS: set only by controlpaneltest, which runs on a newer Mac, so that it checks it too.
 enum Legacy { static var views = false }
 
 enum Driver {
@@ -878,13 +874,14 @@ struct LevelMeter: NSViewRepresentable {
 
 /// A deck's stereo meter: one bar for its left channel, one for its right.
 struct StereoMeter: View {
+    static let barStart: CGFloat = 14   // from its edge to its bars: the "L" and "R", and the gap after them
     let meters: MeterModel
     let left: Int, right: Int   // indexes into meters.levels
     var body: some View {
         VStack(spacing: 3) {
             ForEach([("L", left), ("R", right)], id: \.0) { side, channel in
-                HStack(spacing: 6) {
-                    Text(side).font(.caption2).foregroundStyle(.secondary).frame(width: 8)
+                HStack(spacing: 0) {
+                    Text(side).font(.caption2).foregroundStyle(.secondary).frame(width: Self.barStart, alignment: .leading)
                     LevelMeter(meters: meters, channel: channel, label: side == "L" ? "Left" : "Right").frame(height: 6)
                 }
             }
@@ -901,11 +898,13 @@ struct DeckMeterRow: View {
         LabeledRow(name, labelWidth: Self.labelWidth) { StereoMeter(meters: meters, left: left, right: right) }
     }
 
-    /// The widest pair name, in the window's text: on macOS 12 each pair's name takes this width, so every meter starts at
-    /// the same x, as the form lays them out from macOS 13.
+    /// The widest pair name, or "Volume" with its value, in the window's text: each of those rows' labels takes this width,
+    /// so every meter starts at the same x, and the volume's slider with them.
     static var labelWidth: CGFloat {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        return ceil((thisBox.inPairs + thisBox.outPairs).map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0) + 1
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
+        let volume = width("Volume") + 10 + max(width("Muted"), width("-00 dB"))
+        return ceil((thisBox.inPairs + thisBox.outPairs).map(width).reduce(volume, max)) + 1
     }
 }
 
@@ -929,34 +928,45 @@ struct OverloadFlags: View {
 
 // MARK: - The window
 
-/// A section of the window. On macOS 13 and later, a form's own section. On macOS 12, whose form has no grouped style
-/// (it puts each section's labels in a column of their own, and its headers against the rows), drawn by hand: the
-/// header, the rows in a box, and the footer.
+/// Where a section's rows are, for the lines between them.
+struct RowBounds: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) { value += nextValue() }
+}
+
+/// A section of the window: the header, the rows in a box with a line between each two, and the footer. The header's, the
+/// rows' and the footer's text all start at one x. Drawn by hand, as macOS 12's form has no grouped style, and a grouped
+/// form's rows are too tall for the SL 4's to fit a 1440 x 900 screen.
 struct PanelSection<Content: View, Header: View, Footer: View>: View {
     let content: Content, header: Header, footer: Footer
     init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
         self.content = content(); self.header = header(); self.footer = footer()
     }
     var body: some View {
-        if #available(macOS 13, *), !Legacy.views {
-            Section {
-                content
-            } header: {
-                header
-            } footer: {
-                footer
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                header.font(.headline)
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 10) { content }
-                        .padding(6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 6) {
+            header.font(.headline).padding(.horizontal, 10)
+            VStack(spacing: 0) { content }
+                .backgroundPreferenceValue(RowBounds.self) { rows in
+                    GeometryReader { box in
+                        // A line along the top of each row but the first.
+                        let tops = rows.map { box[$0].minY }.sorted().dropFirst()
+                        ForEach(Array(tops.enumerated()), id: \.offset) { _, y in Divider().offset(y: y) }
+                    }
                 }
-                footer.font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 2)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+            footer.font(.subheadline).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10)
         }
+    }
+}
+extension View {
+    /// A row of a PanelSection: the box's whole width, no lower than a line of text needs, with a line between it and the
+    /// row above it.
+    func panelRow() -> some View {
+        padding(.vertical, 3)
+            .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .anchorPreference(key: RowBounds.self, value: .bounds) { [$0] }
     }
 }
 extension PanelSection where Header == EmptyView, Footer == EmptyView {
@@ -966,20 +976,76 @@ extension PanelSection where Header == Text, Footer == EmptyView {
     init(_ title: String, @ViewBuilder content: () -> Content) { self.init(content: content, header: { Text(title) }, footer: { EmptyView() }) }
 }
 
-/// A row with a switch at the trailing edge, as a grouped form draws a toggle; macOS 12 would draw a checkbox.
+/// A row with a switch at the trailing edge.
 struct SwitchRow: View {
     let title: String
     let isOn: Binding<Bool>
     init(_ title: String, isOn: Binding<Bool>) { self.title = title; self.isOn = isOn }
     var body: some View {
-        LabeledRow(title) { Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch) }
+        LabeledRow(title) { Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small) }
     }
 }
 
-/// A form row: a label, and its value or control at the trailing edge.
+/// A menu of these choices, the chosen one's text ending beside the arrows, where a column of values ends. It is as wide as
+/// its widest choice, so it stays as it is when the choice changes. AppKit's own pop-up button: SwiftUI's Picker keeps its
+/// text at the other end.
+struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
+    let title: String, choices: [Value]   // the title is for VoiceOver
+    let selection: Binding<Value>
+    let name: (Value) -> String
+    @Environment(\.isEnabled) private var enabled
+
+    final class Chooser: NSObject {
+        var menu: ChoiceMenu   // as the window last drew it
+        init(_ menu: ChoiceMenu) { self.menu = menu }
+        @objc func choose(_ button: NSPopUpButton) {
+            menu.selection.wrappedValue = menu.choices[button.indexOfSelectedItem]
+            // The window is drawn again only if something changed: a choice the driver didn't take is put back here.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.menu.show(in: button) }
+        }
+    }
+    func makeCoordinator() -> Chooser { Chooser(self) }
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.alignment = .right
+        button.target = context.coordinator
+        button.action = #selector(Chooser.choose)
+        return button
+    }
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.menu = self
+        let names = choices.map(name)
+        if button.itemTitles != names {
+            button.removeAllItems()
+            for name in names { button.menu?.addItem(withTitle: name, action: nil, keyEquivalent: "") }   // addItems drops a repeated name
+        }
+        show(in: button)
+        button.isEnabled = enabled
+        button.cell?.setAccessibilityLabel(title)   // VoiceOver reads the cell, not the button
+    }
+    private func show(in button: NSPopUpButton) {
+        let index = choices.firstIndex(of: selection.wrappedValue) ?? -1
+        if button.indexOfSelectedItem != index { button.selectItem(at: index) }
+    }
+}
+
+/// A row with a menu at the trailing edge, of these choices.
+struct MenuRow<Value: Hashable>: View {
+    let title: String, choices: [Value]
+    let selection: Binding<Value>
+    let name: (Value) -> String
+    init(_ title: String, _ choices: [Value], selection: Binding<Value>, name: @escaping (Value) -> String) {
+        self.title = title; self.choices = choices; self.selection = selection; self.name = name
+    }
+    var body: some View {
+        LabeledRow(title) { ChoiceMenu(title: title, choices: choices, selection: selection, name: name).fixedSize() }
+    }
+}
+
+/// A row: a label, and its value or control at the trailing edge.
 struct LabeledRow<Content: View>: View {
     let title: String
-    let labelWidth: CGFloat?   // on macOS 12, the label this wide and the content in the rest; nil: the content at the end
+    let labelWidth: CGFloat?   // the label this wide and the content in the rest; nil: the content at the end
     let content: Content
     init(_ title: String, labelWidth: CGFloat? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -987,26 +1053,12 @@ struct LabeledRow<Content: View>: View {
         self.content = content()
     }
     var body: some View {
-        // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
-        // the label and the value in a row: the value at the end, or, with a label width, after a label that wide.
-        if #available(macOS 13, *), !Legacy.views {
-            LabeledContent {
-                content
-            } label: {
-                Text(title)
-            }
-        } else if let labelWidth {
-            HStack {
-                Text(title).frame(width: labelWidth, alignment: .leading)
-                content
-            }
-        } else {
-            HStack {
-                Text(title)
-                Spacer()
-                content
-            }
+        HStack {
+            Text(title).frame(width: labelWidth, alignment: .leading)
+            if labelWidth == nil { Spacer() }
+            content.foregroundStyle(.secondary)
         }
+        .panelRow()
     }
 }
 
@@ -1059,6 +1111,7 @@ struct WarningRow: View {
     var body: some View {
         HStack(spacing: 6) {
             WarningLabel(text: warning.line)
+            Spacer()
             Button {
                 explained.toggle()
             } label: {
@@ -1075,6 +1128,7 @@ struct WarningRow: View {
                     .padding(12)
             }
         }
+        .panelRow()
     }
 }
 
@@ -1118,24 +1172,13 @@ struct PanelView: View {
         .textSelection(.enabled)
     }
 
-    /// One column of the connected view: a grouped form sized to its sections, so it never scrolls.
+    /// One column of the connected view, its sections down it, which VoiceOver reads before the next column's.
     private func column<Content: View>(@ViewBuilder _ sections: () -> Content) -> some View {
-        Group {
-            // The grouped form style, which puts the form in a scroll view, and turning that scrolling
-            // off: macOS 13 and later. macOS 12's form has no grouped style, and lays sections out as
-            // columns of labels: there the sections (PanelSection) are a plain stack.
-            if #available(macOS 13, *), !Legacy.views {
-                Form { sections() }
-                    .formStyle(.grouped)
-                    .scrollDisabled(true)
-                    .scrollIndicators(.never)
-            } else {
-                VStack(alignment: .leading, spacing: 16) { sections() }
-                    .padding()
-            }
-        }
-        .frame(width: Self.columnWidth)
-        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 16) { sections() }
+            .padding()
+            .frame(width: Self.columnWidth)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .contain)
     }
     static let columnWidth: CGFloat = 440
 
@@ -1212,33 +1255,19 @@ struct PanelView: View {
             if thisBox.reportsPower {
                 LabeledRow("On External Power", value: box.externalPower.map { $0 ? "Yes" : "No" } ?? "—")
             }
-        }
-        if thisBox.usbPorts > 1 {
-            PanelSection {
-                LabeledRow("This Mac", value: box.port == 0 ? "—" : "Port \(portName(box.port))")
-                LabeledRow(
-                    "Other port",
-                    value: box.otherPort == 0
-                        ? "No computer"
-                        : "A computer is connected (port \(portName(box.otherPort)))")
-            } header: {
-                Text("USB ports")
-            } footer: {
-                Text("The \(thisBox.name) takes two computers, on its USB ports A and B.")
-                    .foregroundStyle(.secondary)
+            if thisBox.usbPorts > 1 {
+                LabeledRow("Port A", value: Self.portState(1, box))
+                LabeledRow("Port B", value: Self.portState(2, box))
             }
         }
         PanelSection {
             // The rate: set here; or set on the box or fixed, shown (with the box's own while the computer follows it).
-            if thisBox.rateOwner == .host {
-                Picker(
-                    "Sample rate",
+            if thisBox.setsRate {
+                MenuRow(
+                    "Sample rate", thisBox.rates,
                     selection: Binding(
                         get: { box.sampleRate },
-                        set: { model.setSampleRate($0) })
-                ) {
-                    ForEach(thisBox.rates, id: \.self) { rate in Text(rateName(rate)).tag(rate) }
-                }
+                        set: { model.setSampleRate($0) }), name: rateName)
             } else {
                 LabeledRow("Sample rate") {
                     if box.boxRate != 0 && box.boxRate != box.sampleRate {
@@ -1252,32 +1281,35 @@ struct PanelView: View {
             LabeledRow("Input latency", value: String(format: "%.1f ms", box.inputLatencyMs))
             LabeledRow("Channels", value: "\(2 * thisBox.inPairs.count) in, \(2 * thisBox.outPairs.count) out")
             if let input = box.input {
-                Picker(
-                    "Input safety offset",
+                MenuRow(
+                    "Input safety offset", Self.safetyChoices(input),
                     selection: Binding(
                         get: { input.safetyUs },
                         set: { model.setInputSafety($0) })
-                ) {
-                    ForEach(Self.safetyChoices(input), id: \.self) { us in
-                        Text(Self.ms(us) + Self.safetyNote(us, input)).tag(us)
-                    }
-                }
+                ) { Self.ms($0) + Self.safetyNote($0, input) }
                 .disabled(box.streaming)
             }
         } header: {
             Text("Audio")
         } footer: {
-            Text(Self.rateNote + Self.midiNote + "Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
+            Text("Latency does not include app buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
                 .foregroundStyle(.secondary)
         }
         boxSections(box)
+    }
+
+    /// Who is on one of a two-port box's USB ports (1 = A, 2 = B): this Mac, another computer or none; "—" until the box has
+    /// said which port this Mac is on.
+    static func portState(_ port: Int, _ box: BoxState) -> String {
+        if box.port == 0 { return "—" }
+        return port == box.port ? "This Mac" : box.otherPort == 0 ? "Disconnected" : "Connected"
     }
 
     /// The Decks section, which a box with thru draws in its boxSections: a thru switch for each deck (unless its rows
     /// hold them), then its rows; its footer says what thru does, then the box's own note.
     @ViewBuilder
     func decksSection<Rows: View>(
-        _ box: BoxState, switches: Bool = true, footer: String,
+        _ box: BoxState, switches: Bool = true, footer: String = "",
         @ViewBuilder rows: () -> Rows
     ) -> some View {
         PanelSection {
@@ -1294,33 +1326,9 @@ struct PanelView: View {
         } header: {
             Text("Decks")
         } footer: {
-            Text("Thru sends a deck's input straight to its outputs. The first app to play through the \(thisBox.name) switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops. " + footer)
+            Text("Thru sends a deck's input straight to its outputs. The first app to play through the \(thisBox.name) switches the decks to USB, or Serato to how you left them, and they go back to thru when the last one stops." + (footer.isEmpty ? "" : " " + footer))
                 .foregroundStyle(.secondary)
         }
-    }
-
-    /// Where the box presents a MIDI device, the Audio section's footer says so: "Audio MIDI Setup shows its audio device
-    /// and its MIDI device. "
-    static var midiNote: String { thisBox.hasMIDI ? "Audio MIDI Setup shows its audio device and its MIDI device. " : "" }
-
-    /// Where the box reports overload flags, the Inputs section's footer ends by saying how many: " The overload flags are
-    /// the six the box reports."
-    static var overloadNote: String {
-        guard thisBox.overloadFlags > 0 else { return "" }
-        let spell = NumberFormatter()
-        spell.numberStyle = .spellOut
-        spell.locale = Locale(identifier: "en")
-        return " The overload flags are the \(spell.string(from: NSNumber(value: thisBox.overloadFlags)) ?? "\(thisBox.overloadFlags)") the box reports."
-    }
-
-    /// Where the rate isn't set here, the Audio section's footer says why first: "The sample rate, 48 or 96 kHz, is set on
-    /// the SL 4; the computer follows it. ", or "The Sixty-Four runs at 48 kHz only. "
-    static var rateNote: String {
-        if thisBox.rateOwner == .fixed { return "The \(thisBox.name) runs at \(rateName(thisBox.rates[0])) only. " }
-        guard thisBox.rateOwner == .box else { return "" }
-        let kHz = thisBox.rates.map { rateName($0).replacingOccurrences(of: " kHz", with: "") }
-        let list = kHz.count < 2 ? kHz.joined() : kHz.dropLast().joined(separator: ", ") + " or " + kHz.last!
-        return "The sample rate, \(list) kHz, is set on the \(thisBox.name); the computer follows it. "
     }
 
     /// What the driver chooses with nothing set, as its status says: more on a USB 2 controller, whose input can be read only later.
@@ -1401,11 +1409,10 @@ struct PanelView: View {
         return w
     }
 
-    /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found); where the driver
-    /// has no volume, that the box sets the level.
-    private func outputsFooter(_ box: BoxState) -> AttributedString {
-        guard box.volume != nil else { return AttributedString("The driver adds no volume: the level is set on the \(thisBox.name).") }
-        var text = AttributedString("The volume applies to everything the \(thisBox.name) plays, Serato's decks included, like the volume keys. Set each output channel's own volume in ")
+    /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found); none where the
+    /// driver has no volume.
+    private var outputsFooter: AttributedString {
+        var text = AttributedString("Set each output channel's own volume in ")
         var app = AttributedString("Audio MIDI Setup")
         if let url = Driver.audioMIDISetup { app.link = url }
         text.append(app)
@@ -1429,19 +1436,18 @@ struct PanelView: View {
         let warnings = Self.warnings(box)
         if model.notice != nil || !warnings.isEmpty {
             PanelSection {
-                if let notice = model.notice { WarningLabel(text: notice) }
+                if let notice = model.notice { WarningLabel(text: notice).panelRow() }
                 ForEach(warnings) { WarningRow(warning: $0) }
             }
         }
-        PanelSection {
+        PanelSection("Inputs") {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
                 ForEach(thisBox.inPairs.indices, id: \.self) { pair in
                     DeckMeterRow(meters: model.meters, name: thisBox.inPairs[pair], left: 2 * pair, right: 2 * pair + 1)
                 }
             }
-            .padding(.vertical, 4)
             .opacity(box.streaming ? 1 : 0.3)
             .overlay {
                 if !box.streaming {
@@ -1451,28 +1457,32 @@ struct PanelView: View {
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.vertical, 6)
                 }
             }
             if thisBox.overloadFlags > 0 { LabeledRow("Overload flags") { OverloadFlags(flags: box.overload) } }
-        } header: {
-            Text("Inputs")
-        } footer: {
-            Text((thisBox.inPairs.count == thisBox.decks.count ? "The level of each deck's input, left and right," : "The level of each input channel") + " while an app is using the \(thisBox.name) (as its input or output device). With nothing using it " + (thisBox.decks.isEmpty ? "the \(thisBox.name)" : "the decks are on thru, and the box") + " sends the computer no audio." + Self.overloadNote)
-                .foregroundStyle(.secondary)
         }
         PanelSection {
             if let volume = box.volume {
-                LabeledRow("Volume") {
+                // Its value beside its name, so that the slider starts and ends with the meters under it.
+                HStack {
                     HStack {
-                        Slider(
-                            value: Binding(
-                                get: { volume.scalar },
-                                set: { model.setVolume($0, unmuting: box.muted == true) }), in: 0...1)
+                        Text("Volume")
+                        Spacer(minLength: 0)
                         Text(box.muted == true ? "Muted" : volume.scalar <= 0 ? "Off" : String(format: "%.0f dB", volume.db))
                             .monospacedDigit()
-                            .frame(width: 52, alignment: .trailing)
+                            .foregroundStyle(.secondary)
                     }
+                    .frame(width: DeckMeterRow.labelWidth)
+                    Slider(
+                        value: Binding(
+                            get: { volume.scalar },
+                            set: { model.setVolume($0, unmuting: box.muted == true) }), in: 0...1
+                    ) { Text("Volume") }
+                    .labelsHidden()
+                    .padding(.leading, StereoMeter.barStart)
                 }
+                .panelRow()
             }
             if let muted = box.muted {
                 SwitchRow("Mute", isOn: Binding(get: { muted }, set: { model.setMuted($0) }))
@@ -1485,16 +1495,18 @@ struct PanelView: View {
         } header: {
             Text("Outputs")
         } footer: {
-            Text(outputsFooter(box))
-                .foregroundStyle(.secondary)
-                // The link is the app's bundle: launch it (the default handler does nothing with an .app).
-                .environment(
-                    \.openURL,
-                    OpenURLAction { url in
-                        guard url.pathExtension == "app" else { return .systemAction }
-                        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-                        return .handled
-                    })
+            if box.volume != nil {
+                Text(outputsFooter)
+                    .foregroundStyle(.secondary)
+                    // The link is the app's bundle: launch it (the default handler does nothing with an .app).
+                    .environment(
+                        \.openURL,
+                        OpenURLAction { url in
+                            guard url.pathExtension == "app" else { return .systemAction }
+                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                            return .handled
+                        })
+            }
         }
     }
 }
