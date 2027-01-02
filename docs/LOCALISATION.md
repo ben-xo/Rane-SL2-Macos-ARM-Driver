@@ -142,17 +142,16 @@ The diagnostic and the one-click test kit follow the same rules with the same co
 
 ## 5. The control panel app
 
-Not localised; it is English. Doing it would be small but not trivial [read: the Sixty Control Panel's sources,
-`tools/controlpanel/RanePanel.swift`, the panel the four drivers share, 1466 lines, and its own `SixtyPanel.swift`,
-145 lines]:
-- about 120 pieces of user-visible text, nearly all in the shared `RanePanel.swift` (each box's own file adds a few:
-  the Sixty's 17, its MIDI section's among them);
-- 16 are literals in `Text`, `Picker` or `Button` (and one `accessibilityLabel`), which SwiftUI looks up in the app's
-  `Localizable.strings` with no code change (3 of them interpolate, so their keys take `%@`);
-- 19 more are literal titles of the panel's own `LabeledRow` and `SwitchRow`, which take a `String`: typing their
-  title `LocalizedStringKey` localises them all (one interpolates);
-- the rest, about 90, are built as `String` (notices, warnings, notes joined from sentences, values, channel and port
-  names, `String(format:)` values, VoiceOver labels) and each needs `String(localized:)`; about 40 interpolate;
+Not localised; it is English. Doing it would be small but not trivial [read: the panel's sources,
+`tools/controlpanel/RanePanel.swift`, which the four drivers share, and each box's own file beside it]:
+- nearly all the user-visible text is in the shared `RanePanel.swift` (each box's own file adds a few pieces);
+- the literals in `Text`, `Button` and `accessibilityLabel` SwiftUI looks up in the app's `Localizable.strings` with
+  no code change (where one interpolates, its key takes `%@`);
+- the literal titles of the panel's own `LabeledRow`, `SwitchRow` and `MenuRow` are `String`s: typing their title
+  `LocalizedStringKey` localises them all, but for a menu's name for VoiceOver (`ChoiceMenu`, an AppKit control), which
+  needs a `String`;
+- the rest, the most of it, is built as `String` (notices, warnings, notes joined from sentences, values, the menus'
+  choices, channel and port names, `String(format:)` values, VoiceOver labels) and each needs `String(localized:)`;
 - `build-app.sh` builds with `swiftc`, not Xcode, so a String Catalog (`.xcstrings`) isn't compiled: it
   would copy a hand-written `es.lproj/Localizable.strings` into `Contents/Resources`;
 - a check that both `.lproj` folders give every key.
