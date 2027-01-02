@@ -11,6 +11,7 @@ These people made the Mac drivers for the Rane SL 2, SL 3, SL 4 and Sixty-series
 - [@cllewelyn25](https://github.com/cllewelyn25): Sixty-Two, testing
 - [@DJTTN](https://github.com/DJTTN): SL 4, USB fixes and testing
 - [@IceEFresh](https://github.com/IceEFresh): SL 3, hardware findings
+- [@leonhy-creator](https://github.com/leonhy-creator): SL 4, testing on two Macs
 - [@mdobias500-cmd](https://github.com/mdobias500-cmd): SL 2, fault-finding and testing on an Intel Mac
 - [@oncenuevestudio-star](https://github.com/oncenuevestudio-star): SL 2, testing on an Intel Mac
 - [@peterjlay](https://github.com/peterjlay): Sixty-Two, testing
