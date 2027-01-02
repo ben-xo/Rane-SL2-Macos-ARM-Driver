@@ -2,9 +2,9 @@
    without currentMicroframeWithTime:. The same in the four drivers (tools/shared.txt). Each driver's
    tools/test-usb-faults.m defines DRIVER_SOURCE (its plug-in's source), DRIVER(fn) (its entry points' names),
    PROP_APP_DECKS and PROP_IN_SAFETY (its custom properties), declares box_cases (its own cases, run last), and includes
-   this file. The driver's own source is built in, with the stand-in put where the opened device and interfaces go, and
-   no box is looked for (IOServiceMatching gives nothing, unless a case says a device is attached), so it needs none and
-   opens none. What it covers:
+   this file; it has box_slot too (a capture packet of its box's). The driver's own source is built in, with the stand-in
+   put where the opened device and interfaces go, and no box is looked for (IOServiceMatching gives nothing, unless a case
+   says a device is attached), so it needs none and opens none. What it covers:
      1. Each USB call the driver makes under g_mutex throws in turn, from each way in: the mutex is free afterwards, the
         caller is told, nothing of the box is still held, and the next stream starts.
      2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being
@@ -20,7 +20,9 @@
         disconnected. And a box that restarts while idle stays listed.
      8. USB calls refused in the ordinary way (an error, no exception) as the box is opened: the open fails there, says so
         and lets go; or keeps the device, where only its HID interface is still to come. And as a stream starts: the
-        streaming setting of either audio interface. */
+        streaming setting of either audio interface.
+     9. A stream whose second capture transfer comes wrong, or whose every transfer does (start_cases, which box_cases calls
+        at each of the box's rates). */
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -420,6 +422,100 @@ static Float64 other_rate(void) {
     return g_sr;
 }
 #endif
+
+/* The driver's: puts `frames` frames of audio in packet k of a transfer's buffer, or, with -1, leaves it unwritten but given as
+   full. Gives the bytes the kernel would say came. */
+static int box_slot(uint8_t *slots, int k, int frames);
+/* A stream's start, at one of the box's rates: two seconds of capture for each case, and what the driver makes of them: the
+   samples it counts against those the box sent, its clock, and how far playback gets from capture. The first transfer is
+   always the box's stale data. Then:
+     FAILED    the second's first packet fails
+     UNWRITTEN the second's packets come as full ones, good by the kernel's word, but with nothing in them
+     BOTH      the two together
+     PARTLY    the two together, with the packet after the failed one written, as measured on an SL 4
+     LAST_K    every transfer's last packet fails, and FIRST_K every transfer's first: a connection that damages packets
+   At 44.1 kHz a full packet isn't live audio, so there only FAILED, PARTLY and FIRST_K were ever counted wrong. The box's clock is
+   30 ppm off the bus's, as its packets' sizes would otherwise keep step with the USB frame, and each transfer's last
+   packet would always be a long one at 44.1 kHz. */
+static void start_cases(int rate) {
+    enum { NORMAL, FAILED, UNWRITTEN, BOTH, PARTLY, LAST_K, FIRST_K, CASES };
+    static const char *const what[CASES] = {
+        [NORMAL] = "a stream's start", [FAILED] = "  the second transfer's first packet fails",
+        [UNWRITTEN] = "  the second transfer's packets come as full ones with nothing in them", [BOTH] = "  both",
+        [PARTLY] = "  both, but for one packet that was written", [LAST_K] = "  every transfer's last packet fails: it starts all the same",
+        [FIRST_K] = "  every transfer's first packet fails: so too" };
+    const double ppm_off = 30, box = rate * (1 + ppm_off * 1e-6);
+#if !RATE_FIXED
+    Float64 had_rate = g_sr;
+    pthread_mutex_lock(&g_mutex); g_sr = rate; pthread_mutex_unlock(&g_mutex);
+#endif
+    for (int bad = 0; bad < CASES; bad++) {
+        throw_at = ""; plug_in();
+        bool ran = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
+        uint32_t gen = atomic_load(&g_stream_gen);
+        uint64_t fc = (uint64_t)dp_frame_at(mach_absolute_time()), sched = 0, packets = 0;
+        uint64_t sent = 0, lost = 0;      // since the timeline's start: samples the box sent, and those in packets that failed
+        int dropped = 0;                  // transfers before the one the stream starts from
+        double apart = 0, ppm = 0;
+        g_dp_started = true;              // the schedule is kept here, not on the stand-in's pipe
+        for (int ms = 0; ran && ms < 2000; ms++, fc++) {
+            // The transfer as the kernel gives it.
+            IOUSBHostIsochronousTransaction t[CAP_PKTS] = {0};
+            uint64_t t_sent = 0, t_lost = 0;
+            bool second = ms == 1;
+            for (int k = 0; k < CAP_PKTS; k++, packets++) {
+                int n = (int)((uint64_t)((double)(packets + 1) * box / 8000) - (uint64_t)((double)packets * box / 8000));
+                bool failed = k == 0 ? (second && (bad == FAILED || bad == BOTH || bad == PARTLY)) || (ms > 0 && bad == FIRST_K)
+                                     : k == CAP_PKTS - 1 && ms > 0 && bad == LAST_K;
+                bool empty = second && (bad == UNWRITTEN || bad == BOTH || (bad == PARTLY && k > 1));
+                t[k].completeCount = (uint32_t)box_slot(g_cap_xf[0].buf.mutableBytes, k, failed ? 0 : empty ? -1 : n);
+                t[k].status = failed ? kIOReturnOverrun : kIOReturnSuccess;
+                if (failed && k == 0 && !atomic_load(&g_total_cap_frames)) continue;   // before the timeline starts
+                t_sent += (uint64_t)n;
+                if (failed) t_lost += (uint64_t)n;
+            }
+            cap_complete(0, fc, t, gen);
+            uint64_t got = atomic_load(&g_total_cap_frames);
+            if (!got) { dropped++; continue; }
+            sent += t_sent; lost += t_lost;
+            // Playback: 256 ms queued once 8 ms are captured, then another for each that comes.
+            if (!sched && got >= (uint64_t)(rate / 125)) { dp_anchor(fc + 8); sched = fc + 8; }
+            for (; sched && sched < fc + 264; sched++) {
+                for (int k = 0; k < PLAY_PKTS; k++) g_dp_sent_cum += (uint64_t)dp_packet_frames();
+                DPEntry *e = &g_dp_sched[sched & (DP_SCHED_N - 1)];
+                e->sent_cum = g_dp_sent_cum;
+                atomic_store(&e->frame, sched);
+            }
+            if (sched && fabs(g_dp_err - g_dp_reserve) > apart) apart = fabs(g_dp_err - g_dp_reserve);
+            // The clock at its furthest from nominal, once it goes by the box's count (clk_track).
+            uint64_t h; double s, tpf;
+            clk_get(&h, &s, &tpf);
+            double now = (nominal_tpf() / tpf - 1) * 1e6;
+            if (got >= 8 * CLK_FIX_FRAMES && fabs(now) > fabs(ppm)) ppm = now;
+        }
+        double extra = (double)atomic_load(&g_total_cap_frames) - (double)sent;
+        g_dp_started = false;
+        DRIVER(StopIO)(NULL, kObjDevice, 7);
+        /* The limits. The samples of a packet that came are counted exactly, always. Those of one that failed after the start
+           are an estimate (cap_frames_in), from the clock's rate, and the error is all in them [measured: each case, 60 s]:
+           1 for the part of a sample not yet filled, 2 as the packets lost hold a sample more or less than the average one,
+           and what the clock's own limit makes of them. The clock: the box's 30 ppm, and 1 sample in the 8 * CLK_FIX_FRAMES
+           it is first measured over, as packets come whole; 3 more where packets are estimated, as above. Playback: 3, as a
+           normal start here comes to 2; and the estimate's error. */
+        bool every = bad == LAST_K || bad == FIRST_K;
+        double ppm_most = ppm_off + (every ? 4 : 1) * 1e6 / (8 * CLK_FIX_FRAMES);
+        double extra_most = every ? 1 + 2 + (double)lost * ppm_most * 1e-6 : 0;
+        int dropped_most = every ? CAP_START_MAX : bad == NORMAL ? 1 : 2;
+        char where[200], name[200];
+        snprintf(where, sizeof where, "%+.0f samples counted that weren't sent (at most %.1f), clock %+.0f ppm at its furthest (%.0f), playback %.0f samples off (%.1f), %d transfers dropped (%d)",
+                 extra, extra_most, ppm, ppm_most, apart, 3 + extra_most, dropped, dropped_most);
+        snprintf(name, sizeof name, "%s (%.1f kHz)", what[bad], rate / 1000.0);
+        check(ran && fabs(extra) <= extra_most && fabs(ppm) <= ppm_most && apart <= 3 + extra_most && dropped <= dropped_most, name, where);
+    }
+#if !RATE_FIXED
+    pthread_mutex_lock(&g_mutex); g_sr = had_rate; pthread_mutex_unlock(&g_mutex);
+#endif
+}
 
 int main(void) { @autoreleasepool {
     setvbuf(stdout, NULL, _IOLBF, 0);

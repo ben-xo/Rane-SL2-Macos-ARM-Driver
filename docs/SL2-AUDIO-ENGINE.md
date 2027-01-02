@@ -144,6 +144,10 @@ the four Rane drivers, which `plugin/SL2Device.m` includes.
   whole frames within one frame of the rate's frames per microframe (5–6 frames at 44.1 kHz, 5–7 at
   48 kHz) is treated as errored and filled with silence (`cap_bytes_live`); Rane's kext takes the same
   frame counts as audio. The early reader leaves such a packet to the completion. Entry 72.
+  - So is each transfer after it until one is whole: eight packets that came, are live audio and were written
+    (`cap_packet_written`). At most 16 in all (`CAP_START_MAX`), after which the stream starts with what there is, as on a
+    connection that damages every transfer. A normal stream starts from its second transfer. Its code is
+    `plugin/engine/capture-start.inc.m`, the same in the four Rane drivers. Entry 143.
 - **Capture survives a long completion stall.** Each of the capture transfers is re-queued from its own
   completion: 256 (`CAP_NXF`), so a stall up to about 250 ms loses nothing. A request refused for a frame more than 64
   ahead waits until it is 64 ahead (`CAP_FAR`). After a stall longer than the queue, the next frame has passed: the request is re-anchored
@@ -1915,6 +1919,30 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
     - Test: `make faulttest`, "on a USB 2 controller, the packets the kernel has finished are read before their completion, by its
       count" (it fails on the code before), and the checks after it, and "the early read judged there". On a box: hwtest's "early capture read" *(debug)* on a Mac with
       a USB 2 controller, and `sinetest` with the Control Panel open.
+143. **On a USB 2 controller, a stream's second capture transfer could be counted wrong, and too much audio was sent.**
+    - Symptom: on the SL 4, at 96 kHz on the 2010 MacBook Air (EHCI, macOS 12.7.6), one stream was silent from 0.56 to 1.97 s
+      after it began, in 45 that were checked [measured, 2027-01-01]. On the SL 2, one stream there in 453 that day logged the same
+      sign of it, "assumption broken: 168 of 94840 samples had a non-zero pad byte", at 48 kHz: six full packets that were
+      never written. Nothing recorded its output, so whether it went silent isn't known. It has been heard on the SL 4 alone;
+      for the other drivers it comes from the code, and from the stand-in in `make faulttest`.
+    - Cause: macOS finished the stream's second transfer about 0.05 ms into its 1 ms, by its own time stamp, where the earliest
+      otherwise was 0.84 ms. Its first packet had failed (`kIOReturnOverrun`), and the seven still to come were given as good and
+      full, though six still held only the driver's mark [measured on the SL 4]. Why isn't known. Two faults in what the driver
+      did with them:
+      - the failed packet was filled and counted, though the timeline starts at the first good one after it: 6 samples too many at 48 kHz;
+      - the full packets were counted as audio: a sample too many each (at 44.1 kHz a full packet isn't live audio, so
+        they weren't).
+
+      With both, the clock read up to 900 ppm fast and 13 samples too many were sent, about the two packets that the box's
+      playback buffer holds [measured in `make faulttest`].
+    - Fix: `plugin/engine/capture-start.inc.m`, shared: a stream starts from the first transfer, after the one always discarded,
+      that is whole, and packets before the timeline's start aren't counted ("A stream's first capture transfer", above). Such a
+      stream's input and output start 1 ms later; a normal one's don't change.
+    - The drivers' own check, `cap_packet_written`, is the early read's: every pad byte 0 on the SL 2 and SL 4, no sample
+      still its template on the SL 3, no top byte `0xFF` on the Sixty-series.
+    - Later in a stream such a transfer would still be counted as before. None has been seen there. That would need another
+      check on the SL 3, where a loud sample can match its template by chance: at a start that costs 1 ms, later it would silence a packet.
+    - Test: `make faulttest`, "a stream's start" and the six cases after it, at both rates.
 
 ## Testing
 

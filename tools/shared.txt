@@ -31,7 +31,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/early-read.html                               whole    6c0c327a0d20bcc72d7eb68c8ce12131 all
 docs/LOCALISATION.md                               whole    c3699139481907064bd5e405b939814d all
-docs/MAINTAINING.md                                whole    cf0b9fd51be3c74d96f7166aa819e4d8 all
+docs/MAINTAINING.md                                whole    31942e59d8fa87387af34a8057f32567 all
 docs/PHRASES.md                                    whole    d8c4f98d157c82235aea6b4ca48a7962 all
 docs/TEST-DESIGN.md                                whole    5112e0156af5e8c6177176ba48295776 all
 
@@ -118,7 +118,7 @@ plugin/engine/rate.inc.m                           whole    ca3dce2a39c959e71f05
 plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e31bf98465f04a sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    88b88f27d0df58682a3f5eed484f346f all
+tools/test-faults.inc.m                            whole    96de3ccf5e94174d97bb700af51d5b11 all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all
@@ -135,6 +135,7 @@ tools/firmware/pi/test-pi-eeprom.py                whole    a78aff302cdd92cf4771
 tools/mark-old-releases.sh                         whole    4ca05e684fa8c2b9157056e3a806e906 all
 plugin/engine/capture-faults.inc.m                 whole    292051588b5e10b9d74d74cd02922cd1 all
 plugin/engine/capture-progress.inc.m               whole    091a786b58c3893413fb46b9e90c9a87 all
+plugin/engine/capture-start.inc.m                  whole    0fb1a9452a632dc1966457e3b0dcbc27 all
 plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba0700aee3efba00 all
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
