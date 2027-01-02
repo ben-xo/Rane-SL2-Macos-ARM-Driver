@@ -31,7 +31,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/early-read.html                               whole    6c0c327a0d20bcc72d7eb68c8ce12131 all
 docs/LOCALISATION.md                               whole    c31bf45cd834561d50a16d55ac9892f0 all
-docs/MAINTAINING.md                                whole    8f50007a8ba2a4b0d69d69e63c72eecf all
+docs/MAINTAINING.md                                whole    fa7499e8175b0e1c61329ece343ce9f1 all
 docs/PHRASES.md                                    whole    d8c4f98d157c82235aea6b4ca48a7962 all
 docs/TEST-DESIGN.md                                whole    5112e0156af5e8c6177176ba48295776 all
 
@@ -104,7 +104,7 @@ Installer/package/resources/es.lproj/Localizable.strings whole    97f77a86c5a7a1
 Installer/build-pkg.sh                             body     77a56cde9cc5ca557564bc1a9576010f all
 tools/install-BOX.sh                               whole    89774cfc8594b1a5e33b1c01c7b3a928 all
 plugin/engine/clock.inc.m                          whole    a2cb5ecddb100fae03a545f3bb7f19a5 all
-plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350b4947cefcf11 all
+plugin/engine/frame-clock.inc.m                    whole    0f670e822b5f5ea00adffe63f459e9f3 all
 plugin/engine/io-buffer.inc.m                      whole    7f08208d1e7efab87a97bcca424cea73 all
 plugin/engine/usb-close.inc.m                      whole    e57a59f94870b3ab5d94962d274098fe all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
@@ -119,7 +119,7 @@ plugin/engine/rate.inc.m                           whole    ca3dce2a39c959e71f05
 plugin/engine/deck.inc.m                           whole    34ab21dc6048d4de65e31bf98465f04a sl2,sl3,sl4
 # plugin/engine/volume.inc.m: the SL drivers only: the Sixty-series driver has no volume controls of its own.
 plugin/engine/volume.inc.m                         whole    89c49a1a663f4bf65a0dea1a01128a80 sl2,sl3,sl4
-tools/test-faults.inc.m                            whole    f6aa8a11217ca3fd13f651a553409c2c all
+tools/test-faults.inc.m                            whole    816f7a22e252340e8d7eaf3f4ab9fa21 all
 tools/test-model-uids.inc.c                        whole    f6d796dd89e0919ecb02e57f0ecfe6df all
 tools/facts.inc.c                                  whole    ed8beb9c712d51c975d5e302d2bd6d7d all
 tools/test-facts.c                                 whole    0e9d5767d629ebab6033718146f046a7 all

@@ -90,6 +90,7 @@ All notable changes to the Rane SL 2 macOS driver are documented in this file.
 - What the download's commands print fits a Terminal window of 80 columns, in English and Spanish: longer lines were cut in the middle of a word. `sl2flash` keeps to 80 columns too, but for its last line.
 - On a Mac with USB 2, a fault that could make playback go silent for a moment, just after it starts, is fixed (bug catalogue entry 143).
 - On macOS Monterey (12), Ventura (13) and Sonoma (14), the driver could crash if the SL 2 was unplugged or lost its connection while in use, and the sound stopped until macOS started the driver again. It no longer does (bug catalogue entry 144).
+- On macOS 12 to 15, an app's audio could fail to start if the Mac was very busy at that moment. The driver now keeps trying for up to half a second (bug catalogue entry 145).
 - On macOS 12 to 14, `sl2flash` no longer crashes if an SL 2 in its bootloader is unplugged while `sl2flash` loads Rane's bootstrap into it. It ends with an error that says what failed.
 
 ## [1.5.0] — 2026-12-18

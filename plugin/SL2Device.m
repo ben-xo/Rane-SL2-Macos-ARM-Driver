@@ -2085,8 +2085,7 @@ static bool usb_open_all_do(void) {
     /* Buffers: the playback schedule's and capture's, each from its own interface. */
     g_fn_edge_at = g_fn_tried_at = 0;
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
-    if (!g_has_microframes && !g_fn_edge_at) {
-        LOG("Not streaming: macOS's USB frame number didn't change within 4 ms, so there is no USB clock to play by");
+    if (!g_has_microframes && !g_fn_edge_at) {   /* (dp_ref_from_frames has logged why) */
         usb_release_audio();
         return false;
     }

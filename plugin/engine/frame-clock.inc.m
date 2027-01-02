@@ -77,6 +77,9 @@ static void dbg_fn_note(uint64_t uf, uint64_t t, uint64_t w) {
                                    completions run 0.05-0.1 ms before a frame starts [measured on macOS 27] */
 #define FN_WIDTH_MS   0.12      /* two calls further apart than this were interrupted: not used */
 #define FN_RETRY_MS   2.0       /* an overdue one not found, or interrupted: not looked for again before this */
+#define FN_FIRST      3         /* a stream's first reference: the tightest of this many found uninterrupted ... */
+#define FN_FIRST_MS   500.0     /* ... or, where the driver is held up, of those found in this long */
+#define FN_STILL_MS   50.0      /* a number that stays the same for this long: there is no USB clock */
 static uint64_t g_fn_edge_at;   /* when the last one was found, 0 = none on this stream (g_q, or usb_open_all) */
 static uint64_t g_fn_tried_at;  /* when an overdue one was last looked for and not used (g_q) */
 
@@ -100,17 +103,36 @@ static bool fn_edge(double limit_ms, uint64_t *uf, uint64_t *start, uint64_t *wi
 
 static double dp_frame_at(uint64_t t);
 
-/* The frame clock from the older call. A stream's first reference is the tightest of three frame starts, within about
-   4 ms; after that, one every FN_EVERY_MS, when a frame is about to start anyway. One that isn't found, or that
-   was interrupted, leaves the reference as it is. */
+/* The frame clock from the older call. A stream's first reference is the tightest of FN_FIRST frame starts, within about
+   4 ms. Without one the stream can't start, so where the thread is held up as it looks (a busy Mac: the number has changed, by
+   one or by many, since the look before), the driver looks on, for FN_FIRST_MS at most, and then takes the tightest it has. A
+   number that stays the same for FN_STILL_MS is no clock. This runs as the stream is opened, before any of its transfers, with
+   g_mutex held and not on g_q. After that, one every FN_EVERY_MS, when a frame is about to start anyway. One that isn't found,
+   or that was interrupted, leaves the reference as it is. */
 static void dp_ref_from_frames(void) {
     uint64_t now = mach_absolute_time(), uf = 0, t = 0, w = 0;
     double tpm = ticks_per_ms();
     if (!g_fn_edge_at) {
-        uint64_t best = UINT64_MAX, buf = 0, bt = 0;
-        for (int i = 0; i < 3; i++)
-            if (fn_edge(1.3, &uf, &t, &w) && w < best) { best = w; buf = uf; bt = t; }
-        if (best == UINT64_MAX) return;
+        uint64_t best = UINT64_MAX, buf = 0, bt = 0, n0 = 0, same_since = now;
+        bool still = false;
+        /* (FN_FIRST looks even if the time is up: the thread may have been held up through all of it.) */
+        for (int looks = 0, good = 0; good < FN_FIRST; looks++) {
+            /* Has the number changed since the last look? The time is read before the number here, and after it when the number
+               is kept: a hold-up between the two then never makes a number that changes look still. */
+            uint64_t at = mach_absolute_time(), n = [g_dev frameNumberWithTime:NULL];
+            if (!looks || n != n0) { n0 = n; same_since = mach_absolute_time(); }
+            else if ((double)(at - same_since) >= FN_STILL_MS * tpm) { still = true; break; }
+            if (looks >= FN_FIRST && (double)(at - now) >= FN_FIRST_MS * tpm) break;
+            if (!fn_edge(1.3, &uf, &t, &w)) continue;
+            if (w < best) { best = w; buf = uf; bt = t; }
+            if ((double)w <= FN_WIDTH_MS * tpm) good++;
+        }
+        if (best == UINT64_MAX) {
+            if (still) LOG("Not streaming: macOS gives no USB frame number that changes, so there is no USB clock to play by");
+            else LOG("Not streaming: the driver was held up each time it looked for a change of macOS's USB frame number, so it has "
+                     "no USB clock to play by");
+            return;
+        }
         DBG_LOG("DBG frame clock from frame numbers: first frame start found within %.3f ms", (double)best / tpm);
         DBG_DO(dbg_fn_note(buf, bt, best));
         dp_ref_publish(buf, bt);

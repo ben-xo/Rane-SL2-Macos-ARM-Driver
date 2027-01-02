@@ -31,6 +31,7 @@
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
 #import <objc/runtime.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <sys/mman.h>
@@ -111,11 +112,13 @@ static char faults_logged[64];        // the packets the driver's last line at a
 static char refused_setting[16];   // the interface whose streaming setting the last of those names
 static const char *last_lines[8];   // the last lines logged, as their formats (every_call shows them when a step fails)
 static _Atomic unsigned lines_logged;
-static _Atomic int clock_missed;     // the lines that say a stream didn't start as the USB frame number didn't change in time
+static _Atomic int clock_missed;     // the lines that say a stream didn't start as the driver was held up at every look for a frame's start
+static bool clock_still;             // ... or as the USB frame number doesn't change
 static void keep(const char *fmt, ...) {
     last_lines[atomic_fetch_add(&lines_logged, 1) % 8] = fmt;
     if (strstr(fmt, "was refused") || strstr(fmt, "buffer allocation failed")) refused_lines++;
-    if (strstr(fmt, "USB frame number didn't change")) clock_missed++;
+    if (strstr(fmt, "held up each time it looked")) clock_missed++;
+    if (strstr(fmt, "no USB frame number that changes")) clock_still = true;
     if (strstr(fmt, "neither its firmware nor its loader")) unknown_lines++;
     if (strstr(fmt, "streaming setting was refused")) {
         va_list which;
@@ -166,6 +169,8 @@ static const char *throw_at = "";   // the method that throws
 static int thrown;                  // how often it did
 static bool frames_stuck;           // the frame number never changes
 static int frame_asks;              // calls of frameNumberWithTime:
+static int hold_from, hold_to;      // those after the first hold_from, up to hold_to, are held up, as a thread without a turn is ...
+static double hold_ms;              // ... for this long; 0: until the number has gone up by two, so that no change by one is seen
 static dispatch_semaphore_t frame_held, frame_go;   // set, the next of them says it has come, and waits to be let go
 static int thru_sent;               // thru commands sent to the box
 static uint64_t seed_at_start;      // the timeline's number for the HAL as a stream's interfaces were last claimed
@@ -454,8 +459,14 @@ static void complete(Request *r, IOReturn st, bool there) {
     dispatch_semaphore_t held = frame_held;
     if (held) { frame_held = nil; dispatch_semaphore_signal(held); dispatch_semaphore_wait(frame_go, DISPATCH_TIME_FOREVER); }
     uint64_t now = mach_absolute_time();
+    static uint64_t last;   // the number given last
+    if (frame_asks > hold_from && frame_asks <= hold_to) {
+        uint64_t until = hold_ms ? now + (uint64_t)(hold_ms * ticks_per_ms())
+                                 : frame_zero + (uint64_t)((double)(last + 2 - 1000) * ticks_per_ms()) + 1;
+        while (now < until) now = mach_absolute_time();
+    }
     if (t) *t = now;
-    return 1000 + (frames_stuck ? 0 : (uint64_t)((double)(now - frame_zero) / ticks_per_ms()));
+    return last = 1000 + (frames_stuck ? 0 : (uint64_t)((double)(now - frame_zero) / ticks_per_ms()));
 }
 - (io_service_t)ioService { return box; }
 - (const void *)interfaceDescriptor { return NULL; }
@@ -581,6 +592,7 @@ static bool nothing_held(void) {
 }
 // A box to open: the device and its interfaces, as find_box_service and usb_open_interface would leave them.
 static void plug_in(void) {
+    pthread_mutex_lock(&g_mutex);   // what the case before left for later (the decks put back) may be using the box
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
     if (g_q) dispatch_sync(g_q, ^{   // a connection the case before left open: the driver's own close isn't asked to end it
@@ -593,6 +605,7 @@ static void plug_in(void) {
     g_has_microframes = false;
     atomic_store(&g_box_present, true);
     atomic_store(&g_box_settled, true);
+    pthread_mutex_unlock(&g_mutex);
 }
 // The stand-in after a stream's stop has taken its interfaces, as the driver finds them again for the next.
 static void box_again(void) {
@@ -968,16 +981,8 @@ static void stream_for(int ms) {
         if (p.count) complete(p[0], kIOReturnSuccess, true);
     });
 }
-// A client's start. With the box there, the stand-in's frame number always changes: if the driver says that it didn't in time,
-// this thread had no turn on a busy Mac, and it starts again, as an app would.
-enum { TRIES = 10 };
 static bool starts(UInt32 client) {
-    bool ok = false;
-    for (int i = 0; i < TRIES && !ok; i++) {
-        int missed = clock_missed;
-        ok = DRIVER(StartIO)(NULL, kObjDevice, client) == 0;
-        if (went || clock_missed == missed) break;
-    }
+    bool ok = DRIVER(StartIO)(NULL, kObjDevice, client) == 0;
     if (ok) atomic_store(&io_runs, true);
     return ok;
 }
@@ -1090,11 +1095,7 @@ static void every_call(void) {
         int steps = 0;
         bool reached;
         snprintf(step, sizeof step, "%s", doing[what]);
-        const char *wrong = NULL;
-        for (int i = 0, missed = -1; i < TRIES && !wrong && missed != clock_missed; i++) {   // (again, if it had a start to repeat)
-            missed = clock_missed;
-            wrong = go_once(what, 0, false, NOTHING, &reached);
-        }
+        const char *wrong = go_once(what, 0, false, NOTHING, &reached);
         int n = own_calls;
         if (!wrong && n >= MADE) wrong = "more USB calls than the test has room for";
         if (wrong) { check(false, doing[what], wrong); continue; }
@@ -1118,6 +1119,7 @@ static void every_call(void) {
     pthread_join(io, NULL);
     detach();
     alarm(0);
+    for (int ms = 0; ms < LET_GO_MS && atomic_load(&g_unlisted); ms++) usleep(1000);   // a relist still on its way is over
     g_host = NULL;
     services_bcd = kModels[0].audio_bcd;
     atomic_store(&g_box_present, true);
@@ -2381,15 +2383,56 @@ int main(void) { @autoreleasepool {
     }
     printf("      at most %.4f ms out\n", worst);
     check(g_fn_edge_at && worst < limit, "the USB clock from frame numbers is within 0.0625 ms", "");
+    // A stream's first reference, where the thread is held up as it looks for a frame's start.
+    static const struct { int from, to; double ms; const char *what; } held_up[] = {
+        { 1, 11, 0, "a stream starts though its first looks for the USB frame number each miss its change" },
+        { 0, INT_MAX, 1.4, "  though every call is held up by 1.4 ms" }, { 2, 3, 80, "  though one call is held up by 80 ms" } };
+    for (size_t i = 0; i < sizeof held_up / sizeof *held_up; i++) {
+        plug_in();
+        frame_asks = 0; hold_from = held_up[i].from; hold_to = held_up[i].to; hold_ms = held_up[i].ms;
+        uint64_t t0 = mach_absolute_time();
+        bool started = DRIVER(StartIO)(NULL, kObjDevice, 7) == 0;
+        char where[32];
+        snprintf(where, sizeof where, "%.0f ms", (double)(mach_absolute_time() - t0) / ticks_per_ms());
+        hold_to = 0;
+        check(started, held_up[i].what, where);
+        if (started) DRIVER(StopIO)(NULL, kObjDevice, 7);
+    }
+    // Each call held up by 0.3 ms: no frame start is found as tight as FN_WIDTH_MS, and the tightest is within half of that.
+    plug_in();
+    g_fn_edge_at = 0; frame_asks = 0;
+    hold_from = 0; hold_to = INT_MAX; hold_ms = 0.3;
+    dp_ref_refresh();
+    hold_to = 0;
+    uint64_t at = mach_absolute_time();
+    double out = fabs(dp_frame_at(at) - (1000 + (double)(at - frame_zero) / ticks_per_ms()));
+    printf("      %.4f ms out\n", out);
+    check(g_fn_edge_at && out < 0.16, "  every call held up by 0.3 ms: the USB clock starts within 0.16 ms", "");
+    // Nothing in the way: no longer than three frames take (the quickest of 20, for a busy Mac).
+    double quickest = 1e9;
+    for (int i = 0; i < 20; i++) {
+        g_fn_edge_at = 0;
+        uint64_t t0 = mach_absolute_time();
+        dp_ref_refresh();
+        quickest = fmin(quickest, (double)(mach_absolute_time() - t0) / ticks_per_ms());
+    }
+    printf("      %.1f ms\n", quickest);
+    check(g_fn_edge_at && quickest < 3.5, "  nothing held up: the USB clock is there within 3.5 ms", "");
     // None found for over 500 ms, and the next look finds none either: the completions that follow at once don't each wait up
     // to a frame on the USB queue again; one after FN_RETRY_MS does.
     frames_stuck = true;
-    g_fn_edge_at = mach_absolute_time() - (uint64_t)((FN_OVERDUE_MS + 10) * ticks_per_ms());
-    g_fn_tried_at = 0;
-    dp_ref_from_frames();
-    frame_asks = 0;
-    for (int i = 0; i < 5; i++) dp_ref_from_frames();
-    int at_once = frame_asks;
+    int at_once = 0;
+    double five_ms = FN_RETRY_MS;   // the five took: as long as the pause, on a busy Mac, and they don't show it; again
+    for (int i = 0; i < 100 && five_ms >= FN_RETRY_MS; i++) {
+        g_fn_edge_at = mach_absolute_time() - (uint64_t)((FN_OVERDUE_MS + 10) * ticks_per_ms());
+        g_fn_tried_at = 0;
+        uint64_t from = mach_absolute_time();
+        dp_ref_from_frames();
+        frame_asks = 0;
+        for (int k = 0; k < 5; k++) dp_ref_from_frames();
+        at_once = frame_asks;
+        five_ms = (double)(mach_absolute_time() - from) / ticks_per_ms() - 1.3;   // (the first looked for 1.3 ms, before the pause)
+    }
     usleep((useconds_t)(FN_RETRY_MS * 1000 + 500));
     dp_ref_from_frames();
     printf("      %d frame number calls at the next 5 completions, %d after %.0f ms\n", at_once, frame_asks - at_once, FN_RETRY_MS);
@@ -2397,7 +2440,19 @@ int main(void) { @autoreleasepool {
     frames_stuck = false;
     frames_stuck = true;
     plug_in();
-    check(DRIVER(StartIO)(NULL, kObjDevice, 7) != 0 && all_unlocked() && !atomic_load(&g_io_running), "a frame number that never changes: no stream, and an error", "");
+    uint64_t refused_from = mach_absolute_time();
+    bool no_stream = DRIVER(StartIO)(NULL, kObjDevice, 7) != 0;
+    double refused_ms = (double)(mach_absolute_time() - refused_from) / ticks_per_ms();
+    printf("      %.0f ms\n", refused_ms);
+    check(no_stream && refused_ms < 2000 && clock_still && locks_free() && !atomic_load(&g_io_running),
+          "a frame number that never changes: no stream, an error within 2 s, and the log says why", "");
+    // Every change missed, by every look: refused too, for its own reason.
+    frames_stuck = false;
+    plug_in();
+    frame_asks = 0; hold_from = 1; hold_to = INT_MAX; hold_ms = 0; clock_missed = 0;
+    bool missed_all = DRIVER(StartIO)(NULL, kObjDevice, 7) != 0;
+    hold_to = 0;
+    check(missed_all && clock_missed == 1 && locks_free() && !atomic_load(&g_io_running), "  one whose every change is missed: the same, and the log says that", "");
     frames_stuck = false;
     check(stream_runs(), "  and the next stream starts", "");
 

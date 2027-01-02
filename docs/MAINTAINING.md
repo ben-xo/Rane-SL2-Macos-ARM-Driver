@@ -105,7 +105,7 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
 ### Porting the SL 2's fixes to the SL 3 / SL 4
 
 Entries refer to the bug catalogue in the SL 2's `docs/SL2-AUDIO-ENGINE.md`. The list covers the entries up to 108,
-and 137 to 144, but not every one of them: check an entry that isn't here against the other drivers' code. A later entry that
+and 137 to 145, but not every one of them: check an entry that isn't here against the other drivers' code. A later entry that
 concerns only some of the drivers says so.
 
 - **Directly**: shared code or a shared HAL/USB pattern: 1 sample-rate handshake; 2 fixed timeline anchor; 4 clock
@@ -141,7 +141,7 @@ concerns only some of the drivers says so.
   finished, by its count (each box's own check that a counted frame has arrived: its marks), and turned off if it's wrong
   there (`g_er_off`); 143 a stream starts from the first whole capture transfer after the one always discarded (each box's
   own `cap_packet_written`, and its `box_slot` in `tools/test-usb-faults.m`); 144 every USB buffer read and written through the
-  driver's own mapping (`iobuf_map`; the size is a constant, the largest model's).
+  driver's own mapping (`iobuf_map`; the size is a constant, the largest model's); 145 the first USB frame looked for while the number changes.
 
 - **With the deep schedule** (late writes into queued transfers): 7, 9, 10, 11, 12, 13, 14, 16, 17, 18.
 
