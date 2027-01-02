@@ -146,7 +146,7 @@ tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad1
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     766aab2ec5da2d6b2335c04baf49820d all
-tools/hwtest.sh                                    body     bc347fc6439f5fecf06f39c9180a5747 all
+tools/hwtest.sh                                    body     29b3a3f3a22e0291ed831251faa1f564 all
 tools/kit/BOXkit.sh                                body     8bfeab635f31d003352abd3c504c253c sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     6f6127305b2ed37e1c967f2034fe9eaf all
 tools/device.sh                                    body     45a87047a0149b775f49e5ed1a2237ce all
@@ -169,4 +169,5 @@ keys tools/controlpanel/build-app.sh all EXEC FIRMWARE_FILES SOURCES STATUS_HEAD
 keys tools/device.sh all API_FRAMEWORKS APP_NAME BIN_TOOLS DRIVER FLASHER LOG_TAG MIDI_DRIVER PANEL_NAME PKG_FILE PKG_ID PRODUCT PRODUCT_ES RANE_KEXTS REPO SERIAL_ALL SLUG STUB_KEXTS SUBSYS UNIT USB_BOOT_BCD USB_FIRMWARE ZIP_FILE ZIP_TOP
 keys tools/device.sh sixty DEV ZIP_FILE_SIM
 keys tools/hwtest.sh sixty NCH_IN NCH_OUT
+keys tools/hwtest.sh sl4 RESERVE_96
 keys tools/check-package.sh all dev_checks() dev_option() ES_COMMANDS FIRMWARE_WORDS KIT_SH VERSION_BINS VERSION_BUNDLES ZIP_FILES ZIP_SCRIPTS ZIP_TREES
