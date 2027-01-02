@@ -6,17 +6,17 @@
    engine/usb-close.inc.m, engine/capture-faults.inc.m and the globals it uses (g_added_iter, g_box_arrived,
    g_box_present, g_boot_mode, g_dev_regid, g_hal_safety_us, g_hotplug_q, g_hw_connected, g_notify_port, g_removed_iter,
    g_early_state, g_in_safety_us, g_io_clients, g_io_running, g_mutex, g_unlisted), with LOG_BOX
-   defined (LOG with the box's name in front). The box's own part is declared below and defined by the driver just after
-   the include. It isn't built on its own: it is part of the driver's one translation unit. The driver's engine doc
-   describes this code, and its bug catalogue has its history. */
+   defined (LOG with the box's name in front). The box's own part is declared below and defined outside this file: on a box
+   with decks most of it by engine/deck.inc.m, the rest by the driver. It isn't built on its own: it is part of the
+   driver's one translation unit. The driver's engine doc describes this code, and its bug catalogue has its history. */
 
 #ifndef ENGINE_DEBUG
 #error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
 #endif
 
 static bool box_arrivals_held(io_iterator_t iter);   /* a stand-in for the box holds USB arrivals (drained, ignored) */
-/* The decks' part (engine/deck.inc.m), under g_mutex: before connect_box opens the box; the box opened with nothing
-   streaming; before the box is closed after an unplug; after it is closed. */
+/* The box's own part (engine/deck.inc.m on a box with decks), under g_mutex: before connect_box opens the box; the box
+   opened with nothing streaming; before the box is closed after an unplug; after it is closed. */
 static void box_before_open(void);
 static void box_connected(bool routed);
 static void box_leaving(void);

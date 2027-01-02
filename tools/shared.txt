@@ -110,8 +110,8 @@ plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47
 plugin/RaneStatus.h                                whole    081799028eeda2b17e0dd2948da319a9 all
 plugin/RaneModel.h                                 whole    b44020c581bfa522b1d353cf18c8a656 all
 plugin/Device-Info.plist                           marked   0f39ef9cad7b28be572ba06ab23b1dee all
-plugin/engine/lifecycle.inc.m                      whole    fe4b29d78cc157674ce695a5b2b12ea3 all
-plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bcf093738396b1 all
+plugin/engine/lifecycle.inc.m                      whole    35daf40a6c1fda449c417507eb095b5f all
+plugin/engine/hw-status.inc.m                      whole    3b33930ac7645c138dc37a537894e5c2 all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
 plugin/engine/rate.inc.m                           whole    ca3dce2a39c959e71f0543866e4ce0ac all
 # plugin/engine/deck.inc.m: the SL drivers only: their decks' analogue thru; a Sixty-series mixer has no thru.

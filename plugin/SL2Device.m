@@ -521,8 +521,6 @@ static void input_overrun_note(void) {
         (double)(now - atomic_load(&g_stream_since)) < OVERRUN_EDGE_MS * ticks_per_ms()) return;
     LOG("The box's input overran: the Mac didn't collect it for a moment (note 0x00)");
 }
-/* An unsolicited report from the box, one that no hid_cmd was waiting for: what it says goes into the status, and what
-   is for clients is queued for them. On g_q, from hid_read's completion. */
 /* How the driver reads what comes back on the HID IN pipe (reply_refused, reply_is_awaited, report_is_boxs), shared
    with the other drivers; under the name it uses for the EEPROM write. */
 #define CMD_EEPROM_WRITE SL2_CMD_EEPROM_WRITE
@@ -530,6 +528,8 @@ static void input_overrun_note(void) {
 
 static void deck_reported(int d, bool thru);   /* engine/deck.inc.m, below */
 static bool port_report(const uint8_t *b);    /* engine/hw-status.inc.m, below */
+/* An unsolicited report from the box, one that no hid_cmd was waiting for: what it says goes into the status, and what
+   is for clients is queued for them. On g_q, from hid_read's completion. */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     /* The box's MIDI-style messages: note thru and switch state, and queue them for clients. */
     if (b[0] == SL2_REPORT_HIDI) {
@@ -808,7 +808,7 @@ static _Atomic int      g_dp_writers;         /* WriteMix calls currently inside
 static _Atomic uint64_t g_dp_x0, g_dp_F0;     /* current anchor: first position / frame */
 static _Atomic uint64_t g_dp_newest;          /* newest published frame: where WriteMix starts looking */
 
-/* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
+/* The schedule's bookkeeping, used only on g_q, but for g_dp_started: set for each stream by dp_alloc, dp_start and dp_anchor. */
 static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
 static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or a debug hook's (dp_alloc) */
 static bool     g_dp_far_logged;              /* a slot left out as too far ahead was logged this stream (g_q) */
@@ -1714,10 +1714,10 @@ static dispatch_queue_t usb_queue_create(void) {
     return dispatch_queue_create(DRIVER_ID ".usb", qa);
 }
 
+static bool g_hid_reconfigured;   /* usb_open_hid has set the configuration again for this device */
 /* Open the box's interface ifnum (its bInterfaceNumber) if it is there and nobody else holds it. *there
    says whether it is there at all; if the open fails, *err gets why and *holder (if given) the name of
    the client holding the interface (its UsbExclusiveOwner), or nil if nobody does. */
-static bool g_hid_reconfigured;   /* usb_open_hid has set the configuration again for this device */
 static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString **holder, NSError **err) {
     IOUSBHostInterface *found = nil;
     *there = false;
@@ -1758,17 +1758,16 @@ static bool usb_configure(NSUInteger value) {
     return false;
 }
 
-/* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
-   is opened once and kept: if its HID interface isn't registered yet (interfaces appear
-   asynchronously after the device is configured), a later call only looks for it again. Once that interface is
-   open, a step that fails ends the open and undoes it (usb_open_hid), and a later call starts from scratch. */
-/* Open the box's device and HID interface, unless already open. With idle_routing, a box opened here
-   gets its decks' routing for when nothing streams (set_idle_routing) as the first commands after its
-   version is read, before the other status queries: a box that has just powered up passes analogue thru
-   until then (*routed says whether it was sent here). */
 static bool set_idle_routing(void);   /* the decks with nothing streaming (engine/deck.inc.m, below) */
 static uint64_t g_box_arrived;   /* host time the box last appeared (on_usb_added) */
 static uint64_t g_box_routed;    /* host time its routing was sent at open */
+/* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
+   is opened once and kept: if its HID interface isn't registered yet (interfaces appear
+   asynchronously after the device is configured), a later call only looks for it again. Once that interface is
+   open, a step that fails ends the open and undoes it (usb_open_hid), and a later call starts from scratch.
+   With idle_routing, a box opened here gets its decks' routing for when nothing streams (set_idle_routing)
+   as the first commands after its version is read, before the other status queries: a box that has just
+   powered up passes analogue thru until then (*routed says whether it was sent here). */
 static bool usb_open_hid_do(bool idle_routing, bool *routed) {
     if (routed) *routed = false;
     /* Open only once it has got to the end (g_hw_connected). */
@@ -2021,14 +2020,14 @@ static void usb_release_audio(void) {
 #endif
 #include "engine/rate.inc.m"
 
-/* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
-   USB audio and queue the capture transfers (playback starts from the capture handler). On any
-   failure, everything opened so far is released again. */
 /* The decks at a stream's start and stop, and back on thru later (engine/deck.inc.m, below). */
 static void thru_restore_later(void);
 static void decks_at_stream_start(void);
 static void decks_at_stream_stop(void);
 
+/* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
+   USB audio and queue the capture transfers (playback starts from the capture handler). On any
+   failure, everything opened so far is released again. */
 static bool usb_open_all_do(void) {
     if (!usb_ensure_hid()) return false;
     /* The open box running Rane's bootstrap has no audio to stream. (A box in its bootloader attached
@@ -2383,7 +2382,7 @@ static Boolean SL2_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, 
         }
         return false;
     }
-    /* The device, including the SL 2's custom properties ('sl2h', 'sl2s', 'sl2q') */
+    /* The device, including the SL 2's custom properties (kCustomProps) */
     if (oid == kObjDevice) {
         switch (s) {
             case kAudioObjectPropertyBaseClass:
