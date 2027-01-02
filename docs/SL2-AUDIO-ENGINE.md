@@ -1971,7 +1971,8 @@ Entries 78-80 came from aligning the SL 2's, SL 3's and SL 4's flashers.
       then, and the open fails with a line in the log.
     - Test: `make faulttest`: "the box goes …" at a buffer, a command and in mid-stream (on the code before, each access
       ends the test by a signal), "a stream maps each of its USB buffers once", and "a stop whose aborts throw, as playback
-      starts". On a box: unplug it while streaming and while idle, with a client sending commands, on macOS 12 to 14.
+      starts". And the box gone at each USB call in turn, before it and after it, in eight things the driver does, and back or not: nothing
+      crashes, hangs or stays locked, and the box that is back opens and streams. On a box: unplug it while streaming and while idle, with a client sending commands, on macOS 12 to 14.
 
 ## Testing
 

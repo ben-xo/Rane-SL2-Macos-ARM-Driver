@@ -24,7 +24,9 @@
      9. A stream whose second capture transfer comes wrong, or whose every transfer does (start_cases, which box_cases calls
         at each of the box's rates).
     10. The memory of the USB buffers gone while the driver still holds them, as macOS 12 to 14 takes it away when the box goes:
-        as the box is opened, as a stream starts, and in mid-stream, under every reader and writer of a buffer. */
+        as the box is opened, as a stream starts, and in mid-stream, under every reader and writer of a buffer.
+    11. The box gone at each USB call in turn, whatever the driver is doing, and back or not (every_call): here the driver finds,
+        opens and closes the box all by itself, through the stand-in's registry. */
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -35,9 +37,15 @@
 // A registry search finds nothing, unless a case says how many devices are attached (attached): then it gives them on an
 // iterator of its own (2), once (the search after it, for the box to open, finds none).
 static int attached;
-#define IOServiceMatching(name) (attached ? CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, \
+#define IOServiceMatching(name) (attached || box_id ? CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, \
                                                                        &kCFTypeDictionaryValueCallBacks) : NULL)
-static kern_return_t matching_services(mach_port_t p, CFDictionaryRef m, io_iterator_t *it) { CFRelease(m); *it = 2; return KERN_SUCCESS; }
+/* The box attached in every_call: its registry entry ID, which is its io_service_t here too (0: none, or another case's
+   stand-in). An iterator with such a number gives that one device, once; iterator 4 gives interfaces 0 to 7 (100 to 107). */
+enum { FIRST_BOX = 1000, INTERFACES = 100 };
+static _Atomic uint32_t box_id;
+static kern_return_t matching_services(mach_port_t p, CFDictionaryRef m, io_iterator_t *it) {
+    CFRelease(m); *it = box_id ? box_id : 2; return KERN_SUCCESS;
+}
 #define IOServiceGetMatchingServices matching_services
 static int services;   // how many the next notification's iterator has
 // The box's HID interface among the device's own (iterator 3), for a case that has the driver look for it: not there yet,
@@ -45,10 +53,17 @@ static int services;   // how many the next notification's iterator has
 static enum { HID_ABSENT, HID_THERE, HID_HELD } hid_intf;
 static int hid_ifnum, hid_asked;
 static kern_return_t child_services(io_registry_entry_t e, const char *plane, io_iterator_t *it) {
-    hid_asked = 0; *it = 3; return KERN_SUCCESS;
+    hid_asked = 0; *it = e < FIRST_BOX ? 3 : e == box_id ? 4 : 5; return KERN_SUCCESS;   // (5: a box that has gone has none)
 }
+static kern_return_t no_parent(io_registry_entry_t e, const char *plane, io_registry_entry_t *parent) { return KERN_FAILURE; }
+#define IORegistryEntryGetParentEntry no_parent
+#define IOObjectRetain(o) ((void)(o))
 #define IORegistryEntryGetChildIterator child_services
 static io_service_t next_service(io_iterator_t i) {
+    static _Thread_local unsigned given;   // the driver goes through each iterator to its end
+    if (i >= FIRST_BOX) return given++ ? (given = 0, IO_OBJECT_NULL) : i;
+    if (i == 4) return given < 8 ? INTERFACES + given++ : (given = 0, IO_OBJECT_NULL);
+    if (i == 5) return IO_OBJECT_NULL;
     if (i == 3) return hid_intf != HID_ABSENT && !hid_asked++ ? (io_service_t)1 : IO_OBJECT_NULL;
     if (i == 2) return attached > 0 ? attached--, (io_service_t)1 : IO_OBJECT_NULL;
     return services > 0 ? services--, (io_service_t)1 : IO_OBJECT_NULL;
@@ -57,6 +72,7 @@ static io_service_t next_service(io_iterator_t i) {
 #define IOObjectConformsTo(o, class) ((void)(o), !strcmp((class), "IOUSBHostInterface"))
 static uint64_t services_regid;   // the registry entry ID the iterator's services have (0: none to read)
 static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
+    if (e >= FIRST_BOX) { *id = e; return KERN_SUCCESS; }
     if (!services_regid) return KERN_INVALID_ARGUMENT;
     *id = services_regid;
     return KERN_SUCCESS;
@@ -68,13 +84,15 @@ static bool services_named;   // they have a USB Product Name, as a box running 
 /* A property the caller owns, as IORegistryEntryCreateCFProperty's: CF_RETURNS_RETAINED tells the static analyzer, as this
    name, without Create, doesn't. */
 static CF_RETURNS_RETAINED CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
+    int ifnum = (int)e - INTERFACES;
+    if (CFEqual(key, CFSTR("bInterfaceNumber")) && e >= INTERFACES) return CFNumberCreate(NULL, kCFNumberIntType, &ifnum);
     if (CFEqual(key, CFSTR("bInterfaceNumber"))) return CFNumberCreate(NULL, kCFNumberIntType, &hid_ifnum);
     if (CFEqual(key, CFSTR("UsbExclusiveOwner"))) return hid_intf == HID_HELD ? CFRetain(CFSTR("another driver")) : NULL;
     if (CFEqual(key, CFSTR("USB Product Name"))) return services_named ? CFRetain(CFSTR("stand-in")) : NULL;
     if (CFEqual(key, CFSTR("bcdDevice")) && services_bcd >= 0) return CFNumberCreate(NULL, kCFNumberIntType, &services_bcd);
     if (CFEqual(key, CFSTR("idVendor"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_vid);
     if (CFEqual(key, CFSTR("idProduct"))) return CFNumberCreate(NULL, kCFNumberIntType, &services_pid);
-    return IORegistryEntryCreateCFProperty(e, key, a, o);
+    return e < INTERFACES ? IORegistryEntryCreateCFProperty(e, key, a, o) : NULL;
 }
 #define IORegistryEntryCreateCFProperty service_property
 #define IOObjectRelease(o) ((void)(o))
@@ -91,8 +109,13 @@ static void at_store(const volatile void *obj, bool zero);
 static int restored_lines, unknown_lines, refused_lines;
 static char faults_logged[64];        // the packets the driver's last line at a stream's stop says failed: "damaged counted, missed counted"
 static char refused_setting[16];   // the interface whose streaming setting the last of those names
+static const char *last_lines[8];   // the last lines logged, as their formats (every_call shows them when a step fails)
+static _Atomic unsigned lines_logged;
+static _Atomic int clock_missed;     // the lines that say a stream didn't start as the USB frame number didn't change in time
 static void keep(const char *fmt, ...) {
+    last_lines[atomic_fetch_add(&lines_logged, 1) % 8] = fmt;
     if (strstr(fmt, "was refused") || strstr(fmt, "buffer allocation failed")) refused_lines++;
+    if (strstr(fmt, "USB frame number didn't change")) clock_missed++;
     if (strstr(fmt, "neither its firmware nor its loader")) unknown_lines++;
     if (strstr(fmt, "streaming setting was refused")) {
         va_list which;
@@ -176,18 +199,44 @@ static void maybe_throw(SEL s) {
     @throw [NSException exceptionWithName:NSInvalidArgumentException reason:@"unrecognized selector (the test's)" userInfo:nil];
 }
 
+/* Each call to the box, counted for every_call, which has the box go at one of them: before it, so that it fails, or as soon
+   as it is done. A call on something of a box that has gone fails, whichever box is there now. */
+static _Atomic int calls;           // calls so far
+enum { MADE = 4096 };               // room for more than any operation makes
+static struct { SEL call; const void *on; } made[MADE];   // and which they were, each on which pipe or interface
+static _Atomic int go_at;           // the call the box goes at (0: none)
+static bool go_after;               // ... once it is done
+static _Thread_local bool gone_call;   // this call is to a box that has gone
+static _Thread_local bool opens;       // ... and it opens the device
+static void box_goes(void);
+static const char *misused;         // a call made on something already destroyed, or on a pipe of it
+static int call_begins(uint32_t box, const void *on, bool closed, SEL s) {
+    if (closed) misused = sel_getName(s);
+    maybe_throw(s);
+    int had = calls;   // (asking for the frame number again until it changes, as the USB clock does, is one call)
+    bool asks = s == @selector(frameNumberWithTime:) && had > 0 && had < MADE && made[had].call == s;
+    int n = asks ? 0 : atomic_fetch_add(&calls, 1) + 1;
+    if (n < MADE) made[n].call = s, made[n].on = on;
+    if (n && n == go_at && !go_after) box_goes();
+    gone_call = device_gone || box != box_id;
+    opens = false;
+    return n;
+}
+static void call_over(const int *n) { if (*n && *n == go_at && go_after) box_goes(); }
+#define USB_CALL int call __attribute__((cleanup(call_over), unused)) = call_begins(box, (__bridge void *)self, closed || (of && of->closed), _cmd)
+
 static void arm_refusal(const char *method, int nth, int n) {
     refuse_at = method; refuse_nth = nth; refuse_n = n; refuse_calls = refused_lines = 0;
 }
 static bool refused(SEL s, NSError **e) {
-    if (!device_gone && (strcmp(sel_getName(s), refuse_at) || ++refuse_calls < refuse_nth || refuse_calls >= refuse_nth + refuse_n)) return false;
+    if (!gone_call && (strcmp(sel_getName(s), refuse_at) || ++refuse_calls < refuse_nth || refuse_calls >= refuse_nth + refuse_n)) return false;
     if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnNotResponding userInfo:nil];
     return true;
 }
 
 /* A buffer as IOUSBHost gives one: pages that macOS maps into the process, and on macOS 12 to 14 takes out again as the box
    goes, whoever still holds the object (memory_goes). */
-typedef struct Pages { void *at; size_t bytes; struct Pages *next, **link; } Pages;
+typedef struct Pages { void *at; size_t bytes; uint32_t box; struct Pages *next, **link; } Pages;
 static Pages *mapped;   // every buffer's that is still held
 static pthread_mutex_t mapped_mtx = PTHREAD_MUTEX_INITIALIZER;
 @interface KernelBuffer : NSMutableData
@@ -197,6 +246,7 @@ static pthread_mutex_t mapped_mtx = PTHREAD_MUTEX_INITIALIZER;
     if (!(self = [super init])) return nil;
     length = n;
     pages = calloc(1, sizeof *pages);
+    pages->box = box_id;
     pages->bytes = (n + vm_page_mask) & ~(size_t)vm_page_mask;
     pages->at = mmap(NULL, pages->bytes, PROT_READ | PROT_WRITE, MAP_ANON | MAP_SHARED, -1, 0);
     pthread_mutex_lock(&mapped_mtx);
@@ -218,13 +268,14 @@ static pthread_mutex_t mapped_mtx = PTHREAD_MUTEX_INITIALIZER;
 - (const void *)bytes { return pages->at; }
 - (void *)mutableBytes { return pages->at; }
 @end
-static void memory_goes(void) {
-    device_gone = true;
+static void take_memory(uint32_t next_box) {
     pthread_mutex_lock(&mapped_mtx);
     for (Pages *p = mapped; p; p = p->next)   // nothing else may come to be at these addresses, so that touching one is always caught
         mmap(p->at, p->bytes, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
+    box_id = next_box;
     pthread_mutex_unlock(&mapped_mtx);
 }
+static void memory_goes(void) { device_gone = true; take_memory(0); }
 // Touching memory that is gone ends the process, as it ends coreaudiod's host for the driver: the test says where.
 static const char *touching = "a case before the memory goes";
 static void touched(int sig) {
@@ -250,19 +301,70 @@ static bool is_deck_cmd(const uint8_t *c) {
 #endif
 }
 
+// The read queued on the report pipe (on any, for nil) is over: its completion, for one caller only.
+static Done take_read(id pipe) {
+    pthread_mutex_lock(&mapped_mtx);
+    Done h = !pipe || pending_pipe == pipe ? pending : nil;
+    if (h) pending = nil;
+    pthread_mutex_unlock(&mapped_mtx);
+    return h;
+}
+/* The isochronous requests the box of every_call has, in order: its completions come when the test says (complete_one). */
+typedef void (^IsoDone)(IOReturn, IOUSBHostIsochronousTransaction *);
+@interface Request : NSObject { @public id pipe; NSMutableData *data; bool in; IOUSBHostIsochronousTransaction *list; NSUInteger n; IsoDone done; }
+@end
+@implementation Request
+@end
+static NSMutableArray<Request *> *requests;
+// Takes out the requests of a pipe (nil: all), at most `most`.
+static NSArray<Request *> *take_requests(id pipe, NSUInteger most) {
+    NSMutableArray *out = [NSMutableArray new];
+    @synchronized (requests) {
+        for (Request *r in requests) if (out.count < most && (!pipe || r->pipe == pipe)) [out addObject:r];
+        [requests removeObjectsInArray:out];
+    }
+    return out;
+}
+// Completes one, on g_q: every packet whole, or none. there: the buffer's memory is, so that the box's audio can be put in it.
+/* The driver's: puts `frames` frames of audio in packet k of a transfer's buffer, or, with -1, leaves it unwritten but given as
+   full. Gives the bytes the kernel would say came. */
+static int box_slot(uint8_t *slots, int k, int frames);
+static void complete(Request *r, IOReturn st, bool there) {
+    int frames = (int)(g_sr / 8000);
+    for (NSUInteger k = 0; k < r->n; k++) {
+        r->list[k].status = st;
+        r->list[k].completeCount = st ? 0 : !r->in ? r->list[k].requestCount :
+                                   there ? (uint32_t)box_slot(r->data.mutableBytes, (int)k, frames) : (uint32_t)frames * FRAME_BYTES;
+    }
+    r->done(st, r->list);
+}
+
 @interface Standin : NSObject
 @end
-@implementation Standin
+@implementation Standin { uint32_t box; Standin *of; bool closed; }   // the box's, an interface's pipe; destroyed
+- (instancetype)init { if ((self = [super init])) box = box_id; return self; }
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h {
-    maybe_throw(_cmd);
+    USB_CALL;
     if (refused(_cmd, e)) return NO;
-    if ((id)self == (id)g_hpipe_in) { pending_buf = b; pending = h; pending_pipe = self; }
+    if ((id)self == (id)g_hpipe_in) {
+        // (the one before is let go of after the lock, which that takes too)
+        NSMutableData *last __attribute__((objc_precise_lifetime, unused)) = pending_buf;
+        pthread_mutex_lock(&mapped_mtx);
+        pending_buf = b; pending = h; pending_pipe = self;
+        pthread_mutex_unlock(&mapped_mtx);
+    }
     return YES;
 }
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
                          options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h {
-    maybe_throw(_cmd);
-    if (device_gone) return !refused(_cmd, e);
+    USB_CALL;
+    if (gone_call) return !refused(_cmd, e);
+    if (box) {
+        Request *r = [Request new];
+        r->pipe = self; r->data = b; r->in = (id)self == (id)g_cpipe; r->list = l; r->n = n; r->done = h;
+        @synchronized (requests) { [requests addObject:r]; }
+        return YES;
+    }
     if ((id)self == (id)g_ppipe) {
         if (refuse_play_ahead && f > [self frameNumberWithTime:NULL] + refuse_play_ahead) {
             play_refused++;
@@ -283,10 +385,14 @@ static bool is_deck_cmd(const uint8_t *c) {
     return YES;
 }
 - (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
-    maybe_throw(_cmd);
+    USB_CALL;
     if (gone_at_cmd && !--gone_at_cmd) memory_goes();
-    if (device_gone) { cmds_sent++; return !refused(_cmd, e); }
-    const uint8_t *c = b.bytes;
+    uint8_t c[HID_REPORT_LEN];
+    pthread_mutex_lock(&mapped_mtx);   // so that its memory doesn't go meanwhile (box_goes)
+    if (device_gone || box != box_id) gone_call = true;
+    else memcpy(c, b.bytes, sizeof c);
+    pthread_mutex_unlock(&mapped_mtx);
+    if (gone_call) { cmds_sent++; return !refused(_cmd, e); }
     if (cmds_sent < (int)sizeof cmd_log) { cmd_log[cmds_sent] = c[0]; cmd_deck[cmds_sent] = is_deck_cmd(c); }
     cmds_sent++;
     if (is_deck_cmd(c)) thru_sent++;
@@ -294,42 +400,56 @@ static bool is_deck_cmd(const uint8_t *c) {
     if (decks_lost) { decks_lost = false; for (int d = 0; d < NDECKS; d++) deck_reported(d, false); }
 #endif
     bool deck = is_deck_cmd(c) && !decks_refused;
-    if ((c[0] != CMD_PORT_STATUS || port_silent) && !deck) return NO;
+    if ((c[0] != CMD_PORT_STATUS || port_silent) && !deck && !box) return NO;   // (every_call's box answers them all)
     // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port; or a deck taken (its tag
     // back). The reply comes on the queued read, as the box's does; every other command is refused.
     uint8_t r[HID_REPORT_LEN] = {0};
     memcpy(r, c, 5);
     if (!deck) { r[5] = 0; r[6] = other_port; }
+    if (c[0] == CMD_VERSION) r[5] = 2;   // 2.00
     NSData *d = [NSData dataWithBytes:r length:sizeof r];
     dispatch_async(g_q, ^{
-        Done h = pending; pending = nil;
+        Done h = take_read(nil);
         if (!h) return;
-        memcpy(pending_buf.mutableBytes, d.bytes, HID_REPORT_LEN);
+        pthread_mutex_lock(&mapped_mtx);   // so that its memory doesn't go meanwhile (box_goes)
+        bool there = self->box == box_id;
+        if (there) memcpy(pending_buf.mutableBytes, d.bytes, HID_REPORT_LEN);
+        pthread_mutex_unlock(&mapped_mtx);
+        if (!there) { h(kIOReturnNotResponding, 0); return; }   // gone before it answered
         h(kIOReturnSuccess, HID_REPORT_LEN);
     });
     return YES;
 }
-- (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return !refused(_cmd, e); }
-- (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); if (pending_pipe == self) pending = nil; return YES; }
+- (BOOL)clearStallWithError:(NSError **)e { USB_CALL; return !refused(_cmd, e); }
+- (BOOL)abortWithError:(NSError **)e { USB_CALL;
+    if (box) {   // as IOUSBHost does: every request ends, and its completion follows on the queue
+        NSArray<Request *> *mine = take_requests(self, NSUIntegerMax);
+        dispatch_async(g_q, ^{ for (Request *r in mine) complete(r, kIOReturnAborted, false); });
+    }
+    Done h = take_read(self);
+    if (h && box) dispatch_async(g_q, ^{ h(kIOReturnAborted, 0); });
+    return !refused(_cmd, e);
+}
 - (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e {
-    maybe_throw(_cmd);
+    USB_CALL;
     if (refused(_cmd, e)) return NO;
 #if !RATE_FIXED
     if (a) seed_at_start = atomic_load(&g_zts_seed);   // for the rate change's new timeline
 #endif
     return YES;
 }
-- (void)destroy { maybe_throw(_cmd); }
-- (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return refused(_cmd, e) ? nil : [Standin new]; }
+- (void)destroy { USB_CALL; closed = true; }
+- (id)copyPipeWithAddress:(NSUInteger)a error:(NSError **)e { USB_CALL; if (refused(_cmd, e)) return nil; Standin *p = [Standin new]; p->of = self; return p; }
 - (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e {
-    maybe_throw(_cmd);
+    USB_CALL;
     if (refused(_cmd, e)) return nil;
     NSMutableData *d = [[KernelBuffer alloc] initWithLength:n];
     if (gone_at_buffer && !--gone_at_buffer) memory_goes();
     return d;
 }
 - (uint64_t)frameNumberWithTime:(uint64_t *)t {
-    maybe_throw(_cmd);
+    USB_CALL;
+    if (gone_call) { if (t) *t = 0; return 0; }
     frame_asks++;
     dispatch_semaphore_t held = frame_held;
     if (held) { frame_held = nil; dispatch_semaphore_signal(held); dispatch_semaphore_wait(frame_go, DISPATCH_TIME_FOREVER); }
@@ -337,14 +457,14 @@ static bool is_deck_cmd(const uint8_t *c) {
     if (t) *t = now;
     return 1000 + (frames_stuck ? 0 : (uint64_t)((double)(now - frame_zero) / ticks_per_ms()));
 }
-- (io_service_t)ioService { return IO_OBJECT_NULL; }
+- (io_service_t)ioService { return box; }
 - (const void *)interfaceDescriptor { return NULL; }
 - (const void *)configurationDescriptor {
     static const IOUSBConfigurationDescriptor cfg;
     return configured && (id)self == (id)g_dev ? &cfg : NULL;
 }
 - (BOOL)configureWithValue:(NSUInteger)v matchInterfaces:(BOOL)m error:(NSError **)e {
-    maybe_throw(_cmd);
+    USB_CALL;
     if (refused(_cmd, e)) return NO;
     configured = v != 0;
     if (hid_intf == HID_HELD) hid_intf = HID_THERE;   // new interfaces, offered to nobody
@@ -357,6 +477,14 @@ static bool is_deck_cmd(const uint8_t *c) {
 // driver holds it.
 static id open_intf(id __attribute__((ns_consumed)) self, SEL s, io_service_t svc, NSUInteger o, dispatch_queue_t q, NSError **e, id h)
     __attribute__((ns_returns_retained)) {
+    if (box_id) {   // every_call: the device, or one of its interfaces
+        uint32_t box = svc >= FIRST_BOX ? svc : (uint32_t)g_dev.ioService;
+        int call __attribute__((cleanup(call_over), unused)) = call_begins(box, NULL, false, s);
+        opens = svc >= FIRST_BOX && !gone_call;
+        if (!gone_call) return [Standin new];
+        if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnNoDevice userInfo:nil];
+        return nil;
+    }
     if (hid_intf == HID_THERE) return [Standin new];
     if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnExclusiveAccess userInfo:nil];
     return nil;
@@ -383,7 +511,7 @@ static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef key, CFProper
     if (CFEqual(key, APP_THRU_STORAGE_KEY)) { CFNumberGetValue(v, kCFNumberIntType, &stored); return 0; }
 #endif
     // A rate change keeps the rate between the stream's stop and its restart: the interfaces are there to claim again.
-    if (!g_play && !g_cap) { g_play = (id)[Standin new]; g_cap = (id)[Standin new]; }
+    if (!g_play && !g_cap && !box_id) { g_play = (id)[Standin new]; g_cap = (id)[Standin new]; }
     return 0;
 }
 static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef key) { return 0; }
@@ -510,9 +638,6 @@ static Float64 other_rate(void) {
 }
 #endif
 
-/* The driver's: puts `frames` frames of audio in packet k of a transfer's buffer, or, with -1, leaves it unwritten but given as
-   full. Gives the bytes the kernel would say came. */
-static int box_slot(uint8_t *slots, int k, int frames);
 /* A stream's start, at one of the box's rates: two seconds of capture for each case, and what the driver makes of them: the
    samples it counts against those the box sent, its clock, and how far playback gets from capture. The first transfer is
    always the box's stale data. Then:
@@ -745,6 +870,260 @@ static void writer_case(void) {
     check(no_buffers() && stream_runs(), "  and the next stream starts", "");
 }
 
+/* The box gone at each USB call in turn. For each thing the driver does (doing), the first time through counts the USB calls it
+   makes, N; then the box goes at call 1, at call 2, and so on to N, its buffers' memory with it, both before the call, which
+   fails, and as soon as it is done; and each of those with what comes next (then): nothing; the box again at once, its new
+   device arriving after the old one's removal or before it; or its loader. Where a call is repeated (a buffer or a request for
+   each ms of a stream), only the first and last of the run count, as those between leave the driver where the first did.
+   The removal comes as macOS sends it: on the hot-plug queue, while the driver is still at it, with the requests the box had
+   failing on g_q, and the HAL's IO thread still reading and writing. Afterwards nothing has crashed or hung, no lock is held,
+   nothing of the box that went is held either, and the box that is back (or the next one) is open, by itself, and streams. */
+enum { ARRIVING, STARTING, STREAMING, CHANGING_RATE, COMMANDS, STOPPING, CHECKING, REOPENING, DOINGS };
+static const char *const doing[DOINGS] = { "the box arriving", "a stream starting", "a stream running", "a rate change in mid-stream",
+    "commands, a deck set and the status read", "a stream stopping", "the check after connecting or a wake",
+    "the box closed by a USB error and opened by the next stream" };
+enum { NOTHING, BACK, BACK_FIRST, LOADER, THENS };
+static const char *const then[THENS] = { "", ", and is back at once", ", and is back before its removal is known", ", and is back in its loader" };
+static int goes_then;               // what comes next
+static _Atomic bool went;           // the box went in this step
+static uint32_t last_box = FIRST_BOX;
+static int own_calls;               // the calls it makes, when the box stays
+static char step[200];              // what is being tried, for a crash or a hang
+/* The longest waits: for the box to be open, for locks and old buffers to be let go of, and for a whole step, after which the driver
+   is stuck. A step takes some 20 ms, and only one that fails waits this long: they are for a Mac busy with other work, and the
+   first also leaves room for the driver's own tries at connecting. */
+enum { OPEN_MS = 10000, LET_GO_MS = 5000, STUCK_S = 60 };
+
+static void hung(int sig) {
+    char line[300];
+    int n = snprintf(line, sizeof line, "FAIL: the driver is stuck: %s\n", touching);
+    write(STDOUT_FILENO, line, (size_t)n);
+    _exit(1);
+}
+static void arrives(uint32_t box) { on_usb_added(NULL, box); }
+static void box_goes(void) {
+    uint32_t old = box_id;
+    bool came = go_at % 2;   // what the box had just finished is still to be handled: a report, a transfer of each pipe
+    go_at = 0;
+    went = true;
+    if (goes_then == LOADER) { services_bcd = kModels[0].loader_bcd; services_named = !kModels[0].loader_if_no_strings; }
+    uint32_t new = goes_then == NOTHING ? 0 : ++last_box;
+    take_memory(new);
+    NSArray<Request *> *all = take_requests(nil, NSUIntegerMax);
+    dispatch_async(g_q, ^{
+        id pipes[2] = { nil, nil };
+        for (Request *r in all) {
+            bool first = r->pipe != pipes[r->in];
+            pipes[r->in] = r->pipe;
+            complete(r, came && first ? kIOReturnSuccess : kIOReturnNotResponding, false);
+        }
+        Done h = take_read(nil);
+        if (h) h(came ? kIOReturnSuccess : kIOReturnNotResponding, came ? HID_REPORT_LEN : 0);
+    });
+    if (goes_then == BACK_FIRST) dispatch_async(g_hotplug_q, ^{ arrives(new); });
+    /* The driver notes the ID of a device as soon as it has opened it, and knows its removal by it. A removal handled between
+       the two, with the box back already, leaves that box unopened: the one moment not tried, so the removal waits for the ID. */
+    bool opened = opens;
+    dispatch_async(g_hotplug_q, ^{
+        for (int ms = 0; opened && ms < OPEN_MS && atomic_load(&g_dev_regid) != old; ms++) usleep(1000);
+        on_usb_removed(NULL, old);
+    });
+    if (goes_then == BACK || goes_then == LOADER) dispatch_async(g_hotplug_q, ^{ arrives(new); });
+}
+// The box is attached, or unplugged, with nothing going on.
+static void attach(void) {
+    services_bcd = kModels[0].audio_bcd; services_named = true;
+    uint32_t new = box_id = ++last_box;
+    dispatch_sync(g_hotplug_q, ^{ arrives(new); });
+}
+static void detach(void) {
+    uint32_t old = box_id;
+    box_id = 0;
+    dispatch_sync(g_hotplug_q, ^{ on_usb_removed(NULL, old); });
+}
+
+// The HAL's IO thread, from a stream's start until well after it has gone.
+static _Atomic bool io_runs, io_ends;
+static void *io_thread(void *arg) {
+    static float buf[4096 * 64];   // the most the HAL asks for at once, and room for any box's channels
+    AudioServerPlugInIOCycleInfo c = {0};
+    while (!atomic_load(&io_ends)) {
+        if (!atomic_load(&io_runs)) { usleep(100); continue; }
+        Float64 at; UInt64 host_time, seed;
+        DRIVER(GetZeroTimeStamp)(NULL, kObjDevice, 7, &at, &host_time, &seed);
+        c.mInputTime.mSampleTime = (double)atomic_load(&g_cap_head) - 64;
+        c.mOutputTime.mSampleTime = (double)atomic_load(&g_dp_x0) + g_sr / 20;   // well inside the transfers queued at playback's start
+        DRIVER(DoIOOperation)(NULL, kObjDevice, kObjStreamIn, 7, kAudioServerPlugInIOOperationReadInput, 128, &c, buf, NULL);
+        DRIVER(DoIOOperation)(NULL, kObjDevice, kObjStreamOut, 7, kAudioServerPlugInIOOperationProcessMix, 128, &c, buf, NULL);
+        DRIVER(DoIOOperation)(NULL, kObjDevice, kObjStreamOut, 7, kAudioServerPlugInIOOperationWriteMix, 4096, &c, buf, NULL);
+    }
+    return NULL;
+}
+// ms milliseconds of a stream: the next transfer of each pipe comes, whole. (A pipe the driver has let go of has none: g_q,
+// which is no pipe, stands for it, as nil means every pipe's.)
+static void stream_for(int ms) {
+    for (; ms > 0; ms--) dispatch_sync(g_q, ^{
+        NSArray<Request *> *c = take_requests(g_cpipe ?: g_q, 1), *p = take_requests(g_ppipe ?: g_q, 1);
+        if (c.count) complete(c[0], kIOReturnSuccess, true);
+        if (p.count) complete(p[0], kIOReturnSuccess, true);
+    });
+}
+// A client's start. With the box there, the stand-in's frame number always changes: if the driver says that it didn't in time,
+// this thread had no turn on a busy Mac, and it starts again, as an app would.
+enum { TRIES = 10 };
+static bool starts(UInt32 client) {
+    bool ok = false;
+    for (int i = 0; i < TRIES && !ok; i++) {
+        int missed = clock_missed;
+        ok = DRIVER(StartIO)(NULL, kObjDevice, client) == 0;
+        if (went || clock_missed == missed) break;
+    }
+    if (ok) atomic_store(&io_runs, true);
+    return ok;
+}
+
+static bool needs_stream(int what) { return what == STREAMING || what == CHANGING_RATE || what == STOPPING; }
+static void do_it(int what) {
+    switch (what) {
+        case ARRIVING: attach(); break;
+        case STARTING: starts(7); break;
+        case STREAMING: stream_for(20); break;
+#if !RATE_FIXED
+        case CHANGING_RATE: DRIVER(PerformDeviceConfigurationChange)(NULL, kObjDevice, other_rate(), NULL); break;
+#endif
+        case COMMANDS: {
+            uint8_t reply[HID_REPORT_LEN];
+            pthread_mutex_lock(&g_mutex);
+            if (usb_ensure_hid()) hid_cmd(CMD_PORT_STATUS, NULL, 0, reply, NULL);   // as the passthrough does
+            pthread_mutex_unlock(&g_mutex);
+#ifdef DECK_CMD
+            uint8_t deck[2] = { NDECKS - 1, 1 };
+            thru_prop_set((__bridge CFDataRef)[NSData dataWithBytes:deck length:sizeof deck]);
+#endif
+            AudioObjectPropertyAddress a = { PROP_STATUS, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+            CFTypeRef v = NULL;
+            UInt32 n = sizeof v;
+            if (DRIVER(GetPropertyData)(NULL, kObjDevice, 7, &a, 0, NULL, n, &n, &v) == 0 && v) CFRelease(v);
+            break;
+        }
+        case STOPPING: DRIVER(StopIO)(NULL, kObjDevice, 7); break;
+        case CHECKING: dispatch_sync(g_hotplug_q, ^{ settle_check("test", atomic_load(&g_conn_gen)); }); break;
+        case REOPENING: pthread_mutex_lock(&g_mutex); usb_fault(); pthread_mutex_unlock(&g_mutex); starts(7); break;
+    }
+}
+// What is queued for the two queues now has been done.
+static void queues_done(void) {
+    for (int i = 0; i < 2; i++) { dispatch_sync(g_hotplug_q, ^{}); dispatch_sync(g_q, ^{}); }
+}
+static bool box_open(void) {
+    bool open = false;
+    for (int ms = 0; ms < OPEN_MS && !(open = atomic_load(&g_hw_connected) && atomic_load(&g_dev_regid) == box_id); ms++) usleep(1000);
+    return open;
+}
+// Every lock is free, if not at once (another queue may have one for a moment).
+static bool locks_free(void) {
+    bool all = false;
+    for (int ms = 0; ms < LET_GO_MS && !(all = all_unlocked()); ms++) usleep(1000);
+    return all;
+}
+static int old_buffers(void) {
+    int n = 0;
+    pthread_mutex_lock(&mapped_mtx);
+    for (Pages *p = mapped; p; p = p->next) n += p->box && p->box != box_id;
+    pthread_mutex_unlock(&mapped_mtx);
+    return n;
+}
+// One step: what is wrong after it, or NULL. *reached: the box went (the driver makes that many calls).
+static const char *go_step(int what, int at, bool after, int next, bool *reached) {
+    alarm(STUCK_S);
+    went = false;
+    if (what == ARRIVING) detach();
+    else if (!box_open()) return "the box isn't open to begin with";
+    if (needs_stream(what) && !starts(7)) return "no stream to begin with";
+    if (needs_stream(what) && what != STREAMING) stream_for(20);
+    goes_then = next; go_after = after; calls = 0; go_at = at;
+    do_it(what);
+    if (!at) own_calls = calls;
+    *reached = went;
+    went = false;
+    go_at = 0;
+    stream_for(3);
+    queues_done();
+    atomic_store(&io_runs, false);
+    if (!locks_free()) return "a lock is still held";
+    if (misused) { misused = NULL; return "a call was made on a device, interface or pipe already closed"; }
+    // An app that stops late, or goes on with a stream the removal hasn't ended.
+    DRIVER(StopIO)(NULL, kObjDevice, 7);
+    if (*reached && next == NOTHING && (atomic_load(&g_hw_connected) || g_dev || atomic_load(&g_io_running))) return "the box that went is still open";
+    if (*reached && next == LOADER) {
+        if (atomic_load(&g_hw_connected) || !atomic_load(&g_boot_mode)) return "the loader was opened, or not seen";
+        detach();
+    }
+    if (!box_id) attach();
+    if (!box_open()) return "the box that is attached isn't opened";
+    if (!starts(8)) return "the next stream doesn't start";
+    stream_for(20);
+    bool runs = atomic_load(&g_io_running) && g_dp_started && atomic_load(&g_total_cap_frames) > 0;
+    atomic_store(&io_runs, false);
+    DRIVER(StopIO)(NULL, kObjDevice, 8);
+    return !runs ? "the next stream has no audio" : !locks_free() ? "a lock is still held after the next stream" : NULL;
+}
+static const char *go_once(int what, int at, bool after, int next, bool *reached) {
+    const char *wrong;
+    @autoreleasepool { wrong = go_step(what, at, after, next, reached); }
+    for (int ms = 0; ms < LET_GO_MS && old_buffers(); ms++) usleep(1000);   // a queue's thread lets go of its own a little later
+    return wrong ? wrong : old_buffers() ? "buffers of the box that went are still held" : NULL;
+}
+static bool same_call(int a, int b) { return made[a].call == made[b].call && made[a].on == made[b].on; }
+static void every_call(void) {
+    signal(SIGSEGV, touched); signal(SIGBUS, touched); signal(SIGALRM, hung);
+    unplug();
+    g_host = &host;
+    requests = [NSMutableArray new];
+    touching = step;
+    pthread_t io;
+    pthread_create(&io, NULL, io_thread, NULL);
+    @autoreleasepool { attach(); }
+    for (int what = 0; what < DOINGS; what++) {
+        if (what == CHANGING_RATE && RATE_FIXED) continue;
+        uint64_t t0 = mach_absolute_time();
+        int steps = 0;
+        bool reached;
+        snprintf(step, sizeof step, "%s", doing[what]);
+        const char *wrong = NULL;
+        for (int i = 0, missed = -1; i < TRIES && !wrong && missed != clock_missed; i++) {   // (again, if it had a start to repeat)
+            missed = clock_missed;
+            wrong = go_once(what, 0, false, NOTHING, &reached);
+        }
+        int n = own_calls;
+        if (!wrong && n >= MADE) wrong = "more USB calls than the test has room for";
+        if (wrong) { check(false, doing[what], wrong); continue; }
+        bool again[MADE] = { false };   // in the middle of a run of one call
+        for (int i = 2; i < n; i++) again[i] = same_call(i - 1, i) && same_call(i, i + 1);
+        // Until something is wrong: one failure can cause the next. (The calls vary a little: a step may not get as far.)
+        for (int at = 1; at <= n && !wrong; at++) {
+            if (again[at]) continue;
+            for (int way = 0; way < 2 * THENS && !wrong; way++) {
+                snprintf(step, sizeof step, "%s: the box goes %s USB call %d%s", doing[what], way % 2 ? "after" : "at", at, then[way / 2]);
+                wrong = go_once(what, at, way % 2, way / 2, &reached);
+                steps += reached;
+            }
+        }
+        char where[120];
+        snprintf(where, sizeof where, "%d USB calls, %d steps, %.1f s", n, steps, (double)(mach_absolute_time() - t0) / ticks_per_ms() / 1000);
+        check(!wrong && steps, wrong ? step : doing[what], wrong ?: where);
+        if (wrong) for (unsigned l = lines_logged, i = l < 8 ? 0 : l - 8; i < l; i++) printf("      the driver's log: %s\n", last_lines[i % 8]);
+    }
+    atomic_store(&io_ends, true);
+    pthread_join(io, NULL);
+    detach();
+    alarm(0);
+    g_host = NULL;
+    services_bcd = kModels[0].audio_bcd;
+    atomic_store(&g_box_present, true);
+    signal(SIGSEGV, SIG_DFL); signal(SIGBUS, SIG_DFL); signal(SIGALRM, SIG_DFL);
+}
+
 int main(void) { @autoreleasepool {
     setvbuf(stdout, NULL, _IOLBF, 0);
     mach_timebase_info(&g_tb);   /* as the driver's Initialize does */
@@ -754,6 +1133,9 @@ int main(void) { @autoreleasepool {
     hid_ifnum = IF_HID;
     Method init = class_getInstanceMethod([IOUSBHostInterface class], @selector(initWithIOService:options:queue:error:interestHandler:));
     check(init != NULL, "macOS has the call that opens an interface, for the stand-in to take its place", "");
+    if (init) method_setImplementation(init, (IMP)open_intf);
+    init = class_getInstanceMethod([IOUSBHostDevice class], @selector(initWithIOService:options:queue:error:interestHandler:));
+    check(init != NULL, "  and the one that opens a device", "");
     if (init) method_setImplementation(init, (IMP)open_intf);
     g_hotplug_q = dispatch_queue_create("test.hotplug", DISPATCH_QUEUE_SERIAL);
     check(stream_runs(), "a stream starts and stops on the stand-in", "");
@@ -2022,6 +2404,9 @@ int main(void) { @autoreleasepool {
     // The box's memory gone before the driver hears of it.
     gone_cases();
     writer_case();
+
+    // The box gone at every USB call.
+    every_call();
 
     // The driver's own cases.
     box_cases();
